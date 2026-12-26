@@ -64,7 +64,7 @@ function report(p, cb) {
   const mark = require('path').join(require('os').tmpdir(), `csm-quota-${CSM_PORT}-${CSM_ID}`);
   try { if (Date.now() - require('fs').statSync(mark).mtimeMs < 10e3) return cb(); } catch { }
   // jamais à travers un lien (B5) : le nom est prévisible, dans le dossier temporaire
-  try { const fs = require('fs'), c = fs.constants; fs.closeSync(fs.openSync(mark, c.O_WRONLY | c.O_CREAT | c.O_TRUNC | (c.O_NOFOLLOW || 0), 0o600)); } catch { }
+  try { const fs = require('node:fs'), c = fs.constants; fs.closeSync(fs.openSync(mark, c.O_WRONLY | c.O_CREAT | c.O_TRUNC | (c.O_NOFOLLOW || 0), 0o600)); } catch { }
   const body = JSON.stringify({ csm: CSM_ID, event: 'quota', data: q });
   const req = require('http').request({
     host: '127.0.0.1', port: Number(CSM_PORT), path: '/api/hook', method: 'POST', timeout: 1500,
