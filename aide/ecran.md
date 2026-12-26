@@ -50,6 +50,12 @@ Une nouvelle installation montre seulement les réglages utiles à tous. Pour vo
 3. Clique sur une carte pour ouvrir la session.
 4. Appuie sur Échap pour revenir.
 
+Au-dessus des colonnes, **Où en est-on** liste les sujets de tes projets GitHub. Chaque sujet a son étape : **En cours**, **En test**, **À corriger**, **À approuver**, **Fusionné** ou **En ligne**. Si un test échoue, la raison est écrite dessous.
+
+## Sur téléphone
+
+La liste s'ouvre avec ☰, en haut à gauche. Chaque fenêtre prend tout l'écran, et la recherche est sous le titre. Dans les réglages, fais glisser la ligne d'onglets pour voir les autres.
+
 ## Changer l'apparence
 
 1. Clique sur l'icône **Réglages**, en bas à gauche.

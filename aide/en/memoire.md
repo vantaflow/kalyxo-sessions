@@ -39,6 +39,7 @@ Simply write in a session: “search the memory for what we decided about the ho
 ## Share with your computers and other AIs
 
 - **Your computers**: with [sync](synchro.md), the memory follows you everywhere, encrypted (the server cannot read it).
+- **Your server**, if you run sessions on it: the notes written there also reach your computers. Forgotten on one side, they do not come back from the other.
 - **Other AIs**: the **Shared memory** box lets ChatGPT or Claude.ai search it. It is unticked at first.
 
 Be careful: with the **Shared memory**, the administrator of the sync server can read your entries. Read the confirmation carefully before you accept.
