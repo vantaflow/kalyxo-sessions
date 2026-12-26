@@ -1440,6 +1440,7 @@ test('S-04 jeton de hook : distinct du jeton de session, propre à la session, p
   const env = t.tokenFor('a'), hook = t.hookTokenFor('a'); assert.notEqual(env, hook); assert.match(hook, /^[0-9a-f]{64}$/); assert.notEqual(hook, t.hookTokenFor('b'));
   assert.equal(t.sessionOfHook(hook).id, 'a'); assert.equal(t.sessionOf(hook), null, 'n’ouvre pas les routes du jeton de session'); assert.equal(t.sessionOfHook(env), null);
   for (const bad of ['', null, 3, hook + 'x', hook.toUpperCase(), '0'.repeat(64)]) assert.equal(t.sessionOfHook(bad), null);
+  const env2 = (t.renew('b'), t.tokenFor('b')), old = env2; t.renew('b'); assert.equal(t.sessionOf(old), null, 'changement de régime : ancien jeton refusé'); assert.equal(t.sessionOf(t.tokenFor('b')).id, 'b');
   t.drop('a'); assert.equal(t.sessionOfHook(hook), null); assert.equal(t.sessionOf(env), null);
   assert.equal(createSessionTokens(require('node:crypto').randomBytes(32), sessions).sessionOfHook(t.hookTokenFor('b')), null, 'autre démarrage');
 });

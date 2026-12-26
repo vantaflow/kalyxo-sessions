@@ -285,7 +285,7 @@ const DENY = {
 };
 const PROJ = { darwin: '//Users/u/Projects/app', linux: '//home/u/p', win32: '//c/Users/u/p' };
 const WEB_LOCAL = ['127.0.0.1', 'localhost', 'localhost.', '[::1]', '0.0.0.0'].map(d => `WebFetch(domain:${d})`);
-const projEdit = r => [`Edit(${r}/.claude/**)`, `Edit(${r}/.mcp.json)`, `Edit(${r}/.git/hooks/**)`, `Edit(${r}/.git/config)`];
+const projEdit = r => [`Edit(${r}/.claude/**)`, `Edit(${r}/.mcp.json)`, `Edit(${r}/.git/hooks/**)`, `Edit(${r}/.git/config)`, `Edit(${r}/.git/commondir)`, `Edit(${r}/.git/config.worktree)`, `Edit(${r}/.git)`]; // projet sans dossier .git : .git refusé aussi
 // revue sécurité S-03, à vérifier 1 : envoi vers les autres sessions de Claude Code du propriétaire refusé
 const CROSS_SESSION = ['SendMessage'];
 const denyOf = (dirs, projs = []) => [...dirs.flatMap(d => [`Read(${d}/**)`, `Edit(${d}/**)`]), ...projs.flatMap(projEdit), ...WEB_LOCAL, ...CROSS_SESSION];
@@ -393,8 +393,8 @@ test('critère 2 : macOS — bloc sandbox exact, denyWrite sans le dossier perso
     network: { allowedDomains: [], allowLocalBinding: false, allowAllUnixSockets: false },
     filesystem: {
       denyRead: ['/Users/u', d, '/Users/u/CSM Partage', '/Users/u/Kalyxo Drive', '/Volumes'],
-      denyWrite: [d, '/Users/u/CSM Partage', '/Users/u/Kalyxo Drive', '/Volumes', `${app}/.claude`, `${app}/.mcp.json`, `${app}/.git/hooks`, `${app}/.git/config`],
-      allowRead: [app, `${app}/.git`, '/Users/u/.gitconfig', '/Users/u/.config/git'],
+      denyWrite: [d, '/Users/u/CSM Partage', '/Users/u/Kalyxo Drive', '/Volumes', `${app}/.claude`, `${app}/.mcp.json`, `${app}/.git/hooks`, `${app}/.git/config`, `${app}/.git/commondir`, `${app}/.git/config.worktree`, `${app}/.git`],
+      allowRead: [app, `${app}/.git`, '/Users/u/.gitconfig', '/Users/u/.config/git/config', '/Users/u/.config/git/ignore', '/Users/u/.config/git/attributes'],
     },
     credentials: { envVars: [{ name: 'ANTHROPIC_API_KEY', mode: 'deny' }, { name: 'CSM_TOKEN', mode: 'deny' }] },
   });
@@ -406,21 +406,21 @@ test('critère 2 : Linux — volumes, partage configuré et par défaut, aucun s
   const d = PLAT.linux.data;
   assert.deepEqual(sb.filesystem.denyRead, ['/home/u', d, '/srv/partage', '/home/u/CSM Partage', '/home/u/Kalyxo Drive', '/mnt', '/media', '/run/media']);
   assert.deepEqual(sb.filesystem.denyWrite, [d, '/srv/partage', '/home/u/CSM Partage', '/home/u/Kalyxo Drive', '/mnt', '/media', '/run/media',
-    '/home/u/p/.claude', '/home/u/p/.mcp.json', '/home/u/p/.git/hooks', '/home/u/p/.git/config']);
+    '/home/u/p/.claude', '/home/u/p/.mcp.json', '/home/u/p/.git/hooks', '/home/u/p/.git/config', '/home/u/p/.git/commondir', '/home/u/p/.git/config.worktree', '/home/u/p/.git']);
   assert.deepEqual(sb.credentials, { envVars: [] });
 });
 
 test('SEC-1 : PATH réaliste — dossiers d\'outils exacts, parent d\'un runtime profond, jamais un dossier de premier niveau', () => {
   const H = '/home/u', inst = `${H}/.local/share/fnm/node-versions/v24/installation`;
   const o = { ...PLAT.linux, pathStr: [`${H}/.local/bin`, `${H}/.cargo/bin`, `${H}/.bun/bin`, `${H}/.aws`, `${H}/Projects`, `${inst}/bin`, '/usr/bin'].join(':') };
-  const got = S.allowReadDirs(o).slice(4);
+  const got = S.allowReadDirs(o).slice(6);
   assert.deepEqual(got, [`${H}/.local/bin`, `${H}/.cargo/bin`, `${H}/.bun/bin`, `${inst}/bin`, inst]);
   for (const bad of [`${H}/.local`, `${H}/.local/share`, `${H}/.cargo`, `${H}/.bun`, `${H}/.aws`, `${H}/Projects`]) assert.ok(!got.includes(bad), bad);
   // macOS : multishell fnm (lien) vers l'installation réelle
   const M = '/Users/u', minst = `${M}/Library/Application Support/fnm/node-versions/v24/installation`, ms = `${M}/.local/state/fnm_multishells/1_2`;
   const mo = { ...PLAT.darwin, realpath: p => (p === `${ms}/bin` ? `${minst}/bin` : p),
     pathStr: [`${M}/.local/bin`, `${M}/.cargo/bin`, `${M}/.bun/bin`, `${M}/.aws`, `${M}/Projects`, `${ms}/bin`].join(':') };
-  assert.deepEqual(S.allowReadDirs(mo).slice(4), [`${M}/.local/bin`, `${M}/.cargo/bin`, `${M}/.bun/bin`, `${ms}/bin`, ms, `${minst}/bin`, minst]);
+  assert.deepEqual(S.allowReadDirs(mo).slice(6), [`${M}/.local/bin`, `${M}/.cargo/bin`, `${M}/.bun/bin`, `${ms}/bin`, ms, `${minst}/bin`, minst]);
 });
 
 test('SEC-1 : nom bin / sbin / shims seulement, jamais sensible, jamais vers DATA', () => {
@@ -430,15 +430,15 @@ test('SEC-1 : nom bin / sbin / shims seulement, jamais sensible, jamais vers DAT
     pathStr: [`${H}/.local/bin`, `${H}/.tool/bin`, `${H}/.opt/bin`, `${H}/.pyenv/shims`, `${H}/.x/sbin`, `${H}/.x/tools`, `${H}/bin`,
       `${d}/bin`, `${H}/.claude/local/bin`, `${H}/.config/tool/bin`, `${H}/.ssh/bin`, `${H}/.gnupg/a/b/c/bin`, `${H}/.aws/bin`, `${H}/.docker/bin`,
       `${H}/.kube/bin`, `${H}/.azure/bin`, `${H}/.cargo/env/bin`, H, '/home', 'rel/bin'].join(':') };
-  assert.deepEqual(S.allowReadDirs(o).slice(4), [`${H}/.opt/bin`, `${H}/.pyenv/shims`, `${H}/.x/sbin`, `${H}/bin`, `${H}/.cargo/env/bin`]);
+  assert.deepEqual(S.allowReadDirs(o).slice(6), [`${H}/.opt/bin`, `${H}/.pyenv/shims`, `${H}/.x/sbin`, `${H}/bin`, `${H}/.cargo/env/bin`]);
   // casse : macOS et Windows
-  assert.deepEqual(S.allowReadDirs({ ...PLAT.darwin, pathStr: '/USERS/U/.bun/BIN:/Users/u/.AWS/bin' }).slice(4), ['/USERS/U/.bun/BIN']);
-  assert.deepEqual(S.allowReadDirs({ ...PLAT.win32, pathStr: String.raw`c:\users\U\.bun\bin;C:\Users\u\.config\x\bin;C:\Users\u\.bun` }).slice(4),
+  assert.deepEqual(S.allowReadDirs({ ...PLAT.darwin, pathStr: '/USERS/U/.bun/BIN:/Users/u/.AWS/bin' }).slice(6), ['/USERS/U/.bun/BIN']);
+  assert.deepEqual(S.allowReadDirs({ ...PLAT.win32, pathStr: String.raw`c:\users\U\.bun\bin;C:\Users\u\.config\x\bin;C:\Users\u\.bun` }).slice(6),
     [String.raw`c:\users\U\.bun\bin`]);
 });
 
 test('SEC-2 : gitCommonDir sous le projet réel, ou vrai worktree ; sinon ignoré', () => {
-  const L = PLAT.linux, base = ['/home/u/.gitconfig', '/home/u/.config/git'];
+  const L = PLAT.linux, base = ['/home/u/.gitconfig', '/home/u/.config/git/config', '/home/u/.config/git/ignore', '/home/u/.config/git/attributes'];
   assert.deepEqual(S.allowReadDirs(L), ['/home/u/p', '/home/u/p/.git', ...base]);
   // .git réécrit vers un autre dépôt
   assert.deepEqual(S.allowReadDirs({ ...L, gitCommonDir: '/home/u/autre/.git' }), ['/home/u/p', ...base]);
@@ -450,8 +450,8 @@ test('SEC-2 : gitCommonDir sous le projet réel, ou vrai worktree ; sinon ignor�
   // worktree enregistré sous le chemin réel du projet
   assert.deepEqual(S.allowReadDirs({ ...wt, realpath: p => (p === '/home/u/wt/app' ? '/data/wt/app' : p), gitdirsOf: () => ['/data/wt/app/.git'] }),
     ['/home/u/wt/app', '/data/wt/app', '/home/u/p/.git', ...base]);
-  // lien du dossier git commun vers un autre dépôt : chemin réel ignoré
-  assert.deepEqual(S.allowReadDirs({ ...L, realpath: p => (p === '/home/u/p/.git' ? '/home/u/autre/.git' : p) }), ['/home/u/p', '/home/u/p/.git', ...base]);
+  // lien du dossier git commun vers un autre dépôt : ni l'un ni l'autre (B3)
+  assert.deepEqual(S.allowReadDirs({ ...L, realpath: p => (p === '/home/u/p/.git' ? '/home/u/autre/.git' : p) }), ['/home/u/p', ...base]);
   // projet trop large : aucun dossier git
   assert.deepEqual(S.allowReadDirs({ ...L, cwd: '/home/u', gitCommonDir: '/home/u/p/.git' }), base);
   assert.deepEqual(S.allowReadDirs({ ...L, gitCommonDir: 'rel/.git' }), ['/home/u/p', ...base]);
@@ -515,4 +515,12 @@ test('S-04 conversation d’un projet : UUID et fichier ordinaire dans le dossie
     if (process.platform !== 'win32') { fs.symlinkSync(path.join(dir(other), id + '.jsonl'), path.join(dir(cwd), id2 + '.jsonl')); assert.equal(ok(id2), false, 'lien'); }
     fs.mkdirSync(path.join(dir(cwd), id2 + 'x.jsonl')); assert.equal(S.conversationInProject({ projects, cwd: null, id }), false);
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+test('revue S-04 : .git fichier ou absent jamais écrit (H2) ; fichiers des autres sessions refusés (M3) ; identifiants de git jamais lisibles (M2)', () => {
+  const L = PLAT.linux, dirGit = { ...L, lstat: p => ({ isDirectory: () => p.endsWith('/.git') }) }, fileGit = { ...L, lstat: () => ({ isDirectory: () => false }) }, tmpDirs = ['/tmp/csm-uploads', '/tmp/csm-engines'];
+  assert.ok(!S.sharedSettings('sandbox', dirGit).sandbox.filesystem.denyWrite.includes('/home/u/p/.git'), 'vrai dossier : commits possibles');
+  for (const o of [fileGit, { ...L, lstat: () => null }]) { const r = S.sharedSettings('sandbox', o); assert.ok(r.sandbox.filesystem.denyWrite.includes('/home/u/p/.git')); assert.ok(r.permissions.deny.includes('Edit(//home/u/p/.git)')); }
+  const f = S.sharedSettings('sandbox', { ...L, tmpDirs }).sandbox.filesystem; for (const d of tmpDirs) assert.ok(f.denyRead.includes(d) && f.denyWrite.includes(d), d);
+  assert.ok(!f.allowRead.some(p => p === '/home/u/.config/git' || p.includes('credentials')), f.allowRead.join());
 });

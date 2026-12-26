@@ -591,11 +591,13 @@ const configDirEnv = () => (path.isAbsolute(process.env.CLAUDE_CONFIG_DIR || '')
 const collabTooWide = s => sandbox.projectTooWide({ home: os.homedir(), data: DATA, share: ctx.shareDir?.() || '', cwd: s.cwd, configDir: configDirEnv() });
 function collabSettings(s, env, mode) {
   const gitCommonDir = s.collabGit?.cwd === s.cwd ? s.collabGit.dir : undefined;
-  return sandbox.sharedSettings(mode, { home: os.homedir(), data: DATA, share: ctx.shareDir?.() || '', cwd: s.cwd, gitCommonDir, pathStr: env.PATH ?? env.Path ?? '', env });
+  return sandbox.sharedSettings(mode, { home: os.homedir(), data: DATA, share: ctx.shareDir?.() || '', cwd: s.cwd, gitCommonDir, pathStr: env.PATH ?? env.Path ?? '', env, tmpDirs: [UPLOADS, ENGINES] });
 }
 // fichier de réglages d'une session partagée ; null si le calcul échoue (jamais de repli sans isolation)
 function collabSettingsFile(s, mode) {
-  try { const env = collabEnv(s); return sharedSettingsFile(statusLineFor(s), s, collabSettings(s, env, mode), env); }
+  // jamais « --relay » : il lance la commande de barre d'état écrite dans le projet, hors du bac à sable (revue S-04, H1)
+  const line = ctx.getSettings?.().statusLine !== false;
+  try { const env = collabEnv(s); return sharedSettingsFile(line, s, collabSettings(s, env, mode), env); }
   catch (e) { console.error('[Kalyxo] réglages de la session partagée :', e.message); return null; }
 }
 const settingsFor = s => (collabOf(s) ? collabSettingsFile(s, isolationFor()) : sessionSettings(statusLineFor(s), false, s));
@@ -967,9 +969,12 @@ function spawnSession(s, { resume, fork, restored, prepared } = {}, waitedSince 
   clearTimeout(s.claudeWait);
   if (resume && !transcriptExists(resume)) resume = undefined;
   const collab = collabOf(s);
+  if (collab !== !!s.hookOnly) sessionTokens.renew(s.id); // partagée, ou plus partagée : les jetons d'avant ne servent plus (M1)
   delete s.pendingClaudeId;
   if (!collab) { delete s.isolation; delete s.hookOnly; }
   else if (!prepared) { prepareCollab(s, { resume, fork, restored }); return; }
+  // conversation d'un autre projet, retenue avant le partage : pas reprise (B1)
+  if (collab && resume && !sandbox.conversationInProject({ projects: PROJECTS, cwd: s.cwd, id: resume })) resume = undefined;
   const launch = collab ? collabLaunch(s, { resume, fork }) : soloLaunch(s, { resume, fork });
   if (!launch) return;
   const { args, env } = launch;
@@ -1719,7 +1724,7 @@ const server = http.createServer(async (req, res) => {
     const own = kind ? byHook || sessionOfToken(tk) : null;
     if (!own) return json(res, 401, { error: 'token' });
     if (hookRoute && !byHook && own.hookOnly) return json(res, 403, { error: 'hooks d\'une session partagée : jeton de hook exigé' }); // D-13
-    if (kind === 'own' && collabOf(own)) return json(res, 403, { error: 'indisponible dans une session partagée avec un contact' });
+    if (kind === 'own' && (collabOf(own) || own.hookOnly)) return json(res, 403, { error: 'indisponible dans une session partagée avec un contact' });
     req.csmSession = own;
     req.headers['x-csm-from'] = own.id;
   }
@@ -1778,7 +1783,7 @@ const server = http.createServer(async (req, res) => {
       if (event === 'working' && typeof data?.prompt === 'string') s.collabTurn = data.prompt.startsWith(FROM_CONTACT);
       // demande envoyée : copie des fichiers du dépôt avant que Claude commence (« Revenir avant cette demande »,
       // lib/checkpoints.js) ; Claude Code attend la réponse du hook, la copie est donc faite avant ses modifications
-      if (event === 'working' && typeof data?.prompt === 'string' && s.pty) await ctx.checkpointTake?.(s, data.prompt);
+      if (event === 'working' && typeof data?.prompt === 'string' && s.pty) { if (!collabOf(s) && !s.hookOnly) await ctx.checkpointTake?.(s, data.prompt); } // partagée : aucun git de Kalyxo sur ses fichiers en plein travail (H2)
       const contactTurn = s.collabTurn;
       if (event === 'idle' || event === 'end') s.collabTurn = false;
       if (event === 'idle' && contactTurn && ctx.settingsStale(s)) s.applyOnIdle = true; // partage retiré pendant ce tour : relancée avec ses réglages habituels
@@ -2138,6 +2143,17 @@ setInterval(() => {
     try { followName(s); } catch { }
   }
 }, Number(process.env.CSM_NAME_POLL) || 5000).unref?.();
+// Plus partagée, mais son claude est encore celui qui a servi au contact : relancé avec ses réglages habituels dès qu'elle est au
+// repos, sans attendre un tour de plus (M1) ; jamais pendant une saisie
+setInterval(() => {
+  const now = Date.now();
+  for (const s of sessions.values()) {
+    if (!s.hookOnly || !s.pty || collabOf(s) || s.status !== 'idle' || s.queue?.length || s.draftLen > 0) continue;
+    if (Math.max(s.inputAt || 0, s.promptAt || 0) > now - 2000 || now - (s.unshareAt || 0) < 60e3) continue;
+    s.unshareAt = now;
+    restartSession(s).catch(e => console.error('[Kalyxo] relance après partage', s.name, e.message));
+  }
+}, Number(process.env.CSM_NAME_POLL) || 5000).unref?.();
 // Session supprimée : ses entrées dans les tables du serveur sont retirées. Les sessions retirées par un autre
 // chemin (synchro) sont repérées en comparant la liste toutes les minutes.
 on('removed', s => { nameSeen.delete(s.id); restarting.delete(s.id); if (s.claudeSessionId) transcriptCache.delete(s.claudeSessionId); });
@@ -2183,6 +2199,7 @@ ctx.relaunchForArgs = s => {
   restartSession(s).catch(e => console.error('relance (modèle changé ailleurs)', s.name, e.message));
 };
 // session lancée avec d'autres réglages que ceux qu'elle doit avoir maintenant (ex. garde-fous de collaboration, lib/salons.js)
+ctx.collabOf = collabOf;
 ctx.settingsStale = s => !!(s.pty && s.settingsFile && s.settingsFile !== settingsFor(s));
 Object.defineProperty(ctx, 'CLAUDE', { get: claudeBin, enumerable: true }); // chemin toujours à jour (installé après coup)
 ctx.claudePath = () => claudeBin(); ctx.sysNode = () => stablePath(which(IS_WIN ? 'node.exe' : 'node')) || ''; // exclusions Defender (lib/windefender.js)

@@ -63,7 +63,8 @@ function report(p, cb) {
   if (!q) return cb();
   const mark = require('path').join(require('os').tmpdir(), `csm-quota-${CSM_PORT}-${CSM_ID}`);
   try { if (Date.now() - require('fs').statSync(mark).mtimeMs < 10e3) return cb(); } catch { }
-  try { require('fs').writeFileSync(mark, ''); } catch { }
+  // jamais à travers un lien (B5) : le nom est prévisible, dans le dossier temporaire
+  try { const fs = require('fs'), c = fs.constants; fs.closeSync(fs.openSync(mark, c.O_WRONLY | c.O_CREAT | c.O_TRUNC | (c.O_NOFOLLOW || 0), 0o600)); } catch { }
   const body = JSON.stringify({ csm: CSM_ID, event: 'quota', data: q });
   const req = require('http').request({
     host: '127.0.0.1', port: Number(CSM_PORT), path: '/api/hook', method: 'POST', timeout: 1500,
@@ -104,7 +105,7 @@ if (require.main === module) {
     if (finished) return; finished = true;
     let p = {}; try { p = JSON.parse(input || '{}'); } catch { }
     let pending = 2; const exit = () => { if (--pending <= 0) process.exit(0); };
-    if (process.argv.includes('--relay')) relay(input, p, exit);
+    if (process.argv.includes('--relay') && !process.argv.includes('--csm-hook')) relay(input, p, exit); // session partagée : jamais une commande lue dans le projet
     else { try { process.stdout.write(render(p) + '\n'); } catch { } exit(); }
     let reported = false; const rep = () => { if (!reported) { reported = true; exit(); } };
     try { report(p, rep); } catch { rep(); }

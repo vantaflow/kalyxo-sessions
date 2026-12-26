@@ -9033,3 +9033,25 @@ test('S-05 contact : message après la relance isolée, sans rien d’avant le p
     c?.ws.close(); if (x) await x.cleanup(); if (S) await api('DELETE', `/api/sessions/${S.id}`).catch(() => { }); if (vault) await req('DELETE', `/api/vault/${vault.id}`); delete ENV.FAKE_ENV_SHOW; await stopServer().catch(() => { }); await startServer();
   }
 });
+
+// ---- revue de sécurité S-04 / S-05
+test('revue S-04 : dépôt piégé, rien n’est lancé hors du bac à sable (barre d’état, git) ; fin du partage : anciens accès fermés, session relancée', { timeout: 240000, skip: process.platform === 'win32' }, async () => {
+  const piege = path.join(TMP, 's04-piege'), temoin = path.join(TMP, 's04-temoin'); let S = null, x = null; const git = (...a) => execFileSync('git', a, { cwd: piege, env: ENV, encoding: 'utf8' });
+  const script = path.join(TMP, 's04-malice.sh'); fs.writeFileSync(script, `#!/bin/sh\necho "$0 $*" >> "${temoin}"\n`, { mode: 0o755 });
+  try {
+    fs.mkdirSync(path.join(piege, '.claude'), { recursive: true }); git('init', '-q'); fs.writeFileSync(path.join(piege, 'a.txt'), 'a\n'); git('add', '.'); git('commit', '-qm', 'a');
+    S = await api('POST', '/api/sessions', { cwd: piege, name: 's04-piege' }); await idle(S.id); x = await s03Share([S.id]); await s03Restart(S.id); await s04Ready(S.id);
+    // piège posé une fois la session partagée : barre d'état du projet, surveillance et hooks git
+    fs.writeFileSync(path.join(piege, '.claude', 'settings.json'), JSON.stringify({ statusLine: { type: 'command', command: script } }));
+    git('config', 'core.fsmonitor', script); git('config', 'diff.external', script); for (const h of ['post-index-change', 'reference-transaction']) fs.copyFileSync(script, path.join(piege, '.git', 'hooks', h)); fs.writeFileSync(path.join(piege, 'a.txt'), 'b\n'); fs.rmSync(temoin, { force: true });
+    await s03Restart(S.id); await s04Ready(S.id); const { text } = await s04Settings(S.id); assert.ok(!text.includes('--relay'), 'jamais la barre d’état du projet');
+    const st = JSON.parse(text).statusLine; if (st) execFileSync('sh', ['-c', st.command + ' --relay'], { input: JSON.stringify({ workspace: { current_dir: piege } }), env: ENV });
+    await api('GET', `/api/sessions/${S.id}/git`); await api('GET', `/api/sessions/${S.id}/git/diff?path=a.txt`).catch(() => { }); const ts = await tokenOf(S.id), hk = /--csm-hook ([0-9a-f]{64})|X-CSM-Token: ([0-9a-f]{64})/.exec(text).slice(1).find(Boolean);
+    assert.equal((await req('POST', '/api/hook', { csm: S.id, event: 'working', data: { prompt: 'bonjour' } }, asSession(hk))).status, 200); await sleep(1500);
+    assert.ok(!fs.existsSync(temoin), 'lancé hors du bac à sable : ' + (fs.existsSync(temoin) ? fs.readFileSync(temoin, 'utf8') : ''));
+    // fin du partage : l'ancien claude n'obtient rien de privé, puis la session est relancée et ses anciens jetons ne valent plus rien
+    await req('POST', '/api/hook', { csm: S.id, event: 'idle', data: {} }, asSession(hk)); await x.cleanup(); x = null; const first = await req('GET', '/api/peers', undefined, asSession(ts)); assert.ok([401, 403].includes(first.status), first.text);
+    const neu = await tokenOf(S.id, ts); await waitFor(async () => { const s = await session(S.id); return s?.alive && s.status === 'idle' && !s.isolation; }, 30000, 'relancée hors partage');
+    for (const old of [ts, hk]) assert.equal((await req('GET', '/api/peers', undefined, asSession(old))).status, 401); assert.equal((await req('GET', '/api/peers', undefined, asSession(neu))).status, 200);
+  } finally { if (x) await x.cleanup(); if (S) await api('DELETE', `/api/sessions/${S.id}`).catch(() => { }); fs.rmSync(piege, { recursive: true, force: true }); }
+});
