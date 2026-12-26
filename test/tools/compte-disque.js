@@ -3,7 +3,7 @@
 // Clé : « opération chemin ». Sert à test/repos.test.js.
 const fs = require('node:fs');
 const out = process.env.KX_COMPTE, count = {};
-if (out && /server\.js$/.test(process.argv[1] || '')) {
+if (out && String(process.argv[1]).endsWith('server.js')) {
   const real = fs.writeFileSync;
   for (const name of ['statSync', 'existsSync', 'readdirSync', 'writeFileSync', 'readFileSync']) {
     const old = fs[name];
