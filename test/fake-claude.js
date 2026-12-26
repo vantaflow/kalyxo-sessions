@@ -137,7 +137,7 @@ fs.writeFileSync(path.join(dir, `${sessionId}.env.json`), JSON.stringify({
   AZURE_DEVOPS_PAT: env.AZURE_DEVOPS_PAT, AZURE_DEVOPS_EXT_PAT: env.AZURE_DEVOPS_EXT_PAT, SONAR_TOKEN: env.SONAR_TOKEN?.startsWith('sonar-') ? env.SONAR_TOKEN : undefined, SONAR_TOKEN_SET: !!env.SONAR_TOKEN, CLAUDE_CODE_DISABLE_REFUSAL_FALLBACK: env.CLAUDE_CODE_DISABLE_REFUSAL_FALLBACK,
   CSM_ID: env.CSM_ID, CSM_PORT: env.CSM_PORT, CSM_TOKEN_SET: !!env.CSM_TOKEN, COLORTERM: env.COLORTERM, CLAUDE_ENV_FILE: env.CLAUDE_ENV_FILE,
   CSM_USER_ENV_FILE: env.CSM_USER_ENV_FILE, CSM_SHARE: env.CSM_SHARE, CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN: env.CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN,
-  CSM_VIEW_FILE: env.CSM_VIEW_FILE, PATH: env.PATH ?? env.Path, keys: Object.keys(env).sort(),
+  CSM_VIEW_FILE: env.CSM_VIEW_FILE, PATH: env.PATH ?? env.Path, keys: Object.keys(env).sort((a, b) => a.localeCompare(b)),
   CSM_MCP_COLLAB: env.CSM_MCP_COLLAB, XDG_CACHE_HOME: env.XDG_CACHE_HOME, npm_config_cache: env.npm_config_cache, // session partagée (S-03)
   show: Object.fromEntries(show.filter(k => k !== 'CSM_TOKEN').map(k => [k, env[k]])),
 }));

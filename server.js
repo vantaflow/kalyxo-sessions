@@ -807,7 +807,7 @@ function checkNameFlag() {
   if (nameFlag.bin === bin && nameFlag.ready) return nameFlag.ready;
   nameFlag = { bin, ok: null, chrome: null, plugin: null, sources: null, strict: null, ready: null };
   const cur = nameFlag;
-  const has = (out, flag) => new RegExp(`(^|\\s)${flag}\\b`).test(out || '');
+  const has = (out, flag) => new RegExp(String.raw`(^|\s)${flag}\b`).test(out || '');
   cur.ready = new Promise(resolve => execFile(bin, [...splitArgs(process.env.CSM_CLAUDE_ARGS || ''), '--help'], { timeout: 8000, windowsHide: true, encoding: 'utf8' },
     (err, out) => {
       cur.ok = !err && has(out, '--name'); cur.chrome = !err && has(out, '--chrome'); cur.plugin = !err && has(out, '--plugin-dir');
@@ -863,12 +863,11 @@ function refuseTooWide(s) {
   setStatus(s, 'exited', 'dossier trop large pour le partage');
 }
 // SEC-1 : --setting-sources et --strict-mcp-config lus dans l'aide (au plus 9 s), relue une fois s'ils n'y sont pas
-function collabFlagsChecked() {
-  return withinMs(checkNameFlag(), 9000, false).then(() => {
-    if (collabFlagsOk()) return true;
-    nameFlag.ready = null; // nouvelle lecture (aide en échec, trop lente, ou Claude Code changé)
-    return withinMs(checkNameFlag(), 9000, false);
-  });
+async function collabFlagsChecked() {
+  await withinMs(checkNameFlag(), 9000, false);
+  if (collabFlagsOk()) return;
+  nameFlag.ready = null; // nouvelle lecture (aide en échec, trop lente, ou Claude Code changé)
+  await withinMs(checkNameFlag(), 9000, false);
 }
 // plugins fournis avec CSM (méthode Chantier, skills et agents) : seulement si ce Claude Code connaît --plugin-dir
 function csmPluginArgs() {
@@ -898,10 +897,9 @@ function collabLaunch(s, { resume, fork }) {
   const args = [...splitArgs(process.env.CSM_CLAUDE_ARGS || ''), '--settings', s.settingsFile, ...sandbox.stripArgs(splitArgs(s.args))];
   if (resume) args.push('--resume', resume);
   if (resume && fork) args.push('--fork-session');
-  args.push(...collabNameArgs(s, resume, fork), ...csmPluginArgs(), ...(ctx.remoteArgs?.(s) || []), ...(ctx.typeArgs?.(s) || []), ...(ctx.mcpArgs?.(s) || []));
   // aucune source de réglages (ni utilisateur, ni projet, ni local) : seul le fichier --settings de CSM s'applique
   // (preuves/S-03/experiences.md) ; MCP des seuls --mcp-config (ni projet, ni utilisateur, ni plugins, ni claude.ai)
-  args.push('--setting-sources', '', '--strict-mcp-config');
+  args.push(...collabNameArgs(s, resume, fork), ...csmPluginArgs(), ...(ctx.remoteArgs?.(s) || []), ...(ctx.typeArgs?.(s) || []), ...(ctx.mcpArgs?.(s) || []), '--setting-sources', '', '--strict-mcp-config');
   if (mode === 'confirm') appendOut(s, `\r\n\x1b[33m[Kalyxo] Session partagée : bac à sable indisponible (${isolationReason()}). Chaque commande (Bash, PowerShell) et chaque accès web te seront demandés ; modes bypass et auto désactivés.\x1b[0m\r\n`);
   return { args, env };
 }
@@ -1605,11 +1603,15 @@ function safeEqual(a, b) {
 // existe dans le dossier de ce projet ; pas encore écrite : retenue, puis adoptée quand elle y apparaît ; ailleurs : ignorée
 function noteConversation(s, event, id) {
   const adopt = x => { s.claudeSessionId = x; delete s.pendingClaudeId; persist(); };
-  if (!s.hookOnly && !collabOf(s)) { if (id && s.claudeSessionId !== id) adopt(id); return; }
+  if (!s.hookOnly && !collabOf(s)) {
+    if (id && s.claudeSessionId !== id) adopt(id);
+    return;
+  }
   const here = x => sandbox.conversationInProject({ projects: PROJECTS, cwd: s.cwd, id: x });
   if (s.pendingClaudeId && here(s.pendingClaudeId)) adopt(s.pendingClaudeId);
   if (event !== 'start' || typeof id !== 'string' || s.claudeSessionId === id || !sandbox.CLAUDE_UUID.test(id)) return;
-  if (here(id)) adopt(id); else if (!transcriptPath(id)) s.pendingClaudeId = id;
+  if (here(id)) adopt(id);
+  else if (!transcriptPath(id)) s.pendingClaudeId = id;
 }
 // session à qui ce jeton a été donné (index, puis comparaison en temps constant) ; null sinon
 const sessionOfToken = tk => sessionTokens.sessionOf(tk);
