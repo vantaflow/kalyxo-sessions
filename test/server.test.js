@@ -8371,6 +8371,8 @@ async function s01Salon(KEY, sessionIds) {
   };
   try {
     fake = await fakeSyncServer([KEY]);
+    // Karim : une autre personne. Un test d'avant a pu donner à ce second Kalyxo l'identité d'Alex (deux machines d'un même compte)
+    for (const f of ['identity.json', 'salons.json']) fs.rmSync(path.join(TMP, 'data-b', f), { force: true });
     B = await secondServer();
     await api('PUT', '/api/settings', { friendMessages: true, syncCode: encodeCode(fake.url, KEY), syncMachine: 'pc-s01' });
     await B.call('PUT', '/api/settings', { friendMessages: true });
