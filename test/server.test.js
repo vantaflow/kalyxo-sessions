@@ -33,6 +33,8 @@ const ENV = {
 for (const k of Object.keys(ENV)) if (/^(CLAUDECODE|CLAUDE_CODE_)/.test(k)) delete ENV[k];
 // PAT Azure DevOps de la machine (variable du compte) : jamais transmis aux sessions de test, qui vérifient le choix du coffre
 for (const k of ['AZURE_DEVOPS_PAT', 'AZURE_DEVOPS_EXT_PAT', 'SYSTEM_ACCESSTOKEN']) delete ENV[k];
+// jetons et variables d'une session de CSM qui lancerait les tests : jamais transmis au serveur de test ni à ses sessions
+for (const k of ['SONAR_TOKEN', 'TURSO_AUTH_TOKEN', 'SYNC_TURSO_TOKEN', 'CSM_TOKEN', 'CSM_ID', 'CSM_SHARE', 'CSM_USER_ENV_FILE', 'CLAUDE_ENV_FILE', 'GH_TOKEN', 'GITHUB_TOKEN']) delete ENV[k];
 
 let server = null, token = '';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -8219,4 +8221,815 @@ test('S-06 mise à jour de CSM : ancien jeton refusé, session relancée avec so
   const r = (await waitFor(() => out.split('\n').map(l => { try { return JSON.parse(l); } catch { return null; } }).find(m => m && m.id === 1), 10000, 'réponse MCP')).result;
   assert.ok(r.isError);
   assert.match(r.content[0].text, /jeton de session refusé \(CSM mis à jour ou session relancée\) : relancer la session/);
+});
+
+// ---------------------------------------------------------------- bac à sable, S-01 : caractérisation des sessions non partagées
+// Comportement de la 3.126.0 figé avant le chantier : réglages, environnement et arguments d'une session non partagée,
+// entrée des tiers coupée par le réglage friendMessages, livraison deliver() à une session partagée (lib/salons.js).
+const S01_SETTINGS = { memoryEngine: 'native', memoryAI: true, peerMessages: true, statusLine: true, autoCompactWindow: 'model', classicTerminal: true, chromeAll: true, chantier: true, csmTools: true, rtk: true, remoteAll: false, commitSignature: false, spinnerDarija: true, csmTips: true, devTools: true };
+// réglages posés pour le test puis remis tels qu'ils étaient (état partagé de la suite)
+async function s01Settings() {
+  const cur = await api('GET', '/api/settings');
+  const saved = Object.fromEntries(Object.keys(S01_SETTINGS).filter(k => k in cur).map(k => [k, cur[k]]));
+  await api('PUT', '/api/settings', S01_SETTINGS);
+  return () => api('PUT', '/api/settings', saved);
+}
+// fichiers écrits par le faux claude pour une session : réglages (--settings), arguments, environnement
+async function s01Files(id) {
+  const n = await idle(id), dirs = [...new Set([fs.realpathSync(n.cwd), n.cwd])].map(w => path.join(HOME, '.claude', 'projects', w.replace(/[^a-zA-Z0-9]/g, '-'))).filter(d => fs.existsSync(d));
+  const rd = f => JSON.parse(fs.readFileSync(f, 'utf8'));
+  // dernier claude lancé pour cette session : sa conversation n'est pas forcément celle retenue (partagée : adoptée une fois écrite, S-04)
+  const last = dirs.flatMap(d => fs.readdirSync(d).filter(f => f.endsWith('.env.json')).map(f => path.join(d, f))).filter(f => rd(f).CSM_ID === id).sort((x, y) => fs.statSync(y).mtimeMs - fs.statSync(x).mtimeMs)[0];
+  const args = rd(last.replace(/env\.json$/, 'args.json')), settingsFile = args[args.indexOf('--settings') + 1];
+  return { args, env: rd(last), settingsFile, settings: rd(settingsFile) };
+}
+// faux rtk (motif du test RTK) : hook « rtk hook claude » et dossier en tête du PATH
+function s01Rtk() {
+  const dir = path.join(TMP, 's01-rtk'), bin = path.join(dir, process.platform === 'win32' ? 'rtk.cmd' : 'rtk');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(bin, process.platform === 'win32' ? '@echo rtk 9.9.9\r\n' : '#!/bin/sh\necho "rtk 9.9.9"\n', { mode: 0o755 });
+  return { dir, bin };
+}
+
+test('S-01 caractérisation : réglages --settings d’une session non partagée (clés, hooks avec rtk, permissions, env, statusLine, plugins)', { timeout: 120000 }, async () => {
+  const userSettings = path.join(HOME, '.claude', 'settings.json');
+  const ids = [];
+  let savedUser = null, restore = null;
+  try {
+    savedUser = fs.existsSync(userSettings) ? fs.readFileSync(userSettings) : null;
+    if (savedUser) fs.rmSync(userSettings); // pas de statusLine ni de hook rtk de l'utilisateur
+    const { bin } = s01Rtk();
+    ENV.CSM_RTK_BIN = bin;
+    await stopServer(); await startServer();
+    restore = await s01Settings();
+    const A = await api('POST', '/api/sessions', { cwd: WORK, name: 's01-reglages-a' }); ids.push(A.id);
+    const B = await api('POST', '/api/sessions', { cwd: WORK, name: 's01-reglages-b' }); ids.push(B.id);
+    const a = await s01Files(A.id), b = await s01Files(B.id);
+    const st = a.settings;
+    // (a) clés exactes
+    assert.deepEqual(Object.keys(st).sort(), ['attribution', 'crossSessionInbound', 'enabledPlugins', 'env', 'hooks', 'includeCoAuthoredBy', 'language', 'permissions', 'spinnerTipsOverride', 'spinnerVerbs', 'statusLine']);
+    // (b) aucune clé sandbox ; permissions = { allow } seulement
+    assert.ok(!('sandbox' in st), 'pas de clé sandbox');
+    assert.deepEqual(Object.keys(st.permissions), ['allow']);
+    // (c) outils du MCP csm-memoire autorisés d'office (mémoire IA + sessions entre elles + ami)
+    assert.deepEqual(st.permissions.allow, ['savoir', 'chercher', 'details', 'chronologie', 'sessions', 'reveiller', 'ami', 'amis'].map(x => `mcp__csm-memoire__${x}`));
+    // (d) six évènements ; PreToolUse : hook CSM « working » d'abord, rtk en dernier, aucun garde-fou (guard)
+    assert.deepEqual(Object.keys(st.hooks), ['SessionStart', 'UserPromptSubmit', 'PreToolUse', 'Notification', 'Stop', 'SessionEnd']);
+    const pre = st.hooks.PreToolUse;
+    assert.match(pre[0].hooks[0].command, / working$/);
+    assert.equal(pre.at(-1).matcher, 'Bash');
+    assert.equal(pre.at(-1).hooks[0].command, `"${bin.replace(/\\/g, '/')}" hook claude`);
+    assert.ok(!pre.flatMap(g => g.hooks).some(h => h.command.endsWith(' guard')), 'aucun hook guard');
+    // (e) variables de Claude Code
+    assert.deepEqual(st.env, { CLAUDE_CODE_AUTO_COMPACT_WINDOW: '1000000', CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN: '1' });
+    // (f) barre d'état de CSM ; claude-mem coupé (mémoire native)
+    assert.match(st.statusLine.command, /statusline\.js"?$/);
+    assert.equal(st.enabledPlugins['claude-mem@thedotmack'], false);
+    // (g) hors Windows (hooks curl propres à la session) : un même fichier --settings pour deux sessions identiques
+    assert.match(path.basename(a.settingsFile), /^session-settings-[0-9a-f]{10}\.json$/);
+    if (process.platform !== 'win32') assert.equal(a.settingsFile, b.settingsFile);
+  } finally {
+    // chaque étape protégée : une remise en état ratée n'empêche pas les suivantes
+    for (const id of ids) await api('DELETE', `/api/sessions/${id}`).catch(() => { });
+    if (restore) await restore().catch(() => { });
+    try { if (savedUser) fs.writeFileSync(userSettings, savedUser); } catch { }
+    delete ENV.CSM_RTK_BIN;
+    await stopServer().catch(() => { }); await startServer();
+  }
+});
+
+test('S-01 caractérisation : environnement et arguments d’une session non partagée (CLAUDE_ENV_FILE, PATH, coffre, héritage, arguments)', { timeout: 120000 }, async () => {
+  const { dir: rtkDir, bin } = s01Rtk();
+  const tools = path.join(DATA, 'tools'), madeTools = !fs.existsSync(tools);
+  fs.mkdirSync(tools, { recursive: true });
+  const userEnv = path.join(TMP, 's01-user-env.sh');
+  // CSM_SHARE et CLAUDE_ENV_FILE déjà retirés de ENV en tête de fichier (variables d'une session de CSM)
+  const saved = Object.fromEntries(['CLAUDE_ENV_FILE', 'CLAUDECODE', 'CLAUDE_CODE_S01'].map(k => [k, ENV[k]]));
+  let S = null, restore = null, vault = null;
+  try {
+    Object.assign(ENV, { CSM_RTK_BIN: bin, S01_HERITE: 'herite-s01', FAKE_ENV_SHOW: 'S01_HERITE,S01_COFFRE', CLAUDE_ENV_FILE: userEnv, CLAUDECODE: '1', CLAUDE_CODE_S01: 'x' });
+    await stopServer(); await startServer();
+    restore = await s01Settings();
+    vault = await api('POST', '/api/vault', { name: 'S01_COFFRE', kind: 'secret', value: 'valeur-coffre-s01', targets: { env: 'S01_COFFRE' } });
+    const warm = await api('POST', '/api/sessions', { cwd: WORK, name: 's01-avant' }); await idle(warm.id); await sleep(1500); await api('DELETE', `/api/sessions/${warm.id}`); // options de ce Claude Code (--help) lues
+    S = await api('POST', '/api/sessions', { cwd: WORK, name: 's01-env', args: '--model haiku --permission-mode acceptEdits' });
+    const { args, env, settingsFile } = await s01Files(S.id);
+    // variables de CSM
+    assert.equal(env.CSM_ID, S.id);
+    assert.equal(env.CSM_PORT, String(PORT));
+    assert.equal(env.CSM_TOKEN_SET, true, 'jeton propre à la session reçu (valeur jamais notée)');
+    assert.equal(env.COLORTERM, 'truecolor');
+    assert.equal(env.CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN, '1');
+    assert.equal(env.CLAUDE_CODE_DISABLE_REFUSAL_FALLBACK, '1');
+    assert.equal(env.CSM_SHARE, undefined, 'synchro coupée : pas de dossier partagé');
+    assert.equal(env.CSM_VIEW_FILE, undefined, 'session sans type d’extension');
+    // script lu avant chaque commande Bash : celui de CSM ; celui de l'utilisateur gardé à part
+    assert.equal(env.CLAUDE_ENV_FILE, path.join(DATA, 'rtk-env.sh'));
+    assert.equal(env.CSM_USER_ENV_FILE, userEnv);
+    const posix = p => (process.platform === 'win32' ? p.replace(/^([A-Za-z]):/, (_m, d) => '/' + d.toLowerCase()).replace(/\\/g, '/') : p);
+    const body = fs.readFileSync(env.CLAUDE_ENV_FILE, 'utf8');
+    assert.ok(body.includes(`export PATH="${posix(rtkDir)}:$PATH"`), body);
+    assert.ok(body.includes(`case ":$PATH:" in *":${posix(tools)}:"*)`), body);
+    assert.ok(body.includes(`[ -f "${posix(path.join(DATA, 'session-env'))}/$CSM_ID.sh" ]`), body);
+    assert.ok(body.includes('. "$CSM_USER_ENV_FILE"'), body);
+    // PATH : rtk en tête, outils de dev de CSM en fin
+    const p = env.PATH.split(path.delimiter);
+    assert.equal(p[0], rtkDir);
+    assert.equal(p.at(-1), tools);
+    // coffre appliqué, variable héritée du serveur ; identité d'une session Claude jamais propagée
+    assert.deepEqual(env.show, { S01_HERITE: 'herite-s01', S01_COFFRE: 'valeur-coffre-s01' });
+    assert.ok(!env.keys.includes('CLAUDECODE') && !env.keys.includes('CLAUDE_CODE_S01'), 'CLAUDECODE et CLAUDE_CODE_* retirés');
+    assert.ok(env.keys.includes('CSM_TOKEN'), 'jeton dans l’environnement (nom seulement dans env.json)');
+    // arguments : --settings, puis ceux de la session intacts, puis ceux ajoutés à chaque lancement
+    assert.deepEqual(args.slice(0, 6), ['--settings', settingsFile, '--model', 'haiku', '--permission-mode', 'acceptEdits']);
+    assert.deepEqual(args.slice(6), ['--name', 's01-env', '--chrome', '--plugin-dir', path.join(ROOT, 'plugin', 'chantier'), '--plugin-dir', path.join(ROOT, 'plugin', 'kalyxo'), '--mcp-config', path.join(DATA, 'memory', 'mcp.json')]);
+  } finally {
+    // chaque étape protégée : une remise en état ratée n'empêche pas les suivantes
+    if (S) await api('DELETE', `/api/sessions/${S.id}`).catch(() => { });
+    if (vault) await api('DELETE', `/api/vault/${vault.id}`).catch(() => { });
+    if (restore) await restore().catch(() => { });
+    for (const k of ['CSM_RTK_BIN', 'S01_HERITE', 'FAKE_ENV_SHOW']) delete ENV[k];
+    for (const [k, v] of Object.entries(saved)) if (v === undefined) delete ENV[k]; else ENV[k] = v;
+    try { if (madeTools) fs.rmSync(tools, { recursive: true, force: true }); } catch { }
+    await stopServer().catch(() => { }); await startServer();
+  }
+});
+
+// salon entre ce CSM et un second (Karim, motif du test « salons entre utilisateurs ») : sessions d'ici partagées,
+// Karim accepté des deux côtés, sessions partagées reçues chez lui
+async function s01Salon(KEY, sessionIds) {
+  const { encodeCode } = require('../lib/sync');
+  let fake = null, B = null, salon = null, SB = null;
+  // remise en état, chaque étape protégée : salons, session de Karim, réglages, second serveur, faux serveur de synchro
+  const cleanup = async () => {
+    try { for (const x of (await api('GET', '/api/salons')).list) await api('DELETE', `/api/salons/${x.id}`).catch(() => { }); } catch { }
+    if (B && salon) await B.call('DELETE', `/api/salons/${salon.id}`).catch(() => { });
+    if (B && SB) await B.call('DELETE', `/api/sessions/${SB.id}`).catch(() => { });
+    await api('PUT', '/api/settings', { syncCode: '', syncServer: '', friendMessages: false }).catch(() => { });
+    if (B) await Promise.resolve().then(() => B.stop()).catch(() => { });
+    try { fake?.srv.close(); } catch { }
+  };
+  try {
+    fake = await fakeSyncServer([KEY]);
+    B = await secondServer();
+    await api('PUT', '/api/settings', { friendMessages: true, syncCode: encodeCode(fake.url, KEY), syncMachine: 'pc-s01' });
+    await B.call('PUT', '/api/settings', { friendMessages: true });
+    await api('PUT', '/api/salons/identity', { name: 'Alex' });
+    await B.call('PUT', '/api/salons/identity', { name: 'Karim' });
+    salon = await api('POST', '/api/salons', { name: 'S01', sessionIds });
+    SB = (await B.call('POST', '/api/sessions', { cwd: WORK, name: 's01-chez-karim' })).body;
+    const j = await B.call('POST', '/api/salons/join', { code: salon.code, sessionIds: [SB.id] });
+    assert.equal(j.status, 200, j.text);
+    const karimFp = (await B.call('GET', '/api/salons')).body.identity.fp;
+    await waitFor(async () => (await api('GET', '/api/salons')).list.find(x => x.id === salon.id)?.peer?.joined, 15000, 'Karim arrivé');
+    await api('POST', '/api/salons/contacts', { fp: karimFp });
+    await waitFor(async () => (await B.call('GET', '/api/salons')).body.list.find(x => x.id === salon.id)?.peer?.sessions?.length === sessionIds.length, 15000, 'sessions partagées reçues chez Karim');
+  } catch (e) {
+    await cleanup(); // mise en place ratée : second serveur et faux serveur de synchro arrêtés, réglages remis
+    throw e;
+  }
+  const send = (message, session) => B.call('POST', '/api/salons/send', { message, session }, { 'X-CSM-From': SB.id });
+  return { B, SB, salon, send, cleanup };
+}
+
+test('S-01 caractérisation : friendMessages coupé, un tiers ne livre rien et aucune session ne devient partagée (D-14)', { timeout: 180000 }, async () => {
+  const c = await wsClient();
+  const S = await api('POST', '/api/sessions', { cwd: WORK, name: 's01-partagee' });
+  const N = await api('POST', '/api/sessions', { cwd: WORK, name: 's01-non-partagee' });
+  let x = null;
+  try {
+    await idle(S.id); await idle(N.id);
+    x = await s01Salon('s'.repeat(32), [S.id]);
+    const ts = await tokenOf(S.id), tn = await tokenOf(N.id);
+    const SBid = x.SB.id;
+    // contrôle, réglage actif : S partagée (routes des sessions entre elles refusées), N non
+    assert.equal((await req('GET', '/api/peers', undefined, asSession(ts))).status, 403);
+    assert.equal((await req('GET', '/api/peers', undefined, asSession(tn))).status, 200);
+    await api('PUT', '/api/settings', { friendMessages: false });
+    await sleep(2600); // connexions coupées par follow() (toutes les 2 s)
+    // réglage coupé : S n'est plus traitée comme partagée
+    assert.equal((await req('GET', '/api/peers', undefined, asSession(ts))).status, 200);
+    // « Demander de l'aide » : refusé, la session N n'est pas ajoutée au salon
+    const ask = await req('POST', `/api/salons/${x.salon.id}/ask`, { sessionId: N.id, text: 'aide-s01', to: SBid });
+    assert.equal(ask.status, 409, ask.text);
+    assert.deepEqual((await api('GET', '/api/salons')).list.find(y => y.id === x.salon.id).sessionIds, [S.id]);
+    assert.equal((await req('GET', '/api/peers', undefined, asSession(tn))).status, 200, 'N toujours non partagée');
+    // nouveau salon, code reçu, envoi par l'outil ami : refusés
+    assert.equal((await req('POST', '/api/salons', { name: 'x', sessionIds: [N.id] })).status, 409);
+    assert.equal((await req('POST', '/api/salons/join', { code: 'csm-ami:x' })).status, 409);
+    assert.equal((await req('POST', '/api/salons/send', { message: 'x' }, asSession(ts))).status, 403);
+    // message de Karim : jamais livré (ni terminal, ni file), ni à S ni à N
+    const sent = await x.send('bonjour-reglage-coupe', 's01-partagee');
+    assert.equal(sent.status, 200, sent.text); // côté Karim, le message part
+    await sleep(5000);
+    for (const id of [S.id, N.id]) {
+      assert.doesNotMatch(c.out[id] || '', /bonjour-reglage-coupe/);
+      assert.ok(!((await session(id)).queue || []).some(q => q.text.includes('bonjour-reglage-coupe')));
+    }
+  } finally {
+    c.ws.close();
+    if (x) await x.cleanup();
+    for (const y of [S, N]) await api('DELETE', `/api/sessions/${y.id}`).catch(() => { });
+  }
+});
+
+test('S-01 caractérisation : deliver() vers une session partagée — relance au repos, attente pendant un tour, file si réglages à jour', { timeout: 180000 }, async () => {
+  const c = await wsClient();
+  const R = await api('POST', '/api/sessions', { cwd: WORK, name: 's01-repos' });
+  const W = await api('POST', '/api/sessions', { cwd: WORK, name: 's01-travail' });
+  let x = null;
+  const out = id => c.out[id] || '';
+  const queued = async (id, t) => ((await session(id)).queue || []).some(q => q.text.includes(t));
+  const pending = async () => (await api('GET', '/api/salons')).list.find(y => y.id === x.salon.id).pending;
+  const guardFirst = async id => (await s01Files(id)).settings.hooks.PreToolUse[0].hooks[0].command.endsWith(' guard');
+  // processus claude lancés pour une session (~/.fake-pids/<id>-<pid>, test/fake-claude.js) : une relance en ajoute un
+  // (le jeton, lui, reste celui de la session jusqu'au redémarrage du serveur)
+  const pids = id => { try { return fs.readdirSync(path.join(HOME, '.fake-pids')).filter(f => f.startsWith(id + '-')).length; } catch { return 0; } };
+  try {
+    await idle(R.id); await idle(W.id);
+    const r0 = pids(R.id), w0 = pids(W.id);
+    // deux sessions lancées avant d'être partagées : sans garde-fou, donc périmées une fois partagées
+    x = await s01Salon('t'.repeat(32), [R.id, W.id]);
+    assert.equal(await guardFirst(R.id), false);
+    // (a) session au repos et périmée : relancée (nouveau processus, garde-fou en tête), message donné au nouveau processus
+    assert.equal((await x.send('premier-message-s01', 's01-repos')).status, 200);
+    await waitFor(() => pids(R.id) > r0, 60000, '(a) relance');
+    const r1 = pids(R.id);
+    await waitFor(() => out(R.id).includes('premier-message-s01'), 60000, '(a) message livré');
+    assert.ok(out(R.id).indexOf('premier-message-s01') > out(R.id).lastIndexOf('FAUX CLAUDE prêt'), '(a) message après le dernier démarrage');
+    await idle(R.id);
+    assert.equal(await guardFirst(R.id), true, '(a) garde-fou en tête de PreToolUse');
+    assert.equal(pids(R.id), r0 + 1, '(a) une seule relance');
+    // (b) session au travail et périmée : message ni dans le terminal ni dans la file pendant le tour (pending du salon)
+    await api('POST', `/api/sessions/${W.id}/prompt`, { text: 'travail-long-groupe' });
+    await waitFor(async () => (await session(W.id)).status === 'working', 15000, '(b) au travail');
+    assert.equal((await x.send('second-message-s01', 's01-travail')).status, 200);
+    await waitFor(async () => (await pending()) === 1, 30000, '(b) message en attente');
+    assert.equal((await session(W.id)).status, 'working', '(b) toujours au travail');
+    assert.doesNotMatch(out(W.id), /second-message-s01/);
+    assert.equal(await queued(W.id, 'second-message-s01'), false);
+    assert.equal(pids(W.id), w0, '(b) pas de relance pendant le tour');
+    // ordre observé (3.126.0) à la fin du tour
+    const seen = [];
+    await waitFor(async () => {
+      if (!seen.includes('relance') && pids(W.id) > w0) seen.push('relance');
+      if (!seen.includes('message') && out(W.id).includes('second-message-s01')) seen.push('message');
+      return seen.length === 2;
+    }, 60000, '(b) message et relance');
+    // S-05 (D-7) : relancée avec ses garde-fous d'abord, message ensuite (en 3.126.0, il partait à l'ancien processus)
+    assert.deepEqual(seen, ['relance', 'message']);
+    await idle(W.id);
+    assert.ok(out(W.id).indexOf('second-message-s01') > out(W.id).lastIndexOf('FAUX CLAUDE prêt'), '(b) message après le dernier démarrage');
+    assert.equal(out(W.id).split('second-message-s01').length - 1, 1, '(b) livré une seule fois');
+    assert.equal(pids(W.id), w0 + 1, '(b) une seule relance');
+    assert.equal(await pending(), 0);
+    assert.equal(await guardFirst(W.id), true, '(b) garde-fou en tête');
+    // (c) réglages à jour (R relancée en (a)) : message mis dans la file pendant le tour, traité à la fin, aucune relance
+    await api('POST', `/api/sessions/${R.id}/prompt`, { text: 'travail-long-groupe' });
+    await waitFor(async () => (await session(R.id)).status === 'working', 15000, '(c) au travail');
+    assert.equal((await x.send('troisieme-message-s01', 's01-repos')).status, 200);
+    await waitFor(() => queued(R.id, 'troisieme-message-s01'), 30000, '(c) message dans la file');
+    assert.equal((await session(R.id)).status, 'working');
+    assert.doesNotMatch(out(R.id), /troisieme-message-s01/);
+    assert.equal(await pending(), 0);
+    await waitFor(() => out(R.id).includes('troisieme-message-s01'), 60000, '(c) traité en fin de tour');
+    await idle(R.id);
+    await sleep(1500); // au-delà de la relance différée (800 ms)
+    assert.equal(pids(R.id), r1, '(c) aucune relance');
+  } finally {
+    c.ws.close();
+    if (x) await x.cleanup();
+    for (const y of [R, W]) await api('DELETE', `/api/sessions/${y.id}`).catch(() => { });
+  }
+});
+
+// ---------------------------------------------------------------- bac à sable, S-03 : lancement des sessions partagées
+// Sessions partagées dans un salon (motif S-06, sans contact), puis relancées : leur claude part dans le régime isolé
+// (réglages, environnement et arguments de lib/sandbox.js). Valeurs factices seulement.
+async function s03Share(ids, KEY = 'u'.repeat(32)) {
+  const { encodeCode } = require('../lib/sync');
+  const fake = await fakeSyncServer([KEY]);
+  const cleanup = async () => {
+    try { for (const x of (await api('GET', '/api/salons')).list) await api('DELETE', `/api/salons/${x.id}`).catch(() => { }); } catch { }
+    await api('PUT', '/api/settings', { syncCode: '', syncServer: '', friendMessages: false }).catch(() => { });
+    try { fake.srv.close(); } catch { }
+  };
+  try {
+    await api('PUT', '/api/settings', { friendMessages: true, syncCode: encodeCode(fake.url, KEY), syncMachine: 'pc-s03' });
+    await api('PUT', '/api/salons/identity', { name: 'Alex' });
+    await api('POST', '/api/salons', { name: 'S03', sessionIds: ids });
+  } catch (e) { await cleanup(); throw e; }
+  return { cleanup };
+}
+const s03Restart = id => api('POST', `/api/sessions/${id}/restart`);
+const s03Pids = id => { try { return fs.readdirSync(path.join(HOME, '.fake-pids')).filter(f => f.startsWith(id + '-')).length; } catch { return 0; } };
+// régime prévu d'une session partagée : lu une fois son claude arrêté (lancée, elle montre celui de son lancement)
+const s03Planned = async id => { await api('POST', `/api/sessions/${id}/kill`); await s03Exited(id); return (await session(id)).isolation; };
+const s03Exited = id => waitFor(async () => { const s = await session(id); return s && s.status === 'exited' && !s.alive ? s : null; }, 30000, 'session arrêtée');
+
+test('S-03 réglages : fichier --settings propre à la session partagée, sans rtk, garde-fou en tête, permissions et bac à sable du mode', { timeout: 180000 }, async () => {
+  const userSettings = path.join(HOME, '.claude', 'settings.json');
+  const ids = [];
+  let savedUser = null, restore = null, x = null;
+  try {
+    savedUser = fs.existsSync(userSettings) ? fs.readFileSync(userSettings) : null;
+    if (savedUser) fs.rmSync(userSettings);
+    const { bin } = s01Rtk();
+    ENV.CSM_RTK_BIN = bin;
+    await stopServer(); await startServer();
+    restore = await s01Settings();
+    const A = await api('POST', '/api/sessions', { cwd: WORK, name: 's03-reglages-a' }); ids.push(A.id);
+    const B = await api('POST', '/api/sessions', { cwd: WORK, name: 's03-reglages-b' }); ids.push(B.id);
+    const N = await api('POST', '/api/sessions', { cwd: WORK, name: 's03-reglages-n' }); ids.push(N.id);
+    for (const id of ids) await idle(id);
+    x = await s03Share([A.id, B.id]);
+    await s03Restart(A.id); await s03Restart(B.id);
+    const a = await s01Files(A.id), b = await s01Files(B.id), n = await s01Files(N.id);
+    // fichier propre à chaque session partagée (M8), distinct de celui d'une session non partagée aux mêmes réglages
+    assert.match(path.basename(a.settingsFile), new RegExp(`^session-settings-${A.id}-[0-9a-f]{10}\\.json$`));
+    assert.match(path.basename(b.settingsFile), new RegExp(`^session-settings-${B.id}-[0-9a-f]{10}\\.json$`));
+    assert.notEqual(a.settingsFile, n.settingsFile);
+    if (process.platform !== 'win32') assert.equal(fs.statSync(a.settingsFile).mode & 0o777, 0o600);
+    // hooks : garde-fou en tête, aucun hook rtk
+    const pre = a.settings.hooks.PreToolUse;
+    assert.ok(pre[0].hooks[0].command.endsWith(' guard'), 'garde-fou en tête');
+    assert.ok(!pre.flatMap(g => g.hooks).some(h => /hook claude/.test(h.command)), 'aucun hook rtk');
+    // permissions : outils de collaboration + bloc du mode
+    const p = a.settings.permissions, rule = require('../lib/sandbox').ruleAbs(DATA);
+    assert.deepEqual(p.allow, ['mcp__csm-memoire__ami', 'mcp__csm-memoire__amis']);
+    assert.equal(p.defaultMode, 'default');
+    assert.equal(p.disableBypassPermissionsMode, 'disable');
+    assert.equal(p.disableAutoMode, 'disable');
+    assert.equal(p.blockReadsOutsideWorkingDirectories, true);
+    assert.ok(p.deny.includes(`Read(${rule}/**)`) && p.deny.includes(`Edit(${rule}/**)`), 'DATA refusé');
+    const view = await session(A.id);
+    assert.ok(['sandbox', 'confirm'].includes(view.isolation), view.isolation);
+    if (process.platform === 'darwin') assert.equal(view.isolation, 'sandbox', 'macOS + Claude Code récent : bac à sable');
+    if (process.platform === 'win32') assert.equal(view.isolation, 'confirm');
+    if (view.isolation === 'sandbox') {
+      assert.equal(a.settings.sandbox.enabled, true);
+      assert.equal(a.settings.sandbox.failIfUnavailable, true);
+      assert.deepEqual(p.ask, ['WebFetch']);
+    } else {
+      assert.ok(!('sandbox' in a.settings));
+      assert.deepEqual(p.ask, ['Bash', 'PowerShell', 'WebFetch']);
+    }
+    // session non partagée : inchangée (fichier commun, rtk, pas de bac à sable)
+    assert.match(path.basename(n.settingsFile), /^session-settings-[0-9a-f]{10}\.json$/);
+    assert.ok(!('sandbox' in n.settings));
+    assert.deepEqual(Object.keys(n.settings.permissions), ['allow']);
+    assert.equal(n.settings.hooks.PreToolUse.at(-1).hooks[0].command, `"${bin.replace(/\\/g, '/')}" hook claude`);
+  } finally {
+    if (x) await x.cleanup();
+    for (const id of ids) await api('DELETE', `/api/sessions/${id}`).catch(() => { });
+    if (restore) await restore().catch(() => { });
+    try { if (savedUser) fs.writeFileSync(userSettings, savedUser); } catch { }
+    delete ENV.CSM_RTK_BIN;
+    await stopServer().catch(() => { }); await startServer();
+  }
+});
+
+test('S-03 environnement et arguments : liste blanche, caches propres, aucun secret ; arguments nettoyés + options de CSM', { timeout: 180000 }, async () => {
+  const { dir: rtkDir, bin } = s01Rtk();
+  const tools = path.join(DATA, 'tools'), madeTools = !fs.existsSync(tools);
+  fs.mkdirSync(tools, { recursive: true });
+  const userEnv = path.join(TMP, 's03-user-env.sh');
+  const fakeVars = { CSM_RTK_BIN: bin, GH_TOKEN: 'factice-gh-s03', AWS_SECRET_ACCESS_KEY: 'factice-aws-s03', CLAUDE_CODE_OAUTH_TOKEN: 'factice-oauth-s03', CLAUDE_ENV_FILE: userEnv, CLAUDECODE: '1', CLAUDE_CODE_S03: 'x' };
+  let S = null, restore = null, vault = null, x = null;
+  try {
+    Object.assign(ENV, fakeVars);
+    await stopServer(); await startServer();
+    restore = await s01Settings();
+    vault = await api('POST', '/api/vault', { name: 'S03_COFFRE', kind: 'secret', value: 'valeur-coffre-s03', targets: { env: 'S03_COFFRE' } });
+    S = await api('POST', '/api/sessions', { cwd: WORK, name: 's03-env', args: '--model haiku --permission-mode bypassPermissions --dangerously-skip-permissions --mcp-config /tmp/x.json --plugin-dir /tmp/p --settings /tmp/s.json --chrome --verbose' });
+    const sid = (await idle(S.id)).claudeSessionId;
+    // un tour d'abord : conversation écrite, la relance la reprend (--resume)
+    await api('POST', `/api/sessions/${S.id}/prompt`, { text: 'bonjour-s03' });
+    await waitFor(() => [fs.realpathSync(WORK), WORK].some(w => fs.existsSync(path.join(HOME, '.claude', 'projects', w.replace(/[^a-zA-Z0-9]/g, '-'), `${sid}.jsonl`))), 15000, 'conversation écrite');
+    await idle(S.id);
+    x = await s03Share([S.id]);
+    await s03Restart(S.id);
+    const { args, env, settingsFile } = await s01Files(S.id);
+    // clés : liste blanche de lib/sandbox.js + variables de CSM, caches, couleurs et constantes de CSM
+    // (PWD : ajouté par node-pty, dossier de travail ; __CF_USER_TEXT_ENCODING : ajouté par macOS dans tout processus node,
+    // même lancé avec un environnement vide)
+    const { ENV_ALLOW } = require('../lib/sandbox');
+    const extra = new Set(['CSM_ID', 'CSM_PORT', 'CSM_TOKEN', 'CSM_MCP_COLLAB', 'XDG_CACHE_HOME', 'NPM_CONFIG_CACHE', 'COLORTERM', 'TERM', 'CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN', 'CLAUDE_CODE_DISABLE_REFUSAL_FALLBACK', 'PWD', '__CF_USER_TEXT_ENCODING']);
+    for (const k of env.keys) assert.ok(ENV_ALLOW.has(k.toUpperCase()) || extra.has(k.toUpperCase()) || /^(LC_|ANTHROPIC_)/i.test(k), `variable hors liste blanche : ${k}`);
+    for (const k of ['GH_TOKEN', 'AWS_SECRET_ACCESS_KEY', 'CLAUDE_CODE_OAUTH_TOKEN', 'S03_COFFRE', 'CLAUDE_ENV_FILE', 'CSM_USER_ENV_FILE', 'CSM_SHARE', 'CSM_VIEW_FILE', 'CSM_DATA', 'CLAUDECODE', 'CLAUDE_CODE_S03', 'CLAUDE_MEM_DATA_DIR', 'CLAUDE_MEM_WORKER_PORT']) {
+      assert.ok(!env.keys.includes(k), `${k} absent`);
+    }
+    assert.equal(env.CSM_ID, S.id);
+    assert.equal(env.CSM_PORT, String(PORT));
+    assert.equal(env.CSM_TOKEN_SET, true);
+    assert.equal(env.CSM_MCP_COLLAB, '1');
+    assert.equal(env.CLAUDE_CODE_DISABLE_REFUSAL_FALLBACK, '1');
+    assert.equal(env.CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN, '1');
+    const cacheRoot = path.join(os.tmpdir(), `csm-collab-${S.id}`);
+    assert.equal(env.XDG_CACHE_HOME, path.join(cacheRoot, 'cache'));
+    assert.equal(env.npm_config_cache, path.join(cacheRoot, 'cache', 'npm'));
+    assert.ok(fs.statSync(env.XDG_CACHE_HOME).isDirectory(), 'cache créé');
+    if (process.platform !== 'win32') for (const d of [cacheRoot, env.XDG_CACHE_HOME]) assert.equal(fs.statSync(d).mode & 0o777, 0o700, d);
+    // PATH : ni DATA ni dessous (outils de dev), ni rtk
+    for (const d of env.PATH.split(path.delimiter).filter(Boolean)) {
+      assert.ok(!path.resolve(d).startsWith(path.resolve(DATA)), `PATH sous DATA : ${d}`);
+      assert.notEqual(path.resolve(d), path.resolve(rtkDir));
+    }
+    // arguments : options permises de la session, puis celles de CSM (sans --chrome), puis l'isolation des réglages et des MCP
+    assert.equal((await session(S.id)).claudeSessionId, sid);
+    assert.deepEqual(args, ['--settings', settingsFile, '--model', 'haiku', '--verbose', '--resume', sid, '--name', 's03-env',
+      '--plugin-dir', path.join(ROOT, 'plugin', 'chantier'), '--plugin-dir', path.join(ROOT, 'plugin', 'kalyxo'),
+      '--mcp-config', path.join(DATA, 'memory', 'mcp-collab.json'), '--setting-sources', '', '--strict-mcp-config']);
+    // dossier de cache supprimé avec la session
+    await api('DELETE', `/api/sessions/${S.id}`); S = null;
+    await waitFor(() => !fs.existsSync(cacheRoot), 10000, 'cache supprimé');
+  } finally {
+    if (x) await x.cleanup();
+    if (S) await api('DELETE', `/api/sessions/${S.id}`).catch(() => { });
+    if (vault) await api('DELETE', `/api/vault/${vault.id}`).catch(() => { });
+    if (restore) await restore().catch(() => { });
+    for (const k of Object.keys(fakeVars)) delete ENV[k];
+    try { if (madeTools) fs.rmSync(tools, { recursive: true, force: true }); } catch { }
+    await stopServer().catch(() => { }); await startServer();
+  }
+});
+
+test('S-03 vue publique et mode confirm : isolation pour une session partagée seulement ; Claude Code 2.1.100 → confirm expliqué dans le terminal', { timeout: 180000 }, async () => {
+  const pkg = path.join(TMP, 's03-npm', 'node_modules', '@anthropic-ai', 'claude-code');
+  fs.mkdirSync(pkg, { recursive: true });
+  fs.writeFileSync(path.join(pkg, 'cli.js'), `require(${JSON.stringify(path.join(__dirname, 'fake-claude.js'))});\n`);
+  fs.writeFileSync(path.join(pkg, 'package.json'), JSON.stringify({ name: '@anthropic-ai/claude-code', version: '2.1.100' }));
+  const savedArgs = ENV.CSM_CLAUDE_ARGS;
+  let S = null, N = null, x = null, c = null;
+  try {
+    // serveur habituel : mode du fichier de réglages = mode exposé
+    S = await api('POST', '/api/sessions', { cwd: WORK, name: 's03-vue' });
+    N = await api('POST', '/api/sessions', { cwd: WORK, name: 's03-vue-seule' });
+    await idle(S.id); await idle(N.id);
+    assert.equal((await session(S.id)).isolation, undefined, 'pas encore partagée : pas de champ');
+    x = await s03Share([S.id]);
+    assert.equal((await session(S.id)).isolation, 'none', 'lancée seule puis partagée : sans isolation jusqu’à sa relance (revue S-03, SEC-3)');
+    const before = await s03Planned(S.id);
+    assert.ok(['sandbox', 'confirm'].includes(before), 'partagée, arrêtée : mode qu’elle aura');
+    await s03Restart(S.id);
+    const f = await s01Files(S.id);
+    const v = await session(S.id);
+    assert.equal(v.isolation, before);
+    assert.equal(v.isolation === 'sandbox', !!f.settings.sandbox, 'mode exposé = mode du fichier');
+    assert.equal(Object.hasOwn(await session(N.id), 'isolation'), false, 'session non partagée : aucun champ');
+    await x.cleanup(); x = null;
+    for (const y of [S, N]) await api('DELETE', `/api/sessions/${y.id}`).catch(() => { });
+    S = N = null;
+    // Claude Code 2.1.100 (avant le bac à sable complet) : mode confirm, expliqué dans le terminal
+    ENV.CSM_CLAUDE_ARGS = `"${path.join(pkg, 'cli.js')}"`;
+    await stopServer(); await startServer();
+    S = await api('POST', '/api/sessions', { cwd: WORK, name: 's03-confirm' });
+    await idle(S.id);
+    x = await s03Share([S.id]);
+    assert.equal(await s03Planned(S.id), 'confirm');
+    c = await wsClient();
+    await s03Restart(S.id);
+    const g = await s01Files(S.id);
+    assert.equal((await session(S.id)).isolation, 'confirm');
+    assert.ok(!('sandbox' in g.settings));
+    assert.deepEqual(g.settings.permissions.ask, ['Bash', 'PowerShell', 'WebFetch']);
+    await waitFor(() => /\[Kalyxo\] Session partagée : bac à sable indisponible \([^)]*2\.1\.100[^)]*\)\. Chaque commande \(Bash, PowerShell\) et chaque accès web te seront demandés ; modes bypass et auto désactivés\./.test(stripAnsiT(c.out[S.id] || '')), 10000, 'message du mode confirm');
+  } finally {
+    c?.ws.close();
+    if (x) await x.cleanup();
+    for (const y of [S, N]) if (y) await api('DELETE', `/api/sessions/${y.id}`).catch(() => { });
+    ENV.CSM_CLAUDE_ARGS = savedArgs;
+    await stopServer().catch(() => { }); await startServer();
+  }
+});
+const stripAnsiT = t => require('../lib/ansi').stripAnsi(t);
+
+test('S-03 bac à sable qui ne démarre pas : session arrêtée, sortie de Claude Code visible, aucun repli', { timeout: 120000, skip: process.platform === 'win32' }, async (t) => {
+  const marker = path.join(HOME, '.fake-sandbox-fail'), attempts = path.join(HOME, '.fake-sandbox-attempts.jsonl');
+  let S = null, x = null, c = null;
+  try {
+    S = await api('POST', '/api/sessions', { cwd: WORK, name: 's03-echec' });
+    await idle(S.id);
+    x = await s03Share([S.id]);
+    if (await s03Planned(S.id) !== 'sandbox') { t.skip('bac à sable indisponible ici (mode confirm)'); return; }
+    fs.writeFileSync(marker, '');
+    c = await wsClient();
+    await s03Restart(S.id);
+    const s = await s03Exited(S.id);
+    const out = stripAnsiT(c.out[S.id] || '');
+    assert.match(out, /Error: sandbox unavailable/, 'sortie de Claude Code visible');
+    assert.match(out, /\[Kalyxo\] Le bac à sable n'a pas pu démarrer : session arrêtée, sans repli hors du bac à sable/);
+    assert.equal(s.isolation, 'sandbox');
+    await sleep(4000);
+    const tries = fs.readFileSync(attempts, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)).filter(a => a.csm === S.id);
+    assert.equal(tries.length, 1, 'une seule tentative, aucun repli');
+    assert.equal((await session(S.id)).status, 'exited');
+  } finally {
+    fs.rmSync(marker, { force: true });
+    c?.ws.close();
+    if (x) await x.cleanup();
+    if (S) await api('DELETE', `/api/sessions/${S.id}`).catch(() => { });
+  }
+});
+
+test('S-03 projet trop large : session partagée au dossier personnel arrêtée avec un message, aucun claude ; non partagée inchangée', { timeout: 120000 }, async () => {
+  let S = null, N = null, x = null, c = null;
+  try {
+    S = await api('POST', '/api/sessions', { cwd: HOME, name: 's03-large' });
+    N = await api('POST', '/api/sessions', { cwd: HOME, name: 's03-large-seule' });
+    await idle(S.id); await idle(N.id);
+    x = await s03Share([S.id]);
+    const p0 = s03Pids(S.id);
+    c = await wsClient();
+    await s03Restart(S.id);
+    const s = await s03Exited(S.id);
+    assert.equal(s.message, 'dossier trop large pour le partage');
+    assert.match(stripAnsiT(c.out[S.id] || ''), /\[Kalyxo\] Dossier trop large pour une session partagée/);
+    await sleep(2000);
+    assert.equal(s03Pids(S.id), p0, 'aucun claude lancé');
+    assert.equal((await session(S.id)).status, 'exited');
+    const n = await session(N.id);
+    assert.equal(n.alive, true, 'session non partagée au dossier personnel : lancée comme avant');
+  } finally {
+    c?.ws.close();
+    if (x) await x.cleanup();
+    for (const y of [S, N]) if (y) await api('DELETE', `/api/sessions/${y.id}`).catch(() => { });
+  }
+});
+
+test('S-03 worktree : le dossier git commun réel est ouvert en lecture', { timeout: 120000, skip: process.platform === 'win32' }, async (t) => {
+  const repo = path.join(TMP, 's03-repo'), wt = path.join(TMP, 's03-wt');
+  const git = (cwd, ...a) => execFileSync('git', a, { cwd, env: ENV, stdio: 'pipe' });
+  fs.mkdirSync(repo, { recursive: true });
+  git(repo, 'init', '-q'); fs.writeFileSync(path.join(repo, 'a.txt'), 'a'); git(repo, 'add', '.'); git(repo, 'commit', '-qm', 'a');
+  git(repo, 'worktree', 'add', '-q', wt, '-b', 's03');
+  let S = null, x = null;
+  try {
+    S = await api('POST', '/api/sessions', { cwd: wt, name: 's03-worktree' });
+    await idle(S.id);
+    x = await s03Share([S.id]);
+    if (await s03Planned(S.id) !== 'sandbox') { t.skip('bac à sable indisponible ici (mode confirm)'); return; }
+    await s03Restart(S.id);
+    const { settings } = await s01Files(S.id);
+    const common = fs.realpathSync(path.join(repo, '.git'));
+    const allow = settings.sandbox.filesystem.allowRead.map(p => { try { return fs.realpathSync(p); } catch { return p; } });
+    assert.ok(allow.includes(common), `allowRead : ${JSON.stringify(settings.sandbox.filesystem.allowRead)}`);
+  } finally {
+    if (x) await x.cleanup();
+    if (S) await api('DELETE', `/api/sessions/${S.id}`).catch(() => { });
+  }
+});
+
+// ---------------------------------------------------------------- bac à sable, S-03 : corrections de la revue sécurité
+// marqueurs du faux claude (test/fake-claude.js) : aide sans options d'isolation, aide lente, journal des appels
+const S03_NOISO = path.join(HOME, '.fake-no-isolation-flags'), S03_DELAY = path.join(HOME, '.fake-help-delay'), S03_HELPLOG = path.join(HOME, '.fake-help.log');
+const s03HelpCalls = () => { try { return fs.readFileSync(S03_HELPLOG, 'utf8').split('\n').filter(Boolean).length; } catch { return 0; } };
+const s03Markers = () => { for (const f of [S03_NOISO, S03_DELAY]) fs.rmSync(f, { force: true }); };
+
+test('revue S-03 SEC-1 : Claude Code sans --setting-sources / --strict-mcp-config → aide relue une fois, session partagée arrêtée, aucun claude ; non partagée inchangée', { timeout: 180000 }, async () => {
+  let S = null, N = null, x = null, c = null;
+  try {
+    fs.writeFileSync(S03_NOISO, '');
+    await stopServer(); await startServer();
+    S = await api('POST', '/api/sessions', { cwd: WORK, name: 'sec1-partagee' });
+    N = await api('POST', '/api/sessions', { cwd: WORK, name: 'sec1-seule' });
+    await idle(S.id); await idle(N.id);
+    x = await s03Share([S.id]);
+    c = await wsClient();
+    const h0 = s03HelpCalls(), p0 = s03Pids(S.id);
+    await s03Restart(S.id);
+    const s = await s03Exited(S.id);
+    assert.equal(s.message, "options d'isolation non confirmées");
+    assert.match(stripAnsiT(c.out[S.id] || ''), /\[Kalyxo\] Options d'isolation non confirmées/);
+    assert.equal(s03HelpCalls() - h0, 1, 'aide relue une fois');
+    await sleep(2000);
+    assert.equal(s03Pids(S.id), p0, 'aucun claude lancé');
+    assert.equal((await session(S.id)).status, 'exited');
+    // session non partagée : lancée comme avant, sans ces options
+    await s03Restart(N.id);
+    const n = await s01Files(N.id);
+    assert.ok(!n.args.includes('--setting-sources') && !n.args.includes('--strict-mcp-config'));
+  } finally {
+    s03Markers();
+    c?.ws.close();
+    if (x) await x.cleanup();
+    for (const y of [S, N]) if (y) await api('DELETE', `/api/sessions/${y.id}`).catch(() => { });
+    await stopServer().catch(() => { }); await startServer();
+  }
+});
+
+test('revue S-03 SEC-2 : réglages utilisateur exclus (--setting-sources vide), plugins utilisateur forcés à false, env utilisateur neutralisé', { timeout: 180000 }, async () => {
+  const userSettings = path.join(HOME, '.claude', 'settings.json');
+  let savedUser = null, S = null, N = null, x = null;
+  try {
+    savedUser = fs.existsSync(userSettings) ? fs.readFileSync(userSettings) : null;
+    fs.mkdirSync(path.dirname(userSettings), { recursive: true });
+    fs.writeFileSync(userSettings, JSON.stringify({
+      enabledPlugins: { 'outil@marche': true, 'eteint@marche': false, 'claude-mem@thedotmack': true },
+      env: { SEC2_USER_VAR: 'factice-sec2', PATH: '/factice/sec2', CLAUDE_CODE_AUTO_COMPACT_WINDOW: '1' },
+    }));
+    S = await api('POST', '/api/sessions', { cwd: WORK, name: 'sec2-partagee' });
+    N = await api('POST', '/api/sessions', { cwd: WORK, name: 'sec2-seule' });
+    await idle(S.id); await idle(N.id);
+    x = await s03Share([S.id]);
+    await s03Restart(S.id);
+    const { args, env, settings } = await s01Files(S.id);
+    const i = args.indexOf('--setting-sources');
+    assert.ok(i > 0, '--setting-sources présent');
+    assert.equal(args[i + 1], '', 'aucune source de réglages (ni user, ni project, ni local)');
+    assert.ok(args.includes('--strict-mcp-config'));
+    assert.deepEqual(settings.enabledPlugins, { 'claude-mem@thedotmack': false, 'outil@marche': false, 'eteint@marche': false });
+    assert.equal(settings.env.SEC2_USER_VAR, '', 'variable utilisateur neutralisée');
+    assert.ok(!('PATH' in settings.env), 'PATH fourni par la session : rien de recopié'); assert.ok(env.PATH && env.PATH !== '/factice/sec2');
+    assert.notEqual(settings.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW, '1', 'valeur de CSM gardée');
+    // session non partagée : inchangée
+    const n = await s01Files(N.id);
+    assert.ok(!('SEC2_USER_VAR' in (n.settings.env || {})));
+    assert.equal(n.settings.enabledPlugins['outil@marche'], undefined);
+  } finally {
+    if (x) await x.cleanup();
+    for (const y of [S, N]) if (y) await api('DELETE', `/api/sessions/${y.id}`).catch(() => { });
+    try { if (savedUser) fs.writeFileSync(userSettings, savedUser); else fs.rmSync(userSettings, { force: true }); } catch { }
+  }
+});
+
+test('revue S-03 SEC-3 : session lancée seule puis partagée → isolation « none » jusqu’à sa relance', { timeout: 120000 }, async () => {
+  let S = null, x = null;
+  try {
+    S = await api('POST', '/api/sessions', { cwd: WORK, name: 'sec3' });
+    await idle(S.id);
+    x = await s03Share([S.id]);
+    const v = await session(S.id);
+    assert.equal(v.alive, true);
+    assert.equal(v.isolation, 'none', 'lancée sans isolation : à relancer');
+    await s03Restart(S.id);
+    await s01Files(S.id);
+    assert.ok(['sandbox', 'confirm'].includes((await session(S.id)).isolation));
+  } finally {
+    if (x) await x.cleanup();
+    if (S) await api('DELETE', `/api/sessions/${S.id}`).catch(() => { });
+  }
+});
+
+test('revue S-03 SEC-4 : dossier de cache préexistant en lien symbolique → session partagée non lancée, cible intacte', { timeout: 120000, skip: process.platform === 'win32' }, async () => {
+  const evil = path.join(TMP, 'sec4-cible');
+  let S = null, x = null, root = null;
+  try {
+    fs.mkdirSync(evil, { recursive: true });
+    S = await api('POST', '/api/sessions', { cwd: WORK, name: 'sec4' });
+    await idle(S.id);
+    root = path.join(os.tmpdir(), `csm-collab-${S.id}`);
+    fs.rmSync(root, { recursive: true, force: true });
+    fs.symlinkSync(evil, root);
+    x = await s03Share([S.id]);
+    const p0 = s03Pids(S.id);
+    await s03Restart(S.id);
+    const s = await s03Exited(S.id);
+    assert.equal(s.message, 'cache de la session partagée invalide');
+    await sleep(2000);
+    assert.equal(s03Pids(S.id), p0, 'aucun claude lancé');
+    assert.deepEqual(fs.readdirSync(evil), [], 'rien créé dans la cible du lien');
+    // dossier réel, mais « cache » en lien : refusé aussi
+    fs.unlinkSync(root);
+    fs.mkdirSync(root, { mode: 0o700 });
+    fs.symlinkSync(evil, path.join(root, 'cache'));
+    await s03Restart(S.id);
+    assert.equal((await s03Exited(S.id)).message, 'cache de la session partagée invalide');
+    assert.deepEqual(fs.readdirSync(evil), []);
+  } finally {
+    if (x) await x.cleanup();
+    if (S) await api('DELETE', `/api/sessions/${S.id}`).catch(() => { });
+    try { if (root && fs.lstatSync(root).isSymbolicLink()) fs.unlinkSync(root); } catch { }
+    try { if (root) fs.rmSync(root, { recursive: true, force: true }); } catch { }
+  }
+});
+
+// dossier trop large vers lequel le lien du projet bascule : la racine (le dossier personnel des tests passe par un lien
+// sous macOS, /var → /private/var, que projectTooWide ne résout pas côté dossier personnel : signalé dans le rendu)
+const S03_WIDE = path.parse(TMP).root;
+// SEC-5 : préparation lente (aide relue lentement, voir SEC-1) pendant laquelle le lien du projet change de cible
+async function s03SlowPrep(fn) {
+  const real = path.join(TMP, 'sec5-projet'), link = path.join(TMP, 'sec5-lien');
+  fs.mkdirSync(real, { recursive: true });
+  const unlink = () => { try { fs.unlinkSync(link); } catch { } };
+  unlink();
+  fs.symlinkSync(real, link);
+  let S = null, x = null;
+  try {
+    fs.writeFileSync(S03_NOISO, '');
+    await stopServer(); await startServer();
+    S = await api('POST', '/api/sessions', { cwd: link, name: 'sec5' });
+    await idle(S.id);
+    x = await s03Share([S.id]);
+    fs.rmSync(S03_NOISO); fs.writeFileSync(S03_DELAY, '4000'); // aide relue : lente, puis options présentes
+    await fn({ S, link, real, retarget: to => { unlink(); fs.symlinkSync(to, link); } });
+  } finally {
+    s03Markers();
+    if (x) await x.cleanup();
+    if (S) await api('DELETE', `/api/sessions/${S.id}`).catch(() => { });
+    unlink();
+    await stopServer().catch(() => { }); await startServer();
+  }
+}
+
+test('revue S-03 SEC-5 : projet devenu trop large pendant la préparation → refusé au lancement, aucun claude', { timeout: 180000, skip: process.platform === 'win32' }, async () => {
+  await s03SlowPrep(async ({ S, retarget }) => {
+    const p0 = s03Pids(S.id);
+    await s03Restart(S.id);
+    await sleep(500);
+    retarget(S03_WIDE);
+    const s = await s03Exited(S.id);
+    assert.equal(s.message, 'dossier trop large pour le partage');
+    await sleep(5000);
+    assert.equal(s03Pids(S.id), p0, 'aucun claude lancé');
+    assert.equal((await session(S.id)).status, 'exited');
+  });
+});
+
+test('revue S-03 SEC-5 : relance refusée (dossier trop large) → la préparation précédente est abandonnée', { timeout: 180000, skip: process.platform === 'win32' }, async () => {
+  await s03SlowPrep(async ({ S, real, retarget }) => {
+    const p0 = s03Pids(S.id);
+    await s03Restart(S.id);
+    await sleep(500);
+    retarget(S03_WIDE);
+    await s03Restart(S.id); // refusée : dossier trop large
+    assert.equal((await s03Exited(S.id)).message, 'dossier trop large pour le partage');
+    retarget(real); // le lien revient sur le projet avant la fin de la première préparation
+    await sleep(6000);
+    assert.equal(s03Pids(S.id), p0, 'aucun claude lancé par la préparation abandonnée');
+    assert.equal((await session(S.id)).status, 'exited');
+  });
+});
+
+// ---- S-04 : hooks d'une session partagée (jeton distinct) et conversation protégée
+const s04Raw = (id, ev, tk, body = {}) => fetch(`http://127.0.0.1:${PORT}/api/hook/raw?id=${id}&e=${ev}`, { method: 'POST', headers: { 'X-CSM-Token': tk, 'Content-Type': 'application/json', Host: `127.0.0.1:${PORT}` }, body: JSON.stringify(body) });
+const s04Settings = async id => { const f = await waitFor(() => fs.readdirSync(DATA).filter(x => x.startsWith(`session-settings-${id}-`)).map(x => path.join(DATA, x)).sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs)[0], 20000, 'réglages de la session partagée'); return { file: f, text: fs.readFileSync(f, 'utf8') }; };
+const s04Ready = id => waitFor(async () => { const s = await session(id); return s?.alive && s.status === 'idle' && ['sandbox', 'confirm'].includes(s.isolation) ? s : null; }, 30000, 'session partagée prête');
+test('S-04 hooks d’une session partagée : jeton de l’environnement refusé, jeton de hook accepté ; conversation protégée ; réglages retirés avec elle', { timeout: 180000 }, async () => {
+  const S = await api('POST', '/api/sessions', { cwd: WORK, name: 's04-a' }), N = await api('POST', '/api/sessions', { cwd: WORK, name: 's04-n' }); let x = null, gone = false;
+  try {
+    await idle(S.id); await idle(N.id); const tn = await tokenOf(N.id);
+    x = await s03Share([S.id]); await s03Restart(S.id); await s04Ready(S.id);
+    const { file, text } = await s04Settings(S.id), ts = await tokenOf(S.id), hk = /--csm-hook ([0-9a-f]{64})|X-CSM-Token: ([0-9a-f]{64})/.exec(text).slice(1).find(Boolean), st = JSON.parse(text);
+    assert.notEqual(hk, ts); assert.ok(!text.includes(ts), 'jeton de l’environnement absent des réglages');
+    for (const h of [...Object.values(st.hooks).flat().flatMap(g => g.hooks), ...(st.statusLine ? [st.statusLine] : [])]) assert.ok(h.command.includes(hk), h.command);
+    // critère 1 : les deux routes, et rien d'autre avec le jeton de hook
+    const say = (tk, event, data = {}) => req('POST', '/api/hook', { csm: S.id, event, data }, asSession(tk)), quiet = { notification_type: 'idle_prompt' };
+    const no = await say(ts, 'idle'); assert.equal(no.status, 403, no.text); assert.match(no.body.error, /jeton de hook exigé/); assert.equal((await s04Raw(S.id, 'attention', ts, quiet)).status, 403);
+    assert.equal((await say(hk, 'attention', quiet)).status, 200); assert.equal((await s04Raw(S.id, 'attention', hk, quiet)).status, 200);
+    assert.equal((await say(hk, 'guard', { tool_name: 'mcp__csm-memoire__chercher', tool_input: {} })).body.decision, 'deny');
+    assert.equal((await req('POST', '/api/hook', { csm: N.id, event: 'attention', data: quiet }, asSession(hk))).status, 403, 'hook d’une autre session');
+    assert.equal((await req('GET', '/api/salons/mine', undefined, asSession(ts))).status, 200); assert.equal((await req('GET', '/api/salons/mine', undefined, asSession(hk))).status, 401); assert.equal((await req('GET', '/api/peers', undefined, asSession(hk))).status, 401);
+    // critères 2 et 3 : la conversation ne change que par « start », vers une conversation de ce projet
+    const projects = path.join(HOME, '.claude', 'projects'), own = path.join(projects, fs.realpathSync(WORK).replace(/[^a-zA-Z0-9]/g, '-')), far = path.join(projects, '-ailleurs-s04'), ids = Array.from({ length: 4 }, () => require('crypto').randomUUID());
+    fs.mkdirSync(own, { recursive: true }); fs.mkdirSync(far, { recursive: true }); fs.writeFileSync(path.join(own, ids[0] + '.jsonl'), ''); fs.writeFileSync(path.join(far, ids[1] + '.jsonl'), '');
+    const now = async () => (await session(S.id)).claudeSessionId, before = await now();
+    await say(hk, 'attention', { ...quiet, session_id: ids[0] }); assert.equal(await now(), before, 'autre évènement'); await say(hk, 'start', { source: 'startup', session_id: 'pas-un-uuid' }); assert.equal(await now(), before);
+    await say(hk, 'start', { source: 'startup', session_id: ids[1] }); assert.equal(await now(), before, 'conversation d’un autre projet'); await say(hk, 'attention', { ...quiet, session_id: ids[1] }); assert.equal(await now(), before);
+    await say(hk, 'start', { source: 'startup', session_id: ids[0] }); assert.equal(await now(), ids[0], 'route JSON'); await s04Raw(S.id, 'start', hk, { source: 'startup', session_id: ids[1] }); assert.equal(await now(), ids[0], 'route directe');
+    await s04Raw(S.id, 'start', hk, { source: 'startup', session_id: ids[2] }); assert.equal(await now(), ids[0], 'pas encore écrite : retenue'); fs.writeFileSync(path.join(own, ids[2] + '.jsonl'), '');
+    await say(hk, 'attention', quiet); assert.equal(await now(), ids[2], 'écrite depuis : adoptée');
+    // critère 4 : session non partagée, comme avant
+    await req('POST', '/api/hook', { csm: N.id, event: 'attention', data: { ...quiet, session_id: ids[3] } }, asSession(tn)); assert.equal((await session(N.id)).claudeSessionId, ids[3]);
+    // supprimée : fichier de réglages retiré, jetons refusés
+    await api('DELETE', `/api/sessions/${S.id}`); gone = true; assert.ok(!fs.existsSync(file)); assert.equal((await say(hk, 'attention', quiet)).status, 401); assert.equal((await say(ts, 'attention', quiet)).status, 401);
+  } finally { if (x) await x.cleanup(); for (const y of gone ? [N] : [S, N]) await api('DELETE', `/api/sessions/${y.id}`).catch(() => { }); }
+});
+test('S-04 redémarrage du serveur : anciens jetons de session et de hook refusés, les nouveaux acceptés', { timeout: 180000 }, async () => {
+  const S = await api('POST', '/api/sessions', { cwd: WORK, name: 's04-redem' }); let x = null;
+  try {
+    await idle(S.id); x = await s03Share([S.id]); await s03Restart(S.id); await s04Ready(S.id);
+    const find = async () => /--csm-hook ([0-9a-f]{64})|X-CSM-Token: ([0-9a-f]{64})/.exec((await s04Settings(S.id)).text).slice(1).find(Boolean), hk = await find(), ts = await tokenOf(S.id), body = { csm: S.id, event: 'attention', data: { notification_type: 'idle_prompt' } };
+    await stopServer(); await startServer(); await s04Ready(S.id); const neu = await waitFor(async () => { const k = await find(); return k !== hk ? k : null; }, 20000, 'nouveau jeton de hook');
+    for (const old of [hk, ts]) assert.equal((await req('POST', '/api/hook', body, asSession(old))).status, 401);
+    assert.equal((await req('POST', '/api/hook', body, asSession(neu))).status, 200);
+  } finally { if (x) await x.cleanup(); await api('DELETE', `/api/sessions/${S.id}`).catch(() => { }); }
+});
+
+// ---- S-05 : passage au partage
+test('S-05 contact : message après la relance isolée, sans rien d’avant le partage ; jamais pendant une confirmation ; collaboration coupée, un message validé attend', { timeout: 240000 }, async () => {
+  let c = null, x = null, S = null, vault = null;
+  ENV.FAKE_ENV_SHOW = 'S05_COFFRE'; await stopServer(); await startServer(); c = await wsClient(); const seen = () => c.out[S.id] || '';
+  try {
+    vault = await api('POST', '/api/vault', { name: 'S05_COFFRE', kind: 'secret', value: 'valeur-coffre-s05', targets: { env: 'S05_COFFRE' } });
+    S = await api('POST', '/api/sessions', { cwd: WORK, name: 's05' }); await idle(S.id); assert.equal((await s01Files(S.id)).env.show.S05_COFFRE, 'valeur-coffre-s05', 'contrôle : secret donné avant le partage');
+    x = await s01Salon('v'.repeat(32), [S.id]); const calm = () => waitFor(async () => (await session(S.id)).status === 'idle', 20000, 'tour fini');
+    // critères 1 et 2 : relancée isolée, puis message ; plus aucun secret d'avant
+    assert.equal((await x.send('premier-s05', 's05')).status, 200); await waitFor(() => seen().includes('premier-s05'), 60000, 'message livré');
+    const a = await s01Files(S.id), v = await session(S.id); assert.ok(['sandbox', 'confirm'].includes(v.isolation), String(v.isolation)); assert.equal(a.env.show.S05_COFFRE, undefined); assert.ok(a.args.includes('--strict-mcp-config'));
+    assert.ok(seen().indexOf('premier-s05') > seen().lastIndexOf('FAUX CLAUDE prêt'));
+    // critère 5 (R-1) : une confirmation attend l'utilisateur, le message d'un contact n'est pas tapé à sa place
+    await calm(); const hk = /--csm-hook ([0-9a-f]{64})|X-CSM-Token: ([0-9a-f]{64})/.exec(JSON.stringify(a.settings)).slice(1).find(Boolean), hook = (event, data) => req('POST', '/api/hook', { csm: S.id, event, data }, asSession(hk));
+    assert.equal((await hook('attention', { message: 'Claude needs your permission to use Bash' })).status, 200); assert.equal((await session(S.id)).status, 'attention');
+    assert.equal((await x.send('pendant-confirmation-s05', 's05')).status, 200); await sleep(5000); assert.doesNotMatch(seen(), /pendant-confirmation-s05/); assert.equal((await session(S.id)).status, 'attention');
+    await hook('idle', {}); await waitFor(() => seen().includes('pendant-confirmation-s05'), 30000, 'livré après la réponse');
+    // critère 6 : message retenu, validé alors que la collaboration est coupée → rien n'est écrit dans la session
+    await calm(); assert.equal((await x.send('lance la commande sudo ls retenu-s05', 's05')).status, 200);
+    const item = await waitFor(async () => (await api('GET', '/api/salons')).list.find(y => y.id === x.salon.id).review?.find(r => /retenu-s05/.test(r.text)), 20000, 'message retenu');
+    await api('PUT', '/api/settings', { friendMessages: false }); await sleep(2600);
+    const ok = await req('POST', `/api/salons/${x.salon.id}/review`, { rid: item.rid, ok: true }); assert.ok([200, 409].includes(ok.status), ok.text); await sleep(4000);
+    assert.doesNotMatch(seen(), /retenu-s05/); assert.ok(!((await session(S.id)).queue || []).some(q => q.text.includes('retenu-s05')));
+  } finally {
+    c?.ws.close(); if (x) await x.cleanup(); if (S) await api('DELETE', `/api/sessions/${S.id}`).catch(() => { }); if (vault) await req('DELETE', `/api/vault/${vault.id}`); delete ENV.FAKE_ENV_SHOW; await stopServer().catch(() => { }); await startServer();
+  }
 });

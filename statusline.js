@@ -57,7 +57,8 @@ function quotaOf(p) {
   return { pct, resetAt: r ? r.getTime() : 0, ...(p7 !== undefined ? { seven: { pct: p7, resetAt: r7 ? r7.getTime() : 0 } } : {}) };
 }
 function report(p, cb) {
-  const { CSM_ID, CSM_PORT, CSM_TOKEN } = process.env;
+  const { CSM_ID, CSM_PORT } = process.env, at = process.argv.indexOf('--csm-hook'); // session partagée : jeton de hook
+  const CSM_TOKEN = (at > 0 && process.argv[at + 1]) || process.env.CSM_TOKEN;
   const q = CSM_ID && CSM_PORT && quotaOf(p);
   if (!q) return cb();
   const mark = require('path').join(require('os').tmpdir(), `csm-quota-${CSM_PORT}-${CSM_ID}`);

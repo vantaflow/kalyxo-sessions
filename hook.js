@@ -1,8 +1,9 @@
 'use strict';
 // Hook Claude Code -> Kalyxo Sessions. Ne doit jamais bloquer ni échouer la session.
 const http = require('http');
-const [, , event] = process.argv;
-const { CSM_ID, CSM_PORT, CSM_TOKEN } = process.env;
+// hook.js [--csm-hook <jeton>] <évènement> : une session partagée a son jeton de hook ici, celui de l'environnement est refusé (D-13)
+const argv = process.argv.slice(2), at = argv.indexOf('--csm-hook'), event = argv.at(-1);
+const { CSM_ID, CSM_PORT } = process.env, CSM_TOKEN = at >= 0 && at < argv.length - 2 ? argv[at + 1] : process.env.CSM_TOKEN;
 if (!CSM_ID || !CSM_PORT) process.exit(0);
 
 let input = '';
