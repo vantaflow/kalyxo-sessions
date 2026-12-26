@@ -14,6 +14,7 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; ve
 - Tableau des sessions : « Où en est-on » montre chaque sujet et son étape : en cours, en test, à corriger (avec la raison), à approuver, en ligne.
 
 ### Modifié
+- Au repos, Kalyxo lit et écrit beaucoup moins sur le disque : réglages, état et dossiers de conversations ne sont plus relus en boucle.
 - Téléphone : réglages, usage, nouvelle session, coffre, palette et historique tiennent dans l'écran. Les boutons sont plus grands au doigt.
 - Panneau Modifications, GitHub : la raison de chaque test en échec, les propositions à approuver. Une série annulée ne s'affiche plus comme un échec.
 
