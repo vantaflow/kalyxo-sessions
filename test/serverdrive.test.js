@@ -3,6 +3,9 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const vm = require('node:vm');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
 
 const FILE = require.resolve('../lib/serverdrive');
 function load(compte) {
@@ -35,4 +38,12 @@ test('dans Mon compte : page sans en-tête, hauteur annoncée à cette seule adr
   };
   assert.deepEqual(run(true), { sent: [[{ t: 'kalyxo-fichiers', h: 322 }, 'https://sync.exemple.test']], classes: ['cadre'] });
   assert.deepEqual(run(false), { sent: [], classes: [] });
+});
+test('fichier demandé : trouvé dans le dossier seulement, jamais dehors, ni la corbeille, ni un lien', t => {
+  const D = load(), top = fs.mkdtempSync(path.join(os.tmpdir(), 'fichiers-')), root = path.join(top, 'fichiers'); t.after(() => fs.rmSync(top, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(root, 'Été 1'), { recursive: true }); fs.mkdirSync(path.join(root, '.corbeille')); for (const f of ['../secret', 'a.txt', 'Été 1/b.txt', '.corbeille/c']) fs.writeFileSync(path.join(root, f), 'x');
+  assert.equal(D.resolve(root, 'a.txt'), path.join(root, 'a.txt')); assert.equal(D.resolve(root, 'Été 1/b.txt'), path.join(root, 'Été 1', 'b.txt'));
+  for (const bad of ['', '.', '..', '../secret', 'Été 1/../a.txt', 'Été 1/../../secret', '/etc/passwd', 'a.txt/', 'Été 1', '.corbeille/c', 'a.txt/x', '..\\secret', 'absent', 'a.txt\0']) assert.equal(D.resolve(root, bad), '', JSON.stringify(bad));
+  if (process.platform === 'win32') return;
+  fs.symlinkSync(path.join(top, 'secret'), path.join(root, 'lien')); fs.symlinkSync(top, path.join(root, 'dossier')); for (const bad of ['lien', 'dossier/secret']) assert.equal(D.resolve(root, bad), '', bad);
 });

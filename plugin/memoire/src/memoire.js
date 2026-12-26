@@ -23,12 +23,14 @@ const write = (f, v) => { fs.mkdirSync(path.dirname(f), { recursive: true, mode:
 const real = d => { try { return fs.realpathSync(d); } catch { return path.resolve(d); } };
 const log = (data, text) => { try { const f = path.join(data, 'journal.txt'), old = fs.existsSync(f) ? fs.readFileSync(f, 'utf8').split('\n').slice(-60) : []; fs.writeFileSync(f, [...old, `${new Date().toISOString()} ${String(text).replace(/\s+/g, ' ').slice(0, 300)}`].join('\n'), { mode: 0o600 }); } catch { /* disque plein */ } };
 
+// git par son chemin complet, pris dans les seuls dossiers absolus du PATH : jamais un « git » posé dans le projet ouvert (Windows)
+const GIT = (process.env.PATH || '').split(path.delimiter).filter(d => path.isAbsolute(d)).map(d => path.join(d, process.platform === 'win32' ? 'git.exe' : 'git')).find(f => fs.existsSync(f)) || '';
 // dossier sous une forme commune à tous les ordinateurs : dépôt git s'il y en a un, sinon chemin depuis le dossier personnel
 function projectOf(cwd) {
   const dir = real(cwd), home = real(os.homedir());
   try {
-    const top = execFileSync('git', ['-C', dir, 'rev-parse', '--show-toplevel'], { encoding: 'utf8', timeout: 2000, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] }).trim();
-    let url = ''; try { url = execFileSync('git', ['-C', dir, 'config', '--get', 'remote.origin.url'], { encoding: 'utf8', timeout: 2000, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { /* pas de dépôt distant */ }
+    const top = execFileSync(GIT, ['-C', dir, 'rev-parse', '--show-toplevel'], { encoding: 'utf8', timeout: 2000, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    let url = ''; try { url = execFileSync(GIT, ['-C', dir, 'config', '--get', 'remote.origin.url'], { encoding: 'utf8', timeout: 2000, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { /* pas de dépôt distant */ }
     const name = url.replace(/^\w+:\/\//, '').replace(/^[^@/]*@/, '').replace(/\.git$/, '').replace(':', '/');
     return { root: real(top), name: name || path.basename(top) };
   } catch { /* pas un dépôt */ }

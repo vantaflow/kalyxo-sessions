@@ -61,7 +61,7 @@ async function reason(token, repo, sha) {
 // à annoncer au propriétaire (minuterie, src/index.js) : proposition prête, tests en échec d'une branche du serveur ou du code officiel.
 // key : proposition ou branche, et commit ; annoncé une fois. known(key) évite de demander la raison d'un échec déjà annoncé
 export async function news(env, known) {
-  const repo = env.APPROVE_REPO, token = await access(env), { pulls, drafts } = await list(env), at = /^https:\/\/[\w.-]+$/.test(env.ACCOUNT_URL || '') ? ` ${env.ACCOUNT_URL}/#approuver` : '', out = [];
+  const repo = env.APPROVE_REPO, token = await access(env), { pulls, drafts } = await list(env), at = /^https:\/\/[\w.-]+$/.test(env.ACCOUNT_URL || '') ? ` ${env.ACCOUNT_URL}/?vers=approuver` : '', out = [];
   for (const p of pulls.filter(x => x.state === 'vert')) out.push({ key: `verte ${p.n} ${p.sha}`, text: `Proposition n° ${p.n} à approuver : ${plain(p.title)}. Tests verts.${at}` });
   const main = (await gh(token, 'GET', `/repos/${repo}/git/ref/heads/main`)).object?.sha, red = [...pulls.map(p => ({ ...p, name: p.branch.slice(4) })), ...drafts].filter(x => x.state === 'rouge').map(x => ({ sha: x.sha, what: `Tests en échec pour « ${x.name} »` }));
   if (SHA.test(main || '') && await tests(token, repo, main) === 'rouge') red.push({ sha: main, what: 'Tests en échec pour le code officiel : rien ne sera installé' });

@@ -7,6 +7,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 
+const GIT = process.platform === 'win32' ? 'git' : '/usr/bin/git'; // chemin complet : jamais un autre « git » du PATH
 const APP = ['bin', 'lib', 'public', 'scripts', 'plugin', 'server.js', 'hook.js', 'statusline.js', 'package.json', 'package-lock.json', 'session-server'];
 const PAGE = 'sync-worker/src/account-page.js', KEEP = 5, LATER = 'plus tard';
 const sleep = ms => new Promise(r => { setTimeout(r, ms); });
@@ -31,7 +32,7 @@ async function alive(url, ok) {
 
 function deployer(o) {
   const sh = (cmd, args, opt = {}) => execFileSync(cmd, args, { encoding: 'utf8', maxBuffer: 256e6, timeout: 180e3, ...opt });
-  const depot = path.join(o.state, 'depot.git'), git = (...a) => sh('git', ['-C', depot, ...a]).trim(), stateFile = path.join(o.state, 'etat.json');
+  const depot = path.join(o.state, 'depot.git'), git = (...a) => sh(GIT, ['-C', depot, ...a]).trim(), stateFile = path.join(o.state, 'etat.json');
   const read = () => { try { return JSON.parse(fs.readFileSync(stateFile, 'utf8')); } catch { return {}; } };
   const save = s => { fs.writeFileSync(stateFile + '.tmp', JSON.stringify(s)); fs.renameSync(stateFile + '.tmp', stateFile); };
   const say = (title, text) => { console.log(title, text); try { sh('/usr/local/sbin/csm-dire', [title, '3', 'rocket', text]); } catch { /* alerte facultative */ } };
@@ -57,7 +58,7 @@ function deployer(o) {
     const point = to => { fs.rmSync(link + '.new', { force: true }); fs.symlinkSync(to, link + '.new'); fs.renameSync(link + '.new', link); sh('systemctl', ['restart', 'kalyxo']); };
     if (!fs.existsSync(dir)) {
       const tmp = fs.mkdtempSync(path.join(o.opt, 'versions', '.nouveau-'));
-      fs.writeFileSync(tmp + '.tar', execFileSync('git', ['-C', depot, 'archive', '--format=tar', sha, ...APP], { maxBuffer: 256e6 }));
+      fs.writeFileSync(tmp + '.tar', execFileSync(GIT, ['-C', depot, 'archive', '--format=tar', sha, ...APP], { maxBuffer: 256e6 }));
       sh('tar', ['-xf', tmp + '.tar', '-C', tmp, '--no-same-owner']); fs.rmSync(tmp + '.tar');
       sh('cp', ['-R', path.join(o.opt, old, 'node_modules'), tmp + '/']);
       sh('chown', ['-R', 'root:root', tmp]); sh('chmod', ['-R', 'go-w,a+rX', tmp]);
@@ -87,9 +88,9 @@ function deployer(o) {
   };
   // commit de main à installer, ou '' : rien de neuf, ou historique et auteurs refusés
   function candidate(s) {
-    const sha = sh('git', ['ls-remote', o.source, 'refs/heads/main']).split('\t')[0];
+    const sha = sh(GIT, ['ls-remote', o.source, 'refs/heads/main']).split('\t')[0];
     if (!/^[0-9a-f]{40}$/.test(sha) || sha === s.sha || s.refuse === sha) return '';
-    if (!fs.existsSync(depot)) sh('git', ['init', '-q', '--bare', depot]);
+    if (!fs.existsSync(depot)) sh(GIT, ['init', '-q', '--bare', depot]);
     git('fetch', '-q', '--no-tags', o.source, '+refs/heads/main:refs/heads/main');
     if (git('rev-parse', 'main') !== sha) return '';
     try { git('merge-base', '--is-ancestor', s.sha, sha); } catch { blocked(s, sha, 'l’historique de main a été réécrit'); return ''; }

@@ -776,13 +776,14 @@ var log = (data, text) => {
   } catch {
   }
 };
+var GIT = (process.env.PATH || "").split(path.delimiter).filter((d) => path.isAbsolute(d)).map((d) => path.join(d, process.platform === "win32" ? "git.exe" : "git")).find((f) => fs.existsSync(f)) || "";
 function projectOf(cwd) {
   const dir = real(cwd), home = real(os.homedir());
   try {
-    const top = execFileSync("git", ["-C", dir, "rev-parse", "--show-toplevel"], { encoding: "utf8", timeout: 2e3, windowsHide: true, stdio: ["ignore", "pipe", "ignore"] }).trim();
+    const top = execFileSync(GIT, ["-C", dir, "rev-parse", "--show-toplevel"], { encoding: "utf8", timeout: 2e3, windowsHide: true, stdio: ["ignore", "pipe", "ignore"] }).trim();
     let url = "";
     try {
-      url = execFileSync("git", ["-C", dir, "config", "--get", "remote.origin.url"], { encoding: "utf8", timeout: 2e3, windowsHide: true, stdio: ["ignore", "pipe", "ignore"] }).trim();
+      url = execFileSync(GIT, ["-C", dir, "config", "--get", "remote.origin.url"], { encoding: "utf8", timeout: 2e3, windowsHide: true, stdio: ["ignore", "pipe", "ignore"] }).trim();
     } catch {
     }
     const name = url.replace(/^\w+:\/\//, "").replace(/^[^@/]*@/, "").replace(/\.git$/, "").replace(":", "/");

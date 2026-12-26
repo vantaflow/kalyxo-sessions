@@ -8,6 +8,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { execFileSync } = require('node:child_process');
 
+const GIT = process.platform === 'win32' ? 'git' : '/usr/bin/git'; // chemin complet : jamais un autre « git » du PATH
 const BRANCH = /^vps\/[a-z0-9][a-z0-9-]{0,48}$/;
 const COMMITS_MAX = 100, FILES_MAX = 300, RESULTS_MAX = 50;
 // changés depuis l'ordinateur seulement : ce qui publie, ce qui garde l'entrée, et ces règles elles-mêmes
@@ -46,14 +47,14 @@ async function access({ api, repo, appId, key }) {
 async function run(o) {
   const depot = path.join(o.state, 'depot.git'), file = path.join(o.state, 'resultats.json');
   const git = (...a) => call(process.env, a);
-  const call = (env, a) => execFileSync('git', ['-C', depot, ...a], { env, encoding: 'utf8', maxBuffer: 64e6, timeout: 120e3, stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+  const call = (env, a) => execFileSync(GIT, ['-C', depot, ...a], { env, encoding: 'utf8', maxBuffer: 64e6, timeout: 120e3, stdio: ['ignore', 'pipe', 'pipe'] }).trim();
   // accès donné par l'environnement : jamais dans la commande, l'adresse ni un fichier
   const send = async (...a) => {
     const token = o.access ? await o.access() : '';
     const extra = token ? { GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: `http.${o.target}.extraHeader`, GIT_CONFIG_VALUE_0: `Authorization: Basic ${Buffer.from('x-access-token:' + token).toString('base64')}` } : {};
     return call({ ...process.env, ...extra }, a);
   };
-  if (!fs.existsSync(depot)) execFileSync('git', ['init', '-q', '--bare', depot]);
+  if (!fs.existsSync(depot)) execFileSync(GIT, ['init', '-q', '--bare', depot]);
   let done = {}; try { done = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { /* premier passage */ }
   const seen = git('ls-remote', '--heads', o.inbox, 'refs/heads/vps/*').split('\n').filter(Boolean).map(l => l.split('\t')).map(([sha, ref]) => ({ sha, name: ref.slice('refs/heads/'.length) }));
   const todo = seen.filter(b => done[b.name]?.sha !== b.sha);

@@ -60,7 +60,7 @@ main{max-width:1180px;margin:0 auto;padding:20px}
 .gauge{height:6px;border-radius:9px;background:var(--panel2);margin-top:6px;overflow:hidden}.gauge i{display:block;height:100%;background:var(--acc)}
 .facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:14px 20px;margin:0;padding:16px}.facts div{min-width:0}.facts dt{font-size:12.5px;color:var(--mut)}.facts dd{margin:2px 0 0;font-weight:600}.facts .wide{grid-column:1/-1}.finger{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}.finger .code{overflow-wrap:anywhere;font-size:13px;color:var(--fg)}
 .form{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:14px;align-items:end;padding:16px}.form .inp{height:44px}.form details{grid-column:1/-1}.form summary{cursor:pointer;color:var(--mut);font-weight:600}.form details>div{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px;margin-top:12px}
-.steps{margin:0;padding-left:20px;display:grid;gap:8px}
+.steps{margin:0;padding-left:20px;display:grid;gap:8px}.links{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px}.links a,.links button{display:block;text-align:left;background:transparent;cursor:pointer;font:inherit;padding:12px 14px;border:1px solid var(--line);border-radius:12px;color:inherit;text-decoration:none}.links a:hover,.links button:hover{border-color:var(--acc)}.links small{display:block;color:var(--mut)}.duo{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:18px}.duo .btn{justify-content:center;min-height:42px}
 .empty{padding:22px 16px;color:var(--mut)}
 .skel{height:92px;border-radius:var(--r);background:linear-gradient(90deg,var(--panel) 25%,var(--panel2) 50%,var(--panel) 75%);background-size:200% 100%;animation:sk 1.2s infinite}
 @keyframes sk{to{background-position:-200% 0}}
@@ -120,7 +120,7 @@ dialog{width:calc(100vw - 24px)}
     <button class="btn sm" id="logout">Se déconnecter</button>
   </header>
   <div class="shell">
-  <nav class="side" aria-label="Rubriques"><button type="button" class="nv" data-v="accueil"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-5v-6h-4v6H5a1 1 0 0 1-1-1z"/></svg><span>Accueil</span><i id="nb-accueil" hidden></i></button><button type="button" class="nv" data-v="comptes"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.500"/><path d="M3 20c0-3.500 2.700-6 6-6s6 2.500 6 6M16 5a3.500 3.500 0 0 1 0 6.500M18 14.500c2 .8 3 2.800 3 5.500"/></svg><span>Comptes</span><i id="nb-comptes" hidden></i></button><button type="button" class="nv" data-v="machines"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="12" rx="2"/><path d="M8 21h8M12 17v4"/></svg><span>Machines</span><i id="nb-machines" hidden></i></button><button type="button" class="nv" data-v="invitations"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 8l9 6 9-6"/></svg><span>Invitations</span><i id="nb-invitations" hidden></i></button><button type="button" class="nv" data-v="salons"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg><span>Salons</span><i id="nb-salons" hidden></i></button><button type="button" class="nv" data-v="journal"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14v16H5zM9 9h6M9 13h6"/></svg><span>Journal</span><i id="nb-journal" hidden></i></button><button type="button" class="nv" data-v="entretien"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13"/></svg><span>Entretien</span><i id="nb-entretien" hidden></i></button></nav>
+  <nav class="side" aria-label="Rubriques"><button type="button" class="nv" data-v="accueil"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-5v-6h-4v6H5a1 1 0 0 1-1-1z"/></svg><span>Accueil</span><i id="nb-accueil" hidden></i></button><button type="button" class="nv" id="navPulls" data-v="approuver" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12l5 5L20 6"/></svg><span>À approuver</span><i id="nb-approuver" hidden></i></button><button type="button" class="nv" data-v="comptes"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.500"/><path d="M3 20c0-3.500 2.700-6 6-6s6 2.500 6 6M16 5a3.500 3.500 0 0 1 0 6.500M18 14.500c2 .8 3 2.800 3 5.500"/></svg><span>Comptes</span><i id="nb-comptes" hidden></i></button><button type="button" class="nv" data-v="machines"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="12" rx="2"/><path d="M8 21h8M12 17v4"/></svg><span>Machines</span><i id="nb-machines" hidden></i></button><button type="button" class="nv" data-v="invitations"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 8l9 6 9-6"/></svg><span>Invitations</span><i id="nb-invitations" hidden></i></button><button type="button" class="nv" data-v="salons"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg><span>Salons</span><i id="nb-salons" hidden></i></button><button type="button" class="nv" data-v="journal"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14v16H5zM9 9h6M9 13h6"/></svg><span>Journal</span><i id="nb-journal" hidden></i></button><button type="button" class="nv" data-v="entretien"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13"/></svg><span>Entretien</span><i id="nb-entretien" hidden></i></button><button type="button" class="nv" data-v="raccourcis"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg><span>Raccourcis</span></button></nav>
   <main>
     <div class="view" data-view="accueil">
       <section class="box"><h2>À traiter</h2><div id="todo" aria-live="polite"><div class="empty">Chargement…</div></div></section>
@@ -156,6 +156,14 @@ dialog{width:calc(100vw - 24px)}
     <div class="view" data-view="journal" hidden>
       <div class="bar"><label class="sr" for="qa">Filtrer le journal</label><input class="inp" id="qa" type="search" placeholder="Action, adresse, machine ou compte"><span class="muted small">90 derniers jours</span></div>
       <section class="box"><div id="audit"></div></section><div class="more-b" style="text-align:center"><button class="btn sm" id="auditMore" hidden>Voir plus ancien</button></div>
+    </div>
+    <div class="view" data-view="approuver" hidden>
+      <p class="lead">Ce que les sessions du serveur ont préparé. Rien n’est mis en ligne sans toi.</p>
+      <div id="pulls" class="stack" aria-live="polite"></div>
+    </div>
+    <div class="view" data-view="raccourcis" hidden>
+      <p class="lead">Tes autres pages Kalyxo, à portée de clic.</p>
+      <section class="box"><div class="pad links" id="links"></div></section>
     </div>
     <div class="view" data-view="entretien" hidden>
       <p class="lead">Retrouve les comptes que plus personne n’utilise. Effacer un compte supprime ses données en ligne et son accès : ses machines reçoivent « code refusé ».</p>
@@ -200,8 +208,9 @@ function code() { return cells.map(function (c) { return c.value; }).join(''); }
 if (/^admin\./.test(location.hostname)) document.querySelectorAll('a.back').forEach(function (a) { a.href = 'https://' + location.hostname.slice(6) + '/'; a.textContent = '← Site'; }); // adresse réservée à l'administration
 var preset = (/^#code=(\d{6})$/.exec(location.hash) || [])[1] || '';
 if (VIA_ACCOUNT && /^admin\./.test(location.hostname)) { $('#viaAccount').hidden = false; $('#viaLink').href = 'https://compte.' + location.hostname.slice(6) + '/?vers=admin'; }
-var ticket = (/^#entree=([0-9a-f]{64})(?:&vers=(?:cockpit|dns|invitations))?$/.exec(location.hash) || [])[1] || '', toPage = ticket && (/&vers=(cockpit|dns|invitations)$/.exec(location.hash) || [])[1]; // venu de Mon compte (src/owner-entry.js) : effacé de l'adresse aussitôt
-var first = /^#(accueil|comptes|machines|invitations|salons|journal|entretien)$/.test(location.hash) ? location.hash.slice(1) : toPage === 'invitations' ? toPage : 'accueil';
+var INPAGE = ['invitations', 'approuver'], ticket = (/^#entree=([0-9a-f]{64})(?:&vers=(?:cockpit|dns|invitations|approuver))?$/.exec(location.hash) || [])[1] || '', toPage = ticket && (/&vers=(cockpit|dns|invitations|approuver)$/.exec(location.hash) || [])[1]; // venu de Mon compte (src/owner-entry.js) : effacé de l'adresse aussitôt
+var first = /^#(accueil|comptes|machines|invitations|salons|journal|entretien|approuver|raccourcis)$/.test(location.hash) ? location.hash.slice(1) : INPAGE.indexOf(toPage) >= 0 ? toPage : 'accueil';
+if (first === 'approuver' || first === 'invitations') $('#viaLink').href = $('#viaLink').href.replace(/vers=admin$/, 'vers=' + first);
 var wasPreset = !!preset;
 if (preset || ticket) history.replaceState(null, '', location.pathname + location.search);
 cells.forEach(function (c, i) {
@@ -246,7 +255,7 @@ setInterval(function () {
 async function load() {
   if (loading) return; loading = true;
   
-  try { var j = await api('spaces'); data = j.spaces; meta = j; if (!expires) expires = Date.now() + 30 * 60e3; render(); }
+  try { var j = await api('spaces'); data = j.spaces; meta = j; extras(); if (!expires) expires = Date.now() + 30 * 60e3; render(); }
   catch (x) { if (x.message !== 'session') $('#todo').innerHTML = '<div class="empty">Chargement impossible : ' + esc(x.message) + '</div>'; }
   finally { loading = false; }
 }
@@ -369,14 +378,61 @@ function render() {
   $('#machines').innerHTML = devs.filter(function (x) { return DEV[mFilter].test(x[0], x[1]) && (!qm || (x[0].name + ' ' + x[0].dev + ' ' + titleOf(x[1])).toLowerCase().indexOf(qm) >= 0); }).sort(function (a, b) { return (b[0].seen || 0) - (a[0].seen || 0); }).map(function (x) { return devHtml(x[1], x[0], data.indexOf(x[1]), titleOf(x[1])); }).join('') || '<div class="empty">Aucune machine ne correspond.</div>';
 }
 
+/* ---- à approuver (src/approve.js) ---- */
+var pulls = null, pullsBusy = false;
+function pullsHtml(p) {
+  var STATE = { vert: ['ok', 'Tests verts'], rouge: ['bad', 'Tests rouges'], 'en cours': ['warn', 'Tests en cours'] }, tag = function (s) { var t = STATE[s] || STATE['en cours']; return '<span class="tag ' + t[0] + '">' + t[1] + '</span>'; };
+  var cards = p.pulls.map(function (x) {
+    var first = x.done.length ? x.done[0] : x.title;
+    return '<section class="box"><h2><span class="grow">' + esc(first) + '</span>' + tag(x.state) + '</h2><div class="pad stack">'
+      + (x.done.length > 1 ? '<ul style="margin:0;padding-left:20px">' + x.done.slice(1).map(function (l) { return '<li>' + esc(l) + '</li>'; }).join('') + '</ul>' : '')
+      + x.warn.map(function (w) { return '<p class="muted" style="margin:0"><b>À savoir :</b> ' + esc(w) + '</p>'; }).join('')
+      + '<p class="muted small" style="margin:0">Proposition n° ' + x.n + ' · ' + esc(when(x.at)) + '</p>'
+      + '<div class="duo" style="margin-top:0"><button class="btn" data-go="accueil">Pas maintenant</button><button class="btn pri" data-pull="' + x.n + '"' + (x.state === 'vert' ? '' : ' disabled') + '>Mettre en ligne</button></div></div></section>';
+  }).join('');
+  var next = p.drafts.length ? '<section class="box"><h2><span class="grow">En préparation</span></h2><div>' + p.drafts.map(function (x) { return '<div class="dev"><div class="grow"><b>' + esc(x.name.replace(/-/g, ' ')) + '</b></div>' + tag(x.state) + '</div>'; }).join('') + '</div></section>' : '';
+  return (cards || '<section class="box"><div class="empty">Rien à approuver pour l’instant.</div></section>') + next;
+}
+function pullsDraw() { $('#pulls').innerHTML = pullsHtml(pulls); var n = pulls ? pulls.pulls.filter(function (x) { return x.state === 'vert'; }).length : 0, b = $('#nb-approuver'); b.textContent = n || ''; b.hidden = !n; }
+// quiet : au chargement de l'espace, pour le nombre dans le menu ; une panne de GitHub ne dérange pas
+async function pullsLoad(quiet) {
+  if (pullsBusy) return; pullsBusy = true;
+  if (!quiet && !pulls) $('#pulls').innerHTML = '<div class="empty">Chargement…</div>';
+  try { pulls = await api('pulls'); pullsDraw(); } catch (x) {
+    if (!quiet && x.message !== 'session') $('#pulls').innerHTML = '<div class="empty">' + esc(x.message) + '</div>';
+  } finally { pullsBusy = false; }
+}
+async function pullMerge(n) {
+  var x = pulls && pulls.pulls.find(function (p) { return p.n === n; }); if (!x) return;
+  if (!(await ask({ title: 'Mettre en ligne ?', text: esc(x.done[0] || x.title) + '<br><br>Le serveur l’installe dans environ 30 minutes, après un dernier passage des tests, quand aucune session ne travaille.', ok: 'Mettre en ligne' }))) return;
+  try { await api('pull-merge', { n: x.n, sha: x.sha }); toast('Accepté : le serveur s’en occupe'); } catch (e) { if (e.message === 'session') return; toast(e.message, 'bad'); }
+  await pullsLoad();
+}
+document.addEventListener('click', function (e) { var b = e.target.closest('[data-pull]'); if (b) pullMerge(Number(b.dataset.pull)); });
+// raccourcis : pages du serveur (même adresse que l'administration) et du même domaine (servie sur admin.<domaine> seulement)
+function linksHtml(host, m) {
+  if (!/^admin\.[a-z0-9.-]+$/.test(host)) return '';
+  var base = host.slice(6), one = function (u, t, d) { return '<a href="' + u + '" target="_blank" rel="noopener"><b>' + t + '</b><small>' + d + '</small></a>'; }, at = 'https://' + base;
+  return one('/cockpit/', 'Cockpit', 'État et réglages du serveur') + (m.dns ? one('/dns/', 'DNS', 'Publicités bloquées, statistiques et réglages') : '')
+    + one('https://compte.' + base + '/', 'Mon compte', 'Tes machines, ta mémoire et ton offre') + (m.approve ? one('https://compte.' + base + '/?vers=/', 'Mes sessions', 'Les sessions qui tournent sur le serveur') : '')
+    + one(at + '/sessions/aide/', 'Aide', 'Une page courte par besoin') + one(at + '/sessions/', 'Site', 'Présentation et téléchargement')
+    + one(at + '/sessions/roadmap', 'Feuille de route', 'Ce qui arrive bientôt') + one('https://status.' + base + '/', 'État du service', 'La synchro fonctionne-t-elle ?');
+}
+// menu : « À approuver » si le serveur le propose, avec le nombre prêt (relu au plus toutes les 5 minutes)
+var pullsAt = 0;
+function extras() {
+  $('#navPulls').hidden = !meta.approve; $('#links').innerHTML = linksHtml(location.hostname, meta);
+  if (meta.approve && Date.now() - pullsAt > 300e3) { pullsAt = Date.now(); pullsLoad(true); }
+}
 /* ---- rubriques ---- */
-var VIEWS = ['accueil', 'comptes', 'machines', 'invitations', 'salons', 'journal', 'entretien'];
+var VIEWS = ['accueil', 'comptes', 'machines', 'invitations', 'salons', 'journal', 'entretien', 'approuver', 'raccourcis'];
 function show(v) {
   view = VIEWS.indexOf(v) < 0 ? 'accueil' : v;
   document.querySelectorAll('.view').forEach(function (x) { x.hidden = x.dataset.view !== view; });
   document.querySelectorAll('.nv').forEach(function (x) { if (x.dataset.v === view) x.setAttribute('aria-current', 'page'); else x.removeAttribute('aria-current'); });
   history.replaceState(null, '', location.pathname + '#' + view); window.scrollTo(0, 0);
   if (view === 'invitations') loadInvites();
+  if (view === 'approuver') pullsLoad();
   if (view === 'journal' || view === 'accueil') loadAudit(true);
   if (view === 'salons') loadSalons();
 }
@@ -614,6 +670,6 @@ $('#purge').onclick = async function () {
 // ouverte directement, sans session : passage par Mon compte, qui ramène ici
 var direct = VIA_ACCOUNT && /^admin\./.test(location.hostname) && !ticket && (!wasPreset || ${fromAccount ? 'true' : 'false'}); // ancien raccourci de l'application (#code=…) : sans effet une fois l'entrée par mot de passe retirée
 if (!CONFIGURED) { showLogin('Backoffice pas encore configuré : lance sync-worker/scripts/admin-setup.mjs.'); $('#go').disabled = true; }
-else (direct ? fetch('/admin/api/cockpit', { credentials: 'same-origin' }).then(function (r) { if (r.status !== 401) return; location.replace($('#viaLink').href); return new Promise(function () { }); }) : ticket ? api('enter', { ticket: ticket }).then(function (r) { try { localStorage.setItem('csm_admin_exp', String(r.exp)); } catch (e) { } if (toPage && toPage !== 'invitations') { location.replace('/' + toPage + '/'); return new Promise(function () { }); } }) : Promise.resolve()).then(function () { return api('spaces'); }).then(function (j) { data = j.spaces; meta = j; expires = Number(localStorage.getItem('csm_admin_exp')) || Date.now() + 30 * 60e3; $('#login').hidden = true; $('#app').hidden = false; render(); show(first); }).catch(function (x) { if (x.message !== 'session') showLogin(''); });
+else (direct ? fetch('/admin/api/cockpit', { credentials: 'same-origin' }).then(function (r) { if (r.status !== 401) return; location.replace($('#viaLink').href); return new Promise(function () { }); }) : ticket ? api('enter', { ticket: ticket }).then(function (r) { try { localStorage.setItem('csm_admin_exp', String(r.exp)); } catch (e) { } if (toPage && INPAGE.indexOf(toPage) < 0) { location.replace('/' + toPage + '/'); return new Promise(function () { }); } }) : Promise.resolve()).then(function () { return api('spaces'); }).then(function (j) { data = j.spaces; meta = j; extras(); expires = Number(localStorage.getItem('csm_admin_exp')) || Date.now() + 30 * 60e3; $('#login').hidden = true; $('#app').hidden = false; render(); show(first); }).catch(function (x) { if (x.message !== 'session') showLogin(''); });
 setInterval(function () { if (!$('#app').hidden && ['accueil', 'comptes', 'machines'].indexOf(view) >= 0) load(); }, 60e3);
 </script></body></html>`;

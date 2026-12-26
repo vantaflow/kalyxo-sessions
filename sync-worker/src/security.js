@@ -29,7 +29,7 @@ import { WIPE_FAILS } from './wipe-labels.js';
 import { DEV, devOf, identify, mayLoosen, LOOSEN, ALONE, ALONE_BLOCK, isAlone, approveDevice, APPROVE, refuseDevice, mayAct, shortCode, cutSockets, dropBrowsers, whoIs, full } from './devices.js';
 import { listBilling, billingCode, offerInfo, attachCode, billingOn, overUntil } from './billing.js';
 import { ownerEntry, takeTicket, entryReady, entryOnly, entryUsable, linkSession, sessionStands, forgetBrowsers, isOwnerSpace, trustedBrowser } from './owner-entry.js';
-import { approveReady } from './approve.js';
+import { approveReady, list as pullList, merge as pullMerge } from './approve.js';
 import { policy, overStop, isOwner as signupOwner, signupState, accountsState, listInvitations, goneAccounts, adminSignup, modeOf, planOf, SLOT_USED, contactOf } from './signup.js';
 
 const json = (body, status = 200, headers = {}) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', ...headers } });
@@ -674,6 +674,7 @@ function samePage(req, url, env) {
   if (site !== null && site !== 'same-origin') return false;
   return o === null || o === 'https://' + url.host || (o === url.origin && (site === 'same-origin' || local || pub === url.host));
 }
+const GH_DOWN = 'GitHub ne répond pas : réessaie dans un instant';
 export async function adminRoutes(req, env, url, { clearSpace, spaceLimit, defaultLimit, ctx } = {}) {
   if (url.pathname !== '/admin' && !url.pathname.startsWith('/admin/')) return null; // /admina… : page inexistante (404)
   const configured = !!env.ADMIN_TOTP, withPassword = !!env.ADMIN_PASSWORD_HASH;
@@ -744,6 +745,9 @@ export async function adminRoutes(req, env, url, { clearSpace, spaceLimit, defau
 
   // ---- lectures (GET)
   if (req.method === 'GET') {
+    if (url.pathname === '/admin/api/pulls' && approveReady(env)) {
+      try { return json(await pullList(env), 200, sec); } catch (e) { console.error('propositions :', e.message); return json({ error: GH_DOWN }, 502, sec); }
+    }
     if (url.pathname === '/admin/api/spaces') {
       const { results } = await env.DB.prepare(`SELECT s.space, s.createdAt,
           (SELECT bytes FROM csm_usage u WHERE u.space = s.space) AS bytes,
@@ -764,6 +768,7 @@ export async function adminRoutes(req, env, url, { clearSpace, spaceLimit, defau
       const st = await accountsState(env), signup = await signupState(env), waiting = await Promise.all(st.waiting.map(async ({ h, ...w }) => ({ ...w, code: h ? await shortCode(h) : '' })));
       const accOf = s => { const a = st.accounts.find(r => r.space === s.space); return { ...a, owner: signupOwner(env, s.space, a), kind: a?.kind || 'existant' }; };
       return json({
+        approve: approveReady(env), dns: env.DNS_PAGE === '1', // rubrique « À approuver » et raccourci DNS
         defaultMax: defaultLimit ? defaultLimit(env) : null,
         latest: devices.reduce((v, d) => newer(d.ver, v) ? d.ver : v, ''), signup,
         spaces: results.map(s => ({ ...s, account: accOf(s), waiting: of(waiting, s), dropped: of(st.dropped, s)[0]?.n || 0, machines: of(st.machines, s), devices: of(devices, s), wipes: of(wipes, s), deviceBlocks: of(blocks, s) })),
@@ -823,6 +828,12 @@ export async function adminRoutes(req, env, url, { clearSpace, spaceLimit, defau
       done++;
     }
     return json({ ok: true, deleted: done, more }, 200, sec);
+  }
+  if (url.pathname === '/admin/api/pull-merge' && approveReady(env)) {
+    let r; try { r = await pullMerge(env, b.n, String(b.sha || '')); } catch (e) { console.error('fusion :', e.message); r = { status: 502, error: GH_DOWN }; }
+    if (!r.ok) return json({ error: r.error }, r.status, sec);
+    void log(`proposition ${b.n} mise en ligne`, {}); void alert(env, ctx, `proposition ${b.n} approuvée depuis l’administration`);
+    return json({ ok: true }, 200, sec);
   }
   if (url.pathname === '/admin/api/billing-code') {
     const code = await billingCode(env, b.sub);

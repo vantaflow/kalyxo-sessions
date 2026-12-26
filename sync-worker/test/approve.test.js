@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import vm from 'node:vm';
 import { list, merge, news, approveReady } from '../src/approve.js';
-import { ACCOUNT_PAGE } from '../src/account-page.js';
+import { ADMIN_PAGE as page } from '../src/admin-page.js';
+const ADMIN_PAGE = page(true, false, true, true);
 import { memoryDb } from './helpers-db.mjs';
 import worker from './worker-node.mjs';
 
@@ -49,9 +50,9 @@ test('refus de GitHub dit clairement ; réglages absents : fonction éteinte', a
   assert.equal(approveReady(g.env), true); for (const k of Object.keys(g.env)) assert.equal(approveReady({ ...g.env, [k]: '' }), false);
 });
 test('page : textes du dépôt échappés, bouton fermé tant que les tests ne sont pas verts', () => {
-  const a = ACCOUNT_PAGE.indexOf('function pullsHtml('), b = ACCOUNT_PAGE.indexOf('function pullsDraw('), ctx = { esc: s => String(s).replace(/</g, '&lt;'), when: () => 'hier' }; vm.runInNewContext(ACCOUNT_PAGE.slice(a, b) + '\nthis.f = pullsHtml;', ctx);
-  const h = ctx.f({ pulls: [{ n: 1, title: 'T', done: ['<img src=x>'], warn: [], state: 'en cours', at: 1 }], drafts: [] }); assert.doesNotMatch(h, /<img/); assert.match(h, /data-n="1" disabled/);
-  assert.match(ctx.f({ pulls: [], drafts: [] }), /Rien à approuver/); assert.match(ctx.f(null), /pas encore confirmé/);
+  const a = ADMIN_PAGE.indexOf('function pullsHtml('), b = ADMIN_PAGE.indexOf('function pullsDraw('), ctx = { esc: s => String(s).replace(/</g, '&lt;'), when: () => 'hier' }; vm.runInNewContext(ADMIN_PAGE.slice(a, b) + '\nthis.f = pullsHtml;', ctx);
+  const h = ctx.f({ pulls: [{ n: 1, title: 'T', done: ['<img src=x>'], warn: [], state: 'en cours', at: 1 }], drafts: [] }); assert.doesNotMatch(h, /<img/); assert.match(h, /data-pull="1" disabled/);
+  assert.match(ctx.f({ pulls: [], drafts: [] }), /Rien à approuver/);
 });
 test('annonces : proposition verte une fois par commit, échec expliqué, rien pour les tests en cours ou annulés', async t => {
   const a = pull(1, { title: 'Titre <b>' }), wait = headed(2, { ref: 'vps/attente' }), d = hex(), c = hex(), main = hex(), bad = { ...run('tests / app', 'failure'), id: 55 };
@@ -60,7 +61,7 @@ test('annonces : proposition verte une fois par commit, échec expliqué, rien p
     refs: [{ ref: 'refs/heads/vps/telephone', object: { sha: d } }, { ref: 'refs/heads/vps/annulee', object: { sha: c } }], notes: { 55: [note('', 'Process completed with exit code 1.'), note('Avis', 'rien', 'warning'), note('menu mobile', 'attendu 1, reçu 2\nsuite')] } });
   g.env.ACCOUNT_URL = 'https://compte.exemple.test'; const seen = new Set(), known = async k => seen.has(k), r = await news(g.env, known);
   assert.deepEqual(r.map(x => x.key), [`verte 1 ${a.head.sha}`, `rouge ${d}`, `rouge ${main}`]);
-  assert.match(r[0].text, /^Proposition n° 1 à approuver : Titre ‹b›\. Tests verts\. https:\/\/compte\.exemple\.test\/#approuver$/); assert.match(r[1].text, /« telephone »\. menu mobile : attendu 1, reçu 2$/); assert.match(r[2].text, /code officiel.*« synchro »$/);
+  assert.match(r[0].text, /^Proposition n° 1 à approuver : Titre ‹b›\. Tests verts\. https:\/\/compte\.exemple\.test\/\?vers=approuver$/); assert.match(r[1].text, /« telephone »\. menu mobile : attendu 1, reçu 2$/); assert.match(r[2].text, /code officiel.*« synchro »$/);
   for (const x of r) seen.add(x.key); assert.deepEqual((await news(g.env, known)).map(x => x.key), [`verte 1 ${a.head.sha}`], 'échecs connus : raison plus redemandée');
 });
 test('minuterie : chaque annonce part une seule fois', async t => {
