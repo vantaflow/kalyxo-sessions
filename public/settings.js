@@ -127,7 +127,7 @@
     document.body.append(pc); pc.showModal(); code.focus();
   }
   $('#peerOpenServerChk').onchange = async e => {
-    try { if (e.target.checked) { e.target.checked = false; await linkPhone(); } else await api('POST', '/api/peers/phone/off', {}); } catch (x) { toast(t(x.message), true); fill(); }
+    try { if (e.target.checked) { e.target.checked = false; await linkPhone(); } else await api('POST', '/api/peers/phone/off', {}); } catch (error_) { toast(t(error_.message), true); fill(); }
   };
   // mémoire lisible par le serveur (chantier « mémoire IA centralisée », S-03) : accord de cette machine, confirmé
   // en nommant le serveur ; l'option du compte (Mon compte) est le second accord
