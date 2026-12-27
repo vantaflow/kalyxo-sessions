@@ -21,6 +21,7 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; ve
 - Kalyxo sur un serveur : ajouté à l'écran d'accueil du téléphone (Partager › Sur l'écran d'accueil), Kalyxo s'ouvre comme une application, sans barre d'adresse. « Mes fichiers » aussi.
 
 ### Modifié
+- Kalyxo sur un serveur : quand tu changes ton code de synchro, les accès ouverts avec l'ancien se ferment dans la minute, et le nouveau code ouvre tout de suite tes sessions.
 - Sécurité : Kalyxo se méfie davantage de ce qui vient d'ailleurs (dépôt copié, conversation ou modèle importé, page d'un projet). Un lien du terminal montre sa vraie adresse au survol.
 - Au repos, Kalyxo lit et écrit beaucoup moins sur le disque : réglages, état et dossiers de conversations ne sont plus relus en boucle.
 - Téléphone : réglages, usage, nouvelle session, coffre, palette et historique tiennent dans l'écran. Les boutons sont plus grands au doigt.
