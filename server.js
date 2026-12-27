@@ -957,6 +957,12 @@ function collabNameArgs(s, resume, fork) {
 }
 // bac à sable refusé par Claude Code (failIfUnavailable) : arrêt avant tout démarrage, en mode sandbox
 const sandboxFailed = (s, exitCode) => s.isolation === 'sandbox' && exitCode !== 0 && s.status === 'starting';
+// lancée pour soi seul : plus d'isolation, et un tour du contact coupé en route ne va pas dans la mémoire
+function endShare(s) {
+  const skips = s.hookOnly && s.claudeSessionId ? ctx.memorySkips || [] : [];
+  for (const skip of skips) try { skip(s.claudeSessionId); } catch (e) { console.error('mémoire', e.message); }
+  delete s.isolation; delete s.hookOnly;
+}
 function spawnSession(s, { resume, fork, restored, prepared } = {}, waitedSince = 0) {
   if (ctx.isWiping?.()) return; // effacement en cours (lib/wipe.js) : aucun claude n'est relancé
   // attendre la fin de la mise à jour de Claude Code : nouvel essai toutes les 3 s, au plus CLAUDE_WAIT_MS
@@ -980,10 +986,7 @@ function spawnSession(s, { resume, fork, restored, prepared } = {}, waitedSince 
   const collab = collabOf(s);
   if (collab !== !!s.hookOnly) sessionTokens.renew(s.id); // partagée, ou plus partagée : les jetons d'avant ne servent plus (M1)
   delete s.pendingClaudeId;
-  if (!collab) {
-    if (s.hookOnly && s.claudeSessionId) for (const skip of ctx.memorySkips || []) try { skip(s.claudeSessionId); } catch (e) { console.error('mémoire', e.message); } // tour du contact coupé en route
-    delete s.isolation; delete s.hookOnly;
-  }
+  if (!collab) endShare(s);
   else if (!prepared) { prepareCollab(s, { resume, fork, restored }); return; }
   // conversation d'un autre projet, retenue avant le partage : pas reprise (B1)
   if (collab && resume && !sandbox.conversationInProject({ projects: PROJECTS, cwd: s.cwd, id: resume })) resume = undefined;
