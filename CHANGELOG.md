@@ -15,6 +15,7 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; ve
 - Résumé à ton retour : après 5 heures d'absence, Kalyxo montre ce qui t'attend, ce qui bloque et ce qui a avancé. Aussi dans la palette, « Résumé des dernières heures ». Il ne consomme rien de ton abonnement.
 
 ### Modifié
+- Au repos, Kalyxo lit et écrit beaucoup moins sur le disque : réglages, état et dossiers de conversations ne sont plus relus en boucle.
 - Téléphone : réglages, usage, nouvelle session, coffre, palette et historique tiennent dans l'écran. Les boutons sont plus grands au doigt.
 - Panneau Modifications, GitHub : la raison de chaque test en échec, les propositions à approuver. Une série annulée ne s'affiche plus comme un échec.
 
