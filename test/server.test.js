@@ -6543,6 +6543,17 @@ test('ouvrir une session depuis une autre, sur un ordinateur : question à l’�
   } finally { c.ws.close(); await req('DELETE', '/api/extensions/types-ouverture'); await api('PUT', '/api/settings', { peerOpenAsk: true }); for (const id of [A.id, ...made]) await api('DELETE', `/api/sessions/${id}`).catch(() => { }); }
 });
 
+test('session fermée : un état arrivé en retard ne la remet pas dans la liste', async () => {
+  const c = await wsClient(), after = []; let gone = false;
+  try {
+    const S = await api('POST', '/api/sessions', { cwd: WORK, name: 'a-fermer' }); await idle(S.id);
+    c.ws.on('message', d => { const m = JSON.parse(d); if (m.t === 'removed' && m.id === S.id) gone = true; else if (gone && m.t === 'session' && m.s.id === S.id) after.push(m); });
+    const late = ['working', 'idle'].map(event => api('POST', '/api/hook', { csm: S.id, event, data: { prompt: 'x' } }).catch(() => { }));
+    await api('DELETE', `/api/sessions/${S.id}`); await Promise.all(late); await waitFor(() => gone, 5000, 'retrait annoncé'); await sleep(2500);
+    assert.equal(after.length, 0, 'réapparue dans la liste');
+  } finally { c.ws.close(); }
+});
+
 test('ouvrir une session depuis une autre, sur le serveur : code par mail à chaque fois, lié à la demande ; dossier permis ; sans limite de nombre', { timeout: 120000 }, async () => {
   const dir = path.join(HOME, 'projets', 'neuf'), mails = []; fs.mkdirSync(dir, { recursive: true }); fs.mkdirSync(path.join(HOME, '.cache-x', 'y'), { recursive: true });
   const srv = http.createServer((q, r) => { let b = ''; q.on('data', d => { b += d; }); q.on('end', () => { const v = JSON.parse(b), send = (c, o) => { r.writeHead(c, { 'content-type': 'application/json' }); r.end(JSON.stringify(o)); };

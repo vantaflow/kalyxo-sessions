@@ -8,7 +8,8 @@
   const STATES = { new: 'pas commencé', running: 'en cours', stopped: 'en attente', cancelled: 'annulé', finished: 'livré' };
   const MAX_IDEA = 14000; // au-delà : à joindre comme document (le premier message d'une session est limité)
   const chosen = new Map(); // chantier → session choisie, gardée quand l'écran se relit
-  let timer = null, mode = 'list', dirty = () => false;
+  const PER_PAGE = 6;
+  let page = 0, timer = null, mode = 'list', dirty = () => false;
   const shown = () => !view.hidden;
   function el(tag, props = {}, kids = []) {
     const e = document.createElement(tag);
@@ -87,8 +88,11 @@
     prepare.onchange = () => { join.hidden = prepare.checked; if (prepare.checked) { docs.length = 0; docList(list, docs); } };
     body.replaceChildren(el('div', { class: 'chForm' }, [
       el('p', { class: 'hint', text: t('Décris ce que tu veux, même en deux lignes, ou donne tes documents. Claude cadre, conçoit, développe et vérifie, étape par étape. Il ne t’arrête pas à chaque question : il choisit, et tu peux changer ses choix ensuite.') }),
-      el('label', {}, [el('span', { text: t('Ton idée') }), idea]),
-      el('label', { class: 'check' }, [prepare, el('span', { text: t('Écrire les documents à partir de mon idée : cahier des charges, fonctions, écrans') })]), join,
+      el('div', { class: 'chWhat' }, [
+        el('label', {}, [el('span', { text: t('Ton idée') }), idea]),
+        el('label', { class: 'check' }, [prepare, el('span', { text: t('Écrire les documents à partir de mon idée : cahier des charges, fonctions, écrans') })]), join,
+      ]),
+      el('div', { class: 'chHow' }, [
       el('label', {}, [el('span', { text: t('Dossier du projet') }), el('span', { class: 'pick' }, [cwd, here && button(`${t('Celui de')} « ${here.name.slice(0, 24)} »`, () => { cwd.value = here.cwd; err.textContent = ''; }, { title: here.cwd }), button(t('Parcourir…'), async () => {
         const dir = window.csmNative ? await window.csmNative.pickFolder(cwd.value || here?.cwd || '') : (await api('POST', '/api/pick-folder', { initial: cwd.value || here?.cwd || '' }).catch(() => ({}))).path;
         if (dir) cwd.value = dir;
@@ -97,6 +101,7 @@
       el('label', { class: 'check' }, [review, el('span', { text: t('Me montrer les documents avant de développer') })]),
       el('label', { class: 'check' }, [outside, el('span', { text: t('Garder les documents du chantier hors du projet (projet public ou contenu sensible)') })]),
       err, el('div', { class: 'row' }, [go, button(t('Annuler'), () => { dirty = () => false; load().catch(() => { }); })]),
+      ]),
     ]));
     body.firstChild.oninput = () => { err.textContent = ''; };
     idea.focus();
@@ -155,15 +160,16 @@
   const docsRow = (c, to) => (c.docs?.length ? el('div', { class: 'chFiles' }, [el('b', { text: t('Documents') }), ...c.docs.map(d => button(t(d.name), () => { openDoc(c, d, to).catch(() => { }); }, { class: 'link' }))]) : null);
   // inside : dans l'onglet « Affichage » de cette session (public/extensions.js), les messages partent à elle
   function card(c, inside = '') {
-    const to = inside ? { sel: { value: inside }, node: null } : target(c), n = c.stories.total ? ` ${c.stories.done}/${c.stories.total}` : '';
-    const open = c.state !== 'finished' && c.state !== 'cancelled';
+    const to = inside ? { sel: { value: inside }, node: null } : target(c), n = c.stories.total && c.state !== 'finished' ? ` ${c.stories.done}/${c.stories.total}` : '';
+    const open = isOpen(c);
     return el('section', { class: `chCard ch-${c.state}`, 'data-slug': c.slug }, [
-      el('header', {}, [el('h3', { text: c.title }), el('small', { class: 'hint', text: `${c.project} · ${t(STATES[c.state])} · ${new Date(c.at).toLocaleDateString(LANG === 'en' ? 'en-GB' : 'fr-FR')}` })]),
+      el('header', {}, [el('div', {}, [el('h3', { text: c.title }), el('small', { class: 'hint', text: `${c.project} · ${t(STATES[c.state])} · ${new Date(c.at).toLocaleDateString(LANG === 'en' ? 'en-GB' : 'fr-FR')}` })]), el('div', { class: 'row chActs' }, [
+        inside ? null : button(t('Voir la session'), () => { hide(); select(to.sel.value); }),
+        open ? button(t('Reprendre'), () => { say(c, to, {}).catch(() => { }); }, { title: t('Demande à la session de continuer ce chantier') }) : null])]),
       el('ol', { class: 'chSteps' }, c.steps.map(s => el('li', { class: s.state, 'aria-current': s.state === 'now' ? 'step' : false, text: t(STEPS[s.id]) + (s.id === 'realiser' ? n : '') }))),
       c.last ? el('p', { class: 'chLast', text: c.last.text }) : null,
-      docsRow(c, to),
       c.decisions.length ? el('details', { open: c.decisions.some(d => d.state === 'bloquante') }, [el('summary', { text: `${t('Choix pris pour toi')} (${c.decisions.length})` }), el('ul', { class: 'chDecs' }, c.decisions.map(d => decisionRow(c, d, to)))]) : null,
-      el('div', { class: 'row' }, [to.node, inside ? null : button(t('Voir la session'), () => { hide(); select(to.sel.value); }), open ? button(t('Reprendre'), () => { say(c, to, {}).catch(() => { }); }, { title: t('Demande à la session de continuer ce chantier') }) : null]),
+      c.docs?.length || to.node ? el('div', { class: 'chFoot' }, [docsRow(c, to), to.node]) : null,
     ]);
   }
   async function load(auto = false) {
@@ -176,13 +182,22 @@
     }
     if (!shown() || mode !== 'list' || (auto && busy())) return; // formulaire ouvert ou saisie commencée entre-temps
     if (!list.length) { startForm(); return; }
-    body.replaceChildren(...list.map(c => card(c)));
+    paint([...list.filter(isOpen), ...list.filter(c => !isOpen(c))]);
+  }
+  const isOpen = c => c.state !== 'finished' && c.state !== 'cancelled';
+  // en cours d'abord, puis livrés ou annulés, six par page
+  function paint(list) {
+    const pages = Math.ceil(list.length / PER_PAGE); page = Math.min(page, pages - 1);
+    const go = n => { page = n; paint(list); body.scrollTop = 0; };
+    body.replaceChildren(...list.slice(page * PER_PAGE, (page + 1) * PER_PAGE).map(c => card(c)), pages > 1 ? el('nav', { class: 'chPages', 'aria-label': t('Pages') }, [
+      button(t('‹ Précédents'), () => go(page - 1), { disabled: page === 0 }), el('span', { text: `${page + 1} / ${pages}`, 'aria-live': 'polite' }), button(t('Suivants ›'), () => go(page + 1), { disabled: page === pages - 1 })]) : '');
   }
   // relu seul, sauf pendant une saisie ou un choix déplié
   const busy = () => mode !== 'list' || !!body.querySelector('.chEdit, details[open]') || body.contains(document.activeElement);
   function show() {
     F.partyHide?.(); F.boardHide?.(); F.hubHide?.();
     view.hidden = false; document.body.classList.add('chantierOn');
+    page = 0;
     if (mode !== 'new' || !dirty()) load().catch(() => { }); // idée commencée : gardée
     clearInterval(timer); timer = setInterval(() => { if (shown() && !document.hidden && !busy()) load(true).catch(() => { }); }, 15000);
   }
