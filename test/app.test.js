@@ -1476,8 +1476,10 @@ test('audit : export Markdown par la boîte native, écriture limitée au chemin
 
 test('audit : liste des sessions rediffusée (ordre) sans effacer les terminaux', async () => {
   const id = await win.evaluate(() => [...sessions.values()].find(s => s.name === 'e2e').id);
-  const has = () => win.evaluate(id => { const b = terms.get(id).term.buffer.active; for (let y = 0; y < b.length; y++) if (b.getLine(y).translateToString().includes('echo: bonjour e2e')) return true; return false; }, id);
-  assert.equal(await has(), true);
+  const has = () => win.evaluate(id => { const b = terms.get(id).term.buffer.active; for (let y = 0; y < b.length; y++) if (b.getLine(y).translateToString().includes('repere-ordre-e2e')) return true; return false; }, id);
+  // repère écrit ici : le texte du début a pu être perdu avec le plantage simulé plus haut (écran gardé une fois par minute)
+  await win.evaluate(id => new Promise(r => { terms.get(id).term.write('\r\nrepere-ordre-e2e\r\n', r); }), id);
+  assert.equal(await has(), true, 'repère écrit');
   await win.evaluate(() => new Promise(r => {
     const h = e => { if (e.detail.t === 'sessions') { window.removeEventListener('csm:ws', h); setTimeout(r, 300); } };
     window.addEventListener('csm:ws', h);
