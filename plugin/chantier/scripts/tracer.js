@@ -20,6 +20,18 @@ const read = file => {
   if (!st.isFile() || st.size > MAX) return null;
   return fs.readFileSync(file, 'utf8').replaceAll('\r\n', '\n');
 };
+// découpes en un seul passage (une expression serait lente sur une ligne très longue)
+function trimEnd(text, one) {
+  let e = text.length;
+  while (e > 0 && one.test(text[e - 1])) e--;
+  return text.slice(0, e);
+}
+function brackets(text) { // contenu de chaque [ … ]
+  const out = [];
+  for (let i = text.indexOf('['), j = text.indexOf(']', i); i >= 0 && j >= 0; i = text.indexOf('[', j), j = text.indexOf(']', i)) out.push(text.slice(i + 1, j));
+  return out;
+}
+function withoutBracket(text) { const i = text.indexOf('['), j = i < 0 ? -1 : text.indexOf(']', i); return j < 0 ? text : text.slice(0, i) + text.slice(j + 1); }
 const num = id => Number(id.slice(id.lastIndexOf('-') + 1));
 const byId = (a, b) => a.id.split('-')[0].localeCompare(b.id.split('-')[0]) || num(a.id) - num(b.id);
 
@@ -29,7 +41,7 @@ function requirements(text, kinds) {
   for (const line of (text || '').split('\n')) {
     const m = LEAD.exec(line); if (!m || !kinds.includes(m[1].split('-')[0]) || out.has(m[1])) continue;
     const tag = /\[(doit|devrait|pourrait|pas cette fois|abandonnée)\]/i.exec(m[2]);
-    const body = m[2].replace(/\[[^\]]*\]/, '').replace(/^[\s*`:|—–.-]+/, '').replace(/[\s|]+$/, '');
+    const body = trimEnd(withoutBracket(m[2]).replace(/^[\s*`:|—–.-]+/, ''), /[\s|]/);
     if (tag && tag[1].toLowerCase() === 'abandonnée') { out.set(m[1], null); continue; }
     out.set(m[1], { id: m[1], priorite: tag ? tag[1].toLowerCase() : 'doit', texte: body });
   }
@@ -49,7 +61,7 @@ function references(text) {
 // critères numérotés d'une story, avec les exigences citées entre crochets ; « (retiré) » garde le numéro, sans rien à prouver
 function criteria(section) {
   return section.split(/^(?=\d+[.)]\s)/m).map(block => /^(\d+)[.)]\s+(\S[\s\S]*)$/.exec(block)).filter(m => m && !/^[(*~\s]*retiré/i.test(m[2]))
-    .map(m => ({ n: Number(m[1]), exigences: references([...m[2].matchAll(/\[([^\]]*)\]/g)].map(x => x[1]).join(' ')) }));
+    .map(m => ({ n: Number(m[1]), exigences: references(brackets(m[2]).join(' ')) }));
 }
 
 function stories(dir) {
@@ -90,7 +102,7 @@ function locate(ref, roots) {
 function proofs(story, dossier, roots) {
   const ecarts = [], failed = new Set(), seen = new Set(), text = read(path.join(dossier, 'preuves', story.id, 'criteres.md')) || '';
   for (const line of text.split('\n')) {
-    const cells = line.trim().replace(/^\||\|$/g, '').split(/(?<!\\)\|/).map(c => c.trim().replace(/^`+|`+$/g, '').replaceAll('\\|', '|'));
+    const cells = line.trim().replace(/^\||\|$/g, '').split(/(?<!\\)\|/).map(c => trimEnd(c.trim().replace(/^`+/, ''), /`/).replaceAll(String.raw`\|`, '|'));
     const m = /^(S-\d+)\.(\d+)$/.exec(cells[0]); if (!m || cells.length < 3) continue;
     const id = cells[0], n = Number(m[2]);
     if (m[1] !== story.id || !story.criteres.some(c => c.n === n)) { ecarts.push({ code: 'critere-inconnu', id }); continue; }
