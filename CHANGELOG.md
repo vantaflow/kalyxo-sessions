@@ -5,7 +5,7 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; ve
 ## [Non publié]
 ### Modifié
 - Écran Chantiers : toute la largeur sert. Les chantiers se rangent côte à côte, « Nouveau chantier » tient sur deux colonnes, et les boutons sont alignés, sur ordinateur comme sur téléphone. Ceux en cours passent devant, six par page.
-- « À rouvrir » : trois sessions par page, sans barre de défilement ni bouton coupé.
+- « À rouvrir » : fermé au départ, un clic l'ouvre et ton choix est gardé. Trois sessions par page, sans barre de défilement ni bouton coupé.
 
 ### Corrigé
 - Une session fermée ne revient plus dans la liste, avec une page noire, quand un dernier message arrive en retard.

@@ -1,6 +1,6 @@
 'use strict';
 // « À rouvrir », en haut de la liste : les sessions en veille dont l'utilisateur se sert le plus (lib/frequent.js). Un clic rouvre la session ;
-// un clic sur le titre replie. Montré avec « En cours » et « En veille » ; absent s'il n'y a rien à rouvrir.
+// replié au départ, un clic sur le titre déplie. Montré avec « En cours » et « En veille » ; absent s'il n'y a rien à rouvrir.
 (() => {
   const F = window.csmFeatures || (window.csmFeatures = {}), PER_PAGE = 3, EVERY = 10 * 60e3, GAP = 1500;
   const box = document.querySelector('#frequent');
@@ -35,7 +35,7 @@
     box.hidden = !rows.length || !['running', 'sleeping'].includes(stFilter);
     box.replaceChildren();
     if (box.hidden) return;
-    const closed = LS.get('csm.freqClosed', false), head = el('button', t('À rouvrir'), 'freqHead'); head.type = 'button';
+    const closed = LS.get('csm.freqClosed', true), head = el('button', t('À rouvrir'), 'freqHead'); head.type = 'button';
     head.title = t('Tes sessions en veille les plus utilisées ces 14 derniers jours'); head.setAttribute('aria-expanded', String(!closed));
     head.append(el('b', String(all.length)));
     head.onclick = () => { LS.set('csm.freqClosed', !closed); F.frequent(); };

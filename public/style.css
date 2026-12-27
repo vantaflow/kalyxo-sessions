@@ -1494,7 +1494,8 @@ dialog.openAsk { width: min(460px, 92vw); } .openAsk h3 { margin: 0 0 8px; } .op
 #frequent { margin: 0 12px 6px; padding: 4px; border: 1px solid var(--line); border-radius: 10px; flex: none; }
 #frequent button { font: inherit; background: none; border: 0; color: var(--fg); cursor: pointer; border-radius: 6px; }
 #frequent button:hover:not(:disabled), #frequent button:focus-visible { background: color-mix(in srgb, var(--fg) 8%, transparent); }
-#frequent .freqHead { display: flex; justify-content: space-between; width: 100%; padding: 6px 8px; font-size: 11px; font-weight: 600; color: var(--dim); }
+#frequent .freqHead::before { content: '▸'; } #frequent .freqHead[aria-expanded=true]::before { content: '▾'; } #frequent .freqHead b { margin-left: auto; }
+#frequent .freqHead { display: flex; gap: 6px; width: 100%; padding: 6px 8px; font-size: 11px; font-weight: 600; color: var(--dim); }
 #frequent .freqRow { display: block; width: 100%; padding: 6px 8px; text-align: left; }
 #frequent .freqRow .n { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #frequent .freqRow small { color: var(--dim); font-size: 11px; }
