@@ -657,7 +657,7 @@ test('dernière machine perdue : effacée entièrement depuis Mon compte avec le
     const web = await webPage(s); await assert.rejects(web.api('/wipe', { dev }), e => e.status === 403);
     const r = await make(); assert.equal(r.status, 200); const code = r.body.code; assert.ok((await a.api('GET', '/api/wipe/machines')).rescue > 0);
     // le code n'est gardé nulle part : ni sur les machines, ni sur le serveur
-    const files = d => fs.readdirSync(d, { recursive: true, withFileTypes: true }).filter(f => f.isFile()).map(f => fs.readFileSync(path.join(f.parentPath, f.name), 'latin1')).join('\n'); for (const x of [code, code.replaceAll('-', ''), sync.rescueAuth(code)]) { assert.ok(!files(a.DATA).includes(x)); assert.ok(!JSON.stringify(s.all('SELECT * FROM csm_rescue')).includes(x)); }
+    const files = d => fs.readdirSync(d, { recursive: true, withFileTypes: true }).filter(f => f.isFile()).map(f => { try { return fs.readFileSync(path.join(f.parentPath, f.name), 'latin1'); } catch (e) { if (e.code === 'ENOENT') return ''; throw e; } }).join('\n'); /* fichier .tmp déjà renommé : lu sous son vrai nom ou absent */ for (const x of [code, code.replaceAll('-', ''), sync.rescueAuth(code)]) { assert.ok(!files(a.DATA).includes(x)); assert.ok(!JSON.stringify(s.all('SELECT * FROM csm_rescue')).includes(x)); }
     await a.kill(); b.set({ app: { ok: true, dir: '/factice/Kalyxo Sessions.app' } });
     await assert.rejects(web.signWipe(dev, hex(32)), e => e.status === 403); await assert.rejects(web.api('/wipe', { dev, rescue: sync.rescueAuth(sync.rescueCode()) }), e => e.status === 403);
     // la liste ment sur le nom : la fiche chiffrée dit le vrai
