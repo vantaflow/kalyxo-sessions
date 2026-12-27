@@ -168,7 +168,7 @@ async function decide(req, env, url, ctx, spaceOf) {
   const a = await parseAuthRequest(env, url, b?.request);
   if (a.error) return no(400, 'invalid_request', a.error);
   const space = await spaceOf(req, env);
-  if (!space) return no(401, 'access_denied', 'code inconnu de ce serveur. Vérifie-le dans CSM › Réglages › Synchronisation.');
+  if (!space) return no(401, 'access_denied', 'code inconnu de ce serveur. Vérifie-le dans Kalyxo › Réglages › Synchronisation.');
   // requête sans les en-têtes du client : n'enregistre ni machine ni nom
   if (await blockedStop(env, space)) return no(403, 'access_denied', 'cet espace est bloqué.');
   const now = Date.now();

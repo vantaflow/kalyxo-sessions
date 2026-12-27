@@ -35,7 +35,10 @@ function send() {
     });
   });
   // garde-fou sans réponse de CSM : l'utilisateur décide (jamais laisser passer sans contrôle)
-  const failSafe = () => { if (event === 'guard') process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'ask', permissionDecisionReason: 'CSM injoignable : vérification de la collaboration impossible' } })); process.exit(0); };
+  const failSafe = () => {
+    if (event === 'guard') process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'ask', permissionDecisionReason: 'Kalyxo injoignable : vérification de la collaboration impossible' } }));
+    process.exit(0); // toujours, avec ou sans garde-fou
+  };
   req.on('error', failSafe);
   req.on('timeout', () => { req.destroy(); failSafe(); });
   req.end(body);

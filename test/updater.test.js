@@ -139,3 +139,47 @@ test('mises à jour : installation qui n’a pas pris reconnue au lancement (pas
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
+
+// Windows, 27/12 : mise à jour lancée quelques secondes après un réveil, ratée, sans rien à l'écran ni dans le journal.
+test('mises à jour (Windows) : fenêtre avant l’arrêt des sessions, installeur noté ; pas au lancement juste après un réveil', async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'csm-maj-')), steps = [], logs = [];
+  const { EventEmitter } = require('events');
+  const updater = new EventEmitter();
+  Object.assign(updater, { installerPath: path.join(tmp, 'Setup-1.1.0.exe'), checkForUpdates: async () => { }, quitAndInstall: (silent, run) => steps.push(`installeur ${silent} ${run}`) });
+  const electron = {
+    app: { isPackaged: true, getVersion: () => '1.0.0', getPath: () => tmp, quit: () => { } }, net: { fetch: async () => { throw new Error('non'); } },
+    shell: { openExternal: () => { } }, Notification: { isSupported: () => false }, powerMonitor: new EventEmitter(),
+  };
+  const wininstall = require('../electron/wininstall'), real = { ...wininstall };
+  let wake = Date.now() - 60e3;
+  wininstall.lastWake = async () => wake;
+  wininstall.showWindow = o => steps.push(`fenêtre ${o.version} ${o.lang} ${o.relaunch}`);
+  const realLoad = Module._load;
+  Module._load = function (req, ...rest) { return req === 'electron' ? electron : req === 'electron-updater' ? { autoUpdater: updater } : realLoad.call(this, req, ...rest); };
+  const plat = Object.getOwnPropertyDescriptor(process, 'platform');
+  Object.defineProperty(process, 'platform', { value: 'win32' });
+  const pause = () => new Promise(r => setTimeout(r, 50));
+  const load = () => { delete require.cache[require.resolve('../electron/updater')]; updater.removeAllListeners(); return require('../electron/updater')({ enabled: async () => true, beforeInstall: async () => { steps.push('sessions arrêtées'); }, onState: () => { }, lang: async () => 'en-US', log: m => logs.push(m) }); };
+  try {
+    const u = load();
+    updater.emit('update-downloaded', { version: '1.1.0' }); await pause();
+    assert.deepEqual(steps, [], 'réveil il y a 1 min : rien au lancement');
+    assert.match(logs.join('\n'), /réveillé il y a moins de 5 min : version 1\.1\.0 installée plus tard/);
+    await u.install(); // le bouton, lui, installe tout de suite
+    assert.deepEqual(steps, ['fenêtre 1.1.0 en true', 'sessions arrêtées', 'installeur true true']);
+    const a = JSON.parse(fs.readFileSync(path.join(tmp, 'update-attempt.json'), 'utf8'));
+    assert.equal(a.installer, 'Setup-1.1.0.exe'); assert.equal(a.tries, 1);
+    // resté dans l'ancienne version : la raison est dans le journal
+    fs.writeFileSync(path.join(tmp, 'update-result.json'), JSON.stringify({ version: '1.1.0', why: 'failed', code: 2, seconds: 9, left: ['Claude Sessions.exe (mcp.js)'] }));
+    load();
+    assert.match(logs.join('\n'), /installeur 1\.1\.0 : fichiers non remplacés, code de sortie 2, 9 s, .*mcp\.js/);
+    // réveil ancien : installée au lancement, comme avant ; une fenêtre qui échoue n'arrête rien
+    fs.rmSync(path.join(tmp, 'update-attempt.json')); steps.length = 0; wake = Date.now() - 3600e3;
+    wininstall.showWindow = () => { throw new Error('PowerShell interdit'); };
+    load(); updater.emit('update-downloaded', { version: '1.1.0' }); await pause();
+    assert.deepEqual(steps, ['sessions arrêtées', 'installeur true true']);
+  } finally {
+    Object.defineProperty(process, 'platform', plat); Module._load = realLoad; Object.assign(wininstall, real);
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});

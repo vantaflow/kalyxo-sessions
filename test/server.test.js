@@ -6606,7 +6606,7 @@ test('sessions entre elles : une session voit les autres et réveille une sessio
     assert.match(r.content[0].text, /« dormeuse » se réveille/);
     // réveillée dans sa conversation, le message arrive avec son origine
     await waitFor(() => (c.out[B.id] || '').includes('reveille-toi'), 20000, 'message reçu après le réveil');
-    assert.match(c.out[B.id], /Message de la session « eveilleuse » \(via CSM\)/);
+    assert.match(c.out[B.id], /Message de la session « eveilleuse » \(via Kalyxo\)/);
     const s = await session(B.id);
     assert.ok(s.alive && !s.sleeping);
     // session inconnue, et le jeton des hooks n'ouvre rien d'autre
@@ -6638,7 +6638,7 @@ test('sessions entre elles : une session arrêtée est relancée par une autre q
     assert.match(r.body.text, /était arrêtée : elle reprend sa conversation/);
     await waitFor(() => (c.out[B.id] || '').includes('revois-la-pr-773'), 20000, 'message reçu après la relance');
     assert.ok((await session(B.id)).alive, 'relancée');
-    assert.match(c.out[B.id], /Message de la session « appelante » \(via CSM\)/);
+    assert.match(c.out[B.id], /Message de la session « appelante » \(via Kalyxo\)/);
     // en pause : seul l'utilisateur la reprend
     await idle(B.id);
     await api('POST', `/api/sessions/${B.id}/pause`);
@@ -6755,7 +6755,7 @@ test('sessions entre machines : une session d’une machine réveille une sessio
     // sans préciser la machine : trouvée ailleurs ; machine fermée aux autres : refusée
     assert.equal((await B.call('POST', '/api/peers/wake', { session: 'cle-azure', message: 'encore' })).status, 200);
     // saisie directe de l'utilisateur (>>MACHINE, 3.115) : en-tête posée par CSM ; une session ne peut pas la poser
-    const directs = () => (c.out[S.id] || '').split('saisie directe dans CSM').length - 1;
+    const directs = () => (c.out[S.id] || '').split('saisie directe dans Kalyxo').length - 1;
     const u = await B.call('POST', '/api/peers/user', { machine: 'pc-maison', session: 'cle-azure', message: 'eteins-test' });
     assert.equal(u.status, 200, u.text);
     await waitFor(() => (c.out[S.id] || '').includes('eteins-test'), 20000, 'saisie directe reçue');

@@ -12,7 +12,7 @@
 // (téléchargée avant, ou dans les 3 premières minutes) s'installe tout de suite, sans rien demander.
 // « Plus tard » (bulle de mise à jour) : cette version ne s'installe plus seule jusqu'au prochain lancement de l'app ;
 // elle reste installable à tout moment (Réglages › À propos, menu de l'icône). Une version plus récente repropose.
-const { app, net, shell, Notification } = require('electron');
+const { app, net, shell, Notification, powerMonitor } = require('electron');
 const { installScript, renamed } = require('./macinstall');
 const fs = require('fs');
 const os = require('os');
@@ -20,9 +20,11 @@ const path = require('path');
 const crypto = require('crypto');
 const { execFile, spawn } = require('child_process');
 const { signedByProject, sha512Of } = require('./update-verify');
+const wininstall = require('./wininstall');
 
 const REPO = 'vantaflow/kalyxo-sessions';
 const EVERY = 30 * 60e3;
+const WAKE_MS = 5 * 60e3; // Windows : attente après un réveil avant une installation automatique
 const NET_RETRY = Number(process.env.CSM_UPDATE_RETRY_MS) || 15e3; // délai avant un nouvel essai de téléchargement (×1, ×2, ×3) // assez souvent pour qu'une app laissée ouverte en arrière-plan trouve la nouvelle version le jour même
 
 // version publiée : x.y.z strict (elle finit dans des chemins, des messages et le script d'installation macOS)
@@ -51,19 +53,39 @@ function attemptFile() { try { return path.join(app.getPath('userData'), 'update
 function readAttempt() { try { return JSON.parse(fs.readFileSync(attemptFile(), 'utf8')); } catch { return null; } }
 function writeAttempt(a) { try { fs.writeFileSync(attemptFile(), JSON.stringify(a)); } catch { } }
 
-module.exports = function setupUpdater({ enabled, canRestart = async () => false, beforeInstall, onState, log, locked = () => false }) {
+// installation précédente : résultat journalisé ; renvoie { version, tries } si elle n'a pas pris
+function lastFailure(log) {
+  const a = readAttempt(), cur = app.getVersion();
+  if (!a) return null;
+  const how = a.version ? wininstall.takeResult(app.getPath('userData'), a.version) : '';
+  if (how) log(`[maj] installeur ${a.version} : ${how}`);
+  if (a.version && a.from === cur && a.version !== cur && Date.now() - (a.at || 0) < 24 * 3600e3) {
+    const tries = a.tries || 1, last = tries >= ATTEMPT_MAX ? ' ; seul le bouton « Redémarrer pour mettre à jour » la relancera' : '';
+    log(`[maj] l'installation de la version ${a.version} n'a pas pris (toujours en ${cur}, essai ${tries}) : pas de nouvelle installation au lancement${last}`);
+    return { version: a.version, tries };
+  }
+  if (a.version === cur) {
+    log(`[maj] installation de la version ${cur} réussie`);
+    // l'installeur ouvre l'app juste avant de se terminer : son résultat arrive quelques secondes après
+    if (!how && a.installer) setTimeout(() => { const late = wininstall.takeResult(app.getPath('userData'), cur); if (late) log(`[maj] installeur ${cur} : ${late}`); }, 20e3).unref?.();
+  }
+  try { fs.rmSync(attemptFile(), { force: true }); } catch { /* effacée au prochain lancement */ }
+  return null;
+}
+// fenêtre « installation en cours », affichée dès l'arrêt des sessions jusqu'à la réouverture ; un échec n'arrête rien
+async function installWindow({ installer, version, relaunch, quiet, lang, log }) {
+  if (!installer) return;
+  try {
+    const l = String(await lang().catch(() => 'fr'));
+    wininstall.showWindow({ dir: app.getPath('userData'), version, installer, exe: process.execPath, relaunch, quiet, lang: l.startsWith('en') ? 'en' : 'fr' });
+  } catch (e) { log(`[maj] fenêtre d'installation : ${e.message}`); }
+}
+
+module.exports = function setupUpdater({ enabled, canRestart = async () => false, beforeInstall, onState, log, lang = async () => 'fr', locked = () => false }) {
   const state = { status: 'idle', version: null, url: `https://github.com/${REPO}/releases/latest`, error: null };
   const BOOT = Date.now();
   // installation précédente : réussie (version atteinte) ou pas (toujours dans la version d'origine)
-  let failed = null; // { version, tries } d'une installation qui n'a pas pris
-  {
-    const a = readAttempt(), cur = app.getVersion();
-    if (a?.version && a.version === cur) { log(`[maj] installation de la version ${cur} réussie`); try { fs.rmSync(attemptFile(), { force: true }); } catch { } }
-    else if (a?.version && a.from === cur && Date.now() - (a.at || 0) < 24 * 3600e3) {
-      failed = { version: a.version, tries: a.tries || 1 };
-      log(`[maj] l'installation de la version ${a.version} n'a pas pris (toujours en ${cur}, essai ${failed.tries}) : pas de nouvelle installation au lancement${failed.tries >= ATTEMPT_MAX ? ' ; seul le bouton « Redémarrer pour mettre à jour » la relancera' : ''}`);
-    } else if (a) { try { fs.rmSync(attemptFile(), { force: true }); } catch { } }
-  }
+  const failed = lastFailure(log); // { version, tries } d'une installation qui n'a pas pris, sinon null
   const failedHere = () => failed && failed.version === state.version;
   let atLaunch = async () => { };
   let readyVersion = null; // Windows : version téléchargée (update-downloaded)
@@ -276,8 +298,11 @@ module.exports = function setupUpdater({ enabled, canRestart = async () => false
     if (locked()) throw new Error('effacement de cette machine en cours : pas de mise à jour'); // la reprise reconnaît l'application installée
     if (process.platform === 'darwin' && state.status === 'ready' && staged && bundle()) { await installMac(auto, relaunch); return true; }
     if (updater && state.status === 'ready') {
+      const installer = updater.installerPath; // téléchargé et vérifié par electron-updater
+      if (wininstall.stillInstalling(app.getPath('userData'))) throw new Error('installation précédente encore en cours');
+      await installWindow({ installer, version: state.version, relaunch, quiet: auto, lang, log });
       await beforeInstall({ auto }); // arrêt propre du serveur : il redémarre avec le nouveau code, sessions restaurées
-      writeAttempt({ version: state.version, from: app.getVersion(), at: Date.now(), tries: failedHere() ? failed.tries + 1 : 1 });
+      writeAttempt({ version: state.version, from: app.getVersion(), at: Date.now(), tries: failedHere() ? failed.tries + 1 : 1, ...(installer ? { installer: path.basename(installer) } : {}) });
       updater.quitAndInstall(true, relaunch);
       return true;
     }
@@ -293,12 +318,22 @@ module.exports = function setupUpdater({ enabled, canRestart = async () => false
   // Installation automatique : vérifiée chaque minute tant qu'une version est prête.
   // Sur macOS, seulement si l'app peut être remplacée sans mot de passe (sinon personne n'est là pour le taper).
   let installing = false;
+  // Windows, juste après un réveil (Wi-Fi, VPN, antivirus en plein travail) : pas d'installation automatique
+  let wokeAt = 0;
+  powerMonitor?.on?.('resume', () => { wokeAt = Date.now(); });
+  let wakeRead = null; // réveil d'avant l'ouverture de l'app, lu une fois
+  const justWoke = async () => {
+    if (process.platform !== 'win32') return false;
+    wakeRead ||= wininstall.lastWake().then(at => { wokeAt = Math.max(wokeAt, at); });
+    await wakeRead;
+    return Date.now() - wokeAt < WAKE_MS;
+  };
   setInterval(async () => {
     if (installing || locked() || state.status !== 'ready' || state.later === state.version) return;
     if (failedHere() && failed.tries >= ATTEMPT_MAX) return; // déjà ratée deux fois : seulement à la main
     if (process.platform === 'darwin' && !(staged && bundle() && macMode(bundle()) !== 'admin')) return; // (3.24 → 3.46 : macWritable inexistant, l'installation automatique ne partait jamais)
     try {
-      if (!(await enabled()) || !(await canRestart())) return;
+      if (!(await enabled()) || !(await canRestart()) || (await justWoke()) || installing) return;
       installing = true;
       log(`[maj] installation automatique de la version ${state.version}`);
       await install(true);
@@ -310,6 +345,8 @@ module.exports = function setupUpdater({ enabled, canRestart = async () => false
     if (installing || !silentOk() || failedHere()) return; // ratée juste avant : jamais en boucle au lancement
     try {
       if (!(await enabled())) return;
+      if (await justWoke()) { log(`[maj] ordinateur réveillé il y a moins de ${WAKE_MS / 60e3} min : version ${state.version} installée plus tard`); return; }
+      if (installing || !silentOk() || state.later === state.version) return; // changé pendant l'attente (« Plus tard »)
       installing = true;
       log(`[maj] version ${state.version} prête au lancement : installation tout de suite`);
       await install(false);

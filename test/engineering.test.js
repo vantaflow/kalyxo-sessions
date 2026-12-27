@@ -582,7 +582,7 @@ test('S-02 mcp : mcpNames (.claude.json racine et projet, .mcp.json du dossier, 
 }));
 
 // ---------------------------------------------------------------- tâches 7 et 8 : agrégation
-const KNOWN = 'prérequis vérifiés pour les sessions de CSM de cette machine (connexion MCP et réseau non testés)';
+const KNOWN = 'prérequis vérifiés pour les sessions de Kalyxo de cette machine (connexion MCP et réseau non testés)';
 test('S-02 capacités : agrégation, statut, manquants typés, aucune fuite, limitation connue, extension désactivée', isolated(async ({ conf, data }) => {
   const { capabilities } = require('../lib/engineering');
   const dir = tmp('csm-cap-dir-');

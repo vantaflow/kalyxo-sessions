@@ -46,6 +46,14 @@ if (PORT !== 7890) app.setPath('userData', path.join(DATA, 'electron'));
 else try { app.setPath('userData', path.join(app.getPath('appData'), 'Claude Sessions')); } catch (e) { console.error('profil de la fenêtre :', e.message); }
 const APP_ID = 'com.claude-sessions.app';
 if (IS_WIN) app.setAppUserModelId(APP_ID); // notifications Windows rattachées à l'app
+// ouverte pendant que l'installeur remplace l'app : refermée aussitôt, la fenêtre d'installation passe devant (wininstall.js)
+if (IS_WIN && app.isPackaged) {
+  const { reopenedDuringInstall, TEXTS } = require('./wininstall');
+  const seen = reopenedDuringInstall({ dir: app.getPath('userData'), version: app.getVersion() });
+  if (seen) updLog(`[maj] ouverte pendant l'installation : refermée${seen === 'alone' ? " (pas de fenêtre d'installation)" : ''}`);
+  if (seen === 'alone') dialog.showErrorBox('Kalyxo Sessions', TEXTS[/^fr/i.test(Intl.DateTimeFormat().resolvedOptions().locale) ? 'fr' : 'en']('').alone);
+  if (seen) { app.exit(0); return; }
+}
 if (!app.requestSingleInstanceLock()) { app.quit(); return; }
 
 let win = null;
@@ -861,6 +869,7 @@ function setupUpdates() {
         await new Promise(r => setTimeout(r, 1500)); // ses processus fils (terminaux) se ferment juste après lui
       }
     },
+    lang: async () => { const l = (await serverGet('/api/settings'))?.lang; return !l || l === 'auto' ? app.getLocale() : l; },
     onState: st => { refreshTray(); if (win && !win.isDestroyed()) win.webContents.send('csm:update-state', st); },
     log: updLog,
   });

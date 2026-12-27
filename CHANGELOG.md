@@ -13,11 +13,14 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; ve
 - Menu d'une session : « Changer de dossier… ». Une session ouverte au mauvais endroit part dans le dossier de son projet, avec sa conversation : ses modifications et son GitHub sont alors les bons.
 
 ### Modifié
+- Windows : pendant une mise à jour, une petite fenêtre dit que l'installation est en cours et que Kalyxo va se rouvrir. Juste après un réveil de l'ordinateur, l'installation automatique attend 5 minutes.
+- Les derniers messages qui disaient encore « CSM » disent « Kalyxo ».
 - Nouveau chantier : Claude écrit les documents, ou tu joins les tiens, au choix. Le dossier n'est plus rempli d'office, et la session prend le nom du projet dès qu'il est connu.
 - L'outil de mémoire des sessions s'appelle maintenant `kalyxo-mem` (avant : `csm-memoire`). Tes fiches ne changent pas. Une extension qui cite l'ancien nom marche toujours.
 
 ### Corrigé
 - Kalyxo sur un serveur, téléphone Android : l'ajout à l'écran d'accueil est mieux reconnu.
+- Windows : ouvrir Kalyxo pendant une mise à jour ne la fait plus échouer. Si elle échoue quand même, Kalyxo se rouvre et la raison est écrite dans `update.log`.
 - Chantiers : un chantier suivi par une session ouverte dans un autre dossier s'affiche aussi, avec cette session.
 - Choix d'un dossier du serveur : le bouton « Choisir ce dossier » n'est plus collé au champ du dessus.
 - Nouvelle session : « Nouveau groupe… » demande de nouveau le nom du groupe.

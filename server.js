@@ -867,7 +867,7 @@ function prepareCollab(s, opts) {
   }).catch(e => console.error('[Kalyxo] préparation de la session partagée :', e.message));
 }
 function refuseTooWide(s) {
-  appendOut(s, `\r\n\x1b[31m[Kalyxo] Dossier trop large pour une session partagée : ${s.cwd}\x1b[0m\r\n[Kalyxo] Le dossier personnel (ou au-dessus), le dossier de CSM et le dossier partagé ne s'ouvrent pas à un contact : partage une session ouverte dans le dossier du projet.\r\n`);
+  appendOut(s, `\r\n\x1b[31m[Kalyxo] Dossier trop large pour une session partagée : ${s.cwd}\x1b[0m\r\n[Kalyxo] Le dossier personnel (ou au-dessus), le dossier de Kalyxo et le dossier partagé ne s'ouvrent pas à un contact : partage une session ouverte dans le dossier du projet.\r\n`);
   setStatus(s, 'exited', 'dossier trop large pour le partage');
 }
 // SEC-1 : --setting-sources et --strict-mcp-config lus dans l'aide (au plus 9 s), relue une fois s'ils n'y sont pas
