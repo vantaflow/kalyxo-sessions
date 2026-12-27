@@ -23,12 +23,14 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; ve
 
 ### Modifié
 - Le partage d'une session est refusé là où ce bac à sable n'existe pas : sous Windows, ou sous Linux sans bubblewrap et socat. Les partages en place y sont retirés, tes sessions restent.
+- Kalyxo sur un serveur : quand tu changes ton code de synchro, les accès ouverts avec l'ancien se ferment dans la minute, et le nouveau code ouvre tout de suite tes sessions.
 - Sécurité : Kalyxo se méfie davantage de ce qui vient d'ailleurs (dépôt copié, conversation ou modèle importé, page d'un projet). Un lien du terminal montre sa vraie adresse au survol.
 - Au repos, Kalyxo lit et écrit beaucoup moins sur le disque : réglages, état et dossiers de conversations ne sont plus relus en boucle.
 - Téléphone : réglages, usage, nouvelle session, coffre, palette et historique tiennent dans l'écran. Les boutons sont plus grands au doigt.
 - Panneau Modifications, GitHub : la raison de chaque test en échec, les propositions à approuver. Une série annulée ne s'affiche plus comme un échec.
 
 ### Corrigé
+- Message en attente : si tu commences à écrire juste avant son envoi, il attend et ne se colle plus à ton texte.
 - Mémoire IA : une session supprimée avant la fin de son résumé garde son nom dans la fiche.
 - Message envoyé juste à la fin d'un tour, quand la session doit être relancée pour un réglage : il n'est plus perdu sur une machine lente.
 - Bouton de l'affichage d'une session (« Publier »…) : ton action ne se mélange plus avec le message que Kalyxo envoie pour rafraîchir l'affichage.
