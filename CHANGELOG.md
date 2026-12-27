@@ -6,6 +6,9 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; ve
 ### Modifié
 - Écran Chantiers : toute la largeur sert. Les chantiers se rangent côte à côte, « Nouveau chantier » tient sur deux colonnes, et les boutons sont alignés, sur ordinateur comme sur téléphone.
 
+### Corrigé
+- Une session fermée ne revient plus dans la liste, avec une page noire, quand un dernier message arrive en retard.
+
 ## [3.148.1] — 2026-12-27
 ### Ajouté
 - Une session peut en ouvrir une autre sur un autre de tes ordinateurs. La question s'affiche là où tu es. L'autre ordinateur peut refuser : Réglages › Sessions › Avancé.
