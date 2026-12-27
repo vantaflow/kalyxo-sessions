@@ -674,6 +674,7 @@ function publicView(s) {
     statusSince: s.statusSince, alive: !!s.pty, bgShells: s.pty && s.bgShells || undefined, order: s.order, ...extra(s),
     // copie d'une session ouverte ou partagée sur une autre machine (lib/sync.js) : affichée comme telle ici
     liveOn: !s.pty && s.liveOn && ctx.machineFresh?.(s.liveOn) ? s.liveOn : undefined, sharedOn: s.sharedOn || undefined, awayOn: !s.onServer && s.awayOn || undefined,
+    chantier: ctx.chantierOf?.(s), // chantier où elle travaille : onglet « Affichage » (lib/chantiers.js)
     typeInfo: s.type ? ctx.typeInfo?.(s) || null : undefined, // type de session d'une extension (lib/extensions.js)
     // verrouillée : ni message (peut citer une commande), ni texte des prompts en attente
     ...(s.lock ? { locked: true, lockHint: s.lock.hint || '', lockGroup: s.lock.group || undefined, message: '', queue: s.queue ? s.queue.map(q => ({ id: q.id, text: '' })) : undefined } : {}),
@@ -2260,7 +2261,7 @@ Object.defineProperty(ctx, 'CLAUDE', { get: claudeBin, enumerable: true }); // c
 ctx.claudePath = () => claudeBin(); ctx.sysNode = () => stablePath(which(IS_WIN ? 'node.exe' : 'node')) || ''; // exclusions Defender (lib/windefender.js)
 // effacement interrompu (lib/wipemark.js) : connu avant tout module, rien n'est synchronisé, relancé ni écrit
 if (require('./lib/wipemark').read(DATA)) ctx.isWiping = () => true;
-for (const mod of ['csmcontext', 'lock', 'master', 'git', 'checkpoints', 'settings', 'auth', 'extensions', 'secrets', 'usage', 'tools', 'skills', 'queue', 'quotastop', 'remote', 'memory', 'memai', 'vault', 'githost', 'azurebugs', 'topics', 'serverstate', 'morning', 'sync', 'remote/host', 'remote/pilot', 'schedule', 'bgwork', 'transfer', 'rtk', 'devtools', 'conflicts', 'projectcard', 'tests', 'preview', 'shots', 'board', 'tokenopt-remove', 'sleep', 'startwatch', 'sonar', 'mailcode', 'peers', 'salons', 'wipe', 'windefender', 'party', 'netwait', 'claudeclean', 'engineering', 'handover', 'lastuse', 'chantiers', 'hub/index', 'serverfolders', 'serverwork', 'serverlink']) {
+for (const mod of ['csmcontext', 'lock', 'master', 'git', 'checkpoints', 'settings', 'auth', 'extensions', 'secrets', 'usage', 'tools', 'skills', 'queue', 'quotastop', 'remote', 'memory', 'memai', 'vault', 'githost', 'azurebugs', 'topics', 'serverstate', 'morning', 'frequent', 'sync', 'remote/host', 'remote/pilot', 'schedule', 'bgwork', 'transfer', 'rtk', 'devtools', 'conflicts', 'projectcard', 'tests', 'preview', 'shots', 'board', 'tokenopt-remove', 'sleep', 'startwatch', 'sonar', 'mailcode', 'peers', 'salons', 'wipe', 'windefender', 'party', 'netwait', 'claudeclean', 'engineering', 'handover', 'lastuse', 'chantiers', 'sessionfolder', 'hub/index', 'serverfolders', 'serverwork', 'serverlink']) {
   const t = Date.now();
   try { require(`./lib/${mod}`)(ctx); } catch (e) { console.error(`module ${mod} :`, e); }
   // démarrage lent (Windows : serveur figé 16 s) : le module coupable est nommé dans server.log

@@ -152,8 +152,9 @@
     document.body.append(dlg); dlg.showModal();
   }
   const docsRow = (c, to) => (c.docs?.length ? el('div', { class: 'chFiles' }, [el('b', { text: t('Documents') }), ...c.docs.map(d => button(t(d.name), () => { openDoc(c, d, to).catch(() => { }); }, { class: 'link' }))]) : null);
-  function card(c) {
-    const to = target(c), n = c.stories.total ? ` ${c.stories.done}/${c.stories.total}` : '';
+  // inside : dans l'onglet « Affichage » de cette session (public/extensions.js), les messages partent à elle
+  function card(c, inside = '') {
+    const to = inside ? { sel: { value: inside }, node: null } : target(c), n = c.stories.total ? ` ${c.stories.done}/${c.stories.total}` : '';
     const open = c.state !== 'finished' && c.state !== 'cancelled';
     return el('section', { class: `chCard ch-${c.state}`, 'data-slug': c.slug }, [
       el('header', {}, [el('h3', { text: c.title }), el('small', { class: 'hint', text: `${c.project} · ${t(STATES[c.state])} · ${new Date(c.at).toLocaleDateString(LANG === 'en' ? 'en-GB' : 'fr-FR')}` })]),
@@ -161,7 +162,7 @@
       c.last ? el('p', { class: 'chLast', text: c.last.text }) : null,
       docsRow(c, to),
       c.decisions.length ? el('details', { open: c.decisions.some(d => d.state === 'bloquante') }, [el('summary', { text: `${t('Choix pris pour toi')} (${c.decisions.length})` }), el('ul', { class: 'chDecs' }, c.decisions.map(d => decisionRow(c, d, to)))]) : null,
-      el('div', { class: 'row' }, [to.node, button(t('Voir la session'), () => { hide(); select(to.sel.value); }), open ? button(t('Reprendre'), () => { say(c, to, {}).catch(() => { }); }, { title: t('Demande à la session de continuer ce chantier') }) : null]),
+      el('div', { class: 'row' }, [to.node, inside ? null : button(t('Voir la session'), () => { hide(); select(to.sel.value); }), open ? button(t('Reprendre'), () => { say(c, to, {}).catch(() => { }); }, { title: t('Demande à la session de continuer ce chantier') }) : null]),
     ]);
   }
   async function load(auto = false) {
@@ -174,7 +175,7 @@
     }
     if (!shown() || mode !== 'list' || (auto && busy())) return; // formulaire ouvert ou saisie commencée entre-temps
     if (!list.length) { startForm(); return; }
-    body.replaceChildren(...list.map(card));
+    body.replaceChildren(...list.map(c => card(c)));
   }
   // relu seul, sauf pendant une saisie ou un choix déplié
   const busy = () => mode !== 'list' || !!body.querySelector('.chEdit, details[open]') || body.contains(document.activeElement);
@@ -189,6 +190,7 @@
     view.hidden = true; document.body.classList.remove('chantierOn'); clearInterval(timer);
     requestAnimationFrame(() => { try { fitAll(true); } catch { /* aucun terminal */ } });
   }
+  F.chantierCards = (list, id) => list.map(c => card(c, id));
   F.openChantiers = show; F.chantierHide = hide; F.chantierMessage = startMessage;
   $('#chNew').onclick = () => { if (mode !== 'new') startForm(); };
   $('#chList').onclick = () => {

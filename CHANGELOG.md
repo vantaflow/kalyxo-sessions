@@ -3,6 +3,13 @@
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; versions [SemVer](https://semver.org/lang/fr/).
 
 ## [Non publié]
+### Ajouté
+- « À rouvrir », en haut de la liste : tes sessions en veille les plus utilisées ces 14 derniers jours, avec le nombre de demandes et le dernier jour. Un clic rouvre la session, « Tout rouvrir » les relance l'une après l'autre. Rien n'est envoyé à Claude pour ce calcul.
+- Session qui travaille sur un chantier : onglets « Affichage » et « Terminal », comme pour une revue de PR. L'affichage montre l'étape en cours, les documents et les choix pris pour toi.
+- Menu d'une session : « Changer de dossier… ». Une session ouverte au mauvais endroit part dans le dossier de son projet, avec sa conversation : ses modifications et son GitHub sont alors les bons.
+
+### Corrigé
+- Chantiers : un chantier suivi par une session ouverte dans un autre dossier s'affiche aussi, avec cette session.
 
 ## [3.147.0] — 2026-12-27
 ### Ajouté
