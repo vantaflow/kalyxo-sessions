@@ -6512,6 +6512,11 @@ test('veille : session au repos arrêtée et gardée, jamais si affichée, « ja
   }
 });
 
+test('écran d’accueil du téléphone : le manifeste et ses icônes sont vraiment servis', async () => {
+  const get = p => fetch(`http://127.0.0.1:${PORT}${p}`), r = await get('/app.webmanifest'); assert.equal(r.status, 200); assert.match(r.headers.get('content-type'), /manifest\+json/);
+  for (const i of (await r.json()).icons) assert.equal((await get('/' + i.src)).status, 200, i.src);
+});
+
 test('ouvrir une session depuis une autre, sur un ordinateur : question à l’écran, la session ne peut pas y répondre ; réglage pour l’éteindre', { timeout: 60000 }, async () => {
   const dir = path.join(HOME, 'projets', 'ecran'); fs.mkdirSync(dir, { recursive: true }); const A = await api('POST', '/api/sessions', { cwd: WORK, name: 'demandeuse' }), c = await wsClient(), seen = [], made = []; c.ws.on('message', d => { const m = JSON.parse(d); if (m.t === 'openAsk') seen.push(m.list); });
   try {
