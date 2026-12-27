@@ -613,6 +613,11 @@ test('groupes : créer un groupe vide, y glisser une session, le renommer, le su
   const opts = await win.evaluate(() => { const g = document.querySelector('#formNew').group; return { value: g.value, list: [...g.options].map(o => o.value) }; });
   assert.equal(opts.value, '', 'Sans groupe par défaut');
   assert.ok(opts.list.includes('Clients 2'), 'groupe vide proposé');
+  // « Nouveau groupe… » du formulaire : demande le nom, puis le choisit
+  const choix = '#formNew select[name=group]', dernier = async () => ({ index: (await win.$$(choix + ' option')).length - 1 });
+  await win.selectOption(choix, await dernier());
+  await win.waitForSelector('#dlgRename[open]'); await win.fill('#renInput', 'Neuf/Enfant'); await win.click('#dlgRename button[value=ok]');
+  await win.waitForFunction(s => document.querySelector(s).value === 'Neuf/Enfant', choix);
   await win.evaluate(() => document.querySelector('#dlgNew').close());
   // supprimer par le bouton ✕ : il disparaît
   await win.hover(head('Clients 2'));
