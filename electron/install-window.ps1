@@ -9,7 +9,6 @@ $mutex = New-Object Threading.Mutex($false, $c.mutex)
 if (-not $mutex.WaitOne(0)) { exit 0 }
 
 $clock = [Diagnostics.Stopwatch]::StartNew()
-$born = [DateTime]::UtcNow
 $state = @{ phase = 'wait'; proc = $null; handle = $null; code = $null; left = @(); ok = $false; until = 0; installAt = 0; armedAt = -1; relaunch = [bool]$c.relaunch }
 
 function Get-AppVersion {
@@ -22,6 +21,10 @@ function Get-Leftover {
         if ($_.CommandLine -match '([\w.-]+\.js)\b') { "$($_.Name) ($($Matches[1]))" } else { $_.Name }
       } | Select-Object -First 20)
   } catch { @() }
+}
+# l'app a lancé l'installeur (essai noté depuis l'ouverture de cette fenêtre, même si elle a mis du temps à démarrer)
+function Test-Armed {
+  try { ([IO.File]::ReadAllText($c.attempt, [Text.Encoding]::UTF8) | ConvertFrom-Json).at -ge $c.askedAt } catch { $false }
 }
 function Find-Installer {
   $name = [IO.Path]::GetFileNameWithoutExtension($c.installer)
@@ -81,7 +84,7 @@ function Step {
         $state.phase = 'run'
       } elseif ($state.armedAt -lt 0) {
         # délai compté du lancement de l'installeur (essai noté par l'app), pas de l'arrêt des sessions qui le précède
-        if ((Test-Path -LiteralPath $c.attempt) -and (Get-Item -LiteralPath $c.attempt).LastWriteTimeUtc -ge $born) { $state.armedAt = $now; $state.installAt = $now }
+        if (Test-Armed) { $state.armedAt = $now; $state.installAt = $now }
         elseif ($now -gt $c.armMs) { Stop-Watch } # l'app a renoncé : elle est toujours ouverte
       } elseif ($now - $state.armedAt -gt $c.startMs) {
         if ((Get-AppVersion) -eq $c.version) { Stop-Done } else { Stop-Failed 'not-started' } # bloqué (antivirus…), ou trop bref pour être vu

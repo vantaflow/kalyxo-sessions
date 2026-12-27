@@ -28,7 +28,7 @@ const TEXTS = {
 function showWindow({ dir, version, installer, exe, relaunch, lang, quiet = false, headless = false, armMs = 6 * 60e3, startMs = 60e3, maxMs = 20 * 60e3 }) {
   const f = files(dir), { quitBody, ...text } = (TEXTS[lang] || TEXTS.fr)(version);
   for (const x of [f.result, f.signal]) fs.rmSync(x, { force: true });
-  fs.writeFileSync(f.config, JSON.stringify({ version, installer, exe, dir: path.dirname(exe), relaunch: !!relaunch, quiet, headless, armMs, startMs, maxMs, attempt: f.attempt, result: f.result, signal: f.signal, mutex: 'KalyxoInstallWindow-' + crypto.createHash('sha256').update(dir.toLowerCase()).digest('hex').slice(0, 12), text: relaunch ? text : { ...text, body: quitBody } }));
+  fs.writeFileSync(f.config, JSON.stringify({ version, installer, exe, dir: path.dirname(exe), relaunch: !!relaunch, quiet, headless, armMs, startMs, maxMs, attempt: f.attempt, askedAt: Date.now(), result: f.result, signal: f.signal, mutex: 'KalyxoInstallWindow-' + crypto.createHash('sha256').update(dir.toLowerCase()).digest('hex').slice(0, 12), text: relaunch ? text : { ...text, body: quitBody } }));
   // Par « start » : PowerShell lancé « detached » (sans console) s'arrête aussitôt, et un fils direct de l'app est fermé avec
   // elle. Hors du dossier de l'app, qui va être remplacé. Chemins entre guillemets (un nom Windows n'en contient jamais).
   const q = s => `"${s}"`;
