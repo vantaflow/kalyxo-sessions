@@ -261,6 +261,14 @@ test('propriétaire : le changement de code emporte son statut, seulement depuis
   assert.equal((await y.send('POST', '/spaces', { authorization: 'Bearer ' + o.key }, { auth: n2.space })).status, 200); assert.equal((await y.machine(n2).start()).body.admin, true);
 });
 
+test('porte des sessions : l’ancien code ne vaut plus rien après un changement, le nouveau est celui du propriétaire ; rien pour un autre', async () => {
+  const x = server(PRIV), acc = x.older(), other = x.older(); x.env.OWNER_SPACE = acc.space; const a = x.machine(acc), gate = async space => { const r = await x.send('POST', '/porte/compte', {}, { space }); return r.status === 200 ? [r.body.on, r.body.owner] : r.status; };
+  await a.start(); assert.deepEqual(await gate(acc.space), [true, true]); assert.deepEqual(await gate(other.space), [true, false]); assert.deepEqual(await gate('f'.repeat(64)), [false, false]); assert.equal(await gate('x'), 400); assert.equal((await x.send('GET', '/porte/compte', {})).status, 405);
+  const next = { key: hex(32) }; next.space = sha(next.key); assert.equal((await a.on('POST', '/spaces', { auth: next.space })).status, 200); assert.equal((await x.machine(next, { fp: a.fp }).start()).status, 200);
+  assert.deepEqual(await gate(acc.space), [false, false]); assert.deepEqual(await gate(next.space), [true, true]);
+  x.env.DB.raw.prepare("INSERT INTO csm_blocked (space, at, origin, reason) VALUES (?, 1, 'compte', '')").run(next.space); assert.deepEqual(await gate(next.space), [false, false]);
+});
+
 // ---------------------------------------------------------------- changement de code
 const rotate = async (x, acc, m, extra = {}) => { const next = { key: hex(32) }; next.space = sha(next.key); const r = await x.send('POST', '/spaces', { ...m.h(), ...extra }, { auth: next.space }); return { ...next, status: r.status, body: r.body }; };
 test('changement de code : sans invitation, garde la fin d’accès, le nombre et les machines du compte ; un seul compte à la fin', async () => {
