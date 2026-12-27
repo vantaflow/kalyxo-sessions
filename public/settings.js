@@ -942,5 +942,17 @@
   render();
 })();
 
+// Réglages › Synchronisation : « Kalyxo Drive/Serveur » (lib/serversync.js), montré si le compte a un Kalyxo en ligne
+(() => {
+  const row = document.querySelector('#shareServerRow'), out = document.querySelector('#shareServerState'), dlg = row?.closest('dialog');
+  if (!row || document.documentElement.dataset.serveur !== undefined) return;
+  const show = async () => {
+    if (!dlg.open) return;
+    let d; try { d = await api('GET', '/api/serverlink/drive'); } catch { return; }
+    row.hidden = !d.on && SETTINGS.shareServer !== false;
+    out.textContent = d.error ? t(d.error) : d.at ? `${t('Dernier échange')} : ${new Date(d.at).toLocaleTimeString(LANG === 'en' ? 'en-GB' : 'fr-FR', { hour: '2-digit', minute: '2-digit' })} (${d.files})` : '';
+  };
+  new MutationObserver(() => { show().catch(() => { }); }).observe(dlg, { attributes: true, attributeFilter: ['open'] });
+})();
 // Réglages › Synchronisation : ouvrir le dossier partagé (lib/sync.js, syncShare)
 document.querySelector('#shareOpen')?.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); api('POST', '/api/share/open').catch(err => toast(err.message, true)); });

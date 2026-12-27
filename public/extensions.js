@@ -452,7 +452,10 @@
     const ti = s?.typeInfo;
     const ch = byChantier(s);
     badge.hidden = btn.hidden = !ti && !ch;
-    if (!ti && !ch) { if (s) renderView(s.id); return; } // extension désactivée : son affichage se ferme aussi
+    if (!ti && !ch) {
+      if (s) renderView(s.id); // extension désactivée : son affichage se ferme aussi
+      return;
+    }
     badge.textContent = ch ? t('Chantier') : ti.badge || ti.name;
     badge.style.setProperty('--tc', ti?.color || 'var(--accent)');
     btn.querySelector('.lbl').textContent = modeOf(s.id) === 'view' ? t('Terminal') : t('Affichage');

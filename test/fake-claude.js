@@ -165,6 +165,7 @@ let pending = null; // 'busy' : long tour qui finit seul ; 'long' : réponse en 
 async function prompt(text) {
   // mots déclencheurs du faux claude : pas dans la consigne que CSM ajoute après un message d'un contact (« — Ce message… »)
   const k = String(text).split('\n\n— ')[0];
+  if (/travail-long/.test(k)) pending = 'busy'; // occupé dès le début du tour, comme Claude Code : un message reçu pendant les premiers hooks attend
   turn++;
   log({ type: 'user', message: { role: 'user', content: text }, uuid: crypto.randomUUID() });
   await hook('UserPromptSubmit', { prompt: text });

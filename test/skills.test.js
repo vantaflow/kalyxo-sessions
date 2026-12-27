@@ -75,7 +75,8 @@ test.after(() => { try { fs.rmSync(TMP, { recursive: true, force: true }); } cat
 test('anciens noms csm:… convertis en kalyxo:…, sans toucher au reste', () => {
   const { renamed } = require('../lib/skills');
   assert.equal(renamed('/csm:relire puis `csm:securite` et @csm:relecteur'), '/kalyxo:relire puis `kalyxo:securite` et @kalyxo:relecteur');
-  for (const same of ['csm:ws', '<!-- csm:coffre -->', 'mcp__csm-memoire__chercher', 'x.csm:relire', '/csm:relirez', '/autre:relire']) assert.equal(renamed(same), same);
+  for (const same of ['csm:ws', '<!-- csm:coffre -->', 'mcp__kalyxo-mem__chercher', 'mcp__csm-memoire-perso__x', 'x.csm:relire', '/csm:relirez', '/autre:relire']) assert.equal(renamed(same), same);
+  assert.equal(renamed('outil mcp__csm-memoire__savoir'), 'outil mcp__kalyxo-mem__savoir', 'extensions écrites avant');
   assert.equal(renamed(undefined), undefined);
 });
 

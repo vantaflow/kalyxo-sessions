@@ -8,14 +8,17 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; ve
 - En ouvrant une session depuis une autre, tu peux choisir son type, par exemple « Revue de PR ».
 - « À rouvrir », en haut de la liste : tes sessions en veille les plus utilisées ces 14 derniers jours, avec le nombre de demandes et le dernier jour. Un clic rouvre la session, « Tout rouvrir » les relance l'une après l'autre. Rien n'est envoyé à Claude pour ce calcul.
 - Session qui travaille sur un chantier : onglets « Affichage » et « Terminal », comme pour une revue de PR. L'affichage montre l'étape en cours, les documents et les choix pris pour toi.
+- Kalyxo sur un serveur : le dossier « Serveur » de « Kalyxo Drive » est le même que « Mes fichiers » du serveur, dans les deux sens. Ce que tu y mets arrive à tes sessions en ligne, ce qu'elles y déposent arrive sur tes ordinateurs. Le reste du Drive ne part jamais. Réglages › Synchronisation pour l'éteindre.
 - Menu d'une session : « Changer de dossier… ». Une session ouverte au mauvais endroit part dans le dossier de son projet, avec sa conversation : ses modifications et son GitHub sont alors les bons.
 
 ### Modifié
 - Nouveau chantier : Claude écrit les documents, ou tu joins les tiens, au choix. Le dossier n'est plus rempli d'office, et la session prend le nom du projet dès qu'il est connu.
+- L'outil de mémoire des sessions s'appelle maintenant `kalyxo-mem` (avant : `csm-memoire`). Tes fiches ne changent pas. Une extension qui cite l'ancien nom marche toujours.
 
 ### Corrigé
 - Kalyxo sur un serveur, téléphone Android : l'ajout à l'écran d'accueil est mieux reconnu.
 - Chantiers : un chantier suivi par une session ouverte dans un autre dossier s'affiche aussi, avec cette session.
+- Choix d'un dossier du serveur : le bouton « Choisir ce dossier » n'est plus collé au champ du dessus.
 
 ## [3.147.0] — 2026-12-27
 ### Ajouté
