@@ -755,7 +755,7 @@ export default {
       const sp = req.method === 'POST' ? await spaceOf(req, env) : '';
       return req.method === 'POST' && !sp ? json({ error: 'unauthorized' }, 401) : browserSession(req, env, sp);
     }
-    if (url.pathname === '/account/action/mail' || url.pathname === '/account/action/check') return actionRoutes(req, env, url, openSpace); // src/owner-entry.js
+    if (url.pathname === '/account/action/mail' || url.pathname === '/account/action/check') return actionRoutes(req, env, url); // src/owner-entry.js
     const tx = url.pathname.match(/^\/transcripts(?:\/([^/]+)(?:\/([^/]+)\/([^/]+))?)?$/);
     const wa = url.pathname.match(/^\/web-access(?:\/([0-9a-f]{32})(?:\/(code|open))?)?$/);
     const wr = /^\/web-request(\/done)?$/.test(url.pathname);

@@ -145,8 +145,8 @@ async function renewRescue({ env, to, log, alert }) {
   return json({ rescue });
 }
 // ---- code par mail pour confirmer un geste fait dans Kalyxo (ouvrir une session depuis une autre, lib/mailcode.js) : l'application ne reçoit
-// jamais le code, elle le fait vérifier ici. Demandé avec la clé du compte propriétaire, ou celle du Kalyxo hébergé (ACTION_MAIL_KEY, sans
-// compte de synchro) qui ne sert qu'à ça.
+// jamais le code, elle le fait vérifier ici. Pour le Kalyxo hébergé seulement, avec une clé qui ne sert qu'à ça (ACTION_MAIL_KEY) ; sur un
+// ordinateur, Kalyxo demande à l'écran.
 // POST /account/action/mail  { id, session, name, folder, start, mode } → { ok, mail }   code envoyé (10 min, 5 essais). Le texte du mail est
 // fixe ; de la session, seulement ces quelques mots, courts, sans adresse web, présentés comme écrits par elle
 // POST /account/action/check { id, code } → { ok }         une seule fois
@@ -181,12 +181,11 @@ async function sameKey(a, b) { // comparées par leurs empreintes : durée sans 
   for (let i = 0; i < x.length; i++) diff |= x.codePointAt(i) ^ y.codePointAt(i);
   return !diff;
 }
-export async function actionRoutes(req, env, url, openSpace) {
+export async function actionRoutes(req, env, url) {
   if (req.method !== 'POST') return json({ error: 'method not allowed' }, 405);
   if (!env.RESEND_API_KEY || !/@/.test(String(env.MAIL_FROM || ''))) return json({ error: 'ce serveur n’envoie pas de mail' }, 404);
   const key = /^Bearer (\S{32,200})$/.exec(req.headers.get('authorization') || '')?.[1] || '', own = String(env.ACTION_MAIL_KEY || '');
-  let who = own.length >= 32 && key && await sameKey(key, own) ? 'serveur' : '';
-  if (!who) { const space = await openSpace(req, env); who = space && await isOwnerSpace(env, space) ? space : ''; }
+  const who = own.length >= 32 && key && await sameKey(key, own) ? 'serveur' : '';
   if (!who) return json({ error: 'unauthorized' }, 401);
   const { b } = await jsonBody(req, 4096), id = String(b?.id || '');
   if (!ACTION_ID.test(id)) return json({ error: 'demande invalide' }, 400);

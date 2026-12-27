@@ -625,6 +625,7 @@ function connect() {
     } else if (m.t === 'tests') {
       window.dispatchEvent(new CustomEvent('csm:tests', { detail: m })); // tests du projet terminés (public/panel.js)
       if (m.id !== active || document.hidden) toast(`${sessions.get(m.id)?.name || ''} : ${m.code === 0 ? '✓ ' + t('tests réussis') : '✗ ' + t('tests en échec')}`, m.code !== 0);
+    } else if (m.t === 'openAsk') { window.csmFeatures?.openAsk?.(m.list);
     } else if (m.t === 'opened') { // lib/peers.js : une session en a ouvert une autre
       toast(`« ${m.by} » ${t('a ouvert la session')} « ${m.name} »`);
     } else if (m.t === 'budget') { // lib/budget.js : palier d'un budget de projet franchi (suivi seulement)
