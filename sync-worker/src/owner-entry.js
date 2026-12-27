@@ -151,9 +151,10 @@ async function renewRescue({ env, to, log, alert }) {
 // fixe ; de la session, seulement ces quelques mots, courts, sans adresse web, présentés comme écrits par elle
 //   text, length : demande écrite par la session, montrée en entier jusqu'à TEXT_MAX, sinon le mail dit qu'elle est coupée
 //   machine, path, type : la session s'ouvrira sur cet ordinateur du propriétaire. Demande figée ici (texte toujours entier), prête une fois le
-//   code donné ; le serveur de l'utilisateur n'a donc rien à prouver à l'ordinateur, qui ne croit que la synchro
+//   code donné. Ce code-là est celui du téléphone : ni choisi ni vérifié ici, seulement transmis à l'ordinateur, qui le vérifie avec un secret
+//   qu'il est seul à avoir (lib/phonecode.js). Le mail, sans code, montre ce qui sera ouvert
 // POST /account/action/check { id, code } → { ok }         une seule fois
-// POST /open-requests (clé de machine) → { list }          demandes confirmées pour cette machine, données une seule fois, 10 min au plus
+// POST /open-requests (clé de machine) → { list }          demandes accompagnées de leur code, pour cette machine, données une seule fois, 10 min au plus
 const ACTION_ID = /^[0-9a-f]{32}$/, ACTIONS_PER_HOUR = 60, ACTIONS_PER_DAY = 200; // borne contre une session qui enverrait des mails en boucle, pas une limite d'usage
 // mot par mot : une adresse web (http://…, www.…, site.fr/…) est retirée
 const isLink = w => w.includes('://') || w.toLowerCase().includes('www.') || (w.includes('/') && w.split('/')[0].includes('.'));
@@ -193,11 +194,12 @@ async function ownMachine(env, name) {
 const dropOld = env => env.DB.prepare('DELETE FROM csm_kv WHERE owner = ? AND at < ?').bind(OWN, Date.now() - 10 * MIN);
 export const dropOpens = env => dropOld(env).run();
 const keep = (env, k, v) => env.DB.prepare('INSERT OR REPLACE INTO csm_kv (owner, k, v, at) VALUES (?, ?, ?, ?)').bind(OWN, k, JSON.stringify(v), Date.now());
-// code juste : la demande figée devient prête pour sa machine (retirée puis rangée : une seule fois)
-async function release(env, id) {
+// la demande figée part vers sa machine avec le code donné (retirée puis rangée : une seule fois)
+async function release(env, id, code) {
   const r = await env.DB.prepare('DELETE FROM csm_kv WHERE owner = ? AND k = ? AND at > ? RETURNING v').bind(OWN, ASKED + id, Date.now() - 10 * MIN).first();
   if (!r) return '';
   const v = JSON.parse(r.v);
+  v.open.code = code;
   await keep(env, `${READY}${v.dev}:${id}`, v).run();
   return v.space;
 }
@@ -209,22 +211,30 @@ export async function takeOpens(req, env, space, me) {
   const { results } = await env.DB.prepare('DELETE FROM csm_kv WHERE owner = ? AND substr(k, 1, ?) = ? RETURNING v').bind(OWN, at.length, at).all();
   return json({ list: results.map(r => JSON.parse(r.v)).filter(v => v.space === space).map(v => v.open) });
 }
+// vers un ordinateur : mail sans code. Une seule demande en attente, la nouvelle annule la précédente
+const PHONE_NOTE = 'Tu n’as rien demandé ? Ne donne aucun code : sans celui de ton téléphone, cet ordinateur n’ouvre rien.';
+async function openMail(env, to, id, t, pc) {
+  await env.DB.batch([dropOld(env), env.DB.prepare('DELETE FROM csm_kv WHERE owner = ? AND substr(k, 1, ?) = ?').bind(OWN, ASKED.length, ASKED), keep(env, ASKED + id, { space: pc.space, dev: pc.dev, open: t.open })]);
+  const how = 'Si c’est bien ce que tu veux, donne à la session le code « Kalyxo » affiché par l’application de codes de ton téléphone. La demande est valable 10 minutes.';
+  if (await send(env, to, 'Ouvrir une session sur ton ordinateur ?', 'Vérifie cette demande', para('<b>' + esc(t.fixed) + '</b>') + para(esc(t.said)) + textHtml(t) + para(esc(how)) + para('<b>' + esc(PHONE_NOTE) + '</b>'),
+    `${t.fixed}\n\n${t.said}\n\n${textPlain(t)}${how}\n${PHONE_NOTE}`)) return json({ ok: true, mail: hidden(to) });
+  await env.DB.prepare('DELETE FROM csm_kv WHERE owner = ? AND k = ?').bind(OWN, ASKED + id).run();
+  return json({ error: 'le mail n’est pas parti : réessaie dans un instant' }, 502);
+}
 async function actionMail(env, who, id, t) {
   const to = await addressOf(env), kind = 'action:' + id;
   if (!to) return json({ error: 'aucune adresse mail n’est encore liée à ce compte' }, 409);
   if (t.error) return json({ error: t.error }, 400);
   if (await count(env, `action-mail:${who}`, HOUR) > ACTIONS_PER_HOUR || await count(env, `action-mail-jour:${who}`, 24 * HOUR) > ACTIONS_PER_DAY) return json({ error: 'trop de codes demandés : réessaie dans une heure' }, 429);
   const pc = t.machine ? await ownMachine(env, t.machine) : null;
-  if (pc?.error) return json({ error: pc.error }, 404);
+  if (pc) return pc.error ? json({ error: pc.error }, 404) : openMail(env, to, id, t, pc);
   const code = pick(6, '0123456789'), h = await codeHash(kind, code);
-  // une seule demande en attente vers un ordinateur : la nouvelle annule la précédente, son code ne sert plus à rien
-  if (pc) await env.DB.batch([dropOld(env), env.DB.prepare('DELETE FROM csm_kv WHERE owner = ? AND substr(k, 1, ?) = ?').bind(OWN, ASKED.length, ASKED), keep(env, ASKED + id, { space: pc.space, dev: pc.dev, open: t.open })]);
   await env.DB.batch([env.DB.prepare(`DELETE FROM csm_owner_codes WHERE kind = ?1 OR (kind LIKE 'action:%' AND exp < ?2)`).bind(kind, Date.now()),
     env.DB.prepare(`INSERT INTO csm_owner_codes (h, kind, mail, exp) VALUES (?, ?, '', ?)`).bind(h, kind, Date.now() + 10 * MIN)]);
   const ok = await send(env, to, `${code} : ton code Kalyxo`, 'Confirme cette action', para('<b>' + esc(t.fixed) + '</b>') + para(esc(t.said)) + textHtml(t) + badge(code) + para('Il marche une fois, pendant 10 minutes, pour cette action seulement. <b>' + esc(ACTION_NOTE) + '</b>'),
     `${t.fixed}\n\n${t.said}\n\n${textPlain(t)}${code}\n\nIl marche une fois, pendant 10 minutes, pour cette action seulement.\n${ACTION_NOTE}`);
   if (ok) return json({ ok: true, mail: hidden(to) });
-  await env.DB.batch([env.DB.prepare('DELETE FROM csm_owner_codes WHERE h = ?').bind(h), env.DB.prepare('DELETE FROM csm_kv WHERE owner = ? AND k = ?').bind(OWN, ASKED + id)]);
+  await env.DB.prepare('DELETE FROM csm_owner_codes WHERE h = ?').bind(h).run();
   return json({ error: 'le mail n’est pas parti : réessaie dans un instant' }, 502);
 }
 // texte de la session, à part et marqué ligne à ligne : ne passe ni pour une phrase de Kalyxo ni pour le code
@@ -254,11 +264,10 @@ export async function actionRoutes(req, env, url, tell) {
   const { b } = await jsonBody(req, 32 * 1024), id = String(b?.id || '');
   if (!ACTION_ID.test(id)) return json({ error: 'demande invalide' }, 400);
   if (url.pathname === '/account/action/mail') return actionMail(env, who, id, actionText(b));
-  const r = await useCode(env, who, 'action:' + id, digits(b?.code));
-  if (r.stop) return r.stop;
-  const space = await release(env, id);
-  if (space) tell?.(space); // l'ordinateur visé vient la chercher
-  return json({ ok: true, ...(space ? { sent: true } : {}) });
+  const code = digits(b?.code), space = /^\d{6}$/.test(code) ? await release(env, id, code) : '';
+  if (space) { tell?.(space); return json({ ok: true, sent: true }); } // l'ordinateur visé vient la chercher, et vérifie le code
+  const r = await useCode(env, who, 'action:' + id, code);
+  return r.stop || json({ ok: true });
 }
 const FREE = { '/mail': ({ env, space, to }) => mailCode(env, space, 'mail', to), '/open': openWith };
 const KNOWN = { '/address': newAddress, '/address-confirm': confirmAddress, '/rescue': renewRescue }; // navigateur confirmé seulement

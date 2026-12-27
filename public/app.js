@@ -628,7 +628,8 @@ function connect() {
     } else if (m.t === 'openAsk') { window.csmFeatures?.openAsk?.(m.list);
     } else if (m.t === 'opened') { // lib/peers.js : une session en a ouvert une autre
       toast(`« ${m.by} » ${t('a ouvert la session')} « ${m.name} »`);
-    } else if (m.t === 'openFail') { toast(`« ${m.by} » ${t('n’a pas pu ouvrir de session')} : ${t(m.error)}`, true);
+      if (m.text) sayServer(`${t('Session ouverte par ton serveur')} : ${m.name}`, m.text, m.id);
+    } else if (m.t === 'openFail') { toast(`« ${m.by} » ${t('n’a pas pu ouvrir de session')} : ${t(m.error)}`, true); sayServer(t('Ouverture refusée'), t(m.error), '');
     } else if (m.t === 'budget') { // lib/budget.js : palier d'un budget de projet franchi (suivi seulement)
       toast(`${m.step >= 100 ? t('Budget dépassé') : t('Budget bientôt atteint')} : ${m.name} · ${t('environ')} ${m.week} % ${t('de la limite de 7 jours')} (${t('budget')} ${m.limit} %)`, m.step >= 100);
     } else if (m.t === 'conflict') {
@@ -659,6 +660,11 @@ const unread = new Set();
 function bump(id) { if (!unread.has(id)) { unread.add(id); render(); } }
 
 // ------------------------------------------------------------------ notifications
+// demande venue du serveur de l'utilisateur : toujours notifiée sur cet ordinateur, acceptée ou refusée (lib/peers.js)
+function sayServer(title, body, id) {
+  if (window.csmNative?.notify) { window.csmNative.notify(title, body, id); return; }
+  if ('Notification' in window && Notification.permission === 'granted') new Notification(title, { body, tag: 'csm-serveur', icon: 'icon.svg' });
+}
 function notifyTransition(prev, s) {
   if (!prev || prev.status === s.status) return;
   const focused = document.hasFocus() && visibleIds().includes(s.id);
