@@ -1,5 +1,11 @@
 {
   "3.147.0": [
+    "Update or restart of Kalyxo: a session cut off in the middle of its work resumes by itself, with its background tasks and scheduled reminders.",
+    "A session can open another one on the same machine, when you ask for it. On a computer, Kalyxo asks you on screen first.",
+    "Chantiers: a two-line idea is enough. Claude writes the requirements, the feature list and the screens, then uses them to develop.",
+    "Azure DevOps: “Anomalies” button in the Changes panel. “Résoudre” starts a session that fixes the bug in its own branch. Nothing is sent without you."
+  ],
+  "3.147.0": [
     "Session board: “Where things stand” shows each topic and its step: running, being tested, to fix (with the reason), to approve, live.",
     "History: an “On the server” section shows the conversations of your server.",
     "“Bring back here” also works for a session created on the server.",

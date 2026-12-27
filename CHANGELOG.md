@@ -3,7 +3,13 @@
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; versions [SemVer](https://semver.org/lang/fr/).
 
 ## [Non publié]
+
+## [3.147.0] — 2026-12-27
 ### Ajouté
+- Mise à jour ou redémarrage de Kalyxo : une session coupée en plein travail reprend seule là où elle en était, avec ses tâches de fond et ses rappels programmés. Une session qui n'avait rien en cours reste en veille. Actif partout ; à couper dans Réglages › Sessions.
+- Une session peut en ouvrir une autre sur la même machine, quand tu le lui demandes. Sur un ordinateur, Kalyxo te pose la question à l'écran. Sur un serveur, tu reçois un code par mail. Pour l'interdire : Réglages › Sessions › Avancé.
+- Chantiers : une idée en deux lignes suffit. Claude écrit le cahier des charges, la liste des fonctions et les écrans, puis s'en sert pour développer. Tu peux les lire et les faire changer depuis l'écran, et demander à les voir avant le développement.
+- Azure DevOps : bouton « Anomalies » dans le panneau Modifications. Tu vois tes anomalies ouvertes, et « Résoudre » lance une session qui corrige dans une branche à part. Rien n'est envoyé ni changé dans la fiche sans toi. Il faut un jeton (PAT) dans le coffre.
 - Tableau des sessions : « Où en est-on » montre chaque sujet et son étape : en cours, en test, à corriger (avec la raison), à approuver, en ligne.
 - Historique : une partie « Sur le serveur » montre les conversations de ton serveur. Un appui en ouvre une, en lecture seule.
 - « Reprendre ici » marche aussi pour une session créée sur le serveur. Elle arrive avec sa conversation et ses fichiers dans le dossier que tu choisis. Rien n'y est remplacé, et le dossier du serveur ne change pas.
@@ -13,17 +19,14 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; ve
 - Rien en cours dans la liste ? Un bouton montre tes sessions en veille.
 - Kalyxo sur un serveur : « Ne jamais mettre en veille » dans le menu d'une session.
 - Résumé à ton retour : après 5 heures d'absence, Kalyxo montre ce qui t'attend, ce qui bloque et ce qui a avancé. Aussi dans la palette, « Résumé des dernières heures ». Il ne consomme rien de ton abonnement.
-- Mise à jour ou redémarrage de Kalyxo : une session coupée en plein travail reprend seule là où elle en était, avec ses tâches de fond et ses rappels programmés. Une session qui n'avait rien en cours reste en veille. Actif partout ; à couper dans Réglages › Sessions.
 - Usage de Claude, « Par projet » : la part de chaque projet, et environ combien de ta limite de 7 jours il prend. Un budget au choix te prévient à 80 % puis à 100 %. Il n'arrête rien.
 - Aperçu : le bouton « Images » montre la page de ton projet en téléphone et en ordinateur, et signale si elle dépasse de l'écran. Il marche aussi pour un projet qui tourne sur ton serveur, même depuis ton téléphone.
 - Kalyxo sur un serveur : « État du serveur », en haut du tableau des sessions. Version installée, mise à jour en attente et ce qui la bloque, place et mémoire libres.
 - Session partagée avec un contact : elle tourne dans un bac à sable. Ses commandes ne lisent ni tes autres dossiers, ni tes secrets, ni tes autres sessions.
-- Azure DevOps : bouton « Anomalies » dans le panneau Modifications. Tu vois tes anomalies ouvertes, et « Résoudre » lance une session qui corrige dans une branche à part. Rien n'est envoyé ni changé dans la fiche sans toi. Il faut un jeton (PAT) dans le coffre.
 - Kalyxo sur un serveur : ajouté à l'écran d'accueil du téléphone (Partager › Sur l'écran d'accueil), Kalyxo s'ouvre comme une application, sans barre d'adresse. « Mes fichiers » aussi.
-- Chantiers : une idée en deux lignes suffit. Claude écrit le cahier des charges, la liste des fonctions et les écrans, puis s'en sert pour développer. Tu peux les lire et les faire changer depuis l'écran, et demander à les voir avant le développement.
-- Une session peut en ouvrir une autre sur la même machine, quand tu le lui demandes. Sur un ordinateur, Kalyxo te pose la question à l'écran. Sur un serveur, tu reçois un code par mail. Pour l'interdire : Réglages › Sessions › Avancé.
 
 ### Modifié
+- Coffre d'un Kalyxo sur un serveur : les secrets sont chiffrés, avec une clé gardée hors de ses données. Une copie du dossier ne suffit plus à les lire.
 - Le partage d'une session est refusé là où ce bac à sable n'existe pas : sous Windows, ou sous Linux sans bubblewrap et socat. Les partages en place y sont retirés, tes sessions restent.
 - Kalyxo sur un serveur : quand tu changes ton code de synchro, les accès ouverts avec l'ancien se ferment dans la minute, et le nouveau code ouvre tout de suite tes sessions.
 - Sécurité : Kalyxo se méfie davantage de ce qui vient d'ailleurs (dépôt copié, conversation ou modèle importé, page d'un projet). Un lien du terminal montre sa vraie adresse au survol.

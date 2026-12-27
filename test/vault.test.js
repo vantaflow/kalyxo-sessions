@@ -160,3 +160,20 @@ test('contexte des sessions : Chantier disponible à la demande, jamais proposé
   assert.ok(Buffer.byteLength(line[0]) < Buffer.byteLength(OLD), 'ligne plus courte que l’ancienne');
   assert.ok(Buffer.byteLength(on) <= 9000, 'budget du contexte de démarrage');
 });
+
+test('coffre d’un serveur : chiffré avec la clé de systemd, anciennes valeurs reprises, copie du dossier illisible sans la clé', async () => {
+  const seal = require('../lib/vault/seal'), { open } = require('../lib/vault/backend'), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'csm-coffre-cle-')), keys = path.join(dir, 'cles'), autre = path.join(dir, 'autre'), old = process.env.KALYXO_ESSAI_A;
+  const read = f => fs.readFileSync(path.join(dir, f), 'utf8'), plain = v => Buffer.from(v).toString('base64'), all = () => read('vault-values.json') + read('vault-values.json.bak') + read('secrets.env');
+  try {
+    for (const d of [keys, autre]) { fs.mkdirSync(d); fs.writeFileSync(path.join(d, seal.NAME), require('node:crypto').randomBytes(48)); }
+    let b = open(dir, { fileOnly: true }); await b.put('aaaa1111', 'ancien-secret'); await b.put('bbbb2222', 'second-secret'); await b.writeTarget({ env: 'KALYXO_ESSAI_A' }, 'variable-secrete');
+    assert.ok(all().includes(plain('ancien-secret')), 'sans clé : encodé, comme avant');
+    seal.useKey(keys); b = open(dir, { fileOnly: true });
+    for (const v of ['ancien-secret', 'second-secret', 'variable-secrete']) assert.ok(!all().includes(plain(v)), v + ' : chiffré, copie de secours comprise');
+    assert.equal((await b.load(['aaaa1111'])).get('aaaa1111'), 'ancien-secret'); assert.equal(await b.readTarget({ env: 'KALYXO_ESSAI_A' }), 'variable-secrete');
+    await b.put('cccc3333', 'nouveau-é'); assert.equal((await b.load(['cccc3333'])).get('cccc3333'), 'nouveau-é');
+    const f = JSON.parse(read('vault-values.json')); f.dddd4444 = f.aaaa1111; fs.writeFileSync(path.join(dir, 'vault-values.json'), JSON.stringify(f)); assert.deepEqual((await b.load(['dddd4444'])).failed, ['dddd4444'], 'valeur déplacée : refusée');
+    for (const k of [null, autre]) { seal.useKey(k); const c = open(dir, { fileOnly: true }), r = await c.load(['aaaa1111']); assert.equal(r.has('aaaa1111'), false); assert.deepEqual(r.failed, ['aaaa1111']); assert.deepEqual(r.absent, []); }
+    seal.useKey(null); b = open(dir, { fileOnly: true }); await assert.rejects(b.put('eeee5555', 'x'), /clé absente/); await assert.rejects(b.writeTarget({ env: 'KALYXO_ESSAI_A' }, 'y', { overwrite: true }), /clé absente/); assert.ok(!all().includes(plain('x')));
+  } finally { seal.useKey(null); if (old === undefined) delete process.env.KALYXO_ESSAI_A; else process.env.KALYXO_ESSAI_A = old; fs.rmSync(dir, { recursive: true, force: true }); }
+});

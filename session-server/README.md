@@ -18,3 +18,16 @@ Une session du serveur peut développer Kalyxo lui-même, ordinateurs éteints, 
 4. `enligne.js` installe le commit si ses tests sont verts et qu'aucune session ne travaille ; il revient à l'ancienne version si la nouvelle ne répond pas. Une version nouvelle dans `package.json` donne au propriétaire un lien pour la publier.
 
 La porte et ces programmes ne se changent que depuis un ordinateur. Services : `deploy/kalyxo-brouillons.*`, `deploy/kalyxo-enligne.*`, `deploy/kalyxo-failles.*` (chaque matin, alerte si une faille est publiée pour Caddy ou les paquets de la synchro), réglages : `deploy/brouillons.env.exemple`.
+
+## Chiffrer le Coffre du serveur
+Linux n'a pas de trousseau pour un service. systemd garde donc la clé, chiffrée et réservée à root, et la donne à Kalyxo au démarrage. Sans elle, le Coffre marche, mais ses valeurs sont seulement encodées.
+
+```
+install -d -m 700 /etc/kalyxo-coffre
+head -c 48 /dev/urandom | systemd-creds encrypt --with-key=host --name=kalyxo-coffre - /etc/kalyxo-coffre/kalyxo-coffre.cred
+mkdir -p /etc/systemd/system/kalyxo.service.d
+printf '[Service]\nLoadCredentialEncrypted=kalyxo-coffre:/etc/kalyxo-coffre/kalyxo-coffre.cred\n' > /etc/systemd/system/kalyxo.service.d/coffre.conf
+systemctl daemon-reload && systemctl restart kalyxo
+```
+
+Protège une copie des données de Kalyxo, pas d'une session du serveur : elle tourne avec le même compte. La clé ne marche que sur ce serveur. S'il est perdu, les secrets de son Coffre sont à ressaisir.
