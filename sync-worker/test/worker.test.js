@@ -515,7 +515,9 @@ test('web : accès par mot de passe, limite d’essais, nouveau mot de passe dé
   await s.j('PUT', '/web-access', { w, dev, salt: 'c2Vs', iter: 600000, verifier, envelope: 'ZW52' });
   assert.equal(await pilot.closed, 4403);
   // 10 mauvais essais dans l'heure : bloqué, même avec la bonne preuve
-  for (let i = 0; i < 10; i++) assert.equal((await unlock(crypto.randomBytes(32).toString('hex'))).status, 403);
+  const hour = () => Math.floor(Date.now() / 3600e3), start = hour(), bad = async () => (await unlock(crypto.randomBytes(32).toString('hex'))).status;
+  for (let i = 0; i < 10; i++) assert.equal(await bad(), 403);
+  if (hour() !== start) for (let i = 0; i < 10; i++) await bad(); // heure pile pendant le test : compteur reparti de zéro
   assert.equal((await unlock(proof.toString('hex'))).status, 429);
   // un autre espace ne peut pas reprendre ce lien
   assert.equal((await (await space()).j('PUT', '/web-access', { w, dev, salt: 'c2Vs', iter: 600000, verifier, envelope: 'ZW52' })).status, 409);

@@ -4001,6 +4001,17 @@ test('réglage de lancement changé : sessions ouvertes signalées puis relancé
   } finally { c.ws.close(); await api('PUT', '/api/settings', { replyLanguage: 'app' }); }
 });
 
+test('relance pour réglages en fin de tour : message tapé juste avant le signal de fin, tour signalé en retard → pas coupé', async () => {
+  const S = await api('POST', '/api/sessions', { cwd: WORK, name: 'relance-signal-lent' }), c = await wsClient();
+  try {
+    await idle(S.id);
+    const signal = (event, data) => api('POST', '/api/hook', { csm: S.id, event, data });
+    await signal('working', { prompt: 'x' }); await api('PUT', '/api/settings', { replyLanguage: 'en' }); assert.ok((await api('POST', '/api/apply-settings')).later >= 1);
+    c.out[S.id] = ''; c.input(S.id, 'z'); await new Promise(r => setTimeout(r, 200)); await signal('idle', {});
+    await new Promise(r => setTimeout(r, 1800)); assert.doesNotMatch(c.out[S.id] || '', /LANGUE:english/, 'pas encore relancée : ce message peut ouvrir un tour');
+    await waitFor(() => /LANGUE:english/.test(c.out[S.id] || ''), 10000, 'aucun tour ouvert : relancée ensuite');
+  } finally { c.ws.close(); await api('PUT', '/api/settings', { replyLanguage: 'app' }); await api('DELETE', `/api/sessions/${S.id}`); }
+});
 test('relance pour réglages en fin de tour : un message tapé juste après n’est pas coupé, la relance attend la fin de son tour', async () => {
   const c = await wsClient();
   const S = await api('POST', '/api/sessions', { cwd: WORK, name: 'relance-apres-message' });
@@ -6069,6 +6080,9 @@ test('audit : view-action — {draft} pris tel quel ($&), échappements retirés
     await idle(s.id);
     await api('POST', `/api/sessions/${s.id}/view-action`, { section: 2, index: 0, draft: 'prix $& et $\' fin\x1b[31m' });
     assert.ok(await waitFor(() => (c.out[s.id] || '').includes('echo: publie : prix $& et $\' fin[31m'), 40000, 'brouillon tel quel'));
+    // deux appuis coup sur coup : deux messages, jamais collés en un seul
+    await idle(s.id); c.out[s.id] = ''; await Promise.all([1, 2].map(() => api('POST', `/api/sessions/${s.id}/view-action`, { action: 'aa' })));
+    await waitFor(() => (c.out[s.id].match(/echo: action\[201~ fin\r/g) || []).length === 2, 10000, 'deux messages séparés');
   } finally {
     c.ws.close();
     if (s) await api('DELETE', `/api/sessions/${s.id}`).catch(() => { });

@@ -61,3 +61,9 @@ test('fin de tour : tâches et rappels en fond, sans les commandes ; liste absen
   assert.equal(of({}), undefined, 'ancien Claude Code'); assert.deepEqual(of({ background_tasks: [] }), { tasks: [], crons: [] }); assert.equal(shape('working', { background_tasks: [] }).background, undefined);
   assert.equal(of({ background_tasks: Array.from({ length: 50 }, () => ({ description: 'x'.repeat(5000) })) }).tasks.length, 20);
 });
+
+test('session relancée : rappels à vérifier avant d’être recréés (Claude Code les garde souvent), rien à ce sujet sans rappel', () => {
+  const { message } = require('../lib/bgwork'), cron = { schedule: '*/29 * * * *', recurring: true, prompt: 'surveille' };
+  assert.match(message({ tasks: ['suivi'], crons: [cron] }), /surveille\nUn rappel a pu être gardé.*CronList.*ne recrée que ceux qui manquent\.\n\nRelance/);
+  assert.doesNotMatch(message({ tasks: ['suivi'], crons: [] }), /CronList/);
+});
