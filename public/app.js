@@ -742,18 +742,19 @@ const moveToGroup = (id, g) => api('POST', `/api/sessions/${id}/meta`, { group: 
 
 // Champ « Groupe » de Nouvelle session : tous les groupes existants (même vides), « (aucun) » par défaut = Sans groupe,
 // et « Nouveau groupe… » pour en créer un sans quitter le formulaire.
+const NEW_GROUP = '//'; // jamais le nom d'un groupe (gClean). Pas de caractère invisible : le navigateur le remplace dans une liste écrite en HTML
 function setGroupField(value) {
   const sel = $('#formNew').group, v = gClean(value);
   const names = groupNames();
   if (v && !names.includes(v)) names.push(v); // groupe d'un modèle venu d'une autre machine
   const esc = x => x.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
   sel.innerHTML = `<option value="">${esc(t('(aucun)'))}</option>` + names.map(x => `<option value="${esc(x)}">${esc(gLabel(x))}</option>`).join('')
-    + `<option value="\u0000new">${esc(t('Nouveau groupe…'))}</option>`;
+    + `<option value="${NEW_GROUP}">${esc(t('Nouveau groupe…'))}</option>`;
   sel.value = v;
   sel.dataset.prev = v;
 }
 async function pickNewGroup(sel) {
-  if (sel.value !== '\u0000new') { sel.dataset.prev = sel.value; return; }
+  if (sel.value !== NEW_GROUP) { sel.dataset.prev = sel.value; return; }
   const name = gClean(await askName(t('Nouveau groupe'), '', t('« Parent/Enfant » crée un sous-groupe.'), true));
   setGroupField(name || sel.dataset.prev || '');
 }

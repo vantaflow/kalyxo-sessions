@@ -19,6 +19,7 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; ve
 - Kalyxo sur un serveur, téléphone Android : l'ajout à l'écran d'accueil est mieux reconnu.
 - Chantiers : un chantier suivi par une session ouverte dans un autre dossier s'affiche aussi, avec cette session.
 - Choix d'un dossier du serveur : le bouton « Choisir ce dossier » n'est plus collé au champ du dessus.
+- Nouvelle session : « Nouveau groupe… » demande de nouveau le nom du groupe.
 
 ## [3.147.0] — 2026-12-27
 ### Ajouté

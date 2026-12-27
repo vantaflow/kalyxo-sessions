@@ -15,9 +15,11 @@ const sleep = ms => new Promise(r => { setTimeout(r, ms); });
 // lignes « auteur committer » : vantaflow, ou GitHub qui fusionne une proposition approuvée
 // une ligne « auteur committer parents » par commit. approver : application GitHub de « À approuver » (Mon compte) ; d'elle, seule la fusion
 // d'une proposition est admise (deux parents, faite par GitHub), et ce qu'elle fusionne est contrôlé comme le reste
+// email : une adresse, ou plusieurs séparées par des virgules
 const strangers = (authors, email, approver) => authors.split('\n').filter(l => {
+  const own = String(email || '').split(/[\s,]+/).filter(Boolean);
   const [author, committer, ...parents] = l.trim().split(' ');
-  if (!l || (author === email && [email, 'noreply@github.com'].includes(committer))) return false;
+  if (!l || (own.includes(author) && [...own, 'noreply@github.com'].includes(committer))) return false;
   return !(approver && author === approver && committer === 'noreply@github.com' && parents.length === 2);
 });
 const touches = (files, wanted) => files.some(f => wanted.some(w => f === w || f.startsWith(w + '/')));

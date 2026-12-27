@@ -53,6 +53,9 @@ test('refusés : publication, porte d’entrée, autre auteur, lien, mauvais nom
 test('mise en ligne : seulement des commits de vantaflow, fusionnés par GitHub ou non', () => {
   const { strangers, touches } = require('../session-server/enligne');
   assert.deepStrictEqual(strangers(`${ME} ${ME}\n${ME} noreply@github.com`, ME), []);
+  const TWO = `${ME},neuf@exemple.test`; assert.deepStrictEqual(strangers(`${ME} ${ME}\nneuf@exemple.test neuf@exemple.test\nneuf@exemple.test noreply@github.com`, TWO), []); assert.strictEqual(strangers(`autre@exemple.test neuf@exemple.test\n${TWO} ${TWO}`, TWO).length, 2); assert.strictEqual(strangers('x@y.test x@y.test', '').length, 1);
+  const { refusal } = require('../session-server/brouillons'), no = (authors, email) => refusal({ raw: ':100644 100644 a b M\0lib/x.js\0', authors, email });
+  assert.ok(!/vantaflow/.test(no(`${ME} ${ME}\nneuf@exemple.test ${ME}`, TWO) || '')); for (const [a, e] of [[`neuf@exemple.test neuf@exemple.test`, ME], [`${ME} autre@exemple.test`, TWO], ['autre@exemple.test neuf@exemple.test', TWO], [`${ME} ${ME} x`, TWO]]) assert.match(no(a, e), /ne vient pas de vantaflow/);
   assert.strictEqual(strangers(`${ME} ${ME}\nautre@exemple.test noreply@github.com\n${ME} autre@exemple.test`, ME).length, 2);
   const APP = '1+appro[bot]@users.noreply.github.com';
   assert.deepStrictEqual(strangers(`${APP} noreply@github.com aa bb\n${ME} ${ME} aa`, ME, APP), []);
