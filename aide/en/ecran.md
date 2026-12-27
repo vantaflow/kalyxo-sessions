@@ -50,6 +50,12 @@ A new installation only shows the settings everyone needs. To see the others, op
 3. Click a card to open the session.
 4. Press Esc to go back.
 
+Above the columns, **Where things stand** lists the topics of your GitHub projects. Each topic has its step: **Running**, **Being tested**, **To fix**, **To approve**, **Merged** or **Live**. If a test fails, the reason is written below.
+
+## On a phone
+
+The list opens with ☰, at the top left. Each window fills the screen, and the search is under the title. In the settings, swipe the row of tabs to see the others.
+
 ## Change the look
 
 1. Click the **Settings** icon, at the bottom left.

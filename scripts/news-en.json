@@ -1,4 +1,10 @@
 {
+  "3.147.0": [
+    "Session board: “Where things stand” shows each topic and its step: running, being tested, to fix (with the reason), to approve, live.",
+    "History: an “On the server” section shows the conversations of your server.",
+    "“Bring back here” also works for a session created on the server.",
+    "Memory for Claude Code without the app: a free plugin, by invitation, keeps the summary of each session and gives it to the next one."
+  ],
   "3.146.0": [
     "Kalyxo on a server: “My files”. A session puts finished work there, to download from your phone.",
     "My account: “My sessions” and “My files” open from the same menu.",
