@@ -1972,6 +1972,7 @@ const wsReady = c => c.readyState === 1 && c.bufferedAmount < WS_BACKLOG;
 // pilotes (lib/remote/host.js) : le code de synchro n'est jamais envoyé (réglages diffusés)
 const hideCode = msg => (msg && msg.t === 'settings' && msg.settings?.syncCode ? { ...msg, settings: { ...msg.settings, syncCode: '••••' } } : msg);
 function broadcast(msg) {
+  if (msg.t === 'session' && !sessions.has(msg.s?.id)) return; // état arrivé après sa fermeture : la remettrait dans la liste
   const data = JSON.stringify(msg);
   let masked = null;
   for (const c of clients) if (wsReady(c)) c.send(c.csmRemote ? (masked = masked || JSON.stringify(hideCode(msg))) : data);
