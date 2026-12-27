@@ -4001,6 +4001,17 @@ test('réglage de lancement changé : sessions ouvertes signalées puis relancé
   } finally { c.ws.close(); await api('PUT', '/api/settings', { replyLanguage: 'app' }); }
 });
 
+test('relance pour réglages en fin de tour : message tapé juste avant le signal de fin, tour signalé en retard → pas coupé', async () => {
+  const S = await api('POST', '/api/sessions', { cwd: WORK, name: 'relance-signal-lent' }), c = await wsClient();
+  try {
+    await idle(S.id);
+    const signal = (event, data) => api('POST', '/api/hook', { csm: S.id, event, data });
+    await signal('working', { prompt: 'x' }); await api('PUT', '/api/settings', { replyLanguage: 'en' }); assert.ok((await api('POST', '/api/apply-settings')).later >= 1);
+    c.out[S.id] = ''; c.input(S.id, 'z'); await new Promise(r => setTimeout(r, 200)); await signal('idle', {});
+    await new Promise(r => setTimeout(r, 1800)); assert.doesNotMatch(c.out[S.id] || '', /LANGUE:english/, 'pas encore relancée : ce message peut ouvrir un tour');
+    await waitFor(() => /LANGUE:english/.test(c.out[S.id] || ''), 10000, 'aucun tour ouvert : relancée ensuite');
+  } finally { c.ws.close(); await api('PUT', '/api/settings', { replyLanguage: 'app' }); await api('DELETE', `/api/sessions/${S.id}`); }
+});
 test('relance pour réglages en fin de tour : un message tapé juste après n’est pas coupé, la relance attend la fin de son tour', async () => {
   const c = await wsClient();
   const S = await api('POST', '/api/sessions', { cwd: WORK, name: 'relance-apres-message' });
@@ -6069,6 +6080,9 @@ test('audit : view-action — {draft} pris tel quel ($&), échappements retirés
     await idle(s.id);
     await api('POST', `/api/sessions/${s.id}/view-action`, { section: 2, index: 0, draft: 'prix $& et $\' fin\x1b[31m' });
     assert.ok(await waitFor(() => (c.out[s.id] || '').includes('echo: publie : prix $& et $\' fin[31m'), 40000, 'brouillon tel quel'));
+    // deux appuis coup sur coup : deux messages, jamais collés en un seul
+    await idle(s.id); c.out[s.id] = ''; await Promise.all([1, 2].map(() => api('POST', `/api/sessions/${s.id}/view-action`, { action: 'aa' })));
+    await waitFor(() => (c.out[s.id].match(/echo: action\[201~ fin\r/g) || []).length === 2, 10000, 'deux messages séparés');
   } finally {
     c.ws.close();
     if (s) await api('DELETE', `/api/sessions/${s.id}`).catch(() => { });
@@ -6891,6 +6905,21 @@ test('collaboration : code court, demande dangereuse retenue puis autorisée, en
     const ok2 = await req('POST', '/api/salons/send', { message: 'le schéma', session: 'front', fichier: 'schema.sql' }, { headers: { 'X-CSM-From': S.id } });
     assert.equal(ok2.status, 200, ok2.text);
     await waitFor(async () => (await B.call('GET', '/api/salons')).body.list[0].incoming?.some(x => x.name === 'schema.sql'), 20000, 'schéma proposé');
+    // lien posé dans le projet vers un fichier d'ailleurs : c'est la vraie cible qui compte, à l'envoi comme à l'enregistrement
+    if (process.platform !== 'win32') {
+      const away = path.join(TMP, 'ailleurs'); fs.mkdirSync(away, { recursive: true }); fs.writeFileSync(path.join(away, 'prive.txt'), 'prive'); fs.writeFileSync(path.join(away, 'profil'), 'intact');
+      fs.symlinkSync(path.join(away, 'prive.txt'), path.join(WORK, 'notes-lien.txt')); fs.symlinkSync(away, path.join(WORK, 'dossier-lien')); fs.linkSync(path.join(away, 'prive.txt'), path.join(WORK, 'notes-dur.txt'));
+      for (const fichier of ['notes-lien.txt', 'dossier-lien/prive.txt', 'notes-dur.txt']) assert.equal((await req('POST', '/api/salons/send', { message: 'voici', session: 'front', fichier }, { headers: { 'X-CSM-From': S.id } })).status, 202, `${fichier} : retenu`);
+      // retenu puis remplacé par un lien avant l'accord : pas envoyé
+      fs.writeFileSync(path.join(WORK, 'id_rsa.txt'), 'x'); assert.equal((await req('POST', '/api/salons/send', { message: 'voici', session: 'front', fichier: 'id_rsa.txt' }, { headers: { 'X-CSM-From': S.id } })).status, 202);
+      const held = (await api('GET', '/api/salons')).list.find(x => x.id === inv.id).review.at(-1); fs.rmSync(path.join(WORK, 'id_rsa.txt')); fs.symlinkSync(path.join(away, 'prive.txt'), path.join(WORK, 'id_rsa.txt'));
+      const late = await req('POST', `/api/salons/${inv.id}/review`, { rid: held.rid, ok: true }); assert.ok(late.status >= 400, late.text); assert.match(late.text, /a changé/);
+      const o3 = (await B.call('GET', '/api/salons')).body.list[0].incoming.find(x => x.name === 'schema.sql');
+      for (const n of ['schema.sql.part', 'schema.sql']) fs.symlinkSync(path.join(away, n === 'schema.sql' ? 'absent' : 'profil'), path.join(dir, n));
+      const g3 = await B.call('POST', `/api/salons/${salonB}/files/${o3.f}`, { ok: true, dir }); assert.equal(g3.status, 200, g3.text);
+      assert.equal(fs.readFileSync(path.join(away, 'profil'), 'utf8'), 'intact', 'aucun fichier d’ailleurs écrasé'); assert.ok(!fs.existsSync(path.join(away, 'absent'))); assert.equal(path.basename(g3.body.path), 'schema (1).sql');
+      assert.equal(fs.readFileSync(g3.body.path, 'utf8'), 'create table t (id int);');
+    }
   } finally {
     c.ws.close();
     await B.stop(); fake.srv.close();

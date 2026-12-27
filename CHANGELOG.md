@@ -23,6 +23,9 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; ve
 - Panneau Modifications, GitHub : la raison de chaque test en échec, les propositions à approuver. Une série annulée ne s'affiche plus comme un échec.
 
 ### Corrigé
+- Message envoyé juste à la fin d'un tour, quand la session doit être relancée pour un réglage : il n'est plus perdu sur une machine lente.
+- Bouton de l'affichage d'une session (« Publier »…) : ton action ne se mélange plus avec le message que Kalyxo envoie pour rafraîchir l'affichage.
+- Fichiers échangés avec un contact : Kalyxo vérifie le vrai emplacement du fichier, à l'envoi comme à l'enregistrement. Un raccourci posé dans le projet ne peut plus désigner un fichier d'ailleurs.
 - Session relancée : un rappel programmé que Claude Code a gardé n'est plus recréé en double.
 - Tâches de fond de Claude de nouveau reconnues (l'affichage de Claude Code avait changé) : une session qui en a n'est plus mise en veille.
 
