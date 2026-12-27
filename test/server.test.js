@@ -1362,6 +1362,7 @@ function fakeSyncServer(keys, { liveDelay = 0 } = {}) {
       if (forced && q.url !== '/spaces' && q.headers['x-csm-dev']) return send(...forced);
       if (device.keepSpace && q.method === 'DELETE' && q.url === '/space') return send(...device.keepSpace);
       const raw = Buffer.concat(parts), b = raw.toString('utf8');
+      if (q.url === '/open-requests') { device.opensAsked = (device.opensAsked || 0) + 1; return send(200, { list: (device.opens || []).splice(0) }); }
       if (q.url === '/account' && drive.mirror) return send(200, { user: '', mirror: drive.mirror }); // page Mon compte : copie Google Drive
       if (q.url === '/account/gdrive/disconnect') { drive.stopped = JSON.parse(b); drive.mirror = { on: false }; return send(200, { ok: true }); }
       if (q.method === 'POST' && q.url === '/spaces') {
@@ -6543,11 +6544,24 @@ test('ouvrir une session depuis une autre, sur un ordinateur : question à l’�
   } finally { c.ws.close(); await req('DELETE', '/api/extensions/types-ouverture'); await api('PUT', '/api/settings', { peerOpenAsk: true }); for (const id of [A.id, ...made]) await api('DELETE', `/api/sessions/${id}`).catch(() => { }); }
 });
 
+test('session demandée par le serveur de l’utilisateur : lue à la synchro seulement, réglage éteint au départ, dossier vérifié ici', { timeout: 60000 }, async () => {
+  const { encodeCode } = require('../lib/sync'), KEY = 'v'.repeat(32), fake = await fakeSyncServer([KEY]), dir = path.join(HOME, 'projets', 'du-serveur'), notes = []; fs.mkdirSync(dir, { recursive: true });
+  const c = await wsClient(); c.ws.on('message', d => { const m = JSON.parse(d); if (m.t === 'opened' || m.t === 'openFail') notes.push(m); }); const Q = { text: 'bonjour du serveur', path: dir, from: 'Kalyxo Online', name: 'Du serveur', type: '' }, mine = async () => (await api('GET', '/api/sessions')).filter(x => x.name === 'Du serveur'), tell = () => { for (const l of fake.lives) l.ws.send('openreq'); };
+  try {
+    assert.equal((await api('GET', '/api/settings')).peerOpenServer, false); await api('PUT', '/api/settings', { syncCode: encodeCode(fake.url, KEY), syncMachine: 'mac-moi' }); await waitFor(() => fake.lives.length > 0, 15000, 'temps réel');
+    fake.device.opens = [Q]; tell(); await sleep(800); assert.equal(fake.device.opensAsked || 0, 0, 'éteint : rien n’est lu'); assert.equal((await mine()).length, 0);
+    assert.equal((await req('PUT', '/api/settings', { peerOpenServer: true }, { headers: { 'X-CSM-Remote': 'x' } })).status, 403, 'jamais à distance'); await api('PUT', '/api/settings', { peerOpenServer: true, defaultMode: 'bypassPermissions' });
+    tell(); const [N] = await waitFor(async () => { const l = await mine(); return l.length ? l : null; }, 10000, 'ouverte'); assert.doesNotMatch(String(N.args || ''), /bypass/); await waitFor(() => notes.some(n => /Kalyxo Online \(ton serveur\)/.test(n.by)), 5000, 'annoncée');
+    fake.device.opens = [{ ...Q, path: '/etc' }, { ...Q, path: path.join(HOME, '.cache-x') }]; tell(); await waitFor(() => notes.filter(n => n.t === 'openFail').length === 2, 10000, 'refus annoncés'); assert.equal((await mine()).length, 1);
+    await api('DELETE', `/api/sessions/${N.id}`);
+  } finally { c.ws.close(); await api('PUT', '/api/settings', { peerOpenServer: false, defaultMode: '', syncCode: '' }); fake.srv.close(); }
+});
+
 test('ouvrir une session depuis une autre, sur le serveur : code par mail à chaque fois, lié à la demande ; dossier permis ; sans limite de nombre', { timeout: 120000 }, async () => {
   const dir = path.join(HOME, 'projets', 'neuf'), mails = []; fs.mkdirSync(dir, { recursive: true }); fs.mkdirSync(path.join(HOME, '.cache-x', 'y'), { recursive: true });
   const srv = http.createServer((q, r) => { let b = ''; q.on('data', d => { b += d; }); q.on('end', () => { const v = JSON.parse(b), send = (c, o) => { r.writeHead(c, { 'content-type': 'application/json' }); r.end(JSON.stringify(o)); };
     if (q.headers.authorization !== 'Bearer cle-des-mails') return send(401, {}); if (q.url.endsWith('/mail')) { mails.push({ ...v, code: String(100000 + mails.length) }); return send(200, { ok: true, mail: 'm•••@exemple.test' }); }
-    const m = mails.find(x => x.id === v.id && x.code === v.code && !x.used); if (m) m.used = true; return m ? send(200, { ok: true }) : send(403, { error: 'code faux ou périmé' }); }); }); await new Promise(ok => srv.listen(0, '127.0.0.1', ok));
+    const m = mails.find(x => x.id === v.id && x.code === v.code && !x.used); if (m) m.used = true; return m ? send(200, { ok: true, ...(m.machine && !m.stale ? { sent: true } : {}) }) : send(403, { error: 'code faux ou périmé' }); }); }); await new Promise(ok => srv.listen(0, '127.0.0.1', ok));
   Object.assign(ENV, { KALYXO_ACTION_URL: `http://127.0.0.1:${srv.address().port}`, KALYXO_ACTION_KEY: 'cle-des-mails', FAKE_ENV_SHOW: 'KALYXO_ACTION_KEY', CSM_SERVER: '1' }); await stopServer(); await startServer(); let A = null, c = null; const made = [], notes = [];
   try {
     A = await api('POST', '/api/sessions', { cwd: WORK, name: 'ouvreuse' }); c = await wsClient(); c.ws.on('message', d => { const m = JSON.parse(d); if (m.t === 'opened') notes.push(m); }); await idle(A.id); const tk = await tokenOf(A.id), open = b => req('POST', '/api/peers/open', b, { headers: { 'X-CSM-Token': tk } }), ok = { dossier: dir, message: 'bonjour la nouvelle', nom: 'Neuve' };
@@ -6556,7 +6570,7 @@ test('ouvrir une session depuis une autre, sur le serveur : code par mail à cha
     for (const dossier of ['', 'relatif', HOME, path.join(HOME, '.cache-x', 'y'), path.join(HOME, 'absent'), '/etc', DATA, path.join(dir, '..', '..')]) assert.equal((await open({ ...ok, dossier })).status, 400, dossier);
     if (process.platform !== 'win32') { fs.symlinkSync(path.join(HOME, '.cache-x'), path.join(HOME, 'projets', 'lien')); assert.equal((await open({ ...ok, dossier: path.join(HOME, 'projets', 'lien', 'y') })).status, 400, 'lien vers un dossier caché'); }
     // une session du serveur qui se dit venue d'un ordinateur, ou réglage de l'écran éteint : toujours le code
-    assert.equal((await req('PUT', '/api/settings', { peerOpenAsk: false })).status, 403); assert.equal((await req('POST', '/api/peers/open', { ...ok, from: 'Mac', user: true, machine: 'Mac' }, { headers: { 'X-CSM-Token': tk, 'X-CSM-Remote': 'Mac' } })).status, 403); assert.equal((await open({ ...ok, machine: 'Mac' })).status, 403, 'vers un ordinateur : pas encore'); const lie = await open({ ...ok, from: 'Mac', user: true, origin: 'Mac' }); assert.ok(lie.body.waiting && !lie.body.id, lie.text); assert.equal(mails.length, 1); assert.deepEqual(await api('GET', '/api/peers/open/asked'), []); mails.length = 0;
+    assert.equal((await req('PUT', '/api/settings', { peerOpenAsk: false })).status, 403); assert.equal((await req('POST', '/api/peers/open', { ...ok, from: 'Mac', user: true, machine: 'Mac' }, { headers: { 'X-CSM-Token': tk, 'X-CSM-Remote': 'Mac' } })).status, 403);  const lie = await open({ ...ok, from: 'Mac', user: true, origin: 'Mac' }); assert.ok(lie.body.waiting && !lie.body.id, lie.text); assert.equal(mails.length, 1); assert.deepEqual(await api('GET', '/api/peers/open/asked'), []); mails.length = 0;
     await open({ ...ok, dossier: 'relatif' }); assert.equal((await open({ code: '999999' })).status, 403, 'code faux'); const n0 = (await api('GET', '/api/sessions')).length, r = await open(ok); assert.equal(r.status, 200, r.text); assert.ok(!r.text.includes(mails[0].code), 'code jamais donné à la session'); assert.deepEqual([mails[0].session, mails[0].name, mails[0].folder, mails[0].start], ['ouvreuse', 'Neuve', 'neuf', 'bonjour la nouvelle']);
     assert.equal((await open({ code: '999999' })).status, 403); assert.equal((await api('GET', '/api/sessions')).length, n0, 'rien ouvert sans le code');
     // le dossier et le message sont ceux du mail, même si l'appel avec le code en donne d'autres
@@ -6564,6 +6578,11 @@ test('ouvrir une session depuis une autre, sur le serveur : code par mail à cha
     const files = id => fs.readdirSync(path.join(HOME, '.claude', 'projects')).map(d => path.join(HOME, '.claude', 'projects', d, N.claudeSessionId + id)).find(p => fs.existsSync(p)), said = await waitFor(() => { const f = files('.jsonl'), t = f && fs.readFileSync(f, 'utf8'); return t?.includes('bonjour la nouvelle') ? t : null; }, 15000, 'premier message'); assert.match(said, /ouverte par la session « ouvreuse »/); assert.ok(!said.includes('autre chose'));
     assert.ok(!fs.readFileSync(files('.env.json'), 'utf8').includes('cle-des-mails'), 'clé des mails jamais donnée aux sessions'); await waitFor(() => notes.length === 1, 5000, 'utilisateur prévenu');
     for (let i = 0; i < 4; i++) { assert.equal((await open(ok)).status, 200); const x = await open({ code: mails.at(-1).code }); assert.equal(x.status, 200, x.text); made.push(x.body.id); }
+    // vers un ordinateur : la synchro a figé la demande, rien ne s'ouvre ici ; texte entier dans le mail, donc borné
+    const n1 = (await api('GET', '/api/sessions')).length, far = { ...ok, machine: 'Mac', dossier: '/Users/moi/app', type: 'Revue de PR' }; assert.equal((await open({ ...far, message: 'z'.repeat(2001) })).status, 400); const w = await open(far); assert.equal(w.body.waiting, true, w.text);
+    const { machine, path: where, text, type, session: who } = mails.at(-1); assert.deepEqual([machine, where, text, type, who], ['Mac', '/Users/moi/app', 'bonjour la nouvelle', 'Revue de PR', 'ouvreuse']); const f = await open({ code: mails.at(-1).code }); assert.equal(f.status, 200, f.text); assert.match(f.body.text, /transmise à Mac/); assert.ok(!f.body.id);
+    await open(far); mails.at(-1).stale = true; assert.equal((await open({ code: mails.at(-1).code })).status, 409, 'annulée par une plus récente'); assert.equal((await api('GET', '/api/sessions')).length, n1);
+    await open({ ...ok, message: 'y'.repeat(5000) }); assert.deepEqual([mails.at(-1).text.length, mails.at(-1).length], [2000, 5000], 'le mail saura dire qu’il est coupé');
     await api('PUT', '/api/settings', { peerOpen: false }); assert.match((await open(ok)).body.error, /Réglages/);
   } finally { c?.ws.close(); await api('PUT', '/api/settings', { peerOpen: true }); for (const id of [A?.id, ...made]) if (id) await api('DELETE', `/api/sessions/${id}`).catch(() => { }); srv.close(); for (const k of ['KALYXO_ACTION_URL', 'KALYXO_ACTION_KEY', 'FAKE_ENV_SHOW', 'CSM_SERVER']) delete ENV[k]; await stopServer(); await startServer(); }
 });

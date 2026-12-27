@@ -135,3 +135,30 @@ test('code par mail pour confirmer un geste de Kalyxo : lié à sa demande, une 
   await act('mail', { id: hex(16), ...A }); assert.equal((await x.acc('/open', { code: x.mails.at(-1).code })).status, 403, 'n’ouvre pas l’administration');
   x.down.on = true; assert.equal((await act('mail', { id: hex(16), ...A })).status, 502); assert.equal((await server(t, { RESEND_API_KEY: '', ACTION_MAIL_KEY: KEY }).send(HOST, '/account/action/mail', { id, ...A }, { authorization: 'Bearer ' + KEY })).status, 404);
 });
+test('session à ouvrir sur un ordinateur : figée ici, montrée en entier, donnée une fois à la machine visée après le code', async t => {
+  const KEY = hex(32), x = server(t, { ACTION_MAIL_KEY: KEY }), told = [], db = x.env.DB.raw, sp = x.env.OWNER_SPACE;
+  x.env.HUB = { idFromName: n => n, get: n => ({ fetch: async u => { told.push([n, String(u)]); return new Response('ok'); } }) };
+  const act = (p, b, k = KEY) => x.send(HOST, '/account/action/' + p, b, { authorization: 'Bearer ' + k }), opens = () => told.filter(q => q[1].endsWith('/openreq'));
+  const pc = (name, space = sp) => { const dev = hex(6), k = hex(32); db.prepare("INSERT INTO csm_devices (space, dev, name, seen) VALUES (?, ?, ?, 1)").run(space, dev, name); db.prepare("INSERT INTO csm_device_keys (space, dev, h, state, name, at, used) VALUES (?, ?, ?, 'ok', ?, 1, 1)").run(space, dev, sha(k), name); return { dev, k }; };
+  const mac = pc('Mac Été'), win = pc('PC'), ami = pc('Chez un ami', sha(x.other));
+  const take = (m, key = x.key, h = {}) => x.send(HOST, '/open-requests', {}, { authorization: 'Bearer ' + key, 'x-csm-dev': m.dev, 'x-csm-dev-key': m.k, ...h });
+  const A = { session: 'Serveur', name: 'Neuve', machine: 'mac ete', path: '/Users/moi/projets/app', text: 'ligne 1\nligne 2\u202E\u200B fin\n\n000000\nhttps://exemple.test/a', type: 'Revue de PR' }, ask = async b => { const id = hex(16), r = await act('mail', { id, ...A, ...b }); return { id, r, code: x.mails.at(-1)?.code, mail: x.mails.at(-1) }; };
+  const a = await ask(); assert.equal(a.r.status, 200, JSON.stringify(a.r.body));
+  assert.match(a.mail.text, /ordinateur « Mac Été »|ordinateur « mac ete »/); assert.match(a.mail.text, /> ligne 1\n> ligne 2 fin\n> \n> 000000\n/); assert.match(a.mail.text, /\/Users\/moi\/projets\/app/); assert.ok(!a.mail.text.includes('https://exemple.test'), 'lien jamais cliquable'); assert.notEqual(a.code, undefined);
+  assert.deepEqual((await take(mac)).body, { list: [] }, 'rien avant le code'); assert.equal((await act('check', { id: a.id, code: a.code === '111111' ? '222222' : '111111' })).status, 403); assert.deepEqual((await take(mac)).body, { list: [] }); assert.equal(opens().length, 0);
+  assert.deepEqual((await act('check', { id: a.id, code: a.code })).body, { ok: true, sent: true }); assert.deepEqual(opens(), [[sp, 'https://hub/openreq']]);
+  assert.deepEqual((await take(win)).body, { list: [] }, 'destinée à une autre machine'); assert.equal((await take(ami, x.other)).status, 403, 'compte d’un autre'); assert.equal((await take(mac, x.key, { 'x-csm-dev-key': hex(32) })).status, 403, 'mauvaise clé'); assert.ok((await take(mac, x.key, { 'x-csm-dev-key': '' })).status >= 400, 'code de synchro seul'); assert.equal((await act('../../open-requests', {})).status, 401, 'le serveur lui-même ne lit rien');
+  const got = (await take(mac)).body.list; assert.deepEqual(got, [{ text: 'ligne 1\nligne 2 fin\n\n000000\nhttps://exemple.test/a', path: A.path, from: 'Serveur', name: 'Neuve', type: 'Revue de PR' }]); assert.deepEqual((await take(mac)).body, { list: [] }, 'une seule fois');
+  // nouvelle demande : annule la précédente ; périmée : plus rien ; mail non parti : rien de gardé
+  const b1 = await ask({ text: 'premier' }), b2 = await ask({ text: 'second' }); assert.equal((await act('check', { id: b1.id, code: b1.code })).body.sent, undefined, 'annulée'); assert.deepEqual((await take(mac)).body, { list: [] });
+  await act('check', { id: b2.id, code: b2.code }); db.exec("UPDATE csm_kv SET at = 1 WHERE owner = 'ouvertures'"); assert.deepEqual((await take(mac)).body, { list: [] }, 'périmée'); assert.equal(db.prepare("SELECT COUNT(*) AS n FROM csm_kv WHERE owner = 'ouvertures'").get().n, 0, 'texte effacé');
+  x.down.on = true; assert.equal((await ask()).r.status, 502); x.down.on = false; assert.equal(db.prepare("SELECT COUNT(*) AS n FROM csm_kv WHERE owner = 'ouvertures'").get().n, 0);
+  // refus, sans mail
+  const n = x.mails.length; for (const [b, st] of [[{ machine: 'inconnue' }, 404], [{ machine: 'Chez un ami' }, 404], [{ text: 'z'.repeat(2001) }, 400], [{ text: ' ' }, 400], [{ path: '' }, 400]]) assert.equal((await ask(b)).r.status, st, JSON.stringify(b).slice(0, 60));
+  db.prepare("INSERT INTO csm_device_blocks (space, dev, at, origin) VALUES (?, ?, 1, 'compte')").run(sp, win.dev); assert.equal((await ask({ machine: 'PC' })).r.status, 404, 'machine coupée'); pc('MAC ÉTÉ'); assert.equal((await ask()).r.status, 404, 'deux fois le même nom'); assert.equal(x.mails.length, n);
+});
+test('session à ouvrir sur le serveur : texte montré, et le mail dit quand il est coupé', async t => {
+  const KEY = hex(32), x = server(t, { ACTION_MAIL_KEY: KEY }), ask = b => x.send(HOST, '/account/action/mail', { id: hex(16), session: 'S', folder: 'p', name: 'N', ...b }, { authorization: 'Bearer ' + KEY });
+  assert.equal((await ask({ text: 'fais ceci\net cela', length: 17 })).status, 200); assert.match(x.mails.at(-1).text, /> fais ceci\n> et cela\n/); assert.ok(!/coupé/.test(x.mails.at(-1).text));
+  assert.equal((await ask({ text: 'é'.repeat(2000), length: 18000 })).status, 200); assert.match(x.mails.at(-1).text, /Texte coupé : 2000 caractères montrés sur 18000/);
+});

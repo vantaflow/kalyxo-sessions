@@ -149,49 +149,107 @@ async function renewRescue({ env, to, log, alert }) {
 // ordinateur, Kalyxo demande à l'écran.
 // POST /account/action/mail  { id, session, name, folder, start, mode } → { ok, mail }   code envoyé (10 min, 5 essais). Le texte du mail est
 // fixe ; de la session, seulement ces quelques mots, courts, sans adresse web, présentés comme écrits par elle
+//   text, length : demande écrite par la session, montrée en entier jusqu'à TEXT_MAX, sinon le mail dit qu'elle est coupée
+//   machine, path, type : la session s'ouvrira sur cet ordinateur du propriétaire. Demande figée ici (texte toujours entier), prête une fois le
+//   code donné ; le serveur de l'utilisateur n'a donc rien à prouver à l'ordinateur, qui ne croit que la synchro
 // POST /account/action/check { id, code } → { ok }         une seule fois
+// POST /open-requests (clé de machine) → { list }          demandes confirmées pour cette machine, données une seule fois, 10 min au plus
 const ACTION_ID = /^[0-9a-f]{32}$/, ACTIONS_PER_HOUR = 60, ACTIONS_PER_DAY = 200; // borne contre une session qui enverrait des mails en boucle, pas une limite d'usage
 // mot par mot : une adresse web (http://…, www.…, site.fr/…) est retirée
 const isLink = w => w.includes('://') || w.toLowerCase().includes('www.') || (w.includes('/') && w.split('/')[0].includes('.'));
 const words = (v, max) => plain(String(v ?? '').slice(0, 2000).split(/\s+/).map(w => (isLink(w) ? '[adresse retirée]' : w)).join(' ')).trim().slice(0, max);
 const ASKS_NOTHING = { bypassPermissions: 'Elle travaillera sans te demander d’autorisation.', auto: 'Elle travaillera en mode automatique.' };
+const TEXT_MAX = 2000, OWN = 'ouvertures', ASKED = 'demande:', READY = 'prete:';
+// ce qui est montré est ce qui sera exécuté : ni caractère invisible, ni inversion de sens
+const visible = v => String(v ?? '').slice(0, 20000).replace(/\r\n?|[\u2028\u2029]/g, '\n').replace(/[^\P{C}\n\t]/gu, '').trim();
+const oneLine = (v, max) => visible(v).replace(/\s+/g, ' ').slice(0, max);
+const noLink = v => v.replaceAll('://', '[:]//').replace(/www\./gi, 'www[.]'); // jamais cliquable dans le mail
+function openText(b) {
+  const text = visible(b.text), path = oneLine(b.path, 1000), from = words(b.session, 60), name = words(b.name, 60), type = words(b.type, 80), machine = oneLine(b.machine, 80);
+  if (!text || !path || !from || !machine) return { error: 'action à décrire' };
+  if (text.length > TEXT_MAX) return { error: `texte trop long pour un autre ordinateur : ${TEXT_MAX} caractères au plus` };
+  return { machine, open: { text, path, from, name, type }, shown: text, fixed: `Une session de ton serveur demande à en ouvrir une autre sur ton ordinateur « ${words(machine, 80)} ».`,
+    said: `Session « ${from} », nouvelle session « ${name || 'sans nom'} »${type ? `, type « ${type} »` : ''}, dossier « ${noLink(path)} »` };
+}
 function actionText(b) {
-  const from = words(b?.session, 60), name = words(b?.name, 60), folder = words(b?.folder, 80), start = words(b?.start, 120);
-  if (!from || !folder || !start) return null;
-  return { fixed: ['Une session de Kalyxo demande à en ouvrir une autre.', Object.hasOwn(ASKS_NOTHING, String(b?.mode)) ? ASKS_NOTHING[b.mode] : ''].filter(Boolean).join(' '), said: `Texte écrit par la session : session « ${from} », nouvelle session « ${name || folder} », projet « ${folder} », demande : « ${start} »` };
+  if (b?.machine) return openText(b);
+  const full = visible(b?.text), from = words(b?.session, 60), name = words(b?.name, 60), folder = words(b?.folder, 80), start = words(full || b?.start, 120);
+  if (!from || !folder || !start) return { error: 'action à décrire' };
+  const long = Math.max(full.length, Math.min(Number(b?.length) || 0, 1e6));
+  return { shown: full.slice(0, TEXT_MAX), cut: full && long > TEXT_MAX ? `Texte coupé : ${TEXT_MAX} caractères montrés sur ${long}. Demande la suite à la session avant de donner le code.` : '', fixed: ['Une session de Kalyxo demande à en ouvrir une autre.', Object.hasOwn(ASKS_NOTHING, String(b?.mode)) ? ASKS_NOTHING[b.mode] : ''].filter(Boolean).join(' '), said: `Texte écrit par la session : session « ${from} », nouvelle session « ${name || folder} », projet « ${folder} »${full ? '' : `, demande : « ${start} »`}` };
 }
 const ACTION_NOTE = 'Tu n’as rien demandé ? Ne donne ce code à personne, même à une session : sans lui, rien ne se fait.';
+// ordinateur du propriétaire, reconnu à sa clé et ni coupé ni à effacer, par son nom exact (majuscules et accents près)
+const fold = v => String(v || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();
+async function ownMachine(env, name) {
+  const { results } = await env.DB.prepare(`SELECT d.space, d.dev, d.name FROM csm_devices d JOIN csm_device_keys k ON k.space = d.space AND k.dev = d.dev AND k.state = 'ok' AND k.h <> ''
+    WHERE NOT EXISTS (SELECT 1 FROM csm_device_blocks b WHERE b.space = d.space AND b.dev = d.dev) AND NOT EXISTS (SELECT 1 FROM csm_wipes w WHERE w.space = d.space AND w.dev = d.dev)
+      AND NOT EXISTS (SELECT 1 FROM csm_blocked z WHERE z.space = d.space) AND (d.space = ?1 OR d.space IN (SELECT space FROM csm_accounts WHERE owner = ?1))`).bind(String(env.OWNER_SPACE || '').trim().toLowerCase()).all();
+  const found = [];
+  for (const r of results) if (fold(r.name) === fold(name) && await isOwnerSpace(env, r.space)) found.push(r);
+  return found.length === 1 ? found[0] : { error: found.length ? 'plusieurs ordinateurs portent ce nom' : 'ordinateur inconnu : donner son nom exact, comme dans Mon compte' };
+}
+const dropOld = env => env.DB.prepare('DELETE FROM csm_kv WHERE owner = ? AND at < ?').bind(OWN, Date.now() - 10 * MIN);
+export const dropOpens = env => dropOld(env).run();
+const keep = (env, k, v) => env.DB.prepare('INSERT OR REPLACE INTO csm_kv (owner, k, v, at) VALUES (?, ?, ?, ?)').bind(OWN, k, JSON.stringify(v), Date.now());
+// code juste : la demande figée devient prête pour sa machine (retirée puis rangée : une seule fois)
+async function release(env, id) {
+  const r = await env.DB.prepare('DELETE FROM csm_kv WHERE owner = ? AND k = ? AND at > ? RETURNING v').bind(OWN, ASKED + id, Date.now() - 10 * MIN).first();
+  if (!r) return '';
+  const v = JSON.parse(r.v);
+  await keep(env, `${READY}${v.dev}:${id}`, v).run();
+  return v.space;
+}
+export async function takeOpens(req, env, space, me) {
+  if (req.method !== 'POST') return json({ error: 'method not allowed' }, 405);
+  if (!me.trusted || !(await isOwnerSpace(env, space))) return json({ error: 'réservé aux ordinateurs reconnus du propriétaire' }, 403);
+  const at = `${READY}${me.dev}:`;
+  await dropOpens(env);
+  const { results } = await env.DB.prepare('DELETE FROM csm_kv WHERE owner = ? AND substr(k, 1, ?) = ? RETURNING v').bind(OWN, at.length, at).all();
+  return json({ list: results.map(r => JSON.parse(r.v)).filter(v => v.space === space).map(v => v.open) });
+}
 async function actionMail(env, who, id, t) {
   const to = await addressOf(env), kind = 'action:' + id;
   if (!to) return json({ error: 'aucune adresse mail n’est encore liée à ce compte' }, 409);
-  if (!t) return json({ error: 'action à décrire' }, 400);
+  if (t.error) return json({ error: t.error }, 400);
   if (await count(env, `action-mail:${who}`, HOUR) > ACTIONS_PER_HOUR || await count(env, `action-mail-jour:${who}`, 24 * HOUR) > ACTIONS_PER_DAY) return json({ error: 'trop de codes demandés : réessaie dans une heure' }, 429);
+  const pc = t.machine ? await ownMachine(env, t.machine) : null;
+  if (pc?.error) return json({ error: pc.error }, 404);
   const code = pick(6, '0123456789'), h = await codeHash(kind, code);
+  // une seule demande en attente vers un ordinateur : la nouvelle annule la précédente, son code ne sert plus à rien
+  if (pc) await env.DB.batch([dropOld(env), env.DB.prepare('DELETE FROM csm_kv WHERE owner = ? AND substr(k, 1, ?) = ?').bind(OWN, ASKED.length, ASKED), keep(env, ASKED + id, { space: pc.space, dev: pc.dev, open: t.open })]);
   await env.DB.batch([env.DB.prepare(`DELETE FROM csm_owner_codes WHERE kind = ?1 OR (kind LIKE 'action:%' AND exp < ?2)`).bind(kind, Date.now()),
     env.DB.prepare(`INSERT INTO csm_owner_codes (h, kind, mail, exp) VALUES (?, ?, '', ?)`).bind(h, kind, Date.now() + 10 * MIN)]);
-  const ok = await send(env, to, `${code} : ton code Kalyxo`, 'Confirme cette action', para('<b>' + esc(t.fixed) + '</b>') + para(esc(t.said)) + badge(code) + para('Il marche une fois, pendant 10 minutes, pour cette action seulement. <b>' + esc(ACTION_NOTE) + '</b>'),
-    `${t.fixed}\n\n${t.said}\n\n${code}\n\nIl marche une fois, pendant 10 minutes, pour cette action seulement.\n${ACTION_NOTE}`);
+  const ok = await send(env, to, `${code} : ton code Kalyxo`, 'Confirme cette action', para('<b>' + esc(t.fixed) + '</b>') + para(esc(t.said)) + textHtml(t) + badge(code) + para('Il marche une fois, pendant 10 minutes, pour cette action seulement. <b>' + esc(ACTION_NOTE) + '</b>'),
+    `${t.fixed}\n\n${t.said}\n\n${textPlain(t)}${code}\n\nIl marche une fois, pendant 10 minutes, pour cette action seulement.\n${ACTION_NOTE}`);
   if (ok) return json({ ok: true, mail: hidden(to) });
-  await env.DB.prepare('DELETE FROM csm_owner_codes WHERE h = ?').bind(h).run();
+  await env.DB.batch([env.DB.prepare('DELETE FROM csm_owner_codes WHERE h = ?').bind(h), env.DB.prepare('DELETE FROM csm_kv WHERE owner = ? AND k = ?').bind(OWN, ASKED + id)]);
   return json({ error: 'le mail n’est pas parti : réessaie dans un instant' }, 502);
 }
+// texte de la session, à part et marqué ligne à ligne : ne passe ni pour une phrase de Kalyxo ni pour le code
+const WROTE = 'Son premier message, écrit par la session :';
+const textHtml = t => (t.shown ? para(esc(WROTE)) + `<p style="margin:0 0 16px;padding:10px 14px;border-left:3px solid #e8c3a6;white-space:pre-wrap;overflow-wrap:anywhere">${esc(noLink(t.shown)).replaceAll('\n', '<br>')}</p>` + (t.cut ? para('<b>' + esc(t.cut) + '</b>') : '') : '');
+const textPlain = t => (t.shown ? `${WROTE}\n${noLink(t.shown).split('\n').map(l => '> ' + l).join('\n')}\n\n${t.cut ? t.cut + '\n\n' : ''}` : '');
 async function sameKey(a, b) { // comparées par leurs empreintes : durée sans rapport avec la clé
   const [x, y] = await Promise.all([sha256(a), sha256(b)]);
   let diff = 0;
   for (let i = 0; i < x.length; i++) diff |= x.codePointAt(i) ^ y.codePointAt(i);
   return !diff;
 }
-export async function actionRoutes(req, env, url) {
+export async function actionRoutes(req, env, url, tell) {
   if (req.method !== 'POST') return json({ error: 'method not allowed' }, 405);
   if (!env.RESEND_API_KEY || !/@/.test(String(env.MAIL_FROM || ''))) return json({ error: 'ce serveur n’envoie pas de mail' }, 404);
   const key = /^Bearer (\S{32,200})$/.exec(req.headers.get('authorization') || '')?.[1] || '', own = String(env.ACTION_MAIL_KEY || '');
   const who = own.length >= 32 && key && await sameKey(key, own) ? 'serveur' : '';
   if (!who) return json({ error: 'unauthorized' }, 401);
-  const { b } = await jsonBody(req, 4096), id = String(b?.id || '');
+  const { b } = await jsonBody(req, 32 * 1024), id = String(b?.id || '');
   if (!ACTION_ID.test(id)) return json({ error: 'demande invalide' }, 400);
   if (url.pathname === '/account/action/mail') return actionMail(env, who, id, actionText(b));
   const r = await useCode(env, who, 'action:' + id, digits(b?.code));
-  return r.stop || json({ ok: true });
+  if (r.stop) return r.stop;
+  const space = await release(env, id);
+  if (space) tell?.(space); // l'ordinateur visé vient la chercher
+  return json({ ok: true, ...(space ? { sent: true } : {}) });
 }
 const FREE = { '/mail': ({ env, space, to }) => mailCode(env, space, 'mail', to), '/open': openWith };
 const KNOWN = { '/address': newAddress, '/address-confirm': confirmAddress, '/rescue': renewRescue }; // navigateur confirmé seulement

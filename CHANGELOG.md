@@ -3,6 +3,11 @@
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; versions [SemVer](https://semver.org/lang/fr/).
 
 ## [Non publié]
+### Ajouté
+- Une session de ton serveur peut en ouvrir une sur ton ordinateur, avec un code reçu par mail à chaque fois. Le mail montre l'ordinateur, le dossier et le message en entier. Éteint au départ : à allumer sur l'ordinateur, Réglages › Sessions › Avancé.
+
+### Modifié
+- Code par mail pour ouvrir une session : le mail montre le message, et prévient s'il est trop long pour être montré en entier.
 
 ## [3.148.0] — 2026-12-27
 ### Ajouté

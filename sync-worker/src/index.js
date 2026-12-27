@@ -51,7 +51,7 @@ import { ipOf, jsonBody, count, room, NO_ROOM, spaceMax, totalMax, spaceLimit, E
 import { readBody } from './read-body.js';
 import { salonRoutes } from './salon.js';
 import { approveReady, news } from './approve.js';
-import { actionRoutes, isOwnerSpace } from './owner-entry.js';
+import { actionRoutes, dropOpens, isOwnerSpace, takeOpens } from './owner-entry.js';
 import { gate, wipeRoutes, wipeDone, wipeAnswer, wipeReport, adminRoutes, accountRoutes, audit, alert, blockedStop, eachSalon, ownerAlone, OWNER_KEEPS } from './security.js';
 import { whoIs, devOf, deviceKeyRoute, browserSession, cutSockets } from './devices.js';
 import { ACCOUNT_PAGE, framesOf } from './account-page.js';
@@ -111,6 +111,12 @@ function notify(env, ctx, space, req) {
   const p = env.HUB.get(env.HUB.idFromName(space)).fetch('https://hub/notify?from=' + clientOf(req)).catch(() => { });
   if (ctx?.waitUntil) ctx.waitUntil(p);
 }
+// session à ouvrir sur un ordinateur, confirmée par mail (src/owner-entry.js) : il vient la chercher (POST /open-requests)
+function tellOpens(env, ctx, space) {
+  if (!env.HUB) return;
+  const p = env.HUB.get(env.HUB.idFromName(space)).fetch('https://hub/openreq').catch(() => { });
+  if (ctx?.waitUntil) ctx.waitUntil(p);
+}
 export class Hub {
   constructor(state, env) {
     this.state = state;
@@ -163,6 +169,10 @@ export class Hub {
         if (this.state.getTags(ws).includes('relay')) continue; // trames du relais : pas de « changed »
         try { ws.send('changed'); } catch { }
       }
+      return new Response('ok');
+    }
+    if (url.pathname === '/openreq') {
+      for (const ws of this.state.getWebSockets()) { if (this.state.getTags(ws).includes('relay')) continue; try { ws.send('openreq'); } catch { } }
       return new Response('ok');
     }
     // pilotage à distance : ticket d'un pilote web (créé après /web/unlock, usage unique), générations d'accès web
@@ -755,19 +765,20 @@ export default {
       const sp = req.method === 'POST' ? await spaceOf(req, env) : '';
       return req.method === 'POST' && !sp ? json({ error: 'unauthorized' }, 401) : browserSession(req, env, sp);
     }
-    if (url.pathname === '/account/action/mail' || url.pathname === '/account/action/check') return actionRoutes(req, env, url); // src/owner-entry.js
+    if (url.pathname === '/account/action/mail' || url.pathname === '/account/action/check') return actionRoutes(req, env, url, sp => tellOpens(env, ctx, sp)); // src/owner-entry.js
     const tx = url.pathname.match(/^\/transcripts(?:\/([^/]+)(?:\/([^/]+)\/([^/]+))?)?$/);
     const wa = url.pathname.match(/^\/web-access(?:\/([0-9a-f]{32})(?:\/(code|open))?)?$/);
     const wr = /^\/web-request(\/done)?$/.test(url.pathname);
     const wp = /^\/wipe(\/([0-9a-f]{12}|done|rescue))?$/.test(url.pathname);
     const acc = memAcc || url.pathname === '/account/admin' || url.pathname.startsWith('/account/admin/') || /^\/account(\/(block|device|device-approve|browsers-close|plan-code|wipe|wipe-card|web|device-name|forget|salons|salon-close|log|delete-space|gdrive\/connect|gdrive\/disconnect))?$/.test(url.pathname);
-    if (!['/sessions', '/usage', '/space', '/live', '/relay', '/device'].includes(url.pathname) && !tx && !wa && !wr && !wp && !acc && !mem) return json({ error: 'not found' }, 404);
+    if (!['/sessions', '/usage', '/space', '/live', '/relay', '/device', '/open-requests'].includes(url.pathname) && !tx && !wa && !wr && !wp && !acc && !mem) return json({ error: 'not found' }, 404);
     const space = await spaceOf(req, env);
     if (!space) return await revokedRoute(req, env, url, ctx) || json({ error: 'unauthorized' }, 401);
     // machine à effacer (410), espace bloqué (403) ; machine vue notée (src/security.js)
     const stop = await gate(req, env, space, ctx);
     if (stop) return stop;
     if (url.pathname === '/device') return deviceKeyRoute(req, env, space, ctx);
+    if (url.pathname === '/open-requests') return takeOpens(req, env, space, whoIs(req)); // sessions à ouvrir ici, confirmées par mail
     if (wp) return wipeRoutes(req, env, url, space, ctx);
     if (url.pathname === '/account/gdrive/disconnect') return gdriveDisconnect(req, { ...env, _url: url }, space, ctx);
     if (url.pathname === '/account/gdrive/connect') return gdriveConnect(req, { ...env, _url: url }, url, space, ctx);
@@ -884,6 +895,7 @@ export default {
     // limites d'un Worker Cloudflare (minuterie systemd → /__scheduled?cron=*/5+*+*+*+*) ; jamais déclenché sur Cloudflare
     if (event?.cron === '*/5 * * * *') {
       try { await retryPurges(env); } catch { } // effacements de la mémoire IA pas encore confirmés par le service
+      await dropOpens(env); // demandes d'ouverture périmées : leur texte ne reste pas
       await endAccess(env);
       await reconcile(env, ctx); // paiements dont l'événement s'est perdu (src/billing.js)
       await trimPlaces(env, ctx); // offre réduite : ordinateurs en trop, après trois jours

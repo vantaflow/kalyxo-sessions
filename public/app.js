@@ -628,6 +628,7 @@ function connect() {
     } else if (m.t === 'openAsk') { window.csmFeatures?.openAsk?.(m.list);
     } else if (m.t === 'opened') { // lib/peers.js : une session en a ouvert une autre
       toast(`« ${m.by} » ${t('a ouvert la session')} « ${m.name} »`);
+    } else if (m.t === 'openFail') { toast(`« ${m.by} » ${t('n’a pas pu ouvrir de session')} : ${t(m.error)}`, true);
     } else if (m.t === 'budget') { // lib/budget.js : palier d'un budget de projet franchi (suivi seulement)
       toast(`${m.step >= 100 ? t('Budget dépassé') : t('Budget bientôt atteint')} : ${m.name} · ${t('environ')} ${m.week} % ${t('de la limite de 7 jours')} (${t('budget')} ${m.limit} %)`, m.step >= 100);
     } else if (m.t === 'conflict') {
