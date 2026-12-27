@@ -58,6 +58,8 @@ A finished file waits for you in **Mes fichiers** (My files). To download it, op
 
 **Bring back here** returns everything. The code arrives in a separate branch. A file changed there arrives next to yours, with “(serveur)” in its name. The conversation continues where it was. A message for Claude is ready: read it, then press Enter.
 
+A session created on the server comes back the same way: choose the folder to put it in. To only read a conversation from the server, open **History**, section **On the server**.
+
 ## Stay safe
 
 The person in control has the same rights as you on the computer. Choose a long password that you use nowhere else.
