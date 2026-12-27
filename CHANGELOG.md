@@ -17,12 +17,14 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; ve
 - Usage de Claude, « Par projet » : la part de chaque projet, et environ combien de ta limite de 7 jours il prend. Un budget au choix te prévient à 80 % puis à 100 %. Il n'arrête rien.
 - Aperçu : le bouton « Images » montre la page de ton projet en téléphone et en ordinateur, et signale si elle dépasse de l'écran. Il marche aussi pour un projet qui tourne sur ton serveur, même depuis ton téléphone.
 - Kalyxo sur un serveur : « État du serveur », en haut du tableau des sessions. Version installée, mise à jour en attente et ce qui la bloque, place et mémoire libres.
+- Session partagée avec un contact : elle tourne dans un bac à sable. Ses commandes ne lisent ni tes autres dossiers, ni tes secrets, ni tes autres sessions.
 - Azure DevOps : bouton « Anomalies » dans le panneau Modifications. Tu vois tes anomalies ouvertes, et « Résoudre » lance une session qui corrige dans une branche à part. Rien n'est envoyé ni changé dans la fiche sans toi. Il faut un jeton (PAT) dans le coffre.
 - Kalyxo sur un serveur : ajouté à l'écran d'accueil du téléphone (Partager › Sur l'écran d'accueil), Kalyxo s'ouvre comme une application, sans barre d'adresse. « Mes fichiers » aussi.
 - Chantiers : une idée en deux lignes suffit. Claude écrit le cahier des charges, la liste des fonctions et les écrans, puis s'en sert pour développer. Tu peux les lire et les faire changer depuis l'écran, et demander à les voir avant le développement.
 - Une session peut en ouvrir une autre sur la même machine, quand tu le lui demandes. Sur un ordinateur, Kalyxo te pose la question à l'écran. Sur un serveur, tu reçois un code par mail. Pour l'interdire : Réglages › Sessions › Avancé.
 
 ### Modifié
+- Le partage d'une session est refusé là où ce bac à sable n'existe pas : sous Windows, ou sous Linux sans bubblewrap et socat. Les partages en place y sont retirés, tes sessions restent.
 - Kalyxo sur un serveur : quand tu changes ton code de synchro, les accès ouverts avec l'ancien se ferment dans la minute, et le nouveau code ouvre tout de suite tes sessions.
 - Sécurité : Kalyxo se méfie davantage de ce qui vient d'ailleurs (dépôt copié, conversation ou modèle importé, page d'un projet). Un lien du terminal montre sa vraie adresse au survol.
 - Au repos, Kalyxo lit et écrit beaucoup moins sur le disque : réglages, état et dossiers de conversations ne sont plus relus en boucle.

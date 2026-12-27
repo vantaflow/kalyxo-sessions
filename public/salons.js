@@ -237,8 +237,9 @@
     const d = $('#dlgCoShare');
     $('#coShareTitle').textContent = `${t('Partager')} « ${sessions.get(sid)?.name || sid} » ${t('avec…')}`;
     const list = contacts();
-    $('#coShareList').innerHTML = list.length ? list.map(s => `<li><label class="check"><input type="checkbox" data-id="${esc(s.id)}" ${s.sessionIds.includes(sid) ? 'checked' : ''}> <span><b>${esc(s.peer.name)}</b></span></label></li>`).join('')
-      : `<li class="empty"><small>${t('Aucun contact pour l\'instant : Réglages › Collaboration › Ajouter un contact.')}</small></li>`;
+    const no = D?.shareBlocked ? `<li class="empty"><small>⚠ ${esc(t(D.shareBlocked))}</small></li>` : '';
+    $('#coShareList').innerHTML = no + (list.length ? list.map(s => `<li><label class="check"><input type="checkbox" data-id="${esc(s.id)}" ${s.sessionIds.includes(sid) ? 'checked' : ''}> <span><b>${esc(s.peer.name)}</b></span></label></li>`).join('')
+      : `<li class="empty"><small>${t('Aucun contact pour l\'instant : Réglages › Collaboration › Ajouter un contact.')}</small></li>`);
     $('#coShareList').querySelectorAll('input').forEach(c => { c.onchange = async () => {
       const s = contacts().find(x => x.id === c.dataset.id); if (!s) return;
       const ids = c.checked ? [...new Set([...s.sessionIds, sid])] : s.sessionIds.filter(x => x !== sid);

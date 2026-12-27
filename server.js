@@ -19,6 +19,7 @@ const { ROOT, PORT, IS_WIN, IS_MAC, DATA, LEGACY_DATA, which, resolveClaude, sta
 const HOST = '127.0.0.1';
 const { createSessionTokens } = require('./lib/sessiontokens');
 const { draftAfter } = require('./lib/draft');
+const sandbox = require('./lib/sandbox'); // isolation des sessions partagées (chantier bac-a-sable)
 const VERSION = require('./package.json').version;
 const PROJECTS = path.join(os.homedir(), '.claude', 'projects');
 // Fichiers déposés / images collées : le navigateur ne donne pas le chemin d'origine, on enregistre une copie
@@ -87,7 +88,7 @@ const REMOTE_KEY = process.env.CSM_REMOTE_KEY_TEST || crypto.randomBytes(24).toS
 // Index jeton → session et purge à la suppression : lib/sessiontokens.js (C-9).
 const HOOK_SECRET = crypto.randomBytes(32);
 let sessionTokens = null; // créé avec la table des sessions
-const tokenFor = id => sessionTokens.tokenFor(id);
+const tokenFor = id => sessionTokens.tokenFor(id), hookTokenFor = id => sessionTokens.hookTokenFor(id);
 
 // Claude Code installé après le démarrage du serveur (premier lancement sur une machine neuve) : cherché de
 // nouveau tant qu'il est introuvable (le serveur survit à la fermeture de l'app, relancer l'app ne suffirait pas).
@@ -128,23 +129,21 @@ const hookdata = require('./lib/hookdata');
 const CURL = process.env.CSM_HOOK_NODE === '1' ? '' // CSM_HOOK_NODE=1 : toujours hook.js ; CSM_HOOK_CURL=1 : curl partout (tests)
   : IS_WIN ? (() => { const f = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'curl.exe'); return fs.existsSync(f) ? f : ''; })()
   : process.env.CSM_HOOK_CURL === '1' ? which('curl') || '' : '';
-const curlHook = (s, ev) => [{ hooks: [{ type: 'command', timeout: ev === 'idle' ? 600 : 15,
-  command: `"${fwd(CURL)}" -s -m ${ev === 'idle' ? 590 : 8} -X POST -H "X-CSM-Token: ${tokenFor(s.id)}" -H "Content-Type: application/json" --data-binary @- "http://127.0.0.1:${PORT}/api/hook/raw?id=${s.id}&e=${ev}" || exit 0` }] }];
-const hooksFor = s => (CURL && s ? { SessionStart: curlHook(s, 'start'), UserPromptSubmit: curlHook(s, 'working'), PreToolUse: curlHook(s, 'working'),
-  Notification: curlHook(s, 'attention'), Stop: curlHook(s, 'idle'), SessionEnd: curlHook(s, 'end') } : null);
+// tk : jeton de hook d'une session partagée (D-13), écrit dans son fichier de réglages seulement ; sinon le jeton de session
+const curlHook = (s, ev, tk = tokenFor(s.id)) => [{ hooks: [{ type: 'command', timeout: ev === 'idle' ? 600 : 15,
+  command: `"${fwd(CURL)}" -s -m ${ev === 'idle' ? 590 : 8} -X POST -H "X-CSM-Token: ${tk}" -H "Content-Type: application/json" --data-binary @- "http://127.0.0.1:${PORT}/api/hook/raw?id=${s.id}&e=${ev}" || exit 0` }] }];
+const HOOK_EVENTS = [['SessionStart', 'start'], ['UserPromptSubmit', 'working'], ['PreToolUse', 'working'], ['Notification', 'attention'], ['Stop', 'idle'], ['SessionEnd', 'end']];
+const eachHook = make => Object.fromEntries(HOOK_EVENTS.map(([name, ev]) => [name, make(ev)]));
+const hooksFor = s => (CURL && s ? eachHook(ev => curlHook(s, ev)) : null);
+const withHookToken = (cmd, tk) => (tk ? `${cmd} --csm-hook ${tk}` : cmd);
 // fin de tour (idle) : jusqu'à 10 min, le temps d'une analyse Sonar (lib/sonar.js) ; réponse immédiate sinon
-const hookCmd = (ev) => [{ hooks: [{ type: 'command', command: `${HOOK_RUNNER} ${ev}`, timeout: ev === 'idle' ? 600 : 15 }] }];
+const hookCmd = (ev, tk = '') => [{ hooks: [{ type: 'command', command: `${withHookToken(HOOK_RUNNER, tk)} ${ev}`, timeout: ev === 'idle' ? 600 : 15 }] }];
 // garde-fou des sessions partagées avec un contact (3.96, lib/salons.js collabGuard) : chaque outil est soumis à CSM,
 // qui autorise, demande à l'utilisateur ou refuse ; le délai couvre la réponse du serveur, jamais l'attente d'un humain
-const GUARD_HOOK = { hooks: [{ type: 'command', command: `${HOOK_RUNNER} guard`, timeout: 20 }] };
-const HOOKS = {
-  SessionStart: hookCmd('start'),
-  UserPromptSubmit: hookCmd('working'),
-  PreToolUse: hookCmd('working'),
-  Notification: hookCmd('attention'),
-  Stop: hookCmd('idle'),
-  SessionEnd: hookCmd('end'),
-};
+const guardHook = tk => ({ hooks: [{ type: 'command', command: `${withHookToken(HOOK_RUNNER, tk)} guard`, timeout: 20 }] });
+// hooks d'une session partagée : garde-fou en tête, jeton de hook partout
+const sharedHooks = (s, tk) => { const h = eachHook(ev => (CURL ? curlHook(s, ev, tk) : hookCmd(ev, tk))); return { ...h, PreToolUse: [guardHook(tk), ...h.PreToolUse] }; };
+const HOOKS = eachHook(ev => hookCmd(ev));
 // Réglages passés à chaque session par --settings (prioritaires sur ceux de l'utilisateur, sans les modifier) :
 // hooks, barre d'état de CSM (seulement si l'utilisateur n'a pas la sienne), claude-mem activé ou non selon
 // le moteur de mémoire choisi, et fenêtre du compactage automatique.
@@ -471,15 +470,13 @@ const DARIJA_VERBS = [
   "Dreb l hdid ma hdou skhoun",
   "Li darha bidih yfekha b snih",
 ];
-function sessionSettings(withStatusLine, collab = false, s = null) {
+// réglages de lancement ; rtk : hooks « rtk hook claude » (lib/rtk.js) sur les commandes Bash, en plus de ceux de CSM
+function settingsObject(withStatusLine, collab, s, rtk) {
   const st = ctx.getSettings?.() || {};
   const engine = st.memoryEngine || 'native';
-  // RTK (lib/rtk.js) : hook « rtk hook claude » sur les commandes Bash, en plus de ceux de CSM
-  const rtk = ctx.rtkHooks?.() || [];
-  const base = hooksFor(s) || HOOKS; // Windows : hooks par curl, propres à la session
+  const hk = collab ? hookTokenFor(s.id) : '', base = collab ? sharedHooks(s, hk) : hooksFor(s) || HOOKS; // Windows : hooks par curl, propres à la session
   const o = { hooks: rtk.length ? { ...base, PreToolUse: [...base.PreToolUse, ...rtk] } : base };
-  if (collab) o.hooks = { ...o.hooks, PreToolUse: [GUARD_HOOK, ...o.hooks.PreToolUse] };
-  if (withStatusLine) o.statusLine = withStatusLine === 'relay' ? STATUS_RELAY : STATUS_LINE;
+  if (withStatusLine) { const line = withStatusLine === 'relay' ? STATUS_RELAY : STATUS_LINE; o.statusLine = { ...line, command: withHookToken(line.command, hk) }; }
   // claude-mem : coupé pour les sessions de l'app quand la mémoire IA est active (lib/memai)
   o.enabledPlugins = { 'claude-mem@thedotmack': engine === 'claude-mem' && st.memoryAI === false };
   // outils de recherche de la mémoire IA (MCP csm-memoire, lecture seule) : sans demande d'autorisation à chaque appel
@@ -509,11 +506,47 @@ function sessionSettings(withStatusLine, collab = false, s = null) {
   // (réglage spinnerDarija ; réglage spinnerVerbs de Claude Code)
   if (st.spinnerDarija !== false) o.spinnerVerbs = { mode: 'replace', verbs: DARIJA_VERBS };
   if (st.csmTips !== false) o.spinnerTipsOverride = { excludeDefault: false, tips: CSM_TIPS[st.lang === 'en' ? 'en' : 'fr'] };
-  const txt = JSON.stringify(o, null, 2);
+  return o;
+}
+function sessionSettings(withStatusLine, collab = false, s = null) {
+  // RTK (lib/rtk.js) : hook « rtk hook claude » sur les commandes Bash, en plus de ceux de CSM
+  const txt = JSON.stringify(settingsObject(withStatusLine, collab, s, ctx.rtkHooks?.() || []), null, 2);
   const file = path.join(DATA, `session-settings-${crypto.createHash('sha1').update(txt).digest('hex').slice(0, 10)}.json`);
   try { if (fs.readFileSync(file, 'utf8') === txt) return file; } catch { }
   fs.writeFileSync(file, txt);
   return file;
+}
+// Réglages d'une session partagée (shared : lib/sandbox.js sharedSettings) : jamais le hook rtk (il réécrit les
+// commandes hors du bac à sable) ; outils de collaboration + permissions du mode, bac à sable s'il y en a un.
+// Fichier propre à la session (M8), lisible par l'utilisateur seul.
+function sharedSettingsFile(withStatusLine, s, shared, env) {
+  const o = settingsObject(withStatusLine, true, s, []);
+  o.permissions = { allow: o.permissions?.allow || [], ...shared.permissions };
+  if (shared.sandbox) o.sandbox = shared.sandbox;
+  neutralizeUserSettings(o, env);
+  const txt = JSON.stringify(o, null, 2);
+  const file = path.join(DATA, `session-settings-${s.id}-${crypto.createHash('sha1').update(txt).digest('hex').slice(0, 10)}.json`);
+  try { if (fs.readFileSync(file, 'utf8') === txt) return file; } catch { }
+  fs.writeFileSync(file, txt, { mode: 0o600 });
+  if (!IS_WIN) fs.chmodSync(file, 0o600);
+  return file;
+}
+// réglages utilisateur de Claude Code (CLAUDE_CONFIG_DIR ou ~/.claude) ; {} si absents ou illisibles
+function userClaudeSettings() {
+  const file = path.join(configDirEnv() || path.join(os.homedir(), '.claude'), 'settings.json');
+  try { const o = JSON.parse(fs.readFileSync(file, 'utf8')); return o && typeof o === 'object' ? o : {}; } catch { return {}; }
+}
+const plainObject = v => !!v && typeof v === 'object' && !Array.isArray(v);
+// Session partagée (revue sécurité S-03, SEC-2), en plus de --setting-sources vide : plugins activés par l'utilisateur
+// forcés à false (seuls les --plugin-dir de CSM restent) ; variables env de l'utilisateur neutralisées (vides), sauf
+// celles que CSM pose ou que l'environnement de la session fournit (jamais de valeur recopiée dans le fichier)
+function neutralizeUserSettings(o, env) {
+  const user = userClaudeSettings();
+  if (plainObject(user.enabledPlugins)) for (const k of Object.keys(user.enabledPlugins)) o.enabledPlugins[k] = false;
+  if (!plainObject(user.env)) return;
+  const own = { ...o.env };
+  for (const k of Object.keys(user.env)) if (!Object.hasOwn(own, k) && !Object.hasOwn(env, k)) own[k] = '';
+  o.env = own;
 }
 function userHasStatusLine(cwd) {
   const files = [path.join(os.homedir(), '.claude', 'settings.json'), path.join(os.homedir(), '.claude', 'settings.local.json')];
@@ -522,20 +555,73 @@ function userHasStatusLine(cwd) {
 }
 // session partagée avec un contact : garde-fous (lib/salons.js), gardés tant qu'un de ses messages est en cours ou dans la file,
 // même s'il ferme le partage entre-temps
+// suite du tour d'avant (reprise après la limite, tâche de fond finie) : elle garde son origine
+const CONTINUES = /^\s*(?:continue\s*$|<task-notification|\[SYSTEM NOTIFICATION)/i;
 const FROM_CONTACT = 'Message de « ';
 const collabOf = s => !!ctx.salonsOf?.(s.id)?.length || !!s.collabTurn || !!s.queue?.some(x => x.text.startsWith(FROM_CONTACT));
-const settingsFor = s => sessionSettings(userHasStatusLine(s.cwd) ? 'relay' : ctx.getSettings?.().statusLine !== false, collabOf(s), s);
+const statusLineFor = s => (userHasStatusLine(s.cwd) ? 'relay' : ctx.getSettings?.().statusLine !== false);
+// Session partagée (chantier bac-a-sable, D-2, D-6) : réglages, environnement et arguments isolés (lib/sandbox.js).
+// Mode 'sandbox' seulement si le bac à sable de Claude Code peut tourner ; sinon 'confirm'. Jamais de lancement sans
+// --setting-sources et --strict-mcp-config (revue sécurité S-03, SEC-1 : sinon réglages, hooks et MCP du projet chargés).
+const collabFlagsOk = () => nameFlag.bin === claudeBin() && !!nameFlag.sources && !!nameFlag.strict;
+const collabFlagsKnown = () => nameFlag.bin === claudeBin() && nameFlag.sources !== null;
+const isolationFor = () => sandbox.isolationMode({ bin: claudeBin(), data: DATA, versionOf: launchedVersion });
+// régime prévu d'une session partagée pas encore lancée : 'none' si ce Claude Code n'a pas les options d'isolation
+const plannedIsolation = () => (collabFlagsKnown() && !collabFlagsOk() ? 'none' : isolationFor());
+// raison du mode 'confirm' (message dans le terminal de la session)
+function isolationReason() {
+  if (process.platform === 'win32') return 'Windows';
+  if (process.platform !== 'darwin' && process.platform !== 'linux') return `plateforme ${process.platform}`;
+  const v = launchedVersion(claudeBin());
+  if (!v || verCmp(v, sandbox.MIN_CLAUDE) < 0) return `Claude Code ${v ? v.join('.') : 'de version inconnue'}, ${sandbox.MIN_CLAUDE.join('.')} au moins`;
+  return 'bubblewrap ou socat introuvable';
+}
+// identité d'une session Claude qui aurait lancé le serveur : jamais propagée (sinon session « enfant » non persistée)
+const SESSION_IDENTITY_ENV = /^(CLAUDECODE|CLAUDE_CODE_|CLAUDE_PID$|CLAUDE_EFFORT$|AI_AGENT$|ELECTRON_RUN_AS_NODE$)/i;
+// environnement neuf d'une session partagée : liste blanche (sharedEnv), jamais coffre, mémoire, CLAUDE_ENV_FILE, rtk,
+// outils de dev de CSM ni dossier partagé
+function collabEnv(s) {
+  const env = sandbox.sharedEnv({ base: process.env, id: s.id, port: PORT, token: tokenFor(s.id), data: DATA, tmpBase: os.tmpdir() });
+  for (const k of Object.keys(env)) if (SESSION_IDENTITY_ENV.test(k)) delete env[k];
+  ptyColors(env);
+  if (ctx.getSettings?.().classicTerminal !== false) env.CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN = '1';
+  env.CLAUDE_CODE_DISABLE_REFUSAL_FALLBACK = '1';
+  const own = sandbox.sessionTmpDir({ id: s.id }); if (own) env.CLAUDE_CODE_TMPDIR = own;
+  // un accès dans les réglages git de l'utilisateur : ils restent fermés, git tourne sans eux
+  if (own && !sandbox.gitConfigs({ home: os.homedir(), data: DATA, share: ctx.shareDir?.() || '', configDir: configDirEnv(), cwd: s.cwd }).safe) env.GIT_CONFIG_GLOBAL = '/dev/null';
+  return env;
+}
+const configDirEnv = () => (path.isAbsolute(process.env.CLAUDE_CONFIG_DIR || '') ? process.env.CLAUDE_CONFIG_DIR : '');
+// projet qu'une session partagée ne peut pas ouvrir (dossier personnel ou au-dessus, DATA, partage…)
+const collabTooWide = s => sandbox.projectTooWide({ home: os.homedir(), data: DATA, share: ctx.shareDir?.() || '', cwd: s.cwd, configDir: configDirEnv() });
+function collabSettings(s, env, mode) {
+  const gitCommonDir = s.collabGit?.cwd === s.cwd ? s.collabGit.dir : undefined;
+  return sandbox.sharedSettings(mode, { home: os.homedir(), data: DATA, share: ctx.shareDir?.() || '', cwd: s.cwd, gitCommonDir, pathStr: env.PATH ?? env.Path ?? '', env, tmpDirs: [UPLOADS, ENGINES], ownTmp: env.CLAUDE_CODE_TMPDIR || '', tmpBase: os.tmpdir(), cacheRoot: path.dirname(sandbox.sessionCacheDir({ id: s.id, tmpBase: os.tmpdir() })) });
+}
+// fichier de réglages d'une session partagée ; null si le calcul échoue (jamais de repli sans isolation)
+function collabSettingsFile(s, mode) {
+  // jamais « --relay » : il lance la commande de barre d'état écrite dans le projet, hors du bac à sable (revue S-04, H1)
+  const line = ctx.getSettings?.().statusLine !== false;
+  try { const env = collabEnv(s); return sharedSettingsFile(line, s, collabSettings(s, env, mode), env); }
+  catch (e) { console.error('[Kalyxo] réglages de la session partagée :', e.message); return null; }
+}
+const settingsFor = s => (collabOf(s) ? collabSettingsFile(s, isolationFor()) : sessionSettings(statusLineFor(s), false, s));
 
 // ---------------------------------------------------------------- sessions gérées
 const STORE = path.join(DATA, 'sessions.json');
 /** @type {Map<string, any>} */
 const sessions = new Map();
 sessionTokens = createSessionTokens(HOOK_SECRET, sessions);
+// réglages d'une session partagée supprimée (son jeton de hook est dedans) : retirés tout de suite
+function dropSharedSettings(id) {
+  if (!/^[0-9a-f]{12}$/.test(id)) return;
+  try { for (const f of fs.readdirSync(DATA)) if (f.startsWith(`session-settings-${id}-`) && f.endsWith('.json')) fs.rmSync(path.join(DATA, f), { force: true }); } catch { /* dossier absent */ }
+}
 // session supprimée (ici ou par un module) : son jeton est oublié
-sessions.delete = function (id) { sessionTokens.drop(id); return Map.prototype.delete.call(this, id); };
+sessions.delete = function (id) { sessionTokens.drop(id); dropSharedSettings(id); return Map.prototype.delete.call(this, id); };
 
 // Champs ajoutés par les modules (lib/*) : mémorisés et envoyés à l'interface tels quels.
-const EXTRA_FIELDS = ['group', 'pinned', 'color', 'worktree', 'queue', 'quotaWait', 'alerts', 'remote', 'syncId', 'origin', 'syncCwd', 'type', 'paused', 'quotaStop', 'sleeping', 'noSleep', 'sonar', 'sonarState', 'usedAt', 'onServer', 'sendKey', 'returned', 'awayOn'];
+const EXTRA_FIELDS = ['group', 'pinned', 'color', 'worktree', 'queue', 'quotaWait', 'alerts', 'remote', 'syncId', 'origin', 'syncCwd', 'type', 'paused', 'quotaStop', 'sleeping', 'noSleep', 'sonar', 'sonarState', 'usedAt', 'onServer', 'sendKey', 'returned', 'awayOn', 'wasShared'];
 const extra = s => Object.fromEntries(EXTRA_FIELDS.filter(k => s[k] !== undefined).map(k => [k, s[k]]));
 
 // Appelés après chaque écriture de sessions.json (lib/sync : repère les changements à envoyer).
@@ -591,7 +677,14 @@ function publicView(s) {
     typeInfo: s.type ? ctx.typeInfo?.(s) || null : undefined, // type de session d'une extension (lib/extensions.js)
     // verrouillée : ni message (peut citer une commande), ni texte des prompts en attente
     ...(s.lock ? { locked: true, lockHint: s.lock.hint || '', lockGroup: s.lock.group || undefined, message: '', queue: s.queue ? s.queue.map(q => ({ id: q.id, text: '' })) : undefined } : {}),
+    ...isolationView(s),
   };
+}
+// session partagée : régime d'isolation (lancée : celui de son lancement, 'none' si lancée seule avant le partage,
+// à relancer ; sinon celui de sa prochaine relance)
+function isolationView(s) {
+  if (!collabOf(s)) return {};
+  return { isolation: s.pty ? s.isolation || 'none' : plannedIsolation() };
 }
 
 const { fitContext } = require('./lib/csmcontext'); // contexte de démarrage sous 9 000 octets
@@ -714,14 +807,20 @@ function followName(s) {
 }
 // --name (nom de la session dès le lancement) : seulement si cette version de Claude Code le connaît
 // --chrome (Claude in Chrome) : idem, lu dans la même aide
-let nameFlag = { bin: '', ok: null, chrome: null, plugin: null, ready: null };
+// --setting-sources et --strict-mcp-config (sessions partagées) : idem
+let nameFlag = { bin: '', ok: null, chrome: null, plugin: null, sources: null, strict: null, ready: null };
 function checkNameFlag() {
   const bin = claudeBin();
   if (nameFlag.bin === bin && nameFlag.ready) return nameFlag.ready;
-  nameFlag = { bin, ok: null, chrome: null, plugin: null, ready: null };
+  nameFlag = { bin, ok: null, chrome: null, plugin: null, sources: null, strict: null, ready: null };
   const cur = nameFlag;
+  const has = (out, flag) => new RegExp(String.raw`(^|\s)${flag}\b`).test(out || '');
   cur.ready = new Promise(resolve => execFile(bin, [...splitArgs(process.env.CSM_CLAUDE_ARGS || ''), '--help'], { timeout: 8000, windowsHide: true, encoding: 'utf8' },
-    (err, out) => { cur.ok = !err && /(^|\s)--name\b/.test(out || ''); cur.chrome = !err && /(^|\s)--chrome\b/.test(out || ''); cur.plugin = !err && /(^|\s)--plugin-dir\b/.test(out || ''); resolve(cur.ok); }));
+    (err, out) => {
+      cur.ok = !err && has(out, '--name'); cur.chrome = !err && has(out, '--chrome'); cur.plugin = !err && has(out, '--plugin-dir');
+      cur.sources = !err && has(out, '--setting-sources'); cur.strict = !err && has(out, '--strict-mcp-config');
+      resolve(cur.ok);
+    }));
   return cur.ready;
 }
 
@@ -750,7 +849,124 @@ function claudeTooOld(bin) {
   if (v && (!claudeBest || verCmp(v, claudeBest) > 0) && !claudeFallback) claudeBest = v;
   return !!claudeBest && (!v || verCmp(v, claudeBest) < 0);
 }
-function spawnSession(s, { resume, fork, restored } = {}, waitedSince = 0) {
+// promesse bornée : valeur de repli à l'échéance ou en cas d'erreur
+const withinMs = (p, ms, fallback) => Promise.race([Promise.resolve(p).catch(() => fallback), new Promise(r => { const t = setTimeout(() => r(fallback), ms); t.unref?.(); })]);
+// Session partagée, avant son lancement : ancien claude arrêté, projet trop large refusé, puis options de ce Claude Code
+// (--help, au plus 9 s) et, en mode sandbox, dossier git commun (worktree, au plus 5 s) ; relance une fois prête.
+function prepareCollab(s, opts) {
+  if (s.pty) { const old = s.pty; s.pty = null; killPty(old); }
+  const seq = s.prepSeq = (s.prepSeq || 0) + 1; // SEC-5 : avant le refus, une préparation en cours est abandonnée
+  if (collabTooWide(s)) { refuseTooWide(s); return; }
+  setStatus(s, 'starting', 'préparation de la session partagée…');
+  const git = isolationFor() === 'sandbox' && ctx.gitRepoInfo ? withinMs(ctx.gitRepoInfo(s.cwd), 5000, null) : null;
+  Promise.all([collabFlagsChecked(), git]).then(([, info]) => {
+    if (s.prepSeq !== seq || !sessions.has(s.id) || s.pty) return; // relancée, supprimée ou lancée entre-temps
+    s.collabGit = info?.commonDir ? { cwd: s.cwd, dir: info.commonDir } : undefined;
+    spawnSession(s, { ...opts, prepared: true });
+  }).catch(e => console.error('[Kalyxo] préparation de la session partagée :', e.message));
+}
+function refuseTooWide(s) {
+  appendOut(s, `\r\n\x1b[31m[Kalyxo] Dossier trop large pour une session partagée : ${s.cwd}\x1b[0m\r\n[Kalyxo] Le dossier personnel (ou au-dessus), le dossier de CSM et le dossier partagé ne s'ouvrent pas à un contact : partage une session ouverte dans le dossier du projet.\r\n`);
+  setStatus(s, 'exited', 'dossier trop large pour le partage');
+}
+// SEC-1 : --setting-sources et --strict-mcp-config lus dans l'aide (au plus 9 s), relue une fois s'ils n'y sont pas
+async function collabFlagsChecked() {
+  await withinMs(checkNameFlag(), 9000, false);
+  if (collabFlagsOk()) return;
+  nameFlag.ready = null; // nouvelle lecture (aide en échec, trop lente, ou Claude Code changé)
+  await withinMs(checkNameFlag(), 9000, false);
+}
+// plugins fournis avec CSM (méthode Chantier, skills et agents) : seulement si ce Claude Code connaît --plugin-dir
+function csmPluginArgs() {
+  if (nameFlag.bin !== claudeBin()) checkNameFlag();
+  if (!nameFlag.plugin) return [];
+  const st = ctx.getSettings?.() || {}, out = [];
+  if (st.chantier !== false && fs.existsSync(CHANTIER_PLUGIN)) out.push('--plugin-dir', CHANTIER_PLUGIN);
+  if (st.csmTools !== false && fs.existsSync(CSM_PLUGIN)) out.push('--plugin-dir', CSM_PLUGIN);
+  return out;
+}
+// Lancement d'une session partagée (préparée) : réglages, environnement et arguments isolés ; null si l'isolation ne
+// peut pas être calculée (session arrêtée, jamais de repli sans isolation)
+function collabLaunch(s, { resume, fork }) {
+  if (!collabLaunchAllowed(s)) return null;
+  const mode = isolationFor();
+  s.settingsFile = collabSettingsFile(s, mode);
+  if (!s.settingsFile) {
+    appendOut(s, '\r\n\x1b[31m[Kalyxo] Isolation impossible pour cette session partagée : elle n\'est pas lancée (aucun lancement sans isolation).\x1b[0m\r\n');
+    setStatus(s, 'exited', 'isolation impossible');
+    return null;
+  }
+  const env = collabEnv(s);
+  s.isolation = mode;
+  s.wasShared = true; // gardé après le partage : précautions de git dans ce dossier (lib/git.js)
+  s.hookOnly = true; // ses hooks n'arrivent plus qu'avec le jeton de hook (D-13)
+  ctx.vaultUnload?.(s.id);
+  // options de la session en liste blanche, puis celles de CSM (sans --chrome), puis l'isolation des réglages et des MCP
+  const args = [...splitArgs(process.env.CSM_CLAUDE_ARGS || ''), '--settings', s.settingsFile, ...sandbox.stripArgs(splitArgs(s.args))];
+  if (resume) args.push('--resume', resume);
+  if (resume && fork) args.push('--fork-session');
+  // aucune source de réglages (ni utilisateur, ni projet, ni local) : seul le fichier --settings de CSM s'applique
+  // (preuves/S-03/experiences.md) ; MCP des seuls --mcp-config (ni projet, ni utilisateur, ni plugins, ni claude.ai)
+  args.push(...collabNameArgs(s, resume, fork), ...csmPluginArgs(), ...(ctx.remoteArgs?.(s) || []), ...(ctx.typeArgs?.(s) || []), ...(ctx.mcpArgs?.(s) || []), '--setting-sources', '', '--strict-mcp-config');
+  if (mode === 'confirm') appendOut(s, `\r\n\x1b[33m[Kalyxo] Session partagée : bac à sable indisponible (${isolationReason()}). Chaque commande (Bash, PowerShell) et chaque accès web te seront demandés ; modes bypass et auto désactivés.\x1b[0m\r\n`);
+  return { args, env };
+}
+// Vérifications juste avant le lancement d'une session partagée ; false : session arrêtée avec un message
+function collabLaunchAllowed(s) {
+  const blocked = ctx.shareBlocked();
+  if (blocked) {
+    appendOut(s, `\r\n\x1b[31m[Kalyxo] Session non lancée : ${blocked}.\x1b[0m\r\n[Kalyxo] Pour l'utiliser seul : retire-la du partage (Collaboration), puis clique « Relancer ».\r\n`);
+    setStatus(s, 'exited', 'partage impossible sans bac à sable');
+    return false;
+  }
+  if (!collabFlagsOk()) { // SEC-1
+    appendOut(s, "\r\n\x1b[31m[Kalyxo] Options d'isolation non confirmées : ce Claude Code n'a pas confirmé --setting-sources et --strict-mcp-config (aide en échec, trop lente ou ancienne version). Session partagée non lancée (aucun lancement sans isolation).\x1b[0m\r\n");
+    setStatus(s, 'exited', "options d'isolation non confirmées");
+    return false;
+  }
+  if (collabTooWide(s)) { refuseTooWide(s); return false; } // SEC-5 : le projet a pu changer pendant la préparation
+  if (!makeCollabCache(s)) { // SEC-4
+    appendOut(s, '\r\n\x1b[31m[Kalyxo] Cache de la session partagée invalide (lien symbolique, autre propriétaire ou création impossible) : session non lancée.\x1b[0m\r\n');
+    setStatus(s, 'exited', 'cache de la session partagée invalide');
+    return false;
+  }
+  return true;
+}
+// dossier créé (ou existant) à nous seuls : vrai dossier (pas un lien), notre propriétaire, droits 0700
+function ownPrivateDir(d) {
+  try { fs.mkdirSync(d, { mode: 0o700 }); } catch (e) { if (e.code !== 'EEXIST') throw e; }
+  const st = fs.lstatSync(d);
+  if (!st.isDirectory()) return false;
+  if (IS_WIN) return true;
+  if (st.uid !== process.getuid()) return false;
+  fs.chmodSync(d, 0o700);
+  return true;
+}
+// caches d'outils propres à la session partagée (XDG_CACHE_HOME, npm), accessibles à l'utilisateur seul (SEC-4 :
+// nom prévisible sous le dossier temporaire, donc lien et propriétaire vérifiés) ; false si invalide
+function makeCollabCache(s) {
+  try {
+    const cache = sandbox.sessionCacheDir({ id: s.id, tmpBase: os.tmpdir() });
+    return [path.dirname(cache), cache, sandbox.sessionTmpDir({ id: s.id })].filter(Boolean).every(ownPrivateDir);
+  } catch (e) { console.error('[Kalyxo] cache de la session partagée :', e.message); return false; }
+}
+// --name (le nom donné dans les arguments de la session est retiré par stripArgs : celui de l'app s'applique)
+function collabNameArgs(s, resume, fork) {
+  const nm = cleanName(s.name);
+  if (!nm) return [];
+  if (nameFlag.ok) return ['--name', nm];
+  if (resume && !fork && s.named && conversationName(resume) !== nm) writeCustomTitle(resume, nm);
+  return [];
+}
+// bac à sable refusé par Claude Code (failIfUnavailable) : arrêt avant tout démarrage, en mode sandbox
+const sandboxFailed = (s, exitCode) => s.isolation === 'sandbox' && exitCode !== 0 && s.status === 'starting';
+// lancée pour soi seul : plus d'isolation, et un tour du contact coupé en route ne va pas dans la mémoire
+function endShare(s) {
+  const skips = s.hookOnly && s.claudeSessionId ? ctx.memorySkips || [] : [];
+  for (const skip of skips) try { skip(s.claudeSessionId); } catch (e) { console.error('mémoire', e.message); }
+  delete s.isolation; delete s.hookOnly;
+}
+function spawnSession(s, { resume, fork, restored, prepared } = {}, waitedSince = 0) {
   if (ctx.isWiping?.()) return; // effacement en cours (lib/wipe.js) : aucun claude n'est relancé
   // attendre la fin de la mise à jour de Claude Code : nouvel essai toutes les 3 s, au plus CLAUDE_WAIT_MS
   const waitClaude = () => {
@@ -770,6 +986,29 @@ function spawnSession(s, { resume, fork, restored } = {}, waitedSince = 0) {
   if (claudeTooOld(claudeBin()) && waitClaude()) return;
   clearTimeout(s.claudeWait);
   if (resume && !transcriptExists(resume)) resume = undefined;
+  const collab = collabOf(s);
+  if (collab !== !!s.hookOnly) sessionTokens.renew(s.id); // partagée, ou plus partagée : les jetons d'avant ne servent plus (M1)
+  delete s.pendingClaudeId;
+  if (!collab) endShare(s);
+  else if (!prepared) { prepareCollab(s, { resume, fork, restored }); return; }
+  // conversation d'un autre projet, retenue avant le partage : pas reprise (B1)
+  if (collab && resume && !sandbox.conversationInProject({ projects: PROJECTS, cwd: s.cwd, id: resume })) resume = undefined;
+  const launch = collab ? collabLaunch(s, { resume, fork }) : soloLaunch(s, { resume, fork });
+  if (!launch) return;
+  const { args, env } = launch;
+  // un claude déjà lancé (double « Relancer », reprise automatique + clic…) : arrêté, jamais laissé orphelin
+  if (s.pty) { const old = s.pty; s.pty = null; killPty(old); }
+  // dossier de travail disparu (supprimé, disque débranché) : pas de claude lancé ailleurs (dossier personnel),
+  // la session reste à relancer telle quelle (wantRun inchangé)
+  if (!fs.existsSync(s.cwd)) {
+    appendOut(s, `\r\n\x1b[31m[Kalyxo] Dossier de travail introuvable : ${s.cwd}\x1b[0m\r\n[Kalyxo] Rétablis-le puis clique « Relancer ».\r\n`);
+    setStatus(s, 'exited', 'dossier introuvable');
+    return;
+  }
+  ptySpawn(s, args, env, { waitClaude, restored });
+}
+// Session non partagée : réglages, arguments et environnement de lancement (comportement d'avant le chantier bac-a-sable)
+function soloLaunch(s, { resume, fork }) {
   // CSM_CLAUDE_ARGS : arguments placés avant ceux de claude (tests : CSM_CLAUDE=node, CSM_CLAUDE_ARGS=faux-claude.js)
   s.settingsFile = settingsFor(s); // réglages de lancement (langue, mémoire, compactage…) : comparés après un changement
   const args = [...splitArgs(process.env.CSM_CLAUDE_ARGS || ''), '--settings', s.settingsFile, ...splitArgs(s.args)];
@@ -830,7 +1069,7 @@ function spawnSession(s, { resume, fork, restored } = {}, waitedSince = 0) {
     env.CLAUDE_ENV_FILE = envFile;
   } catch (e) { console.error('[Kalyxo] script d’environnement :', e.message); }
   // Si le serveur a été lancé depuis une session Claude, ne pas propager son identité (sinon session "enfant" non persistée).
-  for (const k of Object.keys(env)) if (/^(CLAUDECODE|CLAUDE_CODE_|CLAUDE_PID$|CLAUDE_EFFORT$|AI_AGENT$|ELECTRON_RUN_AS_NODE$)/i.test(k)) delete env[k];
+  for (const k of Object.keys(env)) if (SESSION_IDENTITY_ENV.test(k)) delete env[k];
   ptyColors(env);
   if (ctx.getSettings?.().classicTerminal !== false) env.CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN = '1'; // affichage classique (voir sessionSettings)
   // message signalé par les garde-fous du modèle : pas de bascule automatique vers un autre modèle (Claude Code le fait
@@ -843,15 +1082,11 @@ function spawnSession(s, { resume, fork, restored } = {}, waitedSince = 0) {
   }
   ctx.vaultUnload?.(s.id); // coffre chargé pendant le lancement précédent : déjà dans l'environnement de celui-ci
   Object.assign(env, ctx.typeEnv?.(s) || {}); // type de session : fichier de la vue (CSM_VIEW_FILE)
-  // un claude déjà lancé (double « Relancer », reprise automatique + clic…) : arrêté, jamais laissé orphelin
-  if (s.pty) { const old = s.pty; s.pty = null; killPty(old); }
-  // dossier de travail disparu (supprimé, disque débranché) : pas de claude lancé ailleurs (dossier personnel),
-  // la session reste à relancer telle quelle (wantRun inchangé)
-  if (!fs.existsSync(s.cwd)) {
-    appendOut(s, `\r\n\x1b[31m[Kalyxo] Dossier de travail introuvable : ${s.cwd}\x1b[0m\r\n[Kalyxo] Rétablis-le puis clique « Relancer ».\r\n`);
-    setStatus(s, 'exited', 'dossier introuvable');
-    return;
-  }
+  return { args, env };
+}
+// lancement du claude de la session dans son terminal
+// waitClaude : nouvel essai si l'exécutable est verrouillé par sa mise à jour (voir spawnSession)
+function ptySpawn(s, args, env, { waitClaude, restored }) {
   // dossier approuvé d'avance pour Claude Code (réglage trustFolders) : pas de question « trust this folder »
   if (ctx.getSettings?.().trustFolders !== false) require('./lib/trust').trustFolder(s.cwd);
   let p;
@@ -889,6 +1124,7 @@ function spawnSession(s, { resume, fork, restored } = {}, waitedSince = 0) {
       if (!shuttingDown && !s.pty && sessions.has(s.id)) { s.wantRun = false; persist(); }
     }, 8000);
     appendOut(s, `\r\n\x1b[90m[Kalyxo] session terminée (code ${exitCode})\x1b[0m\r\n`);
+    if (sandboxFailed(s, exitCode)) appendOut(s, "\x1b[31m[Kalyxo] Le bac à sable n'a pas pu démarrer : session arrêtée, sans repli hors du bac à sable (Linux : installer bubblewrap et socat).\x1b[0m\r\n");
     setStatus(s, 'exited', s.paused ? 'en pause' : s.sleeping ? 'en veille' : `code ${exitCode}`);
     emit('exit', s);
   });
@@ -1071,7 +1307,7 @@ function cleanupFiles() {
   const day = Date.now() - 86400e3;
   const used = new Set([...sessions.values()].map(s => s.settingsFile && path.basename(s.settingsFile)).filter(Boolean));
   const old = f => { try { return fs.statSync(f).mtimeMs < day; } catch { return false; } };
-  try { for (const f of fs.readdirSync(DATA)) if (/^session-settings-\w+\.json$/.test(f) && !used.has(f) && old(path.join(DATA, f))) fs.rmSync(path.join(DATA, f), { force: true }); } catch { }
+  try { for (const f of fs.readdirSync(DATA)) if (/^session-settings-[\w-]+\.json$/.test(f) && !used.has(f) && old(path.join(DATA, f))) fs.rmSync(path.join(DATA, f), { force: true }); } catch { }
   try { for (const f of fs.readdirSync(os.tmpdir())) if (f.startsWith('csm-quota-') && old(path.join(os.tmpdir(), f))) fs.rmSync(path.join(os.tmpdir(), f), { force: true, recursive: true }); } catch { }
 }
 cleanupFiles();
@@ -1391,6 +1627,20 @@ function safeEqual(a, b) {
   const x = Buffer.from(a), y = Buffer.from(b);
   return x.length === y.length && crypto.timingSafeEqual(x, y);
 }
+// Conversation annoncée par un hook. Session partagée (D-8) : seul l'évènement « start » la change, vers un UUID dont la conversation
+// existe dans le dossier de ce projet ; pas encore écrite : retenue, puis adoptée quand elle y apparaît ; ailleurs : ignorée
+function noteConversation(s, event, id) {
+  const adopt = x => { s.claudeSessionId = x; delete s.pendingClaudeId; persist(); };
+  if (!s.hookOnly && !collabOf(s)) {
+    if (id && s.claudeSessionId !== id) adopt(id);
+    return;
+  }
+  const here = x => sandbox.conversationInProject({ projects: PROJECTS, cwd: s.cwd, id: x });
+  if (s.pendingClaudeId && here(s.pendingClaudeId)) adopt(s.pendingClaudeId);
+  if (event !== 'start' || typeof id !== 'string' || s.claudeSessionId === id || !sandbox.CLAUDE_UUID.test(id)) return;
+  if (here(id)) adopt(id);
+  else if (!transcriptPath(id)) s.pendingClaudeId = id;
+}
 // session à qui ce jeton a été donné (index, puis comparaison en temps constant) ; null sinon
 const sessionOfToken = tk => sessionTokens.sessionOf(tk);
 // Routes ouvertes au jeton d'une session (S-06) : 'collab' = aussi à une session partagée avec un contact (hooks, salons) ;
@@ -1493,9 +1743,11 @@ const server = http.createServer(async (req, res) => {
   const isApp = safeEqual(tk, TOKEN);
   if (!isApp) {
     const kind = sessionRoute(req.method, p);
-    const own = kind ? sessionOfToken(tk) : null;
+    const hookRoute = p === '/api/hook' || p === '/api/hook/raw', byHook = kind && hookRoute ? sessionTokens.sessionOfHook(tk) : null;
+    const own = kind ? byHook || sessionOfToken(tk) : null;
     if (!own) return json(res, 401, { error: 'token' });
-    if (kind === 'own' && collabOf(own)) return json(res, 403, { error: 'indisponible dans une session partagée avec un contact' });
+    if (hookRoute && !byHook && own.hookOnly) return json(res, 403, { error: 'hooks d\'une session partagée : jeton de hook exigé' }); // D-13
+    if (kind === 'own' && (collabOf(own) || own.hookOnly)) return json(res, 403, { error: 'indisponible dans une session partagée avec un contact' });
     req.csmSession = own;
     req.headers['x-csm-from'] = own.id;
   }
@@ -1547,14 +1799,17 @@ const server = http.createServer(async (req, res) => {
       let hookOut = {};
       const s = sessions.get(csm);
       if (!s) return json(res, 404, {});
-      if (data && data.session_id && s.claudeSessionId !== data.session_id) { s.claudeSessionId = data.session_id; persist(); }
+      noteConversation(s, event, data?.session_id);
       // garde-fou d'une session partagée (3.96) : décision pour l'outil demandé, sans toucher à l'état de la session
       if (event === 'guard') { const g = ctx.collabGuard?.(s, data?.tool_name, data?.tool_input); return json(res, 200, g?.decision ? g : { none: true }); }
       // tour ouvert par le message d'un contact (lib/salons.js) : les garde-fous « demander » s'appliquent jusqu'à sa fin
-      if (event === 'working' && typeof data?.prompt === 'string') s.collabTurn = data.prompt.startsWith(FROM_CONTACT);
+      if (event === 'working' && typeof data?.prompt === 'string') {
+        if (!s.hookOnly || !CONTINUES.test(data.prompt)) s.turnContact = data.prompt.startsWith(FROM_CONTACT);
+        s.collabTurn = !!s.turnContact;
+      }
       // demande envoyée : copie des fichiers du dépôt avant que Claude commence (« Revenir avant cette demande »,
       // lib/checkpoints.js) ; Claude Code attend la réponse du hook, la copie est donc faite avant ses modifications
-      if (event === 'working' && typeof data?.prompt === 'string' && s.pty) await ctx.checkpointTake?.(s, data.prompt);
+      if (event === 'working' && typeof data?.prompt === 'string' && s.pty) { if (!collabOf(s) && !s.hookOnly) await ctx.checkpointTake?.(s, data.prompt); } // partagée : aucun git de Kalyxo sur ses fichiers en plein travail (H2)
       const contactTurn = s.collabTurn;
       if (event === 'idle' || event === 'end') s.collabTurn = false;
       if (event === 'idle' && contactTurn && ctx.settingsStale(s)) s.applyOnIdle = true; // partage retiré pendant ce tour : relancée avec ses réglages habituels
@@ -1925,9 +2180,32 @@ setInterval(() => {
     try { followName(s); } catch { }
   }
 }, Number(process.env.CSM_NAME_POLL) || 5000).unref?.();
+// Plus partagée, mais son claude est encore celui qui a servi au contact : relancé avec ses réglages habituels dès qu'elle est au
+// repos, sans attendre un tour de plus (M1) ; jamais pendant une saisie
+setInterval(() => {
+  const now = Date.now();
+  for (const s of sessions.values()) {
+    if (!s.hookOnly || !s.pty || collabOf(s) || s.status !== 'idle' || s.queue?.length || s.draftLen > 0) continue;
+    if (Math.max(s.inputAt || 0, s.promptAt || 0) > now - 2000 || now - (s.unshareAt || 0) < 60e3) continue;
+    s.unshareAt = now;
+    // partage fini par le contact : sa dernière demande est encore dans la conversation, à l'utilisateur de décider de la reprendre
+    if (ctx.closedByContact?.(s.id)) {
+      s.wantRun = false; persist();
+      appendOut(s, '\r\n\x1b[33m[Kalyxo] Ton contact a mis fin au partage : session arrêtée. Relis ses dernières demandes, puis clique « Relancer » pour continuer seul, avec tous tes accès.\x1b[0m\r\n');
+      killSession(s); continue;
+    }
+    restartSession(s).catch(e => console.error('[Kalyxo] relance après partage', s.name, e.message));
+  }
+}, Number(process.env.CSM_NAME_POLL) || 5000).unref?.();
 // Session supprimée : ses entrées dans les tables du serveur sont retirées. Les sessions retirées par un autre
 // chemin (synchro) sont repérées en comparant la liste toutes les minutes.
 on('removed', s => { nameSeen.delete(s.id); scanned.delete(s.id); restarting.delete(s.id); if (s.claudeSessionId) transcriptCache.delete(s.claudeSessionId); });
+// session supprimée : caches d'outils de sa version partagée (lib/sandbox.js sessionCacheDir) supprimés
+on('removed', s => {
+  let dirs = [];
+  try { dirs = [path.dirname(sandbox.sessionCacheDir({ id: s.id, tmpBase: os.tmpdir() })), sandbox.sessionTmpDir({ id: s.id })].filter(Boolean); } catch { /* id d'un ancien format */ }
+  for (const d of dirs) try { fs.rmSync(d, { recursive: true, force: true }); } catch (e) { console.error('[Kalyxo] dossier de la session partagée :', e.message); }
+});
 {
   let known = new Map();
   setInterval(() => {
@@ -1972,6 +2250,10 @@ ctx.relaunchForArgs = s => {
   restartSession(s).catch(e => console.error('relance (modèle changé ailleurs)', s.name, e.message));
 };
 // session lancée avec d'autres réglages que ceux qu'elle doit avoir maintenant (ex. garde-fous de collaboration, lib/salons.js)
+ctx.collabOf = collabOf;
+// Partage avec un contact : seulement là où le bac à sable existe (décision de l'utilisateur, 27/12/2026) ; '' : possible, sinon la raison.
+// CSM_SHARE_CONFIRM=1 : tests seulement (sans bac à sable, chaque commande est demandée : une commande acceptée peut sortir du projet)
+ctx.shareBlocked = () => (process.env.CSM_SHARE_CONFIRM === '1' || plannedIsolation() === 'sandbox' ? '' : `partage impossible ici : le bac à sable qui protège tes autres fichiers n'est pas disponible (${isolationReason()})`);
 ctx.settingsStale = s => !!(s.pty && s.settingsFile && s.settingsFile !== settingsFor(s));
 Object.defineProperty(ctx, 'CLAUDE', { get: claudeBin, enumerable: true }); // chemin toujours à jour (installé après coup)
 ctx.claudePath = () => claudeBin(); ctx.sysNode = () => stablePath(which(IS_WIN ? 'node.exe' : 'node')) || ''; // exclusions Defender (lib/windefender.js)

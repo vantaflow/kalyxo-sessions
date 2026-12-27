@@ -11,7 +11,18 @@ const argv = process.argv.slice(2);
 const opt = n => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : undefined; };
 if (argv.includes('--version')) { console.log('0.0.0 (faux claude)'); process.exit(0); }
 // FAKE_NO_NAME=1 : ancienne version de Claude Code, sans --name
-if (argv.includes('--help')) { console.log(`Usage: claude [options]\n  -r, --resume [value]  Resume a conversation${process.env.FAKE_NO_NAME ? '' : '\n  -n, --name <name>  Set a display name for this session'}${process.env.FAKE_NO_NAME ? '' : '\n  --chrome  Enable Claude in Chrome integration'}${process.env.FAKE_NO_NAME ? '' : '\n  --plugin-dir <path>  Load a plugin from a directory'}`); process.exit(0); }
+// revue sécurité S-03 : ~/.fake-no-isolation-flags → aide sans --setting-sources ni --strict-mcp-config ;
+// ~/.fake-help-delay (durée en ms) → aide lente ; chaque appel noté dans ~/.fake-help.log
+if (argv.includes('--help')) {
+  const old = process.env.FAKE_NO_NAME, home = os.homedir();
+  const noIso = old || fs.existsSync(path.join(home, '.fake-no-isolation-flags'));
+  let delay = 0;
+  try { delay = Number(fs.readFileSync(path.join(home, '.fake-help-delay'), 'utf8')) || 0; } catch { }
+  try { fs.appendFileSync(path.join(home, '.fake-help.log'), `${Date.now()}\n`); } catch { }
+  if (delay > 0) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, delay);
+  console.log(`Usage: claude [options]\n  -r, --resume [value]  Resume a conversation${old ? '' : '\n  -n, --name <name>  Set a display name for this session'}${old ? '' : '\n  --chrome  Enable Claude in Chrome integration'}${old ? '' : '\n  --plugin-dir <path>  Load a plugin from a directory'}${noIso ? '' : '\n  --setting-sources <sources>  Comma-separated list of setting sources to load\n  --strict-mcp-config  Only use MCP servers from --mcp-config'}`);
+  process.exit(0);
+}
 if (process.env.FAKE_NO_NAME && (argv.includes('--name') || argv.includes('-n'))) { console.error("error: unknown option '--name'"); process.exit(1); }
 // `claude plugin marketplace add <repo>` / `plugin install|uninstall <nom@marketplace>` : registres de Claude Code
 if (argv[0] === 'plugin') {
@@ -93,6 +104,13 @@ if (argv.includes('-p')) {
 }
 
 const settings = JSON.parse(fs.readFileSync(opt('--settings'), 'utf8'));
+// bac à sable qui ne démarre pas (marqueur ~/.fake-sandbox-fail, test S-03) : comme Claude Code avec failIfUnavailable,
+// tentative notée dans ~/.fake-sandbox-attempts.jsonl, erreur affichée, arrêt sans repli
+if (settings.sandbox?.enabled && settings.sandbox.failIfUnavailable && fs.existsSync(path.join(os.homedir(), '.fake-sandbox-fail'))) {
+  fs.appendFileSync(path.join(os.homedir(), '.fake-sandbox-attempts.jsonl'), JSON.stringify({ csm: process.env.CSM_ID, at: Date.now() }) + '\n');
+  process.stdout.write('Error: sandbox unavailable (faux bac à sable en échec)\r\n');
+  process.exit(1);
+}
 const resume = opt('--resume');
 const fork = argv.includes('--fork-session');
 const sessionId = resume && !fork ? resume : crypto.randomUUID();
@@ -111,7 +129,18 @@ if (resume && fork) { const src = fs.readdirSync(path.dirname(dir)).map(d => pat
 if (process.env.CSM_ID && process.env.CLAUDE_MEM_DATA_DIR) fs.writeFileSync(path.join(process.env.CLAUDE_MEM_DATA_DIR, `env-${process.env.CSM_ID}.json`), JSON.stringify({ CLAUDE_MEM_DATA_DIR: process.env.CLAUDE_MEM_DATA_DIR, CLAUDE_MEM_WORKER_PORT: process.env.CLAUDE_MEM_WORKER_PORT }));
 fs.writeFileSync(path.join(dir, `${sessionId}.settings.json`), JSON.stringify(settings)); // réglages reçus par --settings (test)
 fs.writeFileSync(path.join(dir, `${sessionId}.args.json`), JSON.stringify(argv)); // arguments reçus (test : --mcp-config)
-fs.writeFileSync(path.join(dir, `${sessionId}.env.json`), JSON.stringify({ AZURE_DEVOPS_PAT: process.env.AZURE_DEVOPS_PAT, AZURE_DEVOPS_EXT_PAT: process.env.AZURE_DEVOPS_EXT_PAT, SONAR_TOKEN: process.env.SONAR_TOKEN, CLAUDE_CODE_DISABLE_REFUSAL_FALLBACK: process.env.CLAUDE_CODE_DISABLE_REFUSAL_FALLBACK })); // PAT reçu (test du coffre) ; pas de bascule de modèle
+// environnement reçu : PAT (test du coffre), pas de bascule de modèle ; variables de CSM et noms de toutes les variables
+// (caractérisation S-01) ; FAKE_ENV_SHOW (noms séparés par des virgules) : valeurs de ces variables. Jamais la valeur du jeton ;
+// SONAR_TOKEN noté seulement si c'est une valeur de test (« sonar-… »), sinon sa seule présence.
+const env = process.env, show = String(env.FAKE_ENV_SHOW || '').split(',').map(x => x.trim()).filter(Boolean);
+fs.writeFileSync(path.join(dir, `${sessionId}.env.json`), JSON.stringify({
+  AZURE_DEVOPS_PAT: env.AZURE_DEVOPS_PAT, AZURE_DEVOPS_EXT_PAT: env.AZURE_DEVOPS_EXT_PAT, SONAR_TOKEN: env.SONAR_TOKEN?.startsWith('sonar-') ? env.SONAR_TOKEN : undefined, SONAR_TOKEN_SET: !!env.SONAR_TOKEN, CLAUDE_CODE_DISABLE_REFUSAL_FALLBACK: env.CLAUDE_CODE_DISABLE_REFUSAL_FALLBACK,
+  CSM_ID: env.CSM_ID, CSM_PORT: env.CSM_PORT, CSM_TOKEN_SET: !!env.CSM_TOKEN, COLORTERM: env.COLORTERM, CLAUDE_ENV_FILE: env.CLAUDE_ENV_FILE,
+  CSM_USER_ENV_FILE: env.CSM_USER_ENV_FILE, CSM_SHARE: env.CSM_SHARE, CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN: env.CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN,
+  CSM_VIEW_FILE: env.CSM_VIEW_FILE, PATH: env.PATH ?? env.Path, keys: Object.keys(env).sort((a, b) => a.localeCompare(b)),
+  CSM_MCP_COLLAB: env.CSM_MCP_COLLAB, XDG_CACHE_HOME: env.XDG_CACHE_HOME, npm_config_cache: env.npm_config_cache, // session partagée (S-03)
+  show: Object.fromEntries(show.filter(k => k !== 'CSM_TOKEN').map(k => [k, env[k]])),
+}));
 // processus en cours par session (~/.fake-pids/<CSM_ID>-<pid>) : repère un claude laissé orphelin (test)
 // jeton reçu par la session (~/.fake-tokens/<CSM_ID>, dossier temporaire des tests) : propre à chaque session (S-06)
 if (process.env.CSM_ID) { const td = path.join(os.homedir(), '.fake-tokens'); fs.mkdirSync(td, { recursive: true }); fs.writeFileSync(path.join(td, process.env.CSM_ID), process.env.CSM_TOKEN || ''); }

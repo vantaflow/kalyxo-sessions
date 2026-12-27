@@ -62,6 +62,16 @@ test('fin de tour : tâches et rappels en fond, sans les commandes ; liste absen
   assert.equal(of({ background_tasks: Array.from({ length: 50 }, () => ({ description: 'x'.repeat(5000) })) }).tasks.length, 20);
 });
 
+test('tâches de fond d’une session partagée avec un contact : jamais retenues, celles d’avant oubliées', () => {
+  const fs = require('node:fs'), path = require('node:path'), DATA = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'csm-fond-')), said = [], on = {}, shared = new Set();
+  try {
+    const ctx = { DATA, on: (e, f) => { on[e] = f; }, collabOf: s => shared.has(s.id), sessions: new Map(), enqueue: (s, t) => said.push(t), getSettings: () => ({ bgResume: true }) }; require('../lib/bgwork')(ctx);
+    const read = () => Object.keys(JSON.parse(fs.readFileSync(path.join(DATA, 'bgwork.json'), 'utf8'))), work = { tasks: [], crons: [{ schedule: '* * * * *', recurring: true, prompt: 'fais ceci' }] };
+    ctx.bgNote({ id: 'a' }, work); ctx.bgNote({ id: 'b' }, work); assert.deepEqual(read(), ['a', 'b']);
+    shared.add('a'); ctx.bgNote({ id: 'a' }, work); assert.deepEqual(read(), ['b']); ctx.bgNote({ id: 'b', hookOnly: true }, work); assert.deepEqual(read(), []);
+  } finally { fs.rmSync(DATA, { recursive: true, force: true }); }
+});
+
 test('session relancée : rappels à vérifier avant d’être recréés (Claude Code les garde souvent), rien à ce sujet sans rappel', () => {
   const { message } = require('../lib/bgwork'), cron = { schedule: '*/29 * * * *', recurring: true, prompt: 'surveille' };
   assert.match(message({ tasks: ['suivi'], crons: [cron] }), /surveille\nUn rappel a pu être gardé.*CronList.*ne recrée que ceux qui manquent\.\n\nRelance/);
