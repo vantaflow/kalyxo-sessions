@@ -88,7 +88,8 @@
     const [cls, label, text] = s.seenAt ? HOLD[s.hold] : ['off', 'Inconnu', 'GitHub n’a pas répondu, ou aucune session n’est ouverte dans le projet Kalyxo.'];
     const why = (s.next?.reasons || []).slice(0, 3).map(r => '<p>' + esc(r.title) + ' : ' + esc(r.text) + '</p>').join('');
     const list = s.next ? '<p>' + t('En attente d’installation') + ' : ' + s.next.list.map(x => esc(x.title) + ' (n° ' + Number(x.n) + ')').join(', ') + '</p>' : '';
-    const disk = s.disk ? (s.disk.low ? '⚠ ' : '') + t('Place libre') + ' ' + go(s.disk.free) + ' / ' + go(s.disk.total) + ' · ' : '';
+    const warn = s.disk?.low ? '⚠ ' : '';
+    const disk = s.disk ? warn + t('Place libre') + ' ' + go(s.disk.free) + ' / ' + go(s.disk.total) + ' · ' : '';
     return '<details open data-server><summary>' + t('État du serveur') + ' <small>' + t('version') + ' ' + esc(s.version) + (s.commit ? ' (' + esc(s.commit.slice(0, 7)) + ')' : '') + ' · ' + t('démarré') + ' : ' + ago(s.startedAt) + '</small></summary>'
       + '<ul><li><span class="tpStep ' + cls + '">' + t(label) + '</span><div><b>' + t(text) + (s.hold === 'busy' && s.seenAt ? ' ' + esc(s.working.join(', ')) : '') + '</b>' + list + why
       + '<p>' + disk + t('Mémoire libre') + ' ' + go(s.memory.free) + ' / ' + go(s.memory.total) + '</p></div></li></ul></details>';
