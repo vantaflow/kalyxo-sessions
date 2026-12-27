@@ -18,6 +18,7 @@ const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'csm-test-'));
 const HOME = path.join(TMP, 'home'), DATA = path.join(TMP, 'data'), WORK = path.join(TMP, 'work');
 for (const d of [HOME, DATA, WORK, path.join(TMP, 'mem')]) fs.mkdirSync(d, { recursive: true });
 const ENV = {
+  CSM_SHARE_CONFIRM: '1', // pas de bac à sable sur ces machines : partage permis pour essayer le reste (interdit sinon, test à part)
   ...process.env, CSM_PORT: String(PORT), CSM_DATA: DATA, CSM_SECRETS_FILE_ONLY: '1', CSM_HARDWARE_FILE: path.join(DATA, '..', 'materiel.txt'), HOME, USERPROFILE: HOME,
   CSM_SYNC_INTERVAL: '700', CSM_SYNC_DELAY: '300', CSM_SYNC_NET_WAIT_MS: '100', CSM_MEM_DB: path.join(TMP, 'mem', 'claude-mem.db'), CSM_NO_PLUGIN_INSTALL: '1', CSM_NO_RTK: '1', CSM_EXT_ALLOW_LOCAL: '1', CSM_SHOP_URL: `http://127.0.0.1:${PORT + 4}/b/`, CSM_SHOP_SIGNER: SHOP_KEY.signer, CSM_SEMANTIC_FAKE: '1', CSM_SEMANTIC_DELAY: '300', CSM_CHECKPOINT_MAX_FILES: '40', CSM_SLEEP_PRESSURE: '0', CSM_SLEEP_RESTORE: '0', CSM_TOKENOPT_DELAY: '86400000', CSM_DEFAULT_SYNC_SERVER: 'http://127.0.0.1:9', CSM_QUOTA_MARGIN: '300', CSM_SCHEDULE_EVERY: '300', CSM_SYS_LANG: 'fr', CSM_GITHUB_API: `http://127.0.0.1:${PORT + 3}`, CSM_NO_GH_TOKEN: '1',
   CSM_QUOTA7_MIN_H: '0.000001', CSM_SCROLL_SAVE_MS: '500', CSM_SONAR_FAKE: path.join(TMP, 'sonar-fake.json'),
@@ -7840,6 +7841,7 @@ test('shells en arrière-plan : comptés depuis le bas de l’écran, la session
     await idle(X.id);
     c.input(X.id, 'done · 2 shells still running\r');
     await waitFor(async () => (await session(X.id)).bgShells === 2, 10000, 'bgShells = 2');
+    c.input(X.id, 'auto mode on · 3 background tasks · esc\r'); await waitFor(async () => (await session(X.id)).bgShells === 3, 10000, 'affichage récent de Claude Code');
     c.input(X.id, 'x'.repeat(1700) + '\r'); // le bas de l'écran n'en parle plus
     assert.ok(await waitFor(async () => !(await session(X.id)).bgShells, 10000, 'bgShells retombé'));
   } finally { c.ws.close(); await api('DELETE', `/api/sessions/${X.id}`); }
@@ -9057,4 +9059,32 @@ test('revue S-04 : dépôt piégé, rien n’est lancé hors du bac à sable (ba
     const neu = await tokenOf(S.id, ts); await waitFor(async () => { const s = await session(S.id); return s?.alive && s.status === 'idle' && !s.isolation; }, 30000, 'relancée hors partage');
     for (const old of [ts, hk]) assert.equal((await req('GET', '/api/peers', undefined, asSession(old))).status, 401); assert.equal((await req('GET', '/api/peers', undefined, asSession(neu))).status, 200);
   } finally { if (x) await x.cleanup(); if (S) await api('DELETE', `/api/sessions/${S.id}`).catch(() => { }); fs.rmSync(piege, { recursive: true, force: true }); }
+});
+
+test('relance de Kalyxo : la session reçoit une fois la liste de ses tâches de fond et rappels ; arrêtée par l’utilisateur, ou réglage coupé : rien', { timeout: 180000 }, async () => {
+  const file = path.join(DATA, 'bgwork.json'), read = () => { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return {}; } }, before = (await api('GET', '/api/settings')).bgResume; let c = null, S = null, K = null;
+  const said = id => (c.out[id] || '').split('Message de Kalyxo').length - 1, again = async () => { c?.ws.close(); await stopServer(); await startServer(); c = await wsClient(); };
+  try {
+    assert.equal(before, false, 'ordinateur : au choix'); await api('PUT', '/api/settings', { bgResume: true });
+    S = await api('POST', '/api/sessions', { cwd: WORK, name: 'fond' }); K = await api('POST', '/api/sessions', { cwd: WORK, name: 'fond-arretee' }); await idle(S.id); await idle(K.id);
+    for (const x of [S, K]) { await api('POST', `/api/sessions/${x.id}/prompt`, { text: 'taches-de-fond' }); await waitFor(() => read()[x.id], 15000, 'tâches retenues'); }
+    assert.equal((await session(S.id)).bgShells, 1); assert.ok(!fs.readFileSync(file, 'utf8').includes('secret-de-commande')); if (process.platform !== 'win32') assert.equal(fs.statSync(file).mode & 0o777, 0o600);
+    await api('POST', `/api/sessions/${K.id}/kill`); await waitFor(() => !read()[K.id], 15000, 'arrêtée par l’utilisateur : oubliée');
+    await again(); await waitFor(() => said(S.id), 30000, 'liste reçue'); assert.match(c.out[S.id], /Suivi des tests/); assert.match(c.out[S.id], /29 \* \* \* \*.*regarde GitHub/s); assert.equal(read()[S.id], undefined);
+    await idle(S.id); const n = said(S.id); await again(); await idle(S.id); await sleep(5000); assert.ok(said(S.id) <= n, 'une seule fois');
+    await api('POST', `/api/sessions/${S.id}/prompt`, { text: 'taches-de-fond' }); await waitFor(() => read()[S.id], 15000, 'retenues de nouveau'); await api('PUT', '/api/settings', { bgResume: false }); await again(); await idle(S.id); await waitFor(() => !read()[S.id], 15000, 'oubliées'); await sleep(4000); assert.ok(said(S.id) <= n);
+  } finally { c?.ws.close(); await api('PUT', '/api/settings', { bgResume: before }); for (const x of [S, K]) if (x) await api('DELETE', `/api/sessions/${x.id}`).catch(() => { }); }
+});
+
+test('partage interdit sans bac à sable : refus clair en partageant, en demandant de l’aide et au lancement ; retirer du partage reste possible', { timeout: 180000 }, async (t) => {
+  const S = await api('POST', '/api/sessions', { cwd: WORK, name: 'sans-bac' }); let x = null, c = null;
+  try {
+    await idle(S.id); x = await s03Share([S.id]); const id = (await api('GET', '/api/salons')).list[0].id;
+    delete ENV.CSM_SHARE_CONFIRM; await stopServer(); await startServer(); const why = (await api('GET', '/api/salons')).shareBlocked;
+    if (!why) { t.skip('bac à sable disponible ici'); return; }
+    assert.match(why, /partage impossible ici : le bac à sable/); assert.deepEqual((await api('GET', '/api/salons')).list[0].sessionIds, [], 'partage d’avant retiré au démarrage'); assert.match((await api('GET', '/api/salons')).list[0].alert, /partage impossible/);
+    await waitFor(async () => { const s = await session(S.id); return s?.alive && s.status === 'idle' && !s.isolation; }, 30000, 'session relancée, pour soi seul');
+    for (const r of [await req('PATCH', `/api/salons/${id}`, { sessionIds: [S.id] }), await req('POST', '/api/salons', { name: 'x', sessionIds: [S.id] })]) { assert.equal(r.status, 409, r.text); assert.match(r.body.error, /bac à sable/); }
+    assert.equal((await req('PATCH', `/api/salons/${id}`, { sessionIds: [], name: 'renommé' })).status, 200); assert.deepEqual((await api('GET', '/api/salons')).list[0].sessionIds, []);
+  } finally { c?.ws.close(); ENV.CSM_SHARE_CONFIRM = '1'; if (x) await x.cleanup(); await api('DELETE', `/api/sessions/${S.id}`).catch(() => { }); await stopServer().catch(() => { }); await startServer(); }
 });

@@ -12,10 +12,17 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; ve
 - Kalyxo sur un serveur : « Savoir » cherche dans les documents et la mémoire que tes ordinateurs ont mis en ligne. « Demander à Claude » les cite.
 - Rien en cours dans la liste ? Un bouton montre tes sessions en veille.
 - Kalyxo sur un serveur : « Ne jamais mettre en veille » dans le menu d'une session.
+- Mise à jour ou redémarrage de Kalyxo : une session reprend ses tâches de fond et ses rappels programmés, qui s'arrêtaient sans prévenir. Actif sur un serveur ; au choix sur un ordinateur : Réglages › Sessions.
+- Session partagée avec un contact : elle tourne dans un bac à sable. Ses commandes ne lisent ni tes autres dossiers, ni tes secrets, ni tes autres sessions.
 
 ### Modifié
+- Le partage d'une session est refusé là où ce bac à sable n'existe pas : sous Windows, ou sous Linux sans bubblewrap et socat. Les partages en place y sont retirés, tes sessions restent.
+- Au repos, Kalyxo lit et écrit beaucoup moins sur le disque : réglages, état et dossiers de conversations ne sont plus relus en boucle.
 - Téléphone : réglages, usage, nouvelle session, coffre, palette et historique tiennent dans l'écran. Les boutons sont plus grands au doigt.
 - Panneau Modifications, GitHub : la raison de chaque test en échec, les propositions à approuver. Une série annulée ne s'affiche plus comme un échec.
+
+### Corrigé
+- Tâches de fond de Claude de nouveau reconnues (l'affichage de Claude Code avait changé) : une session qui en a n'est plus mise en veille.
 
 ## [3.146.0] — 2026-12-25
 ### Ajouté

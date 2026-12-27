@@ -53,3 +53,21 @@ test('Sonar : dossier de travail et dossiers visés par une commande transmis, j
   assert.ok(!JSON.stringify(r).includes('secret'), 'texte de la commande gardé hors du message');
   assert.equal(shape('idle', { cwd: home }).cwd, home, 'dossier de fin du tour');
 });
+
+test('fin de tour : tâches et rappels en fond, sans les commandes ; liste absente ou piégée supportée', () => {
+  const { shape } = require('../lib/hookdata'), of = d => shape('idle', d).background;
+  assert.deepEqual(of({ background_tasks: [{ type: 'shell', status: 'running', description: 'Suivi\n des tests', command: 'x --cle secret' }, { type: 'shell', status: 'completed', description: 'finie' }, { type: 'monitor', status: 'running' }, null, 3], session_crons: [{ schedule: '*/5 * * * *', recurring: true, prompt: 'regarde' }, { schedule: 3, prompt: {} }] }),
+    { tasks: ['Suivi des tests', 'monitor'], crons: [{ schedule: '*/5 * * * *', recurring: true, prompt: 'regarde' }] });
+  assert.equal(of({}), undefined, 'ancien Claude Code'); assert.deepEqual(of({ background_tasks: [] }), { tasks: [], crons: [] }); assert.equal(shape('working', { background_tasks: [] }).background, undefined);
+  assert.equal(of({ background_tasks: Array.from({ length: 50 }, () => ({ description: 'x'.repeat(5000) })) }).tasks.length, 20);
+});
+
+test('tâches de fond d’une session partagée avec un contact : jamais retenues, celles d’avant oubliées', () => {
+  const fs = require('node:fs'), path = require('node:path'), DATA = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'csm-fond-')), said = [], on = {}, shared = new Set();
+  try {
+    const ctx = { DATA, on: (e, f) => { on[e] = f; }, collabOf: s => shared.has(s.id), sessions: new Map(), enqueue: (s, t) => said.push(t), getSettings: () => ({ bgResume: true }) }; require('../lib/bgwork')(ctx);
+    const read = () => Object.keys(JSON.parse(fs.readFileSync(path.join(DATA, 'bgwork.json'), 'utf8'))), work = { tasks: [], crons: [{ schedule: '* * * * *', recurring: true, prompt: 'fais ceci' }] };
+    ctx.bgNote({ id: 'a' }, work); ctx.bgNote({ id: 'b' }, work); assert.deepEqual(read(), ['a', 'b']);
+    shared.add('a'); ctx.bgNote({ id: 'a' }, work); assert.deepEqual(read(), ['b']); ctx.bgNote({ id: 'b', hookOnly: true }, work); assert.deepEqual(read(), []);
+  } finally { fs.rmSync(DATA, { recursive: true, force: true }); }
+});

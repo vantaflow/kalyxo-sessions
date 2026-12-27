@@ -907,6 +907,12 @@ function collabLaunch(s, { resume, fork }) {
 }
 // Vérifications juste avant le lancement d'une session partagée ; false : session arrêtée avec un message
 function collabLaunchAllowed(s) {
+  const blocked = ctx.shareBlocked();
+  if (blocked) {
+    appendOut(s, `\r\n\x1b[31m[Kalyxo] Session non lancée : ${blocked}.\x1b[0m\r\n[Kalyxo] Pour l'utiliser seul : retire-la du partage (Collaboration), puis clique « Relancer ».\r\n`);
+    setStatus(s, 'exited', 'partage impossible sans bac à sable');
+    return false;
+  }
   if (!collabFlagsOk()) { // SEC-1
     appendOut(s, "\r\n\x1b[31m[Kalyxo] Options d'isolation non confirmées : ce Claude Code n'a pas confirmé --setting-sources et --strict-mcp-config (aide en échec, trop lente ou ancienne version). Session partagée non lancée (aucun lancement sans isolation).\x1b[0m\r\n");
     setStatus(s, 'exited', "options d'isolation non confirmées");
@@ -1112,13 +1118,14 @@ function ptySpawn(s, args, env, { waitClaude, restored }) {
   });
 }
 
-// Shells lancés en arrière-plan par Claude (« 1 shell still running », « · 2 shells · » dans le bas de l'écran) :
+// Travail en arrière-plan de Claude (« 1 shell still running », « · 2 shells · », « · 3 background tasks · » dans le bas de l'écran) :
 // la session travaille encore même au repos. Lu dans la fin de la sortie, au plus une fois par seconde.
 function shellsSoon(s) {
-  if (s.shellTimer) return;
+  if (s.shellTimer || s.bgListed) return; // Claude Code récent : liste donnée à la fin de chaque tour (lib/bgwork.js)
   s.shellTimer = setTimeout(() => {
     s.shellTimer = null;
-    const tail = stripAnsi(s.buf.slice(-4000)), m = [...tail.matchAll(/\b(\d{1,2}) (?:background )?shells?\b/g)].pop();
+    if (s.bgListed) return;
+    const tail = stripAnsi(s.buf.slice(-4000)), m = [...tail.matchAll(/\b(\d{1,2}) (?:(?:background )?shells?|background tasks?)\b/g)].pop();
     const n = m && tail.length - m.index < 1500 ? Number(m[1]) : 0; // seulement dans le bas de l'écran actuel
     if ((s.bgShells || 0) !== n) { s.bgShells = n || undefined; broadcast({ t: 'session', s: publicView(s) }); }
   }, 1000);
@@ -1455,14 +1462,18 @@ function pidAlive(pid) { try { process.kill(pid, 0); return true; } catch (e) { 
 // avec ses données : chacun publie ici les sessions qu'il gère, et aucun ne présente celles d'un autre comme
 // « ouvertes dans un terminal » (sinon « Déplacer » les arrêtait chez l'autre).
 const ENGINES = path.join(os.tmpdir(), 'csm-engines');
+let engineSaid = '', engineAt = -Infinity;
 function publishEngine() {
+  const body = JSON.stringify({
+    pid: process.pid, port: PORT,
+    ids: [...sessions.values()].map(s => s.claudeSessionId).filter(Boolean),
+    pids: [...sessions.values()].filter(s => s.pty).map(s => s.pty.pid),
+  });
+  if (body === engineSaid && performance.now() - engineAt < 60e3) return; // inchangé : réécrit une fois par minute, au cas où le dossier temporaire serait vidé
   try {
     fs.mkdirSync(ENGINES, { recursive: true });
-    fs.writeFileSync(path.join(ENGINES, `${process.pid}.json`), JSON.stringify({
-      pid: process.pid, port: PORT,
-      ids: [...sessions.values()].map(s => s.claudeSessionId).filter(Boolean),
-      pids: [...sessions.values()].filter(s => s.pty).map(s => s.pty.pid),
-    }));
+    fs.writeFileSync(path.join(ENGINES, `${process.pid}.json`), body);
+    engineSaid = body; engineAt = performance.now();
   } catch { }
 }
 function otherEngines() {
@@ -1821,6 +1832,7 @@ const server = http.createServer(async (req, res) => {
       }
       else if (event === 'attention') setStatus(s, 'attention', (data && data.message) || 'attend une réponse');
       else if (event === 'idle') {
+        ctx.bgNote?.(s, data?.background); // tâches et rappels en fond (lib/bgwork.js)
         // analyse Sonar du code écrit pendant le tour (lib/sonar.js) : problèmes trouvés, Claude continue et les corrige
         const verdict = ctx.sonarStop ? await ctx.sonarStop(s, data || {}).catch(() => null) : null;
         if (verdict?.block) { s.collabTurn = contactTurn; broadcast({ t: 'session', s: publicView(s) }); return json(res, 200, { block: true, reason: verdict.reason }); }
@@ -2133,11 +2145,19 @@ function followModel(s) {
 on('idle', s => { try { followModel(s); } catch { } try { followName(s); } catch { } });
 on('start', s => { if (s.renameOnIdle) setTimeout(() => liveRename(s), 1500); }); // renommée pendant le démarrage
 // /rename tapé dans une session ouverte ne finit pas de tour : conversation relue quand son fichier change (5 s)
-const nameSeen = new Map();
+const nameSeen = new Map(), scanned = new Map();
+// session sans aucun message : pas encore de conversation. Son dossier habituel est regardé à chaque passage, tous les autres une
+// fois par minute seulement (des dizaines de dossiers, pour chaque session, toutes les 5 s)
+function quietTranscript(s) {
+  const id = s.claudeSessionId, usual = path.join(PROJECTS, String(s.cwd).replace(/[^a-zA-Z0-9]/g, '-'), `${id}.jsonl`), at = scanned.get(s.id);
+  if (!transcriptCache.has(id) && at?.id === id && performance.now() - at.at < 60e3 && !fs.existsSync(usual)) return null;
+  scanned.set(s.id, { id, at: performance.now() });
+  return transcriptPath(id);
+}
 setInterval(() => {
   for (const s of sessions.values()) {
     if (!s.pty || !s.claudeSessionId || s.renameOnIdle) continue;
-    let m = 0; try { m = fs.statSync(transcriptPath(s.claudeSessionId) || '').mtimeMs; } catch { continue; }
+    let m = 0; try { m = fs.statSync(quietTranscript(s) || '').mtimeMs; } catch { continue; }
     if (nameSeen.get(s.id) === m) continue;
     nameSeen.set(s.id, m);
     try { followName(s); } catch { }
@@ -2156,7 +2176,7 @@ setInterval(() => {
 }, Number(process.env.CSM_NAME_POLL) || 5000).unref?.();
 // Session supprimée : ses entrées dans les tables du serveur sont retirées. Les sessions retirées par un autre
 // chemin (synchro) sont repérées en comparant la liste toutes les minutes.
-on('removed', s => { nameSeen.delete(s.id); restarting.delete(s.id); if (s.claudeSessionId) transcriptCache.delete(s.claudeSessionId); });
+on('removed', s => { nameSeen.delete(s.id); scanned.delete(s.id); restarting.delete(s.id); if (s.claudeSessionId) transcriptCache.delete(s.claudeSessionId); });
 // session supprimée : caches d'outils de sa version partagée (lib/sandbox.js sessionCacheDir) supprimés
 on('removed', s => { try { fs.rmSync(path.dirname(sandbox.sessionCacheDir({ id: s.id, tmpBase: os.tmpdir() })), { recursive: true, force: true }); } catch { } });
 {
@@ -2200,12 +2220,15 @@ ctx.relaunchForArgs = s => {
 };
 // session lancée avec d'autres réglages que ceux qu'elle doit avoir maintenant (ex. garde-fous de collaboration, lib/salons.js)
 ctx.collabOf = collabOf;
+// Partage avec un contact : seulement là où le bac à sable existe (décision de l'utilisateur, 27/12/2026) ; '' : possible, sinon la raison.
+// CSM_SHARE_CONFIRM=1 : tests seulement (sans bac à sable, chaque commande est demandée : une commande acceptée peut sortir du projet)
+ctx.shareBlocked = () => (process.env.CSM_SHARE_CONFIRM === '1' || plannedIsolation() === 'sandbox' ? '' : `partage impossible ici : le bac à sable qui protège tes autres fichiers n'est pas disponible (${isolationReason()})`);
 ctx.settingsStale = s => !!(s.pty && s.settingsFile && s.settingsFile !== settingsFor(s));
 Object.defineProperty(ctx, 'CLAUDE', { get: claudeBin, enumerable: true }); // chemin toujours à jour (installé après coup)
 ctx.claudePath = () => claudeBin(); ctx.sysNode = () => stablePath(which(IS_WIN ? 'node.exe' : 'node')) || ''; // exclusions Defender (lib/windefender.js)
 // effacement interrompu (lib/wipemark.js) : connu avant tout module, rien n'est synchronisé, relancé ni écrit
 if (require('./lib/wipemark').read(DATA)) ctx.isWiping = () => true;
-for (const mod of ['csmcontext', 'lock', 'master', 'git', 'checkpoints', 'settings', 'auth', 'extensions', 'secrets', 'usage', 'tools', 'skills', 'queue', 'quotastop', 'remote', 'memory', 'memai', 'vault', 'githost', 'topics', 'sync', 'remote/host', 'remote/pilot', 'schedule', 'transfer', 'rtk', 'devtools', 'conflicts', 'projectcard', 'tests', 'preview', 'board', 'tokenopt-remove', 'sleep', 'startwatch', 'sonar', 'peers', 'salons', 'wipe', 'windefender', 'party', 'netwait', 'claudeclean', 'engineering', 'handover', 'lastuse', 'chantiers', 'hub/index', 'serverfolders', 'serverwork', 'serverlink']) {
+for (const mod of ['csmcontext', 'lock', 'master', 'git', 'checkpoints', 'settings', 'auth', 'extensions', 'secrets', 'usage', 'tools', 'skills', 'queue', 'quotastop', 'remote', 'memory', 'memai', 'vault', 'githost', 'topics', 'sync', 'remote/host', 'remote/pilot', 'schedule', 'bgwork', 'transfer', 'rtk', 'devtools', 'conflicts', 'projectcard', 'tests', 'preview', 'board', 'tokenopt-remove', 'sleep', 'startwatch', 'sonar', 'peers', 'salons', 'wipe', 'windefender', 'party', 'netwait', 'claudeclean', 'engineering', 'handover', 'lastuse', 'chantiers', 'hub/index', 'serverfolders', 'serverwork', 'serverlink']) {
   const t = Date.now();
   try { require(`./lib/${mod}`)(ctx); } catch (e) { console.error(`module ${mod} :`, e); }
   // démarrage lent (Windows : serveur figé 16 s) : le module coupable est nommé dans server.log
