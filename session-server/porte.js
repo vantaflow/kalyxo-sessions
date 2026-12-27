@@ -4,7 +4,8 @@
 // - LOGIN_URL (page Mon compte) : seul endroit où se tape le code ; LOGIN_ALSO (adresse de la synchro) : même entrée pour les
 //   applications installées. Sans accès, APP_URL y renvoie puis revient. APP_OLD : ancienne adresse des sessions, redirigée.
 // - /serveur : page du code à part. La clé d'accès tirée du code est comparée aux empreintes
-//   admises (KEYS_FILE) puis vérifiée auprès du serveur de synchro (code changé ou retiré : refusé) ; elle n'est jamais gardée.
+//   admises (KEYS_FILE), ou au compte du propriétaire si son code a changé depuis, puis vérifiée auprès du serveur de synchro (code retiré :
+//   refusé) ; elle n'est jamais gardée. Son empreinte l'est : le code change, les accès ouverts avec l'ancien se ferment dans la minute.
 // - APP_URL : les sessions. Ouvertes par un billet à usage unique, puis un cookie HttpOnly dont seule l'empreinte est écrite.
 // Kalyxo ne voit ni la clé, ni le cookie. Autre compte Linux que Kalyxo : ce que Claude exécute là-bas ne peut pas la modifier.
 const http = require('node:http');
@@ -35,6 +36,7 @@ function createPorte(o) {
   const now = o.now || Date.now, tickets = new Map(), tries = new Map(), live = new Map();
   let open = {};
   try { open = JSON.parse(fs.readFileSync(o.stateFile, 'utf8')); } catch { /* premier démarrage */ }
+  const stateUrl = new URL('/porte/compte', o.checkUrl).href;
   const save = () => {
     const tmp = o.stateFile + '.tmp';
     fs.writeFileSync(tmp, JSON.stringify(open), { mode: 0o600 });
@@ -68,9 +70,33 @@ function createPorte(o) {
     req.on('end', () => { try { resolve(JSON.parse(Buffer.concat(parts).toString('utf8')) || {}); } catch (e) { reject(e); } });
     req.on('error', reject);
   });
+  // compte d'une empreinte : { on : code toujours valable, owner : propriétaire du serveur } ; null : pas de réponse sûre, on ne ferme rien
+  async function account(print) {
+    try {
+      const r = await fetch(stateUrl, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ space: print }), redirect: 'error', signal: AbortSignal.timeout(8000) }), j = r.ok ? await r.json() : null;
+      return typeof j?.on === 'boolean' ? { on: j.on, owner: j.owner === true } : null;
+    } catch { return null; }
+  }
+  // ferme tout ce qui a été ouvert avec cette empreinte, connexions en direct comprises
+  function closeKey(k) {
+    for (const [id, v] of Object.entries(open)) if (v.k === k) { delete open[id]; cut(id); }
+    for (const [id, v] of tickets) if (v.k === k) tickets.delete(id);
+    save();
+  }
+  // accès ouverts avec un code changé, retiré ou bloqué depuis : fermés
+  async function sweep() {
+    const keys = allowed();
+    for (const v of Object.values(open)) if (!v.k && keys.length === 1) v.k = keys[0]; // ouverts avant cette version
+    const used = [...new Set(Object.values(open).map(v => v.k).filter(Boolean))];
+    await Promise.all(used.map(async k => {
+      const a = await account(k);
+      if (a && !(a.on && (keys.includes(k) || a.owner))) closeKey(k);
+    }));
+  }
   // true : compte admis ; false : refusé ; null : serveur de synchro injoignable
   async function known(key) {
-    if (!HEX64.test(key) || !allowed().includes(sha(key))) return false;
+    if (!HEX64.test(key)) return false;
+    if (!allowed().includes(sha(key)) && !(await account(sha(key)))?.owner) return false;
     try {
       const r = await fetch(o.checkUrl, { headers: { Authorization: `Bearer ${key}` }, redirect: 'error', signal: AbortSignal.timeout(8000) });
       await r.arrayBuffer();
@@ -100,7 +126,7 @@ function createPorte(o) {
       return reply(res, 200, { ok: true });
     }
     const ticket = crypto.randomBytes(32).toString('hex');
-    tickets.set(sha(ticket), { until: now() + TICKET_MS, days: b.remember === true ? 30 : 0 });
+    tickets.set(sha(ticket), { until: now() + TICKET_MS, days: b.remember === true ? 30 : 0, k: sha(String(b.key)) });
     return reply(res, 200, { url: `${app.origin}/__porte?t=${ticket}${NEXT.test(String(b.next || '')) ? '&vers=' + encodeURIComponent(b.next) : ''}` });
   }
   const sessionOf = req => {
@@ -117,7 +143,7 @@ function createPorte(o) {
     const v = crypto.randomBytes(32).toString('hex'), ms = t.days ? t.days * DAY : DAY / 2;
     const old = Object.entries(open).sort((a, b) => a[1].at - b[1].at);
     while (old.length >= SESSIONS_MAX) { const [id] = old.shift(); delete open[id]; cut(id); }
-    open[sha(v)] = { at: now(), until: now() + ms }; save();
+    open[sha(v)] = { at: now(), until: now() + ms, k: t.k }; save();
     const age = t.days ? `; Max-Age=${ms / 1000}` : '';
     const next = String(url.searchParams.get('vers') || '');
     res.writeHead(302, { Location: NEXT.test(next) ? next : '/', 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer', 'Set-Cookie': `${COOKIE}=${v}; Path=/; Secure; HttpOnly; SameSite=Lax${age}` });
@@ -187,7 +213,7 @@ function createPorte(o) {
     sock.on('close', () => { u.destroy(); live.get(id)?.delete(sock); });
   });
   server.requestTimeout = 30 * 60e3; // envoi d'un projet (5 min par défaut)
-  const timer = setInterval(prune, 60e3); timer.unref(); // connexions en direct coupées à la fin de leur accès
+  const timer = setInterval(() => { prune(); sweep().catch(e => console.error('porte', e.message)); }, o.sweepMs || 60e3); timer.unref(); // connexions en direct coupées à la fin de leur accès
   server.on('close', () => clearInterval(timer));
   return server;
 }

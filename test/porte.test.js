@@ -10,19 +10,20 @@ const { SCRIPT, PAGE, HEADERS } = require('../session-server/page');
 
 const LOGIN = 'https://sync.exemple.test', APP = 'https://sessions.exemple.test';
 const CODE = 'ABCD-EFGH-JKMN-PQRS-TVWX', KEY = Buffer.from(crypto.hkdfSync('sha256', CODE.replaceAll('-', ''), 'csm-auth', 'v2', 32)).toString('hex');
+const NEXT_KEY = 'c'.repeat(64);
 const sha = s => crypto.createHash('sha256').update(s).digest('hex');
 const listen = s => new Promise(r => s.listen(0, '127.0.0.1', () => r(s.address().port)));
-let dir, kalyxo, sync, porte, port, syncStatus = 200, clock = Date.now(), seen, wss, opts;
+let dir, kalyxo, sync, porte, port, syncStatus = 200, accounts = {}, clock = Date.now(), seen, wss, opts;
 
 before(async () => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'porte-'));
   kalyxo = http.createServer((req, res) => { let b = ''; req.on('data', c => b += c); req.on('end', () => { if (req.url === '/abime') return req.socket.end('HTTP/1.1 099 x\r\nContent-Length: 0\r\n\r\n'); seen = { url: req.url, headers: req.headers, body: b }; res.writeHead(200, { 'Set-Cookie': 'x=1', 'X-Kalyxo': 'oui' }); res.end('bonjour'); }); });
   wss = new WebSocketServer({ server: kalyxo });
   wss.on('connection', (ws, req) => { seen = { headers: req.headers }; ws.on('message', m => ws.send('echo ' + m)); });
-  sync = http.createServer((req, res) => { res.writeHead(req.headers.authorization === `Bearer ${KEY}` ? syncStatus : 401); res.end('{}'); });
+  sync = http.createServer((req, res) => { if (req.url === '/porte/compte') { let b = ''; req.on('data', c => b += c); return void req.on('end', () => { const a = accounts[JSON.parse(b).space]; res.writeHead(a ? 200 : 404); res.end(JSON.stringify(a || {})); }); } res.writeHead([KEY, NEXT_KEY].includes(String(req.headers.authorization).slice(7)) ? syncStatus : 401); return void res.end('{}'); });
   const [kp, sp] = [await listen(kalyxo), await listen(sync)];
   fs.writeFileSync(path.join(dir, 'cles'), sha(KEY) + '\n');
-  opts = { loginUrl: LOGIN, appUrl: APP, checkUrl: `http://127.0.0.1:${sp}/memory/status`, keysFile: path.join(dir, 'cles'), stateFile: path.join(dir, 'acces.json'), upstreamHost: '127.0.0.1', upstreamPort: kp, now: () => clock };
+  opts = { loginUrl: LOGIN, appUrl: APP, checkUrl: `http://127.0.0.1:${sp}/memory/status`, keysFile: path.join(dir, 'cles'), stateFile: path.join(dir, 'acces.json'), upstreamHost: '127.0.0.1', upstreamPort: kp, now: () => clock, sweepMs: 40 };
   porte = createPorte(opts); port = await listen(porte);
 });
 after(() => { wss.close(); for (const s of [porte, kalyxo, sync]) { s.closeAllConnections(); s.close(); } fs.rmSync(dir, { recursive: true, force: true }); });
@@ -140,6 +141,18 @@ test('temps réel : ouvert avec le cookie seulement, coupé par « Fermer tous l
   const closed = new Promise(r => ws.once('close', r));
   assert.equal((await post('fermer')).status, 200); await closed;
   assert.equal((await ask(APP, 'GET', '/api/sessions', { headers: { cookie } })).status, 401);
+});
+test('code changé : accès ouverts fermés tout de suite, nouveau code du propriétaire admis, autre compte refusé', async () => {
+  const state = async c => (await ask(APP, 'GET', '/api/sessions', { headers: { cookie: c } })).status, wait = () => new Promise(r => { setTimeout(r, 200); });
+  const old = (await enter({ remember: true })).cookie, ws = await socket(old), closed = new Promise(r => ws.once('close', r));
+  await wait(); assert.equal(await state(old), 200, 'synchro sans réponse sûre : rien n’est fermé');
+  accounts[sha(KEY)] = { on: true, owner: true }; await wait(); assert.equal(await state(old), 200);
+  assert.equal((await post('entrer', NEXT_KEY, '192.0.2.40')).status, 403, 'inconnu');
+  accounts[sha(NEXT_KEY)] = { on: true, owner: false }; assert.equal((await post('entrer', NEXT_KEY, '192.0.2.41')).status, 403, 'autre compte');
+  accounts[sha(KEY)] = { on: false, owner: false }; accounts[sha(NEXT_KEY)] = { on: true, owner: true }; await closed; assert.equal(await state(old), 401);
+  assert.ok(!fs.readFileSync(opts.stateFile, 'utf8').includes(sha(KEY)));
+  const r = await post('entrer', NEXT_KEY, '192.0.2.42'); assert.equal(r.status, 200); const u = new URL(JSON.parse(r.body).url), c = (await ask(APP, 'GET', u.pathname + u.search)).headers['set-cookie'][0].split(';')[0];
+  await wait(); assert.equal(await state(c), 200, 'accès du nouveau code gardé'); for (const k of Object.keys(accounts)) delete accounts[k];
 });
 test('durée : 12 heures, ou 30 jours si demandé, gardée après un redémarrage', async () => {
   const short = (await enter()).cookie, long = await enter({ remember: true });

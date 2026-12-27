@@ -52,6 +52,7 @@ import { ipOf, jsonBody, count, room, NO_ROOM, spaceMax, totalMax, spaceLimit, E
 import { readBody } from './read-body.js';
 import { salonRoutes } from './salon.js';
 import { approveReady, news } from './approve.js';
+import { isOwnerSpace } from './owner-entry.js';
 import { gate, wipeRoutes, wipeDone, wipeAnswer, wipeReport, adminRoutes, accountRoutes, audit, alert, blockedStop, eachSalon, ownerAlone, OWNER_KEEPS } from './security.js';
 import { whoIs, devOf, deviceKeyRoute, browserSession, cutSockets } from './devices.js';
 import { ACCOUNT_PAGE, framesOf } from './account-page.js';
@@ -693,6 +694,15 @@ async function announce(env, ctx) {
     await alert(env, ctx, text);
   }
 }
+// porte des sessions du serveur (session-server/porte.js), qui ne garde que l'empreinte du compte : ce code vaut-il encore, est-ce celui du
+// propriétaire ? Empreinte impossible à deviner (256 bits), réponse sans rien d'autre
+async function gateAccount(req, env) {
+  const { b } = await jsonBody(req, 256), space = String(b?.space || '');
+  if (!HEX64.test(space)) return json({ error: 'space' }, 400);
+  const r = await env.DB.prepare('SELECT EXISTS (SELECT 1 FROM csm_spaces WHERE space = ?1) AS made, EXISTS (SELECT 1 FROM csm_blocked WHERE space = ?1) AS blocked, EXISTS (SELECT 1 FROM csm_accounts WHERE space = ?1 AND replaced IS NOT NULL) AS replaced').bind(space).first();
+  const on = !!r.made && !r.blocked && !r.replaced;
+  return json({ on, owner: on && await isOwnerSpace(env, space) });
+}
 export default {
   async fetch(req, env, ctx) {
     const url = new URL(req.url);
@@ -700,6 +710,7 @@ export default {
     // adresses de test en local seulement, SEC-3)
     env = { ...withDb(env), _url: url };
     if (url.pathname === '/health') return json({ ok: true });
+    if (url.pathname === '/porte/compte') return req.method === 'POST' ? gateAccount(req, env) : json({ error: 'method not allowed' }, 405);
     if (url.pathname === '/spaces') return req.method === 'POST' ? createSpace(req, env, ctx) : json({ error: 'method not allowed' }, 405);
     if (url.pathname === '/signup') return req.method === 'GET' ? signupInfo(env) : json({ error: 'method not allowed' }, 405); // mode d'inscription (3.129)
     if (url.pathname === '/spaces/link') return json({ error: 'mets à jour l’application (3.8 ou plus récent)' }, 410);
