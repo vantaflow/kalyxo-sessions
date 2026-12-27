@@ -122,3 +122,15 @@ test('compte invité : supprimé pour de bon seulement après révocation, avec 
   inv('servie', ami, { used: 1 }); inv('active', sub, { used: 1 }); inv('attente', null); inv('perdue', 'e'.repeat(64), { used: 1 }); inv('revoquee', null, { revoked: 1 }); for (const id of ['servie', 'active', 'attente']) assert.equal(await drop(id), 409, id); for (const id of ['perdue', 'revoquee']) { assert.equal(await drop(id), 200, id); assert.ok(!has(id)); }
   assert.equal(await del(ami), 200); assert.ok(!has('servie'), 'partie avec le compte'); assert.ok(has('active') && has('attente')); assert.deepEqual(left(ami), [0, 0, 0]); assert.deepEqual(left(sub), [1, 1, 1]);
 });
+test('code par mail pour confirmer un geste de Kalyxo : lié à sa demande, une seule fois, propriétaire ou serveur seulement', async t => {
+  const KEY = hex(32), x = server(t, { ACTION_MAIL_KEY: KEY }), act = (p, b, k = KEY) => x.send(HOST, '/account/action/' + p, b, { authorization: 'Bearer ' + k }), id = hex(16), id2 = hex(16);
+  for (const k of [x.other, hex(32), '']) assert.equal((await act('mail', { id, what: 'x' }, k)).status, 401);
+  assert.equal((await act('mail', { id: 'x', what: 'x' })).status, 400); assert.equal((await act('mail', { id, what: ' ' })).status, 400);
+  const r = await act('mail', { id, what: 'Ouvrir <b>une</b> session' }); assert.deepEqual(r.body, { ok: true, mail: 'm•••@exemple.test' }); assert.ok(!JSON.stringify(r.body).includes(x.mails[0].code)); assert.equal(x.mails[0].to, 'moi@exemple.test');
+  await act('mail', { id: id2, what: 'autre' }); const [c1, c2] = x.mails.map(m => m.code);
+  if (c1 !== c2) assert.equal((await act('check', { id, code: c2 })).status, 403, 'code d’une autre demande');
+  assert.equal((await act('check', { id, code: c1 })).status, 200); assert.equal((await act('check', { id, code: c1 })).status, 403, 'une seule fois');
+  for (let i = 0; i < 6; i++) await act('check', { id: id2, code: c2 === '000000' ? '111111' : '000000' }); assert.equal((await act('check', { id: id2, code: c2 })).status, 429, 'trop d’essais');
+  assert.equal((await act('mail', { id: hex(16), what: 'compte' }, x.key)).status, 200, 'clé du compte propriétaire'); assert.equal((await x.acc('/open', { code: x.mails.at(-1).code })).status, 403, 'n’ouvre pas l’administration');
+  x.down.on = true; assert.equal((await act('mail', { id: hex(16), what: 'x' })).status, 502); assert.equal((await server(t, { RESEND_API_KEY: '', ACTION_MAIL_KEY: KEY }).send(HOST, '/account/action/mail', { id, what: 'x' }, { authorization: 'Bearer ' + KEY })).status, 404);
+});

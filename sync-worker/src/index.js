@@ -44,6 +44,7 @@
 // 5000 lignes ; place par espace et au total selon le stockage (LIMITS, sous ses limites gratuites).
 // Le rev est attribué dans SQL : D1 sérialise les écritures, deux push simultanés n'ont jamais le même rev.
 
+import { actionRoutes } from './owner-entry.js';
 import LOADER from '../web/loader.html';
 import REMOTE_CRYPTO from '../web/remote-crypto.txt';
 import { store, storeKind, blobHandler } from './store.js';
@@ -744,6 +745,7 @@ export default {
       const sp = req.method === 'POST' ? await spaceOf(req, env) : '';
       return req.method === 'POST' && !sp ? json({ error: 'unauthorized' }, 401) : browserSession(req, env, sp);
     }
+    if (url.pathname === '/account/action/mail' || url.pathname === '/account/action/check') return actionRoutes(req, env, url, openSpace); // src/owner-entry.js
     const tx = url.pathname.match(/^\/transcripts(?:\/([^/]+)(?:\/([^/]+)\/([^/]+))?)?$/);
     const wa = url.pathname.match(/^\/web-access(?:\/([0-9a-f]{32})(?:\/(code|open))?)?$/);
     const wr = /^\/web-request(\/done)?$/.test(url.pathname);
