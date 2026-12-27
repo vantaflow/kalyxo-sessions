@@ -69,7 +69,7 @@
   const account = document.documentElement.dataset.compte;
   function topicHtml(x, here) {
     const [cls, label] = STEP[x.state], step = x.state === 'merged' && here ? 'Bientôt en ligne' : label;
-    const url = x.state === 'approve' && here && account && x.branch.startsWith('vps/') ? account : x.url, title = esc(x.title) + (x.n ? ' <small>#' + x.n + '</small>' : '');
+    const url = x.state === 'approve' && here && account && x.branch.startsWith('vps/') ? account + '?vers=approuver' : x.url, title = esc(x.title) + (x.n ? ' <small>#' + x.n + '</small>' : '');
     const why = x.reasons.slice(0, 3).map(r => '<p>' + esc(r.title) + ' : ' + esc(r.text) + '</p>').join('');
     return '<li><span class="tpStep ' + cls + '">' + t(step) + '</span><div>' + (url ? '<a href="' + esc(url) + '" target="_blank" rel="noopener">' + title + '</a>' : '<b>' + title + '</b>') + why + '</div><small class="tpAgo">' + ago(x.at) + '</small></li>';
   }
@@ -77,11 +77,28 @@
     const list = r.error ? '<p class="err">' + esc(t(r.error)) + '</p>' : '<ul>' + r.topics.map(x => topicHtml(x, r.here)).join('') + '</ul>';
     return '<details open><summary>' + t('Où en est-on') + ' <small>' + esc(r.repo.split('/')[1]) + ' · ' + t('vu') + ' ' + ago(r.at) + '</small></summary>' + list + '</details>';
   }
+  // Kalyxo hébergé (lib/serverstate.js) : version installée, ce qui attend et pourquoi
+  const HOLD = {
+    none: ['ok', 'À jour', 'Rien à installer.'], 'tests-bad': ['bad', 'Bloquée', 'Les tests de la version officielle ont échoué : ton serveur garde sa version, qui marche.'],
+    'tests-run': ['run', 'En test', 'GitHub teste la version officielle. Elle s’installera seule si tout est vert.'],
+    busy: ['run', 'En attente', 'Tests verts. L’installation attend que plus aucune session ne travaille :'], soon: ['run', 'Bientôt', 'Tests verts : installation dans quelques minutes. Les sessions reprennent seules.'],
+  };
+  const go = n => (n / 1024 ** 3).toLocaleString(document.documentElement.lang || 'fr', { maximumFractionDigits: n < 10 * 1024 ** 3 ? 1 : 0 }) + ' ' + t('Go');
+  function stateHtml(s) {
+    const [cls, label, text] = s.seenAt ? HOLD[s.hold] : ['off', 'Inconnu', 'GitHub n’a pas répondu, ou aucune session n’est ouverte dans le projet Kalyxo.'];
+    const why = (s.next?.reasons || []).slice(0, 3).map(r => '<p>' + esc(r.title) + ' : ' + esc(r.text) + '</p>').join('');
+    const list = s.next ? '<p>' + t('En attente d’installation') + ' : ' + s.next.list.map(x => esc(x.title) + ' (n° ' + Number(x.n) + ')').join(', ') + '</p>' : '';
+    const disk = s.disk ? (s.disk.low ? '⚠ ' : '') + t('Place libre') + ' ' + go(s.disk.free) + ' / ' + go(s.disk.total) + ' · ' : '';
+    return '<details open data-server><summary>' + t('État du serveur') + ' <small>' + t('version') + ' ' + esc(s.version) + (s.commit ? ' (' + esc(s.commit.slice(0, 7)) + ')' : '') + ' · ' + t('démarré') + ' : ' + ago(s.startedAt) + '</small></summary>'
+      + '<ul><li><span class="tpStep ' + cls + '">' + t(label) + '</span><div><b>' + t(text) + (s.hold === 'busy' && s.seenAt ? ' ' + esc(s.working.join(', ')) : '') + '</b>' + list + why
+      + '<p>' + disk + t('Mémoire libre') + ' ' + go(s.memory.free) + ' / ' + go(s.memory.total) + '</p></div></li></ul></details>';
+  }
   async function loadTopics(fresh) {
     const el = $('#boardTopics'); let list; try { list = await api('GET', '/api/topics' + (fresh ? '?fresh=1' : '')); } catch { return; } // garde ce qui est affiché
-    const shut = !!el.querySelector('details:not([open])');
-    el.innerHTML = list.map(repoHtml).join('');
-    if (shut) el.querySelectorAll('details').forEach(d => { d.open = false; });
+    const state = document.documentElement.dataset.serveur === undefined ? null : await api('GET', '/api/server/state').catch(() => null);
+    const shut = kind => !!el.querySelector(`details${kind}:not([open])`), closed = { server: shut('[data-server]'), topics: shut(':not([data-server])') };
+    el.innerHTML = (state ? stateHtml(state) : '') + list.map(repoHtml).join('');
+    el.querySelectorAll('details').forEach(d => { if (closed[d.dataset.server === undefined ? 'topics' : 'server']) d.open = false; });
   }
   async function load() {
     try { data = await api('GET', '/api/board'); } catch (e) { cols.innerHTML = `<p class="err">${esc(e.message)}</p>`; return; }

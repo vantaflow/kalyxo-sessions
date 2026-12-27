@@ -33,7 +33,7 @@ test('un sujet par proposition ou branche, à la bonne étape ; jamais celles d�
     assert.equal(r.here, true);
     assert.deepEqual(r.topics.map(x => [x.state, x.n, x.branch]), [['fix', 0, 'vps/rouge'], ['approve', 4, 'vps/pret'], ['testing', 0, 'vps/attente'], ['work', 0, 'vps/ici'], ['merged', 2, 'vps/a'], ['live', 1, 'vps/b']]);
     assert.deepEqual(r.topics[0].reasons, [{ title: 'téléphone', text: 'sleep is not defined' }]); assert.equal(r.topics[0].title, 'Sujet vps/rouge');
-    assert.ok(!seen.some(u => u.includes('c'.repeat(40))), 'rien lu d’un autre compte'); assert.ok(seen.length <= 7, 'peu de lectures : ' + seen.length); assert.ok(wait);
+    assert.ok(!seen.some(u => u.includes('c'.repeat(40))), 'rien lu d’un autre compte'); assert.deepEqual([r.next.state, r.next.list.map(x => x.n), r.next.url.endsWith(merged)], ['testing', [2], true], 'prochaine version : ce qui attend, et ses tests'); assert.ok(seen.length <= 8, 'peu de lectures : ' + seen.length); assert.ok(wait);
     assert.equal(installedOf('/opt/kalyxo/versions/main-0123456789ab/lib'), '0123456789ab'); assert.equal(installedOf('/home/x/kalyxo/lib'), '');
   } finally { srv.close(); fs.rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); }
 });
