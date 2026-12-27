@@ -9,6 +9,9 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; ve
 - Kalyxo sur un serveur : le dossier « Serveur » de « Kalyxo Drive » est le même que « Mes fichiers » du serveur, dans les deux sens. Ce que tu y mets arrive à tes sessions en ligne, ce qu'elles y déposent arrive sur tes ordinateurs. Le reste du Drive ne part jamais. Réglages › Synchronisation pour l'éteindre.
 - Menu d'une session : « Changer de dossier… ». Une session ouverte au mauvais endroit part dans le dossier de son projet, avec sa conversation : ses modifications et son GitHub sont alors les bons.
 
+### Modifié
+- L'outil de mémoire des sessions s'appelle maintenant `kalyxo-mem` (avant : `csm-memoire`). Tes fiches ne changent pas. Une extension qui cite l'ancien nom marche toujours.
+
 ### Corrigé
 - Chantiers : un chantier suivi par une session ouverte dans un autre dossier s'affiche aussi, avec cette session.
 

@@ -43,7 +43,7 @@ Un fichier sans contenu ne s'écrit pas. Au plus 150 lignes chacun : la document
 
 ## 5. Contrôler
 
-1. **Sans IA** : outil `mcp__csm-memoire__tracabilite` (`dossier` = celui de la documentation, `etape` `documentation`, `depot` si elle est hors du dépôt). Il vérifie que chaque fichier cité existe et que la ligne est dedans. « INCOMPLÈTE » → corriger, relancer. Outil absent → contrôle à la main de vingt renvois, limitation notée dans `README.md`.
+1. **Sans IA** : outil `mcp__kalyxo-mem__tracabilite` (`dossier` = celui de la documentation, `etape` `documentation`, `depot` si elle est hors du dépôt). Il vérifie que chaque fichier cité existe et que la ligne est dedans. « INCOMPLÈTE » → corriger, relancer. Outil absent → contrôle à la main de vingt renvois, limitation notée dans `README.md`.
 2. **Par sondage** : relire dans le code dix affirmations prises dans des fichiers différents, dont cinq règles métier (toutes s'il y en a moins). Une fausse → relire toute sa zone.
 
 ## Fin

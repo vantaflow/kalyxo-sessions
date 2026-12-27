@@ -39,7 +39,7 @@ Règles :
 
 ## 2. Porte du découpage
 
-**D'abord le contrôle sans IA** : outil `mcp__csm-memoire__tracabilite` (`dossier`, `etape` `decoupage` ; `depot` si documents hors du dépôt). « INCOMPLÈTE » (exigence ou décision sans story, exigence qu'aucun critère ne cite, référence inconnue, dépendance absente ou en boucle, story sans critère) → corriger et relancer avant l'agent ; ces écarts-là ne comptent pas comme échec de la porte. Sortie gardée dans `rapports/tracabilite-decoupage.md`. Outil absent → limitation notée, l'agent contrôle seul.
+**D'abord le contrôle sans IA** : outil `mcp__kalyxo-mem__tracabilite` (`dossier`, `etape` `decoupage` ; `depot` si documents hors du dépôt). « INCOMPLÈTE » (exigence ou décision sans story, exigence qu'aucun critère ne cite, référence inconnue, dépendance absente ou en boucle, story sans critère) → corriger et relancer avant l'agent ; ces écarts-là ne comptent pas comme échec de la porte. Sortie gardée dans `rapports/tracabilite-decoupage.md`. Outil absent → limitation notée, l'agent contrôle seul.
 
 Puis lancer l'agent `verificateur` (porte du découpage) sur `brief.md`, `conception.md` et `stories/`. Il rend « PORTE : PASSÉE » ou « PORTE : ÉCHOUÉE ».
 - Écarts de forme : corrigés tout de suite, ne comptent pas.

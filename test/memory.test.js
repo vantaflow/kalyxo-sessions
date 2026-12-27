@@ -74,7 +74,7 @@ test('contexte IA : court et trié', () => {
   assert.doesNotMatch(ctx, /Sujet aaaaaa0/, '5 résumés au plus');
   assert.match(ctx, /première demande bbbbbb1/, 'fiche native sans fiche IA, en forme courte');
   assert.ok(ctx.indexOf('Décision 5') < ctx.indexOf('Changement 5'), 'décisions avant changements');
-  assert.match(ctx.trim().split('\n').pop(), /chercher.*csm-memoire/);
+  assert.match(ctx.trim().split('\n').pop(), /chercher.*kalyxo-mem/);
 });
 
 test('résumé affiché au démarrage : seulement la session active (ses sujets), suite, à faire, décisions ; en couleurs', () => {

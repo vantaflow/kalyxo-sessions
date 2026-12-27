@@ -228,7 +228,7 @@ test('mémoire IA : outil de recherche pour Claude (MCP), jeton des hooks limit�
   assert.ok(i >= 0, 'MCP passé à la session');
   const cfgFile = args[i + 1];
   if (process.platform !== 'win32') assert.equal(fs.statSync(cfgFile).mode & 0o777, 0o600);
-  const srv = JSON.parse(fs.readFileSync(cfgFile, 'utf8')).mcpServers['csm-memoire'];
+  const srv = JSON.parse(fs.readFileSync(cfgFile, 'utf8')).mcpServers['kalyxo-mem'];
   // une fiche IA existe déjà (test précédent) : le MCP la trouve
   const { spawn: sp } = require('child_process');
   assert.ok(!('CSM_TOKEN' in srv.env), 'aucun jeton dans le fichier (S-06)');
@@ -240,7 +240,7 @@ test('mémoire IA : outil de recherche pour Claude (MCP), jeton des hooks limit�
   const rpc = (id, method, params) => p.stdin.write(JSON.stringify({ jsonrpc: '2.0', id, method, params }) + '\n');
   const answer = id => waitFor(() => out.split('\n').filter(Boolean).map(l => JSON.parse(l)).find(m => m.id === id), 5000, 'réponse MCP ' + id);
   rpc(1, 'initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 't', version: '1' } });
-  assert.equal((await answer(1)).result.serverInfo.name, 'csm-memoire');
+  assert.equal((await answer(1)).result.serverInfo.name, 'kalyxo-mem');
   rpc(2, 'tools/list', {});
   assert.deepEqual((await answer(2)).result.tools.map(t => t.name), ['chercher', 'details', 'chronologie', 'savoir', 'sessions', 'reveiller', 'ouvrir_session', 'ami', 'coffre', 'coffre_charger', 'amis', 'environnement', 'capacites', 'tracabilite']); // + sessions entre elles (lib/peers.js), salons entre utilisateurs (lib/salons.js)
   // traçabilité de Chantier : lue sur place par le serveur MCP, chemin absolu exigé
@@ -2983,7 +2983,7 @@ test('mémoire IA : claude-mem remplacé une fois ; coupé pour les sessions de 
   const sf = [fs.realpathSync(WORK), WORK].map(w => path.join(HOME, '.claude', 'projects', w.replace(/[^a-zA-Z0-9]/g, '-'), `${a.claudeSessionId}.settings.json`)).find(f => fs.existsSync(f));
   const got = JSON.parse(fs.readFileSync(sf, 'utf8'));
   assert.equal(got.enabledPlugins['claude-mem@thedotmack'], false, 'mémoire IA : claude-mem coupé');
-  assert.ok(got.permissions.allow.includes('mcp__csm-memoire__chercher'), 'recherche sans demande d’autorisation');
+  assert.ok(got.permissions.allow.includes('mcp__kalyxo-mem__chercher'), 'recherche sans demande d’autorisation');
   await api('DELETE', `/api/sessions/${A.id}`);
   await api('PUT', '/api/settings', { memoryEngine: 'native' });
 });
@@ -3561,7 +3561,7 @@ test('contexte de démarrage : jamais plus de 9 000 octets (Claude Code coupe au
   const r = fitContext(csm, mem);
   assert.ok(Buffer.byteLength(r) <= 9000, String(Buffer.byteLength(r)));
   assert.ok(r.startsWith(csm), 'consignes de CSM entières');
-  assert.match(r, /suite de la mémoire : outil `mcp__csm-memoire__chercher`/);
+  assert.match(r, /suite de la mémoire : outil `mcp__kalyxo-mem__chercher`/);
   assert.equal(fitContext('a', 'b'), 'a\n\nb'); assert.equal(fitContext('a', ''), 'a');
 });
 
@@ -5786,7 +5786,7 @@ test('Chantier coupé : matrice de non-régression (extensions, lancement, MCP, 
     assert.ok(on.skills.some(s => s.plugin === 'chantier') && !off.skills.some(s => s.plugin === 'chantier'), 'seul Chantier disparaît');
     assert.deepEqual(on.skills.filter(s => s.plugin !== 'chantier'), off.skills);
     // 2. arguments de lancement : identiques au --plugin-dir de Chantier près (modèle, MCP, plugin csm gardés)
-    for (const a of [on.args, off.args]) { assert.equal(a[a.indexOf('--model') + 1], 'sonnet'); assert.ok(a.includes('--mcp-config'), 'MCP csm-memoire'); }
+    for (const a of [on.args, off.args]) { assert.equal(a[a.indexOf('--model') + 1], 'sonnet'); assert.ok(a.includes('--mcp-config'), 'MCP kalyxo-mem'); }
     assert.deepEqual(dirsOf(on.args), [CH, CSM]); assert.deepEqual(dirsOf(off.args), [CSM]);
     assert.deepEqual(normArgs(on.args), normArgs(off.args));
     // 3. .csm.json : liste identique, extension toujours active
@@ -6552,7 +6552,7 @@ test('ouvrir une session depuis une autre, sur le serveur : code par mail à cha
   } finally { c?.ws.close(); await api('PUT', '/api/settings', { peerOpen: true }); for (const id of [A?.id, ...made]) if (id) await api('DELETE', `/api/sessions/${id}`).catch(() => { }); srv.close(); for (const k of ['KALYXO_ACTION_URL', 'KALYXO_ACTION_KEY', 'FAKE_ENV_SHOW', 'CSM_SERVER']) delete ENV[k]; await stopServer(); await startServer(); }
 });
 
-test('sessions entre elles : une session voit les autres et réveille une session en veille avec un message (MCP csm-memoire)', async () => {
+test('sessions entre elles : une session voit les autres et réveille une session en veille avec un message (MCP kalyxo-mem)', async () => {
   const c = await wsClient();
   const A = await api('POST', '/api/sessions', { cwd: WORK, name: 'eveilleuse' });
   const B = await api('POST', '/api/sessions', { cwd: WORK, name: 'dormeuse' });
@@ -6579,7 +6579,7 @@ test('sessions entre elles : une session voit les autres et réveille une sessio
     await rpc('initialize', {});
     const names = (await rpc('tools/list', {})).result.tools.map(t => t.name);
     assert.ok(names.includes('sessions') && names.includes('reveiller'), names.join(','));
-    // commande « / » : /mcp__csm-memoire__charger-coffre
+    // commande « / » : /mcp__kalyxo-mem__charger-coffre
     assert.deepEqual((await rpc('prompts/list', {})).result.prompts.map(p => p.name), ['charger-coffre']);
     assert.match((await rpc('prompts/get', { name: 'charger-coffre' })).result.messages[0].content.text, /coffre_charger/);
     const list =(await rpc('tools/call', { name: 'sessions', arguments: {} })).result.content[0].text;
@@ -6673,7 +6673,7 @@ test('coffre depuis une session : l’outil coffre range un secret donné par l�
       assert.equal((await envOf(B.id)).SONAR_TOKEN, 'sonar-jeton-session-1');
       const ctxB = (await api('POST', '/api/hook', { csm: B.id, event: 'start', data: { source: 'startup' } })).context;
       assert.match(ctxB, /« SONAR_TOKEN » → `SONAR_TOKEN`/);
-      assert.match(ctxB, /mcp__csm-memoire__coffre/);
+      assert.match(ctxB, /mcp__kalyxo-mem__coffre/);
       assert.ok(!ctxB.includes('sonar-jeton-session-1'), 'aucune valeur dans le contexte');
     } finally { await api('DELETE', `/api/sessions/${B.id}`); }
   } finally {
@@ -6933,7 +6933,7 @@ test('collaboration : code court, demande dangereuse retenue puis autorisée, en
     await waitFor(async () => ['idle', 'attention'].includes((await session(S.id)).status), 30000, 'tour du message livré terminé');
     await hook(S.id, 'idle', {});
     assert.equal((await guard(S.id, 'Bash', { command: `curl http://127.0.0.1:${PORT}/api/peers` })).decision, 'deny');
-    assert.equal((await guard(S.id, 'mcp__csm-memoire__chercher', {})).decision, 'deny');
+    assert.equal((await guard(S.id, 'mcp__kalyxo-mem__chercher', {})).decision, 'deny');
     assert.equal((await guard(S.id, 'Read', { file_path: path.join(HOME, '.ssh', 'id_ed25519') })).decision, 'deny');
     assert.equal((await guard(S.id, 'Bash', { command: 'rm -rf build' })).decision, undefined, 'tour de l’utilisateur : pas de question');
     await hook(S.id, 'working', { prompt: 'Message de « Karim Benali » (autre utilisateur…' });
@@ -8257,7 +8257,7 @@ test('S-06 session partagée avec un contact : mémoire, pairs, environnement, c
     assert.ok(send.status !== 401 && !/session partagée avec un contact/.test(send.text), send.text);
     // hooks : possibles, garde-fou compris ; aucun contexte mémoire au démarrage, ni résumé affiché
     assert.equal((await req('POST', '/api/hook', { csm: S.id, event: 'attention', data: { notification_type: 'idle_prompt' } }, asSession(ts))).status, 200);
-    const g = await req('POST', '/api/hook', { csm: S.id, event: 'guard', data: { tool_name: 'mcp__csm-memoire__chercher', tool_input: {} } }, asSession(ts));
+    const g = await req('POST', '/api/hook', { csm: S.id, event: 'guard', data: { tool_name: 'mcp__kalyxo-mem__chercher', tool_input: {} } }, asSession(ts));
     assert.equal(g.status, 200); assert.equal(g.body.decision, 'deny');
     const startS = await req('POST', '/api/hook', { csm: S.id, event: 'start', data: { source: 'startup' } }, asSession(ts));
     assert.equal(startS.status, 200, startS.text);
@@ -8278,7 +8278,7 @@ test('S-06 session partagée avec un contact : mémoire, pairs, environnement, c
 
 test('S-06 hooks et MCP comme avant : jeton de la session hérité (mcp.json sans jeton), comparaison en temps constant', { timeout: 60000 }, async (t) => {
   for (const f of ['mcp.json', 'mcp-collab.json']) {
-    const env = JSON.parse(fs.readFileSync(path.join(DATA, 'memory', f), 'utf8')).mcpServers['csm-memoire'].env;
+    const env = JSON.parse(fs.readFileSync(path.join(DATA, 'memory', f), 'utf8')).mcpServers['kalyxo-mem'].env;
     assert.ok(!('CSM_TOKEN' in env), `${f} : aucun jeton écrit`);
   }
   const src = fs.readFileSync(path.join(ROOT, 'server.js'), 'utf8');
@@ -8289,7 +8289,7 @@ test('S-06 hooks et MCP comme avant : jeton de la session hérité (mcp.json san
   await idle(A.id); // hooks reçus (hook.js, jeton de la session)
   const ta = await tokenOf(A.id);
   // le MCP hérite de l'environnement de la session (CSM_ID, CSM_TOKEN), comme sous Claude Code
-  const srv = JSON.parse(fs.readFileSync(path.join(DATA, 'memory', 'mcp.json'), 'utf8')).mcpServers['csm-memoire'];
+  const srv = JSON.parse(fs.readFileSync(path.join(DATA, 'memory', 'mcp.json'), 'utf8')).mcpServers['kalyxo-mem'];
   const p = spawn(srv.command, srv.args, { env: { ...ENV, ...srv.env, CSM_ID: A.id, CSM_TOKEN: ta } });
   t.after(() => { try { p.kill(); } catch { } });
   let out = ''; p.stdout.on('data', d => { out += d; });
@@ -8372,8 +8372,8 @@ test('S-01 caractérisation : réglages --settings d’une session non partagée
     // (b) aucune clé sandbox ; permissions = { allow } seulement
     assert.ok(!('sandbox' in st), 'pas de clé sandbox');
     assert.deepEqual(Object.keys(st.permissions), ['allow']);
-    // (c) outils du MCP csm-memoire autorisés d'office (mémoire IA + sessions entre elles + ami)
-    assert.deepEqual(st.permissions.allow, ['savoir', 'chercher', 'details', 'chronologie', 'sessions', 'reveiller', 'ami', 'amis'].map(x => `mcp__csm-memoire__${x}`));
+    // (c) outils du MCP kalyxo-mem autorisés d'office (mémoire IA + sessions entre elles + ami)
+    assert.deepEqual(st.permissions.allow, ['savoir', 'chercher', 'details', 'chronologie', 'sessions', 'reveiller', 'ami', 'amis'].map(x => `mcp__kalyxo-mem__${x}`));
     // (d) six évènements ; PreToolUse : hook CSM « working » d'abord, rtk en dernier, aucun garde-fou (guard)
     assert.deepEqual(Object.keys(st.hooks), ['SessionStart', 'UserPromptSubmit', 'PreToolUse', 'Notification', 'Stop', 'SessionEnd']);
     const pre = st.hooks.PreToolUse;
@@ -8659,7 +8659,7 @@ test('S-03 réglages : fichier --settings propre à la session partagée, sans r
     assert.ok(!pre.flatMap(g => g.hooks).some(h => /hook claude/.test(h.command)), 'aucun hook rtk');
     // permissions : outils de collaboration + bloc du mode
     const p = a.settings.permissions, rule = require('../lib/sandbox').ruleAbs(DATA);
-    assert.deepEqual(p.allow, ['mcp__csm-memoire__ami', 'mcp__csm-memoire__amis']);
+    assert.deepEqual(p.allow, ['mcp__kalyxo-mem__ami', 'mcp__kalyxo-mem__amis']);
     assert.equal(p.defaultMode, 'default');
     assert.equal(p.disableBypassPermissionsMode, 'disable');
     assert.equal(p.disableAutoMode, 'disable');
@@ -9080,7 +9080,7 @@ test('S-04 hooks d’une session partagée : jeton de l’environnement refusé,
     const say = (tk, event, data = {}) => req('POST', '/api/hook', { csm: S.id, event, data }, asSession(tk)), quiet = { notification_type: 'idle_prompt' };
     const no = await say(ts, 'idle'); assert.equal(no.status, 403, no.text); assert.match(no.body.error, /jeton de hook exigé/); assert.equal((await s04Raw(S.id, 'attention', ts, quiet)).status, 403);
     assert.equal((await say(hk, 'attention', quiet)).status, 200); assert.equal((await s04Raw(S.id, 'attention', hk, quiet)).status, 200);
-    assert.equal((await say(hk, 'guard', { tool_name: 'mcp__csm-memoire__chercher', tool_input: {} })).body.decision, 'deny');
+    assert.equal((await say(hk, 'guard', { tool_name: 'mcp__kalyxo-mem__chercher', tool_input: {} })).body.decision, 'deny');
     assert.equal((await req('POST', '/api/hook', { csm: N.id, event: 'attention', data: quiet }, asSession(hk))).status, 403, 'hook d’une autre session');
     assert.equal((await req('GET', '/api/salons/mine', undefined, asSession(ts))).status, 200); assert.equal((await req('GET', '/api/salons/mine', undefined, asSession(hk))).status, 401); assert.equal((await req('GET', '/api/peers', undefined, asSession(hk))).status, 401);
     // critères 2 et 3 : la conversation ne change que par « start », vers une conversation de ce projet

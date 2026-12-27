@@ -1497,7 +1497,7 @@ test('Chantier 2.3 : exigences, traçabilité, passes de relecture et rétrospec
     'skills/realiser/SKILL.md': [/preuves\/S-nn\/criteres\.md/, /`etape` `story`/],
     'skills/verifier/SKILL.md': [/`etape` `final`/, /\*\*Traçabilité\*\*/],
     'skills/livrer/SKILL.md': [/\*\*Rétrospective\*\*/, /par agent/, /trois au plus/, /`CLAUDE\.md` n'est jamais modifié sans l'accord/],
-    'agents/verificateur.md': [/mcp__csm-memoire__tracabilite/, /\*\*échouerait\*\*/],
+    'agents/verificateur.md': [/mcp__kalyxo-mem__tracabilite/, /\*\*échouerait\*\*/],
     'agents/adversarial.md': [/\*\*Trou de vérification\*\*/, /\*\*Cas limites\*\*/],
   };
   for (const [f, rs] of Object.entries(rules)) for (const r of rs) assert.match(read(f), r, `${f} : ${r}`);
@@ -1520,9 +1520,9 @@ test('Chantier (P1a) : environnement par l\'outil de CSM d\'abord, repli sur les
   const P = path.join(__dirname, '..', 'plugin', 'chantier');
   const read = f => fs.readFileSync(path.join(P, f), 'utf8');
   const c = read('skills/cadrer/SKILL.md'), m = read('skills/methode/SKILL.md');
-  for (const r of [/mcp__csm-memoire__environnement/, /api\.engineering/, /1 attendu/, /plus récent/, /en citant l'outil/, /[Rr]epli/]) assert.match(c, r);
-  assert.ok(c.indexOf('mcp__csm-memoire__environnement') < c.indexOf('commandes de détection'));
-  for (const r of [/outil `environnement`/, /api\.engineering/, /[Rr]epli/, /mcp__csm-memoire__environnement/]) assert.match(m, r);
+  for (const r of [/mcp__kalyxo-mem__environnement/, /api\.engineering/, /1 attendu/, /plus récent/, /en citant l'outil/, /[Rr]epli/]) assert.match(c, r);
+  assert.ok(c.indexOf('mcp__kalyxo-mem__environnement') < c.indexOf('commandes de détection'));
+  for (const r of [/outil `environnement`/, /api\.engineering/, /[Rr]epli/, /mcp__kalyxo-mem__environnement/]) assert.match(m, r);
   for (const t of [c, m]) assert.ok(t.split('\n').length < 140);
 });
 
@@ -1562,10 +1562,10 @@ test('Chantier (P1b) : capacités de l\'outil capacites par phase, confidentiell
   const cap = sec(m, '## Capacités supplémentaires');
   // critère 1 : source = outil capacites, liste vide → rien, plus de « vide en P0 »
   assert.doesNotMatch(m, /vide en P0/);
-  for (const x of [/Source : l'outil `capacites` de Kalyxo/, /mcp__csm-memoire__capacites/, /Liste vide → rien/, /« aucune », limitation notée/]) assert.match(cap, x);
+  for (const x of [/Source : l'outil `capacites` de Kalyxo/, /mcp__kalyxo-mem__capacites/, /Liste vide → rien/, /« aucune », limitation notée/]) assert.match(cap, x);
   // critère 2 : cadrer consulte les knowledge ; realiser / auditer / verifier lancent celles de leur phase
   const c1 = sec(c, '## 1. Chercher l\'existant d\'abord');
-  for (const x of [/mcp__csm-memoire__capacites/, /`phase` `cadrer`/, /`besoin` = texte du besoin \(envoyé en `q`\)/, /`knowledge` applicables et disponibles/]) assert.match(c1, x);
+  for (const x of [/mcp__kalyxo-mem__capacites/, /`phase` `cadrer`/, /`besoin` = texte du besoin \(envoyé en `q`\)/, /`knowledge` applicables et disponibles/]) assert.match(c1, x);
   assert.match(c, /« Capacités : <id> »/);
   assert.match(c, /avec sa source \(`id`/);
   for (const [t, ph] of [[r, 'story'], [a, 'chantier'], [v, 'final']]) {
@@ -1617,9 +1617,9 @@ test('Chantier (P1b corriger) : mémoire sans provenance, capacités confidentie
   const P = path.join(__dirname, '..', 'plugin', 'chantier');
   const read = f => fs.readFileSync(path.join(P, `skills/${f}/SKILL.md`), 'utf8');
   const m = read('methode'), c = read('cadrer'), r = read('realiser'), a = read('auditer');
-  assert.match(c, /mcp__csm-memoire__chercher[^\n]*\*\*sans provenance\*\*[^\n]*rien n'en est recopié dans un document du dépôt/);
+  assert.match(c, /mcp__kalyxo-mem__chercher[^\n]*\*\*sans provenance\*\*[^\n]*rien n'en est recopié dans un document du dépôt/);
   assert.match(c, /limite connue \(Hub de savoir\)/);
-  assert.match(m, /mcp__csm-memoire__chercher[^\n]*sans provenance/);
+  assert.match(m, /mcp__kalyxo-mem__chercher[^\n]*sans provenance/);
   assert.match(c, /`capacites` est aussi interrogé \*\*sans `fichiers` pour chaque phase\*\*[^\n]*confidentielle déclarée, applicable ou non → tout le chantier hors du dépôt/);
   assert.match(m, /\*\*Chantier confidentiel\*\* : dès qu'une capacité confidentielle est déclarée pour l'une des phases/);
   assert.match(r, /preuves\/S-nn\/barriere\.md`, chemins nettoyés : dossier du dépôt[^\n]*`<dépôt>`[^\n]*dossier personnel → `~`/);

@@ -81,7 +81,7 @@ try { fs.chmodSync(TOKEN_FILE, 0o600); } catch { }
 // écrite ni donnée à la page ou aux sessions. Une requête marquée « autre machine » (X-CSM-Remote) sans elle est
 // refusée : une session ne peut pas se faire passer pour une autre machine (saisie directe, lib/peers.js).
 const REMOTE_KEY = process.env.CSM_REMOTE_KEY_TEST || crypto.randomBytes(24).toString('hex'); // variable : tests seulement
-// Jetons donnés aux sessions (hooks, MCP csm-memoire) : un par session (S-06), dérivé d'un secret gardé en mémoire
+// Jetons donnés aux sessions (hooks, MCP kalyxo-mem) : un par session (S-06), dérivé d'un secret gardé en mémoire
 // seulement (jamais écrit), stable pendant la vie du serveur, renouvelé à son redémarrage. Tout ce que Claude exécute
 // (Bash, MCP, scripts d'un dépôt cloné) en hérite : il n'ouvre que les routes des sessions (sessionRoute), toujours
 // au nom de la session à qui il a été donné (X-CSM-From ignoré) ; le jeton complet de l'API n'en fait jamais partie.
@@ -190,7 +190,7 @@ const CSM_TIPS = {
     'Kalyxo : panneau Modifications (Ctrl+Alt+G, ⌃⌥G sur Mac) : diff, historique en graphe, branches, pull request',
     'Kalyxo : « ✨ Proposer un message » écrit le message de commit d\'après le diff',
     'Kalyxo : ⚑ Party mode : fais débattre Claude et Mistral avant de trancher',
-    'Kalyxo : la mémoire de toutes tes sessions se cherche avec l\'outil chercher (csm-memoire)',
+    'Kalyxo : la mémoire de toutes tes sessions se cherche avec l\'outil chercher (kalyxo-mem)',
     'Kalyxo : une session peut en réveiller une autre, même sur ton autre machine (outil reveiller)',
     'Kalyxo : /chantier <besoin> : cadrer, concevoir, découper, réaliser (barrière par story), auditer, corriger, vérifier, livrer, preuves dans docs/chantiers/',
     'Kalyxo : file d\'attente : écris la suite pendant que Claude travaille, elle part à la fin du tour',
@@ -206,7 +206,7 @@ const CSM_TIPS = {
     'Kalyxo: Changes panel (Ctrl+Alt+G, ⌃⌥G on Mac): diff, history graph, branches, pull request',
     'Kalyxo: « ✨ Suggest a message » writes the commit message from the diff',
     'Kalyxo: ⚑ Party mode: let Claude and Mistral debate before you decide',
-    'Kalyxo: search the memory of all your sessions with the chercher tool (csm-memoire)',
+    'Kalyxo: search the memory of all your sessions with the chercher tool (kalyxo-mem)',
     'Kalyxo: a session can wake another one, even on your other machine (reveiller tool)',
     'Kalyxo: /chantier <need>: frame, design, split, build (gate per story), audit, fix, verify, ship — proof in docs/chantiers/',
     'Kalyxo: queue: type what comes next while Claude works, it is sent at the end of the turn',
@@ -479,11 +479,11 @@ function settingsObject(withStatusLine, collab, s, rtk) {
   if (withStatusLine) { const line = withStatusLine === 'relay' ? STATUS_RELAY : STATUS_LINE; o.statusLine = { ...line, command: withHookToken(line.command, hk) }; }
   // claude-mem : coupé pour les sessions de l'app quand la mémoire IA est active (lib/memai)
   o.enabledPlugins = { 'claude-mem@thedotmack': engine === 'claude-mem' && st.memoryAI === false };
-  // outils de recherche de la mémoire IA (MCP csm-memoire, lecture seule) : sans demande d'autorisation à chaque appel
+  // outils de recherche de la mémoire IA (MCP kalyxo-mem, lecture seule) : sans demande d'autorisation à chaque appel
   // et outils des sessions entre elles (voir et réveiller une autre session, lib/peers.js)
   // session partagée avec un contact (3.96) : seulement les outils de collaboration (ni mémoire, ni autres sessions)
-  const allow = collab ? ['mcp__csm-memoire__ami', 'mcp__csm-memoire__amis']
-    : ['mcp__csm-memoire__savoir', ...(st.memoryAI !== false ? ['mcp__csm-memoire__chercher', 'mcp__csm-memoire__details', 'mcp__csm-memoire__chronologie'] : []), ...(st.peerMessages !== false ? ['mcp__csm-memoire__sessions', 'mcp__csm-memoire__reveiller', 'mcp__csm-memoire__ami', 'mcp__csm-memoire__amis'] : [])];
+  const allow = collab ? ['mcp__kalyxo-mem__ami', 'mcp__kalyxo-mem__amis']
+    : ['mcp__kalyxo-mem__savoir', ...(st.memoryAI !== false ? ['mcp__kalyxo-mem__chercher', 'mcp__kalyxo-mem__details', 'mcp__kalyxo-mem__chronologie'] : []), ...(st.peerMessages !== false ? ['mcp__kalyxo-mem__sessions', 'mcp__kalyxo-mem__reveiller', 'mcp__kalyxo-mem__ami', 'mcp__kalyxo-mem__amis'] : [])];
   if (!collab) allow.push(...(ctx.typeAllow?.(s) || [])); // affichage d'une session d'extension
   if (allow.length) o.permissions = { allow };
   // Langue des réponses de Claude (réglage « language » de Claude Code) : par défaut celle de l'app
@@ -1041,7 +1041,7 @@ function soloLaunch(s, { resume, fork }) {
   }
   args.push(...(ctx.remoteArgs?.(s) || [])); // accès depuis l'app Claude (lib/remote.js)
   args.push(...(ctx.typeArgs?.(s) || [])); // type de session d'une extension : consignes (lib/extensions.js)
-  args.push(...(ctx.mcpArgs?.(s) || [])); // recherche dans la mémoire IA (MCP csm-memoire, lib/memai)
+  args.push(...(ctx.mcpArgs?.(s) || [])); // recherche dans la mémoire IA (MCP kalyxo-mem, lib/memai)
   const env = { ...process.env, CSM_ID: s.id, CSM_PORT: String(PORT), CSM_TOKEN: tokenFor(s.id), COLORTERM: 'truecolor' };
   const share = ctx.syncEnabled?.() && ctx.shareDir?.(); // dossier partagé entre machines (lib/sync.js)
   if (share) env.CSM_SHARE = share;
@@ -1650,7 +1650,7 @@ const sessionOfToken = tk => sessionTokens.sessionOf(tk);
 function sessionRoute(method, p) {
   if (method === 'POST' && (p === '/api/hook' || p === '/api/hook/raw')) return 'collab';
   if ((method === 'GET' && p === '/api/salons/mine') || (method === 'POST' && p === '/api/salons/send')) return 'collab'; // salons entre utilisateurs (lib/salons.js)
-  if (method === 'GET' && /^\/api\/memory\/ai\/(search|item|timeline)(\/|$)/.test(p)) return 'own'; // MCP csm-memoire (lib/memai/mcp.js)
+  if (method === 'GET' && /^\/api\/memory\/ai\/(search|item|timeline)(\/|$)/.test(p)) return 'own'; // MCP kalyxo-mem (lib/memai/mcp.js)
   if (method === 'GET' && p === '/api/hub/search') return 'own'; // outil `savoir` (lib/hub)
   if ((method === 'GET' && p === '/api/peers') || (method === 'POST' && (p === '/api/peers/wake' || p === '/api/peers/open'))) return 'own'; // sessions entre elles (lib/peers.js)
   if (method === 'POST' && (p === '/api/vault/from-session' || p === '/api/vault/load-session')) return 'own'; // outils `coffre` (ajout seul) et `coffre_charger` (lib/vault)
