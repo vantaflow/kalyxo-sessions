@@ -14,6 +14,7 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; ve
 
 ### Corrigé
 - Chantiers : un chantier suivi par une session ouverte dans un autre dossier s'affiche aussi, avec cette session.
+- Choix d'un dossier du serveur : le bouton « Choisir ce dossier » n'est plus collé au champ du dessus.
 
 ## [3.147.0] — 2026-12-27
 ### Ajouté

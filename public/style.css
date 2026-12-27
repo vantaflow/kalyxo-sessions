@@ -1492,3 +1492,4 @@ dialog.openAsk { width: min(460px, 92vw); } .openAsk h3 { margin: 0 0 8px; } .op
 #frequent .freqRow small { color: var(--dim); font-size: 11px; }
 #frequent .freqAll { padding: 6px 8px; font-size: 12px; color: var(--dim); }
 body.compact #frequent { display: none; }
+.sfAll > .primary { margin-top: 12px; } /* « Choisir ce dossier » : pas collé au champ au-dessus */
