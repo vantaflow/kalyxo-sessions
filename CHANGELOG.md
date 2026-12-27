@@ -15,6 +15,7 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; ve
 - Résumé à ton retour : après 5 heures d'absence, Kalyxo montre ce qui t'attend, ce qui bloque et ce qui a avancé. Aussi dans la palette, « Résumé des dernières heures ». Il ne consomme rien de ton abonnement.
 - Mise à jour ou redémarrage de Kalyxo : une session reprend ses tâches de fond et ses rappels programmés, qui s'arrêtaient sans prévenir. Actif sur un serveur ; au choix sur un ordinateur : Réglages › Sessions.
 - Usage de Claude, « Par projet » : la part de chaque projet, et environ combien de ta limite de 7 jours il prend. Un budget au choix te prévient à 80 % puis à 100 %. Il n'arrête rien.
+- Aperçu : le bouton « Images » montre la page de ton projet en téléphone et en ordinateur, et signale si elle dépasse de l'écran. Il marche aussi pour un projet qui tourne sur ton serveur, même depuis ton téléphone.
 
 ### Modifié
 - Au repos, Kalyxo lit et écrit beaucoup moins sur le disque : réglages, état et dossiers de conversations ne sont plus relus en boucle.
