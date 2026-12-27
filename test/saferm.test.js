@@ -193,6 +193,6 @@ test('Windows PowerShell 5.1 : PSModulePath de PowerShell 7 jamais transmis, à 
   const { psEnv } = require('../lib/psenv'); assert.deepEqual(psEnv({ PATH: 'x', PSModulePath: 'y', psmodulepath: 'z' }), { PATH: 'x' }); assert.ok(!Object.keys(psEnv()).some(k => /^psmodulepath$/i.test(k)));
   const root = path.join(__dirname, '..'), files = [path.join(root, 'server.js'), ...['lib', 'electron', 'bin'].flatMap(d => fs.readdirSync(path.join(root, d), { recursive: true }).filter(f => f.endsWith('.js')).map(f => path.join(root, d, f)))];
   const calls = files.filter(f => /['"`]powershell(\.exe)?['"`]/.test(fs.readFileSync(f, 'utf8'))).map(f => path.relative(root, f).split(path.sep).join('/')).sort();
-  assert.deepEqual(calls, ['bin/csm.js', 'electron/presence.js', 'lib/erase.js', 'lib/machineid.js', 'lib/party/vibe-setup.js', 'lib/secrets.js', 'lib/sleep.js', 'lib/uninstall.js', 'lib/vault/backend.js', 'lib/windefender.js', 'server.js'], 'nouvel appel à PowerShell : lui passer psEnv, puis l’ajouter ici');
+  assert.deepEqual(calls, ['bin/csm.js', 'electron/presence.js', 'electron/wininstall.js', 'lib/erase.js', 'lib/machineid.js', 'lib/party/vibe-setup.js', 'lib/secrets.js', 'lib/sleep.js', 'lib/uninstall.js', 'lib/vault/backend.js', 'lib/windefender.js', 'server.js'], 'nouvel appel à PowerShell : lui passer psEnv, puis l’ajouter ici');
   for (const f of calls) assert.match(fs.readFileSync(path.join(root, f), 'utf8'), /env: psEnv\(|psEnv\(\{ \.\.\.process\.env/, f);
 });
