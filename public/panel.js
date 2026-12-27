@@ -538,8 +538,9 @@ ${c.h.slice(0, 10)}">
     const frameHtml = '<iframe class="pvFrame" sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-modals" referrerpolicy="no-referrer" data-url="' + esc(previewUrl) + '" src="' + esc(previewUrl) + '"></iframe>';
     const none = '<p class="hint">' + t('Aucun serveur local vu dans cette session. Quand Claude lance l’application (npm run dev, dotnet run…), son adresse (http://localhost:…) apparaît ici. Tu peux aussi en saisir une.') + '</p>';
     // Kalyxo hébergé : « localhost » serait celui de cet appareil, pas du serveur ; des images à la place
-    const far = document.documentElement.hasAttribute('data-serveur'), images = '<p class="hint">' + t('La page tourne sur ton serveur. Appuie sur Images pour la voir.') + '</p>';
-    el.innerHTML = '<div class="pvBar"></div><div class="pvShots"></div>' + (previewUrl ? (far ? images : frameHtml) : none);
+    const far = document.documentElement.dataset.serveur !== undefined, images = '<p class="hint">' + t('La page tourne sur ton serveur. Appuie sur Images pour la voir.') + '</p>';
+    const page = far ? images : frameHtml;
+    el.innerHTML = '<div class="pvBar"></div><div class="pvShots"></div>' + (previewUrl ? page : none);
     renderPreviewBar(el, list);
   }
   // images de la page (lib/shots.js), prises sur la machine où elle tourne
