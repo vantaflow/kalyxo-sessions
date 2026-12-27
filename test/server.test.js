@@ -6891,6 +6891,21 @@ test('collaboration : code court, demande dangereuse retenue puis autorisée, en
     const ok2 = await req('POST', '/api/salons/send', { message: 'le schéma', session: 'front', fichier: 'schema.sql' }, { headers: { 'X-CSM-From': S.id } });
     assert.equal(ok2.status, 200, ok2.text);
     await waitFor(async () => (await B.call('GET', '/api/salons')).body.list[0].incoming?.some(x => x.name === 'schema.sql'), 20000, 'schéma proposé');
+    // lien posé dans le projet vers un fichier d'ailleurs : c'est la vraie cible qui compte, à l'envoi comme à l'enregistrement
+    if (process.platform !== 'win32') {
+      const away = path.join(TMP, 'ailleurs'); fs.mkdirSync(away, { recursive: true }); fs.writeFileSync(path.join(away, 'prive.txt'), 'prive'); fs.writeFileSync(path.join(away, 'profil'), 'intact');
+      fs.symlinkSync(path.join(away, 'prive.txt'), path.join(WORK, 'notes-lien.txt')); fs.symlinkSync(away, path.join(WORK, 'dossier-lien')); fs.linkSync(path.join(away, 'prive.txt'), path.join(WORK, 'notes-dur.txt'));
+      for (const fichier of ['notes-lien.txt', 'dossier-lien/prive.txt', 'notes-dur.txt']) assert.equal((await req('POST', '/api/salons/send', { message: 'voici', session: 'front', fichier }, { headers: { 'X-CSM-From': S.id } })).status, 202, `${fichier} : retenu`);
+      // retenu puis remplacé par un lien avant l'accord : pas envoyé
+      fs.writeFileSync(path.join(WORK, 'id_rsa.txt'), 'x'); assert.equal((await req('POST', '/api/salons/send', { message: 'voici', session: 'front', fichier: 'id_rsa.txt' }, { headers: { 'X-CSM-From': S.id } })).status, 202);
+      const held = (await api('GET', '/api/salons')).list.find(x => x.id === inv.id).review.at(-1); fs.rmSync(path.join(WORK, 'id_rsa.txt')); fs.symlinkSync(path.join(away, 'prive.txt'), path.join(WORK, 'id_rsa.txt'));
+      const late = await req('POST', `/api/salons/${inv.id}/review`, { rid: held.rid, ok: true }); assert.ok(late.status >= 400, late.text); assert.match(late.text, /a changé/);
+      const o3 = (await B.call('GET', '/api/salons')).body.list[0].incoming.find(x => x.name === 'schema.sql');
+      for (const n of ['schema.sql.part', 'schema.sql']) fs.symlinkSync(path.join(away, n === 'schema.sql' ? 'absent' : 'profil'), path.join(dir, n));
+      const g3 = await B.call('POST', `/api/salons/${salonB}/files/${o3.f}`, { ok: true, dir }); assert.equal(g3.status, 200, g3.text);
+      assert.equal(fs.readFileSync(path.join(away, 'profil'), 'utf8'), 'intact', 'aucun fichier d’ailleurs écrasé'); assert.ok(!fs.existsSync(path.join(away, 'absent'))); assert.equal(path.basename(g3.body.path), 'schema (1).sql');
+      assert.equal(fs.readFileSync(g3.body.path, 'utf8'), 'create table t (id int);');
+    }
   } finally {
     c.ws.close();
     await B.stop(); fake.srv.close();

@@ -23,6 +23,7 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; ve
 - Panneau Modifications, GitHub : la raison de chaque test en échec, les propositions à approuver. Une série annulée ne s'affiche plus comme un échec.
 
 ### Corrigé
+- Fichiers échangés avec un contact : Kalyxo vérifie le vrai emplacement du fichier, à l'envoi comme à l'enregistrement. Un raccourci posé dans le projet ne peut plus désigner un fichier d'ailleurs.
 - Tâches de fond de Claude de nouveau reconnues (l'affichage de Claude Code avait changé) : une session qui en a n'est plus mise en veille.
 
 ## [3.146.0] — 2026-12-25
