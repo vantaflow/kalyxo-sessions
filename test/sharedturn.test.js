@@ -29,8 +29,9 @@ test('mémoire : les échanges d’un partage ne sont pas gardés, ceux d’avan
   try {
     const { ctx, emit } = fake(DATA); require('../lib/memory')(ctx); const s = { id: 's', cwd: DATA, claudeSessionId: id }, read = () => fs.readFileSync(path.join(DATA, 'memory', 'sessions', id + '.json'), 'utf8');
     say('demande d’avant'); emit('idle', s); await wait(1700); assert.match(read(), /demande d’avant/);
-    s.shared = s.hookOnly = true; say('propos du contact'); emit('idle', s); say('suite du contact'); emit('exit', s); await wait(500); assert.doesNotMatch(read(), /du contact/);
+    s.shared = s.hookOnly = true; say('propos du contact'); emit('idle', s); say('suite du contact'); emit('exit', s); await wait(500); ctx.sessions.set('s', s); say('fin du contact'); ctx.memory.captureNow(id); assert.doesNotMatch(read(), /du contact/);
     s.shared = s.hookOnly = false; say('demande d’après'); emit('idle', s); await wait(1700); assert.match(read(), /demande d’avant/); assert.match(read(), /demande d’après/); assert.doesNotMatch(read(), /du contact/);
+    const sent = ctx.memory.shared(ctx.memory.get(id)); assert.match(JSON.stringify(sent), /demande d’avant/, 'fiche envoyée aux autres machines'); assert.equal(sent.off, undefined);
     await wait(600);
   } finally { fs.rmSync(DATA, { recursive: true, force: true }); }
 });

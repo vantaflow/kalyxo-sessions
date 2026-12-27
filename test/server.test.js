@@ -8255,8 +8255,9 @@ async function s01Settings() {
 async function s01Files(id) {
   const n = await idle(id), dirs = [...new Set([fs.realpathSync(n.cwd), n.cwd])].map(w => path.join(HOME, '.claude', 'projects', w.replace(/[^a-zA-Z0-9]/g, '-'))).filter(d => fs.existsSync(d));
   const rd = f => JSON.parse(fs.readFileSync(f, 'utf8'));
+  const mine = f => { try { return rd(f).CSM_ID === id; } catch { return false; } }; // vide : faux claude d'un autre test arrêté en pleine écriture
   // dernier claude lancé pour cette session : sa conversation n'est pas forcément celle retenue (partagée : adoptée une fois écrite, S-04)
-  const last = dirs.flatMap(d => fs.readdirSync(d).filter(f => f.endsWith('.env.json')).map(f => path.join(d, f))).filter(f => rd(f).CSM_ID === id).sort((x, y) => fs.statSync(y).mtimeMs - fs.statSync(x).mtimeMs)[0];
+  const last = dirs.flatMap(d => fs.readdirSync(d).filter(f => f.endsWith('.env.json')).map(f => path.join(d, f))).filter(f => mine(f)).sort((x, y) => fs.statSync(y).mtimeMs - fs.statSync(x).mtimeMs)[0];
   const args = rd(last.replace(/env\.json$/, 'args.json')), settingsFile = args[args.indexOf('--settings') + 1];
   return { args, env: rd(last), settingsFile, settings: rd(settingsFile) };
 }
