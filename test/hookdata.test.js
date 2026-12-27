@@ -77,3 +77,26 @@ test('session relancée : rappels à vérifier avant d’être recréés (Claude
   assert.match(message({ tasks: ['suivi'], crons: [cron] }), /surveille\nUn rappel a pu être gardé.*CronList.*ne recrée que ceux qui manquent\.\n\nRelance/);
   assert.doesNotMatch(message({ tasks: ['suivi'], crons: [] }), /CronList/);
 });
+
+test('session coupée en pleine réponse : reprise une fois relancée, même au redémarrage avec la veille ; tour fini, interrompu, partagé ou en boucle : rien', async () => {
+  const fs = require('node:fs'), path = require('node:path'), DATA = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'csm-tour-'));
+  const boot = () => { // un Kalyxo qui démarre avec le même dossier de données
+    const on = {}, said = [], ctx = { DATA, sessions: new Map(), collabOf: s => s.contact, enqueue: (s, t) => said.push(t), getSettings: () => ({ bgResume: true, sleepMinutes: 30 }), persist() { }, broadcast() { }, publicView: s => s, route() { }, json() { }, on: (e, f) => { (on[e] ||= []).push(f); } };
+    require('../lib/bgwork')(ctx); require('../lib/sleep')(ctx);
+    return { ctx, said, fire: (e, s, d) => { for (const f of on[e] || []) f(s, d); }, wait: () => new Promise(r => setTimeout(r, 2700)) };
+  };
+  const add = (k, s) => { k.ctx.sessions.set(s.id, s); return s; };
+  try {
+    let k = boot();
+    for (const id of ['coupee', 'finie', 'stoppee']) k.fire('working', { id, pty: {} });
+    k.fire('working', { id: 'contact', contact: true, pty: {} });
+    k.ctx.bgNote({ id: 'finie' }, undefined); k.ctx.bgTurnEnd({ id: 'stoppee' });
+    k = boot();
+    assert.equal(k.ctx.sleepOnRestore({ id: 'coupee' }), false, 'relancée'); for (const id of ['finie', 'stoppee', 'contact']) assert.equal(k.ctx.sleepOnRestore({ id }), true, id + ' : en veille');
+    const s = add(k, { id: 'coupee', pty: {} }); k.fire('start', s, { source: 'resume' }); await k.wait();
+    assert.equal(k.said.length, 1); assert.match(k.said[0], /coupée avant la fin/); assert.doesNotMatch(k.said[0], /en fond/);
+    // coupée de nouveau à chaque reprise : abandon après trois
+    for (let i = 0; i < 2; i++) { k.fire('working', s); k.fire('start', s, { source: 'resume' }); }
+    k.fire('working', s); assert.equal(k.ctx.bgPending(s), false, 'pas de boucle'); k.ctx.bgTurnEnd(s); k.fire('working', s); assert.equal(k.ctx.bgPending(s), true, 'tour fini : compteur remis à zéro');
+  } finally { fs.rmSync(DATA, { recursive: true, force: true }); }
+});
