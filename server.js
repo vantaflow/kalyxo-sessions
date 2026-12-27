@@ -587,6 +587,8 @@ function collabEnv(s) {
   if (ctx.getSettings?.().classicTerminal !== false) env.CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN = '1';
   env.CLAUDE_CODE_DISABLE_REFUSAL_FALLBACK = '1';
   const own = sandbox.sessionTmpDir({ id: s.id }); if (own) env.CLAUDE_CODE_TMPDIR = own;
+  // un accès dans les réglages git de l'utilisateur : ils restent fermés, git tourne sans eux
+  if (own && !sandbox.gitConfigs({ home: os.homedir(), data: DATA, share: ctx.shareDir?.() || '', configDir: configDirEnv(), cwd: s.cwd }).safe) env.GIT_CONFIG_GLOBAL = '/dev/null';
   return env;
 }
 const configDirEnv = () => (path.isAbsolute(process.env.CLAUDE_CONFIG_DIR || '') ? process.env.CLAUDE_CONFIG_DIR : '');
@@ -594,7 +596,7 @@ const configDirEnv = () => (path.isAbsolute(process.env.CLAUDE_CONFIG_DIR || '')
 const collabTooWide = s => sandbox.projectTooWide({ home: os.homedir(), data: DATA, share: ctx.shareDir?.() || '', cwd: s.cwd, configDir: configDirEnv() });
 function collabSettings(s, env, mode) {
   const gitCommonDir = s.collabGit?.cwd === s.cwd ? s.collabGit.dir : undefined;
-  return sandbox.sharedSettings(mode, { home: os.homedir(), data: DATA, share: ctx.shareDir?.() || '', cwd: s.cwd, gitCommonDir, pathStr: env.PATH ?? env.Path ?? '', env, tmpDirs: [UPLOADS, ENGINES], uid: process.getuid?.(), tmpBase: os.tmpdir(), cacheRoot: path.dirname(sandbox.sessionCacheDir({ id: s.id, tmpBase: os.tmpdir() })) });
+  return sandbox.sharedSettings(mode, { home: os.homedir(), data: DATA, share: ctx.shareDir?.() || '', cwd: s.cwd, gitCommonDir, pathStr: env.PATH ?? env.Path ?? '', env, tmpDirs: [UPLOADS, ENGINES], ownTmp: env.CLAUDE_CODE_TMPDIR || '', tmpBase: os.tmpdir(), cacheRoot: path.dirname(sandbox.sessionCacheDir({ id: s.id, tmpBase: os.tmpdir() })) });
 }
 // fichier de réglages d'une session partagée ; null si le calcul échoue (jamais de repli sans isolation)
 function collabSettingsFile(s, mode) {
@@ -2199,7 +2201,11 @@ setInterval(() => {
 // chemin (synchro) sont repérées en comparant la liste toutes les minutes.
 on('removed', s => { nameSeen.delete(s.id); scanned.delete(s.id); restarting.delete(s.id); if (s.claudeSessionId) transcriptCache.delete(s.claudeSessionId); });
 // session supprimée : caches d'outils de sa version partagée (lib/sandbox.js sessionCacheDir) supprimés
-on('removed', s => { try { for (const d of [path.dirname(sandbox.sessionCacheDir({ id: s.id, tmpBase: os.tmpdir() })), sandbox.sessionTmpDir({ id: s.id })]) if (d) fs.rmSync(d, { recursive: true, force: true }); } catch { } });
+on('removed', s => {
+  let dirs = [];
+  try { dirs = [path.dirname(sandbox.sessionCacheDir({ id: s.id, tmpBase: os.tmpdir() })), sandbox.sessionTmpDir({ id: s.id })].filter(Boolean); } catch { /* id d'un ancien format */ }
+  for (const d of dirs) try { fs.rmSync(d, { recursive: true, force: true }); } catch (e) { console.error('[Kalyxo] dossier de la session partagée :', e.message); }
+});
 {
   let known = new Map();
   setInterval(() => {

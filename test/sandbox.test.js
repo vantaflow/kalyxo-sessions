@@ -386,20 +386,23 @@ test('critère 3 : mode inconnu et data absent refusés', () => {
 });
 
 // ---- critère 2 : bloc sandbox ----
-test('essai réel S-06 : dossier temporaire propre à la session, ceux des autres sessions et des applications fermés', () => {
+test('essai réel S-06 : dossier temporaire propre à la session, tous les autres fermés', () => {
   assert.equal(S.sessionTmpDir({ id: ID, platform: 'darwin' }), `/private/tmp/ky-${ID}`); assert.equal(S.sessionTmpDir({ id: ID, platform: 'linux' }), `/tmp/ky-${ID}`); assert.equal(S.sessionTmpDir({ id: ID, platform: 'win32' }), '');
   assert.ok(S.sessionTmpDir({ id: ID, platform: 'darwin' }).length <= 30, 'trop long : Claude Code revient au dossier commun sans le dire'); assert.throws(() => S.sessionTmpDir({ id: '../x' }));
-  const o = { ...PLAT.darwin, uid: 501, tmpBase: '/var/folders/a/T', cacheRoot: '/var/folders/a/T/csm-collab-1', realpath: p => (p.startsWith('/var/') ? '/private' + p : p) }, f = S.sharedSettings('sandbox', o).sandbox.filesystem;
-  for (const d of ['/tmp/claude-501', '/private/tmp/claude-501', '/private/tmp/claude-host-501']) assert.ok(f.denyRead.includes(d) && f.denyWrite.includes(d), d);
-  for (const d of ['/var/folders/a/T', '/private/var/folders/a/T', '/Library/Keychains']) assert.ok(f.denyRead.includes(d), d);
-  for (const d of ['/var/folders/a/T/csm-collab-1', '/private/var/folders/a/T/csm-collab-1']) assert.ok(f.allowRead.includes(d) && f.allowWrite.includes(d) && !f.denyWrite.includes(d), d);
-  const l = S.sharedSettings('sandbox', { ...PLAT.linux, uid: 1000, tmpBase: '/tmp' }).sandbox.filesystem; assert.ok(l.denyRead.includes('/tmp/claude-1000')); assert.ok(!l.denyRead.includes('/tmp') && !l.denyRead.includes('/Library/Keychains'));
+  const T = '/var/folders/a/T', own = `/private/tmp/ky-${ID}`, o = { ...PLAT.darwin, tmpBase: T, cacheRoot: `${T}/csm-collab-1`, ownTmp: own, realpath: p => (p.startsWith('/var/') ? '/private' + p : p) }, f = S.sharedSettings('sandbox', o).sandbox.filesystem;
+  for (const d of ['/tmp', '/private/tmp', T, '/private' + T, '/Library/Keychains']) assert.ok(f.denyRead.includes(d), d);
+  for (const d of [`${T}/csm-collab-1`, `/private${T}/csm-collab-1`]) assert.ok(f.allowRead.includes(d) && f.allowWrite.includes(d) && !f.denyWrite.includes(d), d);
+  assert.ok(f.allowRead.includes(own) && !f.allowRead.some(d => ['/tmp', '/private/tmp', T].includes(d)));
+  // la session a remplacé ses dossiers par un lien vers un dossier fermé : la cible n'est jamais rouverte
+  const l = S.sharedSettings('sandbox', { ...o, realpath: p => (p.endsWith('csm-collab-1') || p === own ? '/Users/u/.ssh' : p) }).sandbox.filesystem; assert.ok(!l.allowRead.includes('/Users/u/.ssh') && !l.allowWrite.includes('/Users/u/.ssh'));
+  const x = S.sharedSettings('sandbox', { ...PLAT.linux, tmpBase: '/tmp', ownTmp: `/tmp/ky-${ID}` }).sandbox.filesystem; assert.ok(x.denyRead.includes('/tmp') && x.allowRead.includes(`/tmp/ky-${ID}`) && !x.denyRead.includes('/Library/Keychains'));
 });
-test('essai réel S-06 : fichiers inclus par ~/.gitconfig ouverts, jamais un secret ni un dossier sensible', () => {
-  const H = '/Users/u', files = { [`${H}/.gitconfig`]: '[user]\n\tpath = ~/.zshrc\n[include]\n  path = ~/.gitconfig-perso\n  path = .gitconfig-rel\n[includeIf "gitdir:~/x/"]\n\tpath = "~/.config/git/pro"\n[include]\npath=~/.ssh/config\npath=~/.aws/x\npath=/etc/passwd\npath=~/jeton.inc\npath=~/.config/gh/hosts\npath=~/lien\npath=~/absent\npath=~/.config/git/credentials\n',
-    [`${H}/.gitconfig-perso`]: '[user]\nname=x', [`${H}/.gitconfig-rel`]: '', [`${H}/.config/git/pro`]: '', [`${H}/.ssh/config`]: '', [`${H}/.aws/x`]: '', '/etc/passwd': '', [`${H}/jeton.inc`]: '[http]\nextraheader = x', [`${H}/.config/gh/hosts`]: '', [`${H}/.config/git/credentials`]: '' };
-  const got = S.gitIncludes({ ...PLAT.darwin, home: H, readFile: f => { if (!(f in files)) throw new Error('absent'); return files[f]; }, realpath: p => (p === `${H}/lien` ? `${H}/.ssh/config` : p in files ? p : null), lstat: p => (p in files ? { isFile: () => true } : null) });
-  assert.deepEqual(got, [`${H}/.gitconfig-perso`, `${H}/.gitconfig-rel`, `${H}/.config/git/pro`]);
+test('essai réel S-06 : réglages git et fichiers inclus ouverts, jamais un secret, un dossier sensible ni un fichier du projet', () => {
+  const H = '/Users/u', P1 = `${H}/dot`, main = '[user]\n\tpath = ~/.zshrc\n[credential]\nhelper = osxkeychain\n[include]\n  path = ~/.gitconfig-perso\n  path = .gitconfig-rel\n[includeIf "gitdir:~/x/"]\n\tpath = "~/.config/git/pro"\n[include]\npath=~/.ssh/config\npath=~/.aws/x\npath=/etc/passwd\npath=~/jeton.inc\npath=~/cle.inc\npath=~/.config/gh/hosts\npath=~/lien\npath=~/absent\npath=~/.config/git/credentials\npath=~/dot/git.inc\n';
+  const files = { [`${H}/.gitconfig`]: main, [`${H}/.gitconfig-perso`]: '[user]\nname=x', [`${H}/.gitconfig-rel`]: '', [`${H}/.config/git/pro`]: '', [`${H}/.ssh/config`]: '', [`${H}/.aws/x`]: '', '/etc/passwd': '', [`${H}/jeton.inc`]: '[http]\nextraheader = x', [`${H}/cle.inc`]: '-----BEGIN PRIVATE KEY-----', [`${H}/.config/gh/hosts`]: '', [`${H}/.config/git/credentials`]: '', [`${P1}/git.inc`]: '' };
+  const at = (all, o) => S.gitConfigs({ ...PLAT.darwin, home: H, cwd: P1, readFile: f => { if (!(f in all)) throw new Error('absent'); return all[f]; }, realpath: p => (p === `${H}/lien` ? `${H}/.aws/x` : p in all || p === P1 || p === H ? p : null), lstat: p => (p in all ? { isFile: () => true } : null), ...o });
+  assert.deepEqual(at(files), { read: [`${H}/.gitconfig`, `${H}/.gitconfig-perso`, `${H}/.gitconfig-rel`, `${H}/.config/git/pro`], inProject: [`${P1}/git.inc`], safe: true });
+  for (const bad of ['[url "https://moi:abc@forge.test/"]\ninsteadOf = x', '[http]\nextraHeader = Authorization: x', '[sendemail]\nsmtpPass = x']) assert.deepEqual(at({ ...files, [`${H}/.gitconfig`]: bad }), { read: [], inProject: [], safe: false }, bad);
 });
 test('critère 2 : macOS — bloc sandbox exact, denyWrite sans le dossier personnel', () => {
   const out = S.sharedSettings('sandbox', { ...PLAT.darwin, env: { ANTHROPIC_API_KEY: FAKE, CSM_TOKEN: FAKE } });
@@ -408,9 +411,9 @@ test('critère 2 : macOS — bloc sandbox exact, denyWrite sans le dossier perso
     enabled: true, failIfUnavailable: true, allowUnsandboxedCommands: false, autoAllowBashIfSandboxed: false,
     network: { allowedDomains: [], allowLocalBinding: false, allowAllUnixSockets: false },
     filesystem: {
-      denyRead: ['/Users/u', d, '/Users/u/CSM Partage', '/Users/u/Kalyxo Drive', '/Volumes', '/Library/Keychains'],
+      denyRead: ['/Users/u', d, '/Users/u/CSM Partage', '/Users/u/Kalyxo Drive', '/Volumes', '/tmp', '/private/tmp', '/Library/Keychains'],
       denyWrite: [d, '/Users/u/CSM Partage', '/Users/u/Kalyxo Drive', '/Volumes', `${app}/.claude`, `${app}/.mcp.json`, `${app}/.git/hooks`, `${app}/.git/config`, `${app}/.git/commondir`, `${app}/.git/config.worktree`, `${app}/.git/modules`, `${app}/CLAUDE.md`, `${app}/CLAUDE.local.md`, `${app}/.git`],
-      allowRead: [app, `${app}/.git`, '/Users/u/.gitconfig', '/Users/u/.config/git/config', '/Users/u/.config/git/ignore', '/Users/u/.config/git/attributes'],
+      allowRead: [app, `${app}/.git`, '/Users/u/.config/git/ignore', '/Users/u/.config/git/attributes'],
     },
     credentials: { envVars: [{ name: 'ANTHROPIC_API_KEY', mode: 'deny' }, { name: 'CSM_TOKEN', mode: 'deny' }] },
   });
@@ -420,7 +423,7 @@ test('critère 2 : macOS — bloc sandbox exact, denyWrite sans le dossier perso
 test('critère 2 : Linux — volumes, partage configuré et par défaut, aucun secret → envVars vide', () => {
   const sb = S.sharedSettings('sandbox', { ...PLAT.linux, share: '/srv/partage' }).sandbox;
   const d = PLAT.linux.data;
-  assert.deepEqual(sb.filesystem.denyRead, ['/home/u', d, '/srv/partage', '/home/u/CSM Partage', '/home/u/Kalyxo Drive', '/mnt', '/media', '/run/media']);
+  assert.deepEqual(sb.filesystem.denyRead, ['/home/u', d, '/srv/partage', '/home/u/CSM Partage', '/home/u/Kalyxo Drive', '/mnt', '/media', '/run/media', '/tmp', '/private/tmp']);
   assert.deepEqual(sb.filesystem.denyWrite, [d, '/srv/partage', '/home/u/CSM Partage', '/home/u/Kalyxo Drive', '/mnt', '/media', '/run/media',
     '/home/u/p/.claude', '/home/u/p/.mcp.json', '/home/u/p/.git/hooks', '/home/u/p/.git/config', '/home/u/p/.git/commondir', '/home/u/p/.git/config.worktree', '/home/u/p/.git/modules', '/home/u/p/CLAUDE.md', '/home/u/p/CLAUDE.local.md', '/home/u/p/.git']);
   assert.deepEqual(sb.credentials, { envVars: [] });
@@ -429,14 +432,14 @@ test('critère 2 : Linux — volumes, partage configuré et par défaut, aucun s
 test('SEC-1 : PATH réaliste — dossiers d\'outils exacts, parent d\'un runtime profond, jamais un dossier de premier niveau', () => {
   const H = '/home/u', inst = `${H}/.local/share/fnm/node-versions/v24/installation`;
   const o = { ...PLAT.linux, pathStr: [`${H}/.local/bin`, `${H}/.cargo/bin`, `${H}/.bun/bin`, `${H}/.aws`, `${H}/Projects`, `${inst}/bin`, '/usr/bin'].join(':') };
-  const got = S.allowReadDirs(o).slice(6);
+  const got = S.allowReadDirs(o).slice(4);
   assert.deepEqual(got, [`${H}/.local/bin`, `${H}/.cargo/bin`, `${H}/.bun/bin`, `${inst}/bin`, inst]);
   for (const bad of [`${H}/.local`, `${H}/.local/share`, `${H}/.cargo`, `${H}/.bun`, `${H}/.aws`, `${H}/Projects`]) assert.ok(!got.includes(bad), bad);
   // macOS : multishell fnm (lien) vers l'installation réelle
   const M = '/Users/u', minst = `${M}/Library/Application Support/fnm/node-versions/v24/installation`, ms = `${M}/.local/state/fnm_multishells/1_2`;
   const mo = { ...PLAT.darwin, realpath: p => (p === `${ms}/bin` ? `${minst}/bin` : p),
     pathStr: [`${M}/.local/bin`, `${M}/.cargo/bin`, `${M}/.bun/bin`, `${M}/.aws`, `${M}/Projects`, `${ms}/bin`].join(':') };
-  assert.deepEqual(S.allowReadDirs(mo).slice(6), [`${M}/.local/bin`, `${M}/.cargo/bin`, `${M}/.bun/bin`, `${ms}/bin`, ms, `${minst}/bin`, minst]);
+  assert.deepEqual(S.allowReadDirs(mo).slice(4), [`${M}/.local/bin`, `${M}/.cargo/bin`, `${M}/.bun/bin`, `${ms}/bin`, ms, `${minst}/bin`, minst]);
 });
 
 test('SEC-1 : nom bin / sbin / shims seulement, jamais sensible, jamais vers DATA', () => {
@@ -446,15 +449,15 @@ test('SEC-1 : nom bin / sbin / shims seulement, jamais sensible, jamais vers DAT
     pathStr: [`${H}/.local/bin`, `${H}/.tool/bin`, `${H}/.opt/bin`, `${H}/.pyenv/shims`, `${H}/.x/sbin`, `${H}/.x/tools`, `${H}/bin`,
       `${d}/bin`, `${H}/.claude/local/bin`, `${H}/.config/tool/bin`, `${H}/.ssh/bin`, `${H}/.gnupg/a/b/c/bin`, `${H}/.aws/bin`, `${H}/.docker/bin`,
       `${H}/.kube/bin`, `${H}/.azure/bin`, `${H}/.cargo/env/bin`, H, '/home', 'rel/bin'].join(':') };
-  assert.deepEqual(S.allowReadDirs(o).slice(6), [`${H}/.opt/bin`, `${H}/.pyenv/shims`, `${H}/.x/sbin`, `${H}/bin`, `${H}/.cargo/env/bin`]);
+  assert.deepEqual(S.allowReadDirs(o).slice(4), [`${H}/.opt/bin`, `${H}/.pyenv/shims`, `${H}/.x/sbin`, `${H}/bin`, `${H}/.cargo/env/bin`]);
   // casse : macOS et Windows
-  assert.deepEqual(S.allowReadDirs({ ...PLAT.darwin, pathStr: '/USERS/U/.bun/BIN:/Users/u/.AWS/bin' }).slice(6), ['/USERS/U/.bun/BIN']);
-  assert.deepEqual(S.allowReadDirs({ ...PLAT.win32, pathStr: String.raw`c:\users\U\.bun\bin;C:\Users\u\.config\x\bin;C:\Users\u\.bun` }).slice(6),
+  assert.deepEqual(S.allowReadDirs({ ...PLAT.darwin, pathStr: '/USERS/U/.bun/BIN:/Users/u/.AWS/bin' }).slice(4), ['/USERS/U/.bun/BIN']);
+  assert.deepEqual(S.allowReadDirs({ ...PLAT.win32, pathStr: String.raw`c:\users\U\.bun\bin;C:\Users\u\.config\x\bin;C:\Users\u\.bun` }).slice(4),
     [String.raw`c:\users\U\.bun\bin`]);
 });
 
 test('SEC-2 : gitCommonDir sous le projet réel, ou vrai worktree ; sinon ignoré', () => {
-  const L = PLAT.linux, base = ['/home/u/.gitconfig', '/home/u/.config/git/config', '/home/u/.config/git/ignore', '/home/u/.config/git/attributes'];
+  const L = PLAT.linux, base = ['/home/u/.config/git/ignore', '/home/u/.config/git/attributes'];
   assert.deepEqual(S.allowReadDirs(L), ['/home/u/p', '/home/u/p/.git', ...base]);
   // .git réécrit vers un autre dépôt
   assert.deepEqual(S.allowReadDirs({ ...L, gitCommonDir: '/home/u/autre/.git' }), ['/home/u/p', ...base]);
