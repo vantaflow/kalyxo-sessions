@@ -741,7 +741,7 @@ function lastTurnInterrupted(id) {
 }
 function watchInterrupt(s) {
   for (const ms of [700, 2000, 4500]) setTimeout(() => { // 4,5 s : disque lent ou machine chargée
-    if ((s.status === 'working' || s.status === 'attention') && lastTurnInterrupted(s.claudeSessionId)) setStatus(s, 'idle', 'interrompu');
+    if ((s.status === 'working' || s.status === 'attention') && lastTurnInterrupted(s.claudeSessionId)) { setStatus(s, 'idle', 'interrompu'); ctx.bgTurnEnd?.(s); }
   }, ms);
 }
 
@@ -1344,7 +1344,7 @@ async function restoreOne(s, netState) {
   const there = await ctx.runningElsewhere?.(s).catch(() => '');
   if (!sessions.has(s.id) || s.pty || s.sleeping) return;
   if (there) {
-    s.wantRun = false; s.liveOn = there; persist();
+    s.wantRun = false; s.liveOn = there; persist(); ctx.bgForget?.(s); // le travail continue là-bas
     appendOut(s, `\x1b[90m[Kalyxo] Ouverte sur ${there} : pas relancée ici. « Reprendre » pour continuer sur cette machine.\x1b[0m\r\n`);
     broadcast({ t: 'session', s: publicView(s) });
     return;
@@ -1844,6 +1844,7 @@ const server = http.createServer(async (req, res) => {
       // pas une question. La session reste prête ; seules les vraies demandes (autorisation…) la font attendre.
       else if (event === 'attention' && (data?.notification_type === 'idle_prompt' || /waiting for your input/i.test(data?.message || ''))) {
         if (s.status === 'attention' || s.status === 'working') setStatus(s, 'idle', 'terminé');
+        ctx.bgTurnEnd?.(s);
       }
       else if (event === 'attention') setStatus(s, 'attention', (data && data.message) || 'attend une réponse');
       else if (event === 'idle') {
