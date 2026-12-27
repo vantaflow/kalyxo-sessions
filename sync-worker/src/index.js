@@ -44,7 +44,6 @@
 // 5000 lignes ; place par espace et au total selon le stockage (LIMITS, sous ses limites gratuites).
 // Le rev est attribué dans SQL : D1 sérialise les écritures, deux push simultanés n'ont jamais le même rev.
 
-import { actionRoutes } from './owner-entry.js';
 import LOADER from '../web/loader.html';
 import REMOTE_CRYPTO from '../web/remote-crypto.txt';
 import { store, storeKind, blobHandler } from './store.js';
@@ -52,7 +51,7 @@ import { ipOf, jsonBody, count, room, NO_ROOM, spaceMax, totalMax, spaceLimit, E
 import { readBody } from './read-body.js';
 import { salonRoutes } from './salon.js';
 import { approveReady, news } from './approve.js';
-import { isOwnerSpace } from './owner-entry.js';
+import { actionRoutes, isOwnerSpace } from './owner-entry.js';
 import { gate, wipeRoutes, wipeDone, wipeAnswer, wipeReport, adminRoutes, accountRoutes, audit, alert, blockedStop, eachSalon, ownerAlone, OWNER_KEEPS } from './security.js';
 import { whoIs, devOf, deviceKeyRoute, browserSession, cutSockets } from './devices.js';
 import { ACCOUNT_PAGE, framesOf } from './account-page.js';

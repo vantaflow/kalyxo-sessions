@@ -151,7 +151,9 @@ async function renewRescue({ env, to, log, alert }) {
 // fixe ; de la session, seulement ces quelques mots, courts, sans adresse web, présentés comme écrits par elle
 // POST /account/action/check { id, code } → { ok }         une seule fois
 const ACTION_ID = /^[0-9a-f]{32}$/, ACTIONS_PER_HOUR = 60, ACTIONS_PER_DAY = 200; // borne contre une session qui enverrait des mails en boucle, pas une limite d'usage
-const words = (v, max) => plain(v).replace(/\S*(?::\/ ?\/|www\.|\w\.\w{2,}\/)\S*(?: \/\S*)?/gi, '[adresse retirée]').replace(/\s+/g, ' ').trim().slice(0, max);
+// mot par mot : une adresse web (http://…, www.…, site.fr/…) est retirée
+const isLink = w => w.includes('://') || w.toLowerCase().includes('www.') || (w.includes('/') && w.split('/')[0].includes('.'));
+const words = (v, max) => plain(String(v ?? '').slice(0, 2000).split(/\s+/).map(w => (isLink(w) ? '[adresse retirée]' : w)).join(' ')).trim().slice(0, max);
 const ASKS_NOTHING = { bypassPermissions: 'Elle travaillera sans te demander d’autorisation.', auto: 'Elle travaillera en mode automatique.' };
 function actionText(b) {
   const from = words(b?.session, 60), name = words(b?.name, 60), folder = words(b?.folder, 80), start = words(b?.start, 120);
