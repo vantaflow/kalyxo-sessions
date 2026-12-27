@@ -17,6 +17,7 @@
     yes.onclick = () => { dlg.close(); answer(q.id, true).catch(() => { }); };
     row.append(no, yes);
     dlg.append(el('h3', t('Ouvrir une nouvelle session ?')), el('p', `« ${q.by} » ${t('demande à ouvrir la session')} « ${q.name} ».`), el('p', `${t('Dossier')} : ${q.cwd}${where}`));
+    if (q.type) dlg.append(el('p', `${t('Type')} : ${q.type}`));
     if (q.mode === 'bypassPermissions') dlg.append(el('p', '⚠ ' + t('Elle travaillera sans te demander d’autorisation.'), 'err'));
     dlg.append(el('small', t('Son premier message, écrit par la session :'), 'hint'), el('blockquote', q.start), row);
     document.body.append(dlg); dlg.showModal(); no.focus(); // « Refuser » par défaut

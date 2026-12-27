@@ -21,7 +21,7 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; ve
 - Azure DevOps : bouton « Anomalies » dans le panneau Modifications. Tu vois tes anomalies ouvertes, et « Résoudre » lance une session qui corrige dans une branche à part. Rien n'est envoyé ni changé dans la fiche sans toi. Il faut un jeton (PAT) dans le coffre.
 - Kalyxo sur un serveur : ajouté à l'écran d'accueil du téléphone (Partager › Sur l'écran d'accueil), Kalyxo s'ouvre comme une application, sans barre d'adresse. « Mes fichiers » aussi.
 - Chantiers : une idée en deux lignes suffit. Claude écrit le cahier des charges, la liste des fonctions et les écrans, puis s'en sert pour développer. Tu peux les lire et les faire changer depuis l'écran, et demander à les voir avant le développement.
-- Une session peut en ouvrir une autre quand tu le lui demandes, sur la même machine ou d'un ordinateur à l'autre. Sur un ordinateur, Kalyxo te pose la question à l'écran. Sur un serveur, tu reçois un code par mail. Pour l'interdire : Réglages › Sessions › Avancé.
+- Une session peut en ouvrir une autre quand tu le lui demandes, sur la même machine ou d'un ordinateur à l'autre. Tu peux choisir son type, par exemple « Revue de PR ». Sur un ordinateur, Kalyxo te pose la question à l'écran. Sur un serveur, tu reçois un code par mail. Pour l'interdire : Réglages › Sessions › Avancé.
 
 ### Modifié
 - Le partage d'une session est refusé là où ce bac à sable n'existe pas : sous Windows, ou sous Linux sans bubblewrap et socat. Les partages en place y sont retirés, tes sessions restent.

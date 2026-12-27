@@ -6528,8 +6528,11 @@ test('ouvrir une session depuis une autre, sur un ordinateur : question à l’�
     assert.equal((await req('POST', '/api/peers/open/answer', { id: q.id, ok: true }, h)).status, 401, 'la session ne répond pas à sa place'); assert.equal((await req('GET', '/api/peers/open/asked', undefined, h)).status, 401); assert.equal((await api('GET', '/api/sessions')).length, n0);
     assert.deepEqual(await api('POST', '/api/peers/open/answer', { id: q.id, ok: false }), { opened: false }); assert.equal((await req('POST', '/api/peers/open/answer', { id: q.id, ok: true })).status, 409, 'une seule réponse');
     await open({ code: '123456' }); const [q2] = await api('GET', '/api/peers/open/asked'); const y = await api('POST', '/api/peers/open/answer', { id: q2.id, ok: true }); assert.equal(y.opened, true); made.push(y.id); assert.equal((await idle(y.id)).name, 'Ecran'); assert.deepEqual(await api('GET', '/api/peers/open/asked'), []);
+    // type de session d'une extension, par son nom ; inconnu : la liste, et rien n'est demandé à l'utilisateur
+    await api('POST', '/api/extensions', { content: JSON.stringify({ csm: 1, id: 'types-ouverture', sessionTypes: [{ id: 'revue', name: 'Revue de PR', instructions: 'relis' }] }) }); const no = await open({ type: 'Revue de quoi' }); assert.equal(no.status, 400); assert.match(no.text, /Types disponibles : .*Revue de PR/); assert.deepEqual(await api('GET', '/api/peers/open/asked'), []);
+    await open({ type: 'revue de pr' }); const [q3] = await api('GET', '/api/peers/open/asked'); assert.equal(q3.type, 'Revue de PR'); const v = await api('POST', '/api/peers/open/answer', { id: q3.id, ok: true }); made.push(v.id); assert.equal((await session(v.id)).typeInfo?.name, 'Revue de PR');
     await api('PUT', '/api/settings', { peerOpenAsk: false }); const d = await open(); assert.ok(d.body.id, d.text); made.push(d.body.id);
-  } finally { c.ws.close(); await api('PUT', '/api/settings', { peerOpenAsk: true }); for (const id of [A.id, ...made]) await api('DELETE', `/api/sessions/${id}`).catch(() => { }); }
+  } finally { c.ws.close(); await req('DELETE', '/api/extensions/types-ouverture'); await api('PUT', '/api/settings', { peerOpenAsk: true }); for (const id of [A.id, ...made]) await api('DELETE', `/api/sessions/${id}`).catch(() => { }); }
 });
 
 test('ouvrir une session depuis une autre, sur le serveur : code par mail à chaque fois, lié à la demande ; dossier permis ; sans limite de nombre', { timeout: 120000 }, async () => {
