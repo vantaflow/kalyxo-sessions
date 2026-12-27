@@ -69,7 +69,7 @@
 
   // par projet : part de la consommation, part estimée de la limite de 7 jours, budget au choix (lib/budget.js)
   function projectRow(p) {
-    const li = el('li', p.used >= 100 ? 'over' : p.used >= 80 ? 'near' : ''), bar = el('div', 'dbBar'), fill = el('span'), pick = el('select');
+    const near = p.used >= 80 ? 'near' : '', li = el('li', p.used >= 100 ? 'over' : near), bar = el('div', 'dbBar'), fill = el('span'), pick = el('select');
     li.title = p.dir; fill.style.width = `${Math.min(100, p.limit && p.used !== null ? p.used : p.share)}%`; bar.append(fill);
     pick.setAttribute('aria-label', `${t('Budget')} ${p.name}`);
     for (const n of new Set([0, 10, 20, 30, 50, 75, p.limit])) pick.append(new Option(n ? `${t('Budget')} ${n} %` : t('Sans budget'), n, false, n === p.limit));
