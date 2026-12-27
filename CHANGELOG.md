@@ -3,6 +3,8 @@
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; versions [SemVer](https://semver.org/lang/fr/).
 
 ## [Non publié]
+### Corrigé
+- Site, page Guide : les liens vers les fichiers du projet s'ouvrent de nouveau, et deux images s'affichent.
 
 ## [3.148.0] — 2026-12-27
 ### Ajouté

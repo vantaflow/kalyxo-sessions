@@ -31,6 +31,16 @@ function replaceLinks(s, fn) {
   return out + s.slice(from);
 }
 
+// Chemins du README, relatifs au dépôt : une image est servie par le site, tout autre fichier se lit sur GitHub (sinon 404).
+const REPO_URL = 'https://github.com/vantaflow/kalyxo-sessions';
+function siteUrl(u) {
+  if (/^(https?:|mailto:|#)/.test(u)) return u;
+  if (u.startsWith('docs/img/')) return u.slice('docs/'.length);
+  const file = u.split('#')[0], dir = fs.statSync(path.join(ROOT, file)).isDirectory(); // chemin faux : la construction s'arrête
+  return `${REPO_URL}/${dir ? 'tree' : 'blob'}/main/${u}`;
+}
+const image = (src, alt, width = '') => `<p><img class="shot" src="${siteUrl(src)}" alt="${esc(alt)}"${width ? ` width="${width}"` : ''} loading="lazy"></p>`;
+
 // Mise en forme en ligne : code, gras, italique, liens ; les balises <kbd> du README sont conservées.
 function inline(s) {
   const codes = [];
@@ -39,6 +49,7 @@ function inline(s) {
   s = s.replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/(^|[\s(])\*([^*]+)\*/g, '$1<i>$2</i>');
   s = replaceLinks(s, (t, u) => {
     if (u.startsWith('#')) u = '#' + u.slice(1).replace(/^(\d+)-/, 'g$1-'); // ancres du README → ancres du guide
+    u = siteUrl(u);
     const ext = /^https?:/.test(u) && !u.includes('vantaflow.github.io');
     return `<a href="${u}"${ext ? ' target="_blank" rel="noopener"' : ''}>${t}</a>`;
   });
@@ -105,6 +116,8 @@ for (let i = 0; i < lines.length; i++) {
     i--;
     out.push(`<${ordered ? 'ol' : 'ul'}>${items.map(x => `<li>${inline(x)}</li>`).join('')}</${ordered ? 'ol' : 'ul'}>`);
   } else if (l.startsWith('> ')) out.push(`<p class="note">${inline(l.slice(2))}</p>`);
+  else if ((m = l.match(/^!\[([^\]]*)\]\(([^)]+)\)$/))) out.push(image(m[2], m[1]));
+  else if ((m = l.match(/^\s*<img src="([^"]+)" width="(\d+)" alt="([^"]*)">$/))) out.push(image(m[1], m[3], m[2]));
   else out.push(`<p>${inline(l)}</p>`);
 }
 closeFold();
@@ -190,6 +203,7 @@ header { position: sticky; top: 0; z-index: 10; background: color-mix(in srgb, v
 header .in { max-width: 1180px; margin: 0 auto; padding: 0 20px; display: flex; align-items: center; gap: 16px; height: 60px; }
 .brand { display: flex; align-items: center; gap: 10px; font-weight: 650; color: var(--fg); }
 .brand img { width: 28px; height: 28px; }
+.shot { max-width: 100%; height: auto; border-radius: 8px; }
 header nav { margin-left: auto; display: flex; gap: 18px; font-size: 14px; } header .lang { border: 1px solid var(--line); border-radius: 8px; padding: 3px 9px; font-size: 13px; font-weight: 650; color: var(--dim); }
 header nav a { color: var(--dim); } header nav a.on, header nav a:hover { color: var(--fg); text-decoration: none; }
 .layout { max-width: 1180px; margin: 0 auto; padding: 0 20px; display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 40px; overflow-x: clip; }
