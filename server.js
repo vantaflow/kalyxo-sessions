@@ -1237,14 +1237,18 @@ function pidAlive(pid) { try { process.kill(pid, 0); return true; } catch (e) { 
 // avec ses données : chacun publie ici les sessions qu'il gère, et aucun ne présente celles d'un autre comme
 // « ouvertes dans un terminal » (sinon « Déplacer » les arrêtait chez l'autre).
 const ENGINES = path.join(os.tmpdir(), 'csm-engines');
+let engineSaid = '', engineAt = -Infinity;
 function publishEngine() {
+  const body = JSON.stringify({
+    pid: process.pid, port: PORT,
+    ids: [...sessions.values()].map(s => s.claudeSessionId).filter(Boolean),
+    pids: [...sessions.values()].filter(s => s.pty).map(s => s.pty.pid),
+  });
+  if (body === engineSaid && performance.now() - engineAt < 60e3) return; // inchangé : réécrit une fois par minute, au cas où le dossier temporaire serait vidé
   try {
     fs.mkdirSync(ENGINES, { recursive: true });
-    fs.writeFileSync(path.join(ENGINES, `${process.pid}.json`), JSON.stringify({
-      pid: process.pid, port: PORT,
-      ids: [...sessions.values()].map(s => s.claudeSessionId).filter(Boolean),
-      pids: [...sessions.values()].filter(s => s.pty).map(s => s.pty.pid),
-    }));
+    fs.writeFileSync(path.join(ENGINES, `${process.pid}.json`), body);
+    engineSaid = body; engineAt = performance.now();
   } catch { }
 }
 function otherEngines() {
@@ -1899,11 +1903,19 @@ function followModel(s) {
 on('idle', s => { try { followModel(s); } catch { } try { followName(s); } catch { } });
 on('start', s => { if (s.renameOnIdle) setTimeout(() => liveRename(s), 1500); }); // renommée pendant le démarrage
 // /rename tapé dans une session ouverte ne finit pas de tour : conversation relue quand son fichier change (5 s)
-const nameSeen = new Map();
+const nameSeen = new Map(), scanned = new Map();
+// session sans aucun message : pas encore de conversation. Son dossier habituel est regardé à chaque passage, tous les autres une
+// fois par minute seulement (des dizaines de dossiers, pour chaque session, toutes les 5 s)
+function quietTranscript(s) {
+  const id = s.claudeSessionId, usual = path.join(PROJECTS, String(s.cwd).replace(/[^a-zA-Z0-9]/g, '-'), `${id}.jsonl`), at = scanned.get(s.id);
+  if (!transcriptCache.has(id) && at?.id === id && performance.now() - at.at < 60e3 && !fs.existsSync(usual)) return null;
+  scanned.set(s.id, { id, at: performance.now() });
+  return transcriptPath(id);
+}
 setInterval(() => {
   for (const s of sessions.values()) {
     if (!s.pty || !s.claudeSessionId || s.renameOnIdle) continue;
-    let m = 0; try { m = fs.statSync(transcriptPath(s.claudeSessionId) || '').mtimeMs; } catch { continue; }
+    let m = 0; try { m = fs.statSync(quietTranscript(s) || '').mtimeMs; } catch { continue; }
     if (nameSeen.get(s.id) === m) continue;
     nameSeen.set(s.id, m);
     try { followName(s); } catch { }
@@ -1911,7 +1923,7 @@ setInterval(() => {
 }, Number(process.env.CSM_NAME_POLL) || 5000).unref?.();
 // Session supprimée : ses entrées dans les tables du serveur sont retirées. Les sessions retirées par un autre
 // chemin (synchro) sont repérées en comparant la liste toutes les minutes.
-on('removed', s => { nameSeen.delete(s.id); restarting.delete(s.id); if (s.claudeSessionId) transcriptCache.delete(s.claudeSessionId); });
+on('removed', s => { nameSeen.delete(s.id); scanned.delete(s.id); restarting.delete(s.id); if (s.claudeSessionId) transcriptCache.delete(s.claudeSessionId); });
 {
   let known = new Map();
   setInterval(() => {
