@@ -1,5 +1,5 @@
 {
-  "3.148.0": [
+  "3.148.1": [
     "A session can open another one on another of your computers. The question shows where you are, and the other computer can refuse.",
     "When a session opens another one, you can choose its type, for example a pull request review.",
     "“Reopen”, at the top of the list: the sleeping sessions you used most over the last 14 days. One click reopens one, or all of them one after the other.",

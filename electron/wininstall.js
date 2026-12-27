@@ -8,6 +8,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { execFileSync, execFile, spawn } = require('node:child_process');
+const { psEnv } = require('../lib/psenv');
 
 const REOPEN_MS = 10 * 60e3; // au-delà, une installation encore notée « en cours » n'empêche plus d'ouvrir l'app
 const files = dir => ({ config: path.join(dir, 'update-window.json'), result: path.join(dir, 'update-result.json'), signal: path.join(dir, 'update-show'), attempt: path.join(dir, 'update-attempt.json') });
@@ -33,7 +34,7 @@ function showWindow({ dir, version, installer, exe, relaunch, lang, quiet = fals
   // elle. Hors du dossier de l'app, qui va être remplacé. Chemins entre guillemets (un nom Windows n'en contient jamais).
   const q = s => `"${s}"`;
   const cmd = `start "" /b ${q(powershell())} -NoProfile -NonInteractive -ExecutionPolicy Bypass -STA -File ${q(path.join(__dirname, 'install-window.ps1'))} -Config ${q(f.config)}`;
-  const p = spawn(system32('cmd.exe'), ['/d', '/s', '/c', q(cmd)], { stdio: 'ignore', windowsHide: true, windowsVerbatimArguments: true, cwd: os.tmpdir() });
+  const p = spawn(system32('cmd.exe'), ['/d', '/s', '/c', q(cmd)], { stdio: 'ignore', windowsHide: true, windowsVerbatimArguments: true, cwd: os.tmpdir(), env: psEnv() });
   p.on('error', () => { /* PowerShell interdit : installation sans fenêtre */ });
   p.unref();
   return p;
@@ -76,7 +77,7 @@ function takeResult(dir, version) {
 const lastWake = () => new Promise(resolve => {
   execFile(powershell(), ['-NoProfile', '-NonInteractive', '-Command',
     "$e = Get-WinEvent -FilterHashtable @{LogName='System';ProviderName='Microsoft-Windows-Kernel-Power';Id=107,507} -MaxEvents 1 -ErrorAction Stop; [DateTimeOffset]::new($e.TimeCreated).ToUnixTimeMilliseconds()"],
-  { timeout: 15e3, windowsHide: true, encoding: 'utf8' }, (err, out) => resolve(err ? 0 : Number(String(out).trim()) || 0));
+  { env: psEnv(), timeout: 15e3, windowsHide: true, encoding: 'utf8' }, (err, out) => resolve(err ? 0 : Number(String(out).trim()) || 0));
 });
 
 module.exports = { showWindow, reopenedDuringInstall, stillInstalling, takeResult, lastWake, isRunning, files, TEXTS };
