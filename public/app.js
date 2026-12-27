@@ -930,6 +930,7 @@ function render() {
   const ul = $('#list');
   ul.innerHTML = '';
   renderStFilter();
+  window.csmFeatures?.frequent?.(); // « À rouvrir » (public/frequent.js)
   // Sections dans l'ordre de sorted() : épinglées, groupes en arbre (un sous-groupe sous son parent), Sans groupe.
   // Filtre actif : seules les sessions qui travaillent (ou qui attendent), groupes vides masqués.
   const full = sorted(), list = full.filter(x => ST_FILTERS[stFilter](x)), names = groupNames(), filtering = stFilter !== 'all';
@@ -1527,6 +1528,7 @@ function moreItems(id) {
     [t('Enregistrer comme modèle…'), () => saveSessionAsTemplate(id)],
     '-',
     [t('Déplacer vers le groupe…'), () => showMenu(moveItems(id), ...lastMenuPos)],
+    [t('Changer de dossier…'), () => changeFolder(s), { disabled: !!(s.worktree || s.onServer || s.awayOn || s.liveOn) }],
     [s.pinned ? t('Désépingler') : t('Épingler en haut'), () => api('POST', `/api/sessions/${id}/meta`, { pinned: !s.pinned })],
     ...(window.csmFeatures.lockItems?.(id) || []),
     [s.alerts?.mute ? t('Réactiver les alertes') : t('Couper les alertes de cette session'), () => api('POST', `/api/sessions/${id}/meta`, { alerts: { mute: !s.alerts?.mute } })],
@@ -1538,6 +1540,15 @@ function moreItems(id) {
     [sonarOn(s) ? t('Désactiver l’analyse Sonar pour cette session') : t('Activer l’analyse Sonar pour cette session'), () => api('POST', `/api/sessions/${id}/meta`, { sonar: !sonarOn(s) })],
     [window.csmFeatures.quotaStopLabel?.(s) || t('Plafond de quota…'), () => window.csmFeatures.openQuotaStop(id)],
   ];
+}
+// session ouverte au mauvais endroit : rangée dans le dossier de son projet, avec sa conversation (lib/sessionfolder.js)
+async function changeFolder(s) {
+  try {
+    const to = window.csmNative ? await window.csmNative.pickFolder(s.cwd) : (await api('POST', '/api/pick-folder', { initial: s.cwd })).path;
+    if (!to || to === s.cwd) return;
+    await api('POST', `/api/sessions/${s.id}/folder`, { cwd: to });
+    toast(`${t('Dossier changé')} : ${to}`);
+  } catch (e) { toast(t(e.message), true); }
 }
 // Réduire (bouton de la fenêtre) va dans la barre des tâches ; la zone de notification se choisit ici
 const trayItems = () => (window.csmNative?.toTray ? ['-', [trayLabel(), () => window.csmNative.toTray()]] : []);

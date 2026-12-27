@@ -34,3 +34,20 @@ test('décisions : seules les lignes DC-n complètes', () => {
   const st = x => { const y = parseDecisions(`| DC-1 | q | c | p | s | ${x} |`)[0]; return [y.state, y.label]; };
   assert.deepEqual(st('**bloquante**'), ['bloquante', 'bloquante']); assert.deepEqual(st('changé (avant : A4)'), ['change', 'changé (avant : A4)']); assert.deepEqual(st('À revoir'), ['', 'À revoir']);
 });
+
+test('chantier suivi depuis une session ouverte dans un autre dossier : affiché avec elle, gardé après un redémarrage ; session partagée ou retirée : non', async () => {
+  const fs = require('node:fs'), path = require('node:path'), os = require('node:os'), base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'csm-suivi-'))), DATA = path.join(base, 'donnees'), old = process.env.CSM_CHANTIERS_HOME;
+  const J = '# Zap — journal\n\nformat: 2\n\n| date | étape | état | fait | preuve |\n|---|---|---|---|---|\n| 2026-12-27 | cadrer | fait | x | y |\n', put = d => { fs.mkdirSync(d, { recursive: true }); fs.writeFileSync(path.join(d, 'journal.md'), J); };
+  try {
+    process.env.CSM_CHANTIERS_HOME = path.join(base, 'dehors'); fs.mkdirSync(DATA);
+    for (const d of ['autre', 'zap']) fs.mkdirSync(path.join(base, d, '.git'), { recursive: true });
+    const doc = path.join(base, 'zap', 'docs', 'chantiers', 'tv'), out = path.join(base, 'dehors', 'zap', 'suite'); put(doc); put(out);
+    const s = { id: 's', name: 'Zap', cwd: path.join(base, 'autre') }, c = { id: 'c', name: 'Contact', cwd: s.cwd, hookOnly: true };
+    const boot = () => { const on = {}; let get, one; const ctx = { DATA, sessions: new Map([['s', s], ['c', c]]), on: (e, f) => { on[e] = f; }, json: (r, code, b) => { r.b = b; }, readBody: async () => ({}), route: (m, re, h) => { if (m === 'GET' && re.test('/api/chantiers')) get = h; if (m === 'GET' && re.test('/api/sessions/s/chantier')) one = h; } }; require('../lib/chantiers')(ctx); return { on, ctx, one: async id => { const r = {}; await one({ res: r, m: [0, id] }); return Array.isArray(r.b) ? r.b.map(x => x.slug) : r.b; }, list: async () => { const r = {}; await get({ res: r }); return r.b.map(x => [x.project, x.slug, x.sessions.map(y => y.id).join()]).sort((a, b) => a[1].localeCompare(b[1])); } }; };
+    let k = boot(); assert.deepEqual(await k.list(), []); assert.equal(k.ctx.chantierOf(s), undefined);
+    k.on.working(c, { cwd: doc }); k.on.working(s, { cwd: path.join(base, 'zap') }); assert.deepEqual(await k.list(), [], 'contact, ou simple passage dans le projet : rien');
+    k.on.working(s, { cwd: s.cwd, dirs: [doc] }); assert.deepEqual(await k.list(), [['zap', 'suite', 's'], ['zap', 'tv', 's']]); assert.equal(k.ctx.chantierOf(s), 'tv'); assert.deepEqual(await k.one('s'), ['tv'], 'seulement celui où elle travaille');
+    k = boot(); assert.equal((await k.list()).length, 2, 'gardé'); k.on.working(s, { tool_input: { file_path: path.join(out, 'journal.md') } }); assert.deepEqual(await k.list(), [['zap', 'suite', 's'], ['zap', 'tv', 's']], 'pas en double'); assert.deepEqual(await k.one('s'), ['suite', 'tv'], 'le dernier d’abord'); assert.deepEqual(await k.one('c'), []); k.on.working(s, { cwd: path.join(base, 'zap', 'docs', 'chantiers', 'absent') }); assert.equal(k.ctx.chantierOf(s), 'suite', 'dossier sans journal : pas un chantier');
+    k.on.removed(s); assert.deepEqual(await k.list(), []);
+  } finally { if (old === undefined) delete process.env.CSM_CHANTIERS_HOME; else process.env.CSM_CHANTIERS_HOME = old; fs.rmSync(base, { recursive: true, force: true }); }
+});

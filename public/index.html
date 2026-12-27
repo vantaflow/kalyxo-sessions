@@ -39,6 +39,7 @@
     <button id="btnParty" class="icon" title="Party mode : faire débattre des agents Claude et Mistral" aria-label="Party mode"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 9a2 2 0 0 1-2 2H6l-4 4V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2z"/><path d="M18 9h2a2 2 0 0 1 2 2v11l-4-4h-6a2 2 0 0 1-2-2v-1"/></svg></button>
   </div>
   <div id="stFilter" class="stFilter" role="group" aria-label="Filtrer par état"><button data-f="running">En cours</button><button data-f="sleeping" title="Sessions arrêtées, en pause ou endormies">En veille</button><button data-f="working">Travaillent</button><button data-f="attention">Attendent</button></div>
+  <section id="frequent" aria-label="À rouvrir" hidden></section>
   <ul id="list"></ul>
   <section id="ext" hidden>
     <div class="extHead">
@@ -1180,6 +1181,7 @@
 <script src="board.js"></script>
 <script src="openask.js"></script>
 <script src="morning.js"></script>
+<script src="frequent.js"></script>
 <script src="chantiers.js"></script>
 <script src="hub.js"></script>
 <script src="hubstart.js"></script>

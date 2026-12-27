@@ -267,7 +267,9 @@
 
   // ---------------------------------------------------------------- vue d'une session typée
   const LS2 = { get: k => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { } } };
-  const modeOf = id => LS2.get(`csm.view.${id}`) || 'view';
+  // session d'un chantier (sans type) : le terminal d'abord, l'avancement en un clic
+  const byChantier = s => !!(s && !s.typeInfo && s.chantier && SETTINGS.chantier !== false);
+  const modeOf = id => LS2.get(`csm.view.${id}`) || (byChantier(sessions.get(id)) ? 'term' : 'view');
   const views = new Map(); // id -> { type, view }
 
   // états d'affichage qui survivent aux mises à jour de la vue : sections ouvertes, brouillons dépliés, élément choisi
@@ -369,8 +371,9 @@
   function renderView(id) {
     const s = sessions.get(id), b = boxOf(id), d = views.get(id);
     if (!b) return;
-    b.hidden = !(s?.typeInfo && modeOf(id) === 'view') || !!s.locked;
+    b.hidden = !((s?.typeInfo || byChantier(s)) && modeOf(id) === 'view') || !!s.locked;
     if (b.hidden) return;
+    if (byChantier(s)) { renderChantier(id, b, d); return; }
     const ti = s.typeInfo, v = d?.view;
     const items = v?.items || [];
     // lot : compteurs par état (et éléments à risque)
@@ -431,18 +434,27 @@
     }
     b.replaceChildren(...[head, heroRow(v, id), ...sectionsBlock(v.sections || [], id)].filter(Boolean));
   }
+  // avancement du chantier de la session (lib/chantiers.js), avec les mêmes cartes que l'écran Chantiers ; pas pendant une saisie
+  function renderChantier(id, b, list) {
+    if (b.querySelector('.chEdit') || (b.contains(document.activeElement) && document.activeElement.matches('input, textarea'))) return;
+    const open = [...b.querySelectorAll('details[open]')].length > 0;
+    b.replaceChildren(...(Array.isArray(list) && list.length ? F.chantierCards(list, id) : [el('p', { class: 'tvEmpty', text: t('L’affichage se remplira quand Claude aura avancé. La conversation reste dans « Terminal ».') })]));
+    if (open) for (const d of b.querySelectorAll('details')) d.open = true;
+  }
+  setInterval(() => { if (active && !document.hidden && byChantier(sessions.get(active)) && modeOf(active) === 'view') loadView(active).catch(() => { }); }, 15000);
   async function loadView(id) {
-    try { views.set(id, await api('GET', `/api/sessions/${id}/view`)); } catch { }
+    try { views.set(id, await api('GET', `/api/sessions/${id}/${byChantier(sessions.get(id)) ? 'chantier' : 'view'}`)); } catch { }
     renderView(id);
   }
   // barre du haut : badge du type + bascule Vue / Terminal
   F.renderTypeBar = s => {
     const badge = $('#curType'), btn = $('#btnView');
     const ti = s?.typeInfo;
-    badge.hidden = btn.hidden = !ti;
-    if (!ti) { if (s) renderView(s.id); return; } // extension désactivée : son affichage se ferme aussi
-    badge.textContent = ti.badge || ti.name;
-    badge.style.setProperty('--tc', ti.color || 'var(--accent)');
+    const ch = byChantier(s);
+    badge.hidden = btn.hidden = !ti && !ch;
+    if (!ti && !ch) { if (s) renderView(s.id); return; } // extension désactivée : son affichage se ferme aussi
+    badge.textContent = ch ? t('Chantier') : ti.badge || ti.name;
+    badge.style.setProperty('--tc', ti?.color || 'var(--accent)');
     btn.querySelector('.lbl').textContent = modeOf(s.id) === 'view' ? t('Terminal') : t('Affichage');
     if (!views.has(s.id)) loadView(s.id).catch(() => { }); else renderView(s.id);
   };
@@ -452,5 +464,5 @@
     F.renderTypeBar(sessions.get(active));
     if (modeOf(active) === 'term') terms.get(active)?.term.focus();
   };
-  window.addEventListener('csm:view', e => { const id = e.detail; if (sessions.get(id)?.typeInfo) loadView(id).catch(() => { }); });
+  window.addEventListener('csm:view', e => { const id = e.detail; if (sessions.get(id)?.typeInfo || byChantier(sessions.get(id))) loadView(id).catch(() => { }); });
 })();
