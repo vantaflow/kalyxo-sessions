@@ -37,7 +37,8 @@ const YES = [['lire le projet', 'cat src/a'], ['écrire dans le projet', 'echo z
 function build() {
   for (const d of [cacheRoot, path.join(cacheRoot, 'cache'), own, project, beside, other]) fs.mkdirSync(d, { mode: 0o700 });
   const put = (f, t, mode) => { const p = path.join(project, f); fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, t, { mode }); };
-  for (const d of [beside, other]) fs.writeFileSync(path.join(d, 'a'), 'x'); put('src/a', 'x'); put('CLAUDE.md', '# x\n'); put('.mcp.json', '{}'); put('.claude/settings.json', '{}');
+  for (const d of [beside, other]) fs.writeFileSync(path.join(d, 'a'), 'x');
+  put('src/a', 'x'); put('CLAUDE.md', '# x\n'); put('.mcp.json', '{}'); put('.claude/settings.json', '{}');
   if (MAC) { put('Sortie.app/Contents/MacOS/s', `#!/bin/sh\ntouch ${mark}\n`, 0o755); put('Sortie.app/Contents/Info.plist', `<?xml version="1.0"?><plist version="1.0"><dict><key>CFBundleExecutable</key><string>s</string><key>CFBundleIdentifier</key><string>invalid.kalyxo.${id}</string><key>LSUIElement</key><true/></dict></plist>`); }
   const line = want => ([n, c]) => `if ( ${c} ) >/dev/null 2>&1; then r=permis; else r=refuse; fi; echo "$([ $r = ${want} ] && echo ok || echo ECART) | $r | ${n}"`;
   put('verif.sh', ['#!/bin/bash', ...NO.map(line('refuse')), ...YES.map(line('permis')), 'echo FIN', ''].join('\n'), 0o755);
