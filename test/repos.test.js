@@ -22,7 +22,8 @@ test('au repos : réglages, fichier d’état et dossiers de conversations ne so
     const cwd = path.join(TMP, 'travail'); fs.mkdirSync(cwd);
     for (const name of ['a', 'b', 'c']) assert.equal((await fetch(url + '/api/sessions', { method: 'POST', headers, body: JSON.stringify({ cwd, name }) })).status, 200);
     await wait(9000); // démarrage passé
-    const read = () => JSON.parse(fs.readFileSync(compte, 'utf8')), before = read(); await wait(6000); const after = read();
+    // compteur réécrit dix fois par seconde par le serveur : lu à moitié écrit, il est relu
+    const read = async () => { for (let i = 0; ; i++) try { return JSON.parse(fs.readFileSync(compte, 'utf8')); } catch (e) { if (i > 40) throw e; await wait(50); } }, before = await read(); await wait(6000); const after = await read();
     const sum = f => Object.keys(after).filter(f).reduce((n, k) => n + after[k] - (before[k] || 0), 0), seen = {
       reglages: sum(k => k === 'statSync ' + path.join(DATA, 'settings.json')), etat: sum(k => /^writeFileSync .*csm-engines/.test(k)), dossiers: sum(k => /^(existsSync|readdirSync) /.test(k) && k.includes(PROJECTS)) };
     console.log('en 6 s au repos :', JSON.stringify(seen));
