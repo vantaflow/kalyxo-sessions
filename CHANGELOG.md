@@ -6,6 +6,7 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; ve
 ### Ajouté
 - « À rouvrir », en haut de la liste : tes sessions en veille les plus utilisées ces 14 derniers jours, avec le nombre de demandes et le dernier jour. Un clic rouvre la session, « Tout rouvrir » les relance l'une après l'autre. Rien n'est envoyé à Claude pour ce calcul.
 - Session qui travaille sur un chantier : onglets « Affichage » et « Terminal », comme pour une revue de PR. L'affichage montre l'étape en cours, les documents et les choix pris pour toi.
+- Kalyxo sur un serveur : le dossier « Serveur » de « Kalyxo Drive » est le même que « Mes fichiers » du serveur, dans les deux sens. Ce que tu y mets arrive à tes sessions en ligne, ce qu'elles y déposent arrive sur tes ordinateurs. Le reste du Drive ne part jamais. Réglages › Synchronisation pour l'éteindre.
 - Menu d'une session : « Changer de dossier… ». Une session ouverte au mauvais endroit part dans le dossier de son projet, avec sa conversation : ses modifications et son GitHub sont alors les bons.
 
 ### Corrigé
