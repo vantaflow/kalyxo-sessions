@@ -25,7 +25,7 @@ async function kalyxo(name, n) {
   const base = path.join(TMP, name), dirs = { home: path.join(base, 'home'), data: path.join(base, 'data'), work: path.join(base, 'work') };
   for (const d of Object.values(dirs)) fs.mkdirSync(d, { recursive: true });
   const env = {
-    ...process.env, CSM_PORT: String(PORT + n), CSM_DATA: dirs.data, HOME: dirs.home, USERPROFILE: dirs.home, CSM_SECRETS_FILE_ONLY: '1', CSM_HARDWARE_FILE: path.join(base, 'materiel.txt'), CSM_SYNC_INTERVAL: '1500',
+    ...process.env, CSM_SHARE_CONFIRM: '1', CSM_PORT: String(PORT + n), CSM_DATA: dirs.data, HOME: dirs.home, USERPROFILE: dirs.home, CSM_SECRETS_FILE_ONLY: '1', CSM_HARDWARE_FILE: path.join(base, 'materiel.txt'), CSM_SYNC_INTERVAL: '1500',
     CSM_MEM_DB: path.join(base, 'mem.db'), CSM_NO_PLUGIN_INSTALL: '1', CSM_NO_RTK: '1', CSM_SEMANTIC_FAKE: '1', CSM_WIPE_DEPS: path.join(__dirname, 'fake-wipe-deps.js'), CSM_WIPE_LOG: path.join(base, 'effacement.jsonl'),
     CSM_CLAUDE: process.execPath, CSM_CLAUDE_ARGS: `"${path.join(__dirname, 'fake-claude.js')}"`, CSM_SALON_PER_HOUR: '100', CSM_SALON_PING: '1000', CSM_SALON_LEAVE: '1500',
   };
