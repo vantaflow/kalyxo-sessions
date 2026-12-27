@@ -7646,12 +7646,12 @@ test('party mode : débat complet par l’API, diffusé sur la WebSocket', async
   await new Promise(r => ws.on('open', r));
   // pilote distant (lib/remote/host.js : ?remote=<nom>)
   const rws = new WebSocket(`ws://127.0.0.1:${PORT}/ws?token=${token}&remote=pilote`, { headers: { Host: `127.0.0.1:${PORT}`, 'x-csm-remote-key': ENV.CSM_REMOTE_KEY_TEST } });
-  // sans la clé du relais, se dire « à distance » ne suffit pas (dispense du mot de passe maître)
-  const bad = new WebSocket(`ws://127.0.0.1:${PORT}/ws?token=${token}&remote=pilote`, { headers: { Host: `127.0.0.1:${PORT}` } }); assert.equal(await new Promise(r => { bad.on('open', () => r('ouvert')); bad.on('error', () => r('refusé')); }), 'refusé');
   const remoteFrames = [];
   let remoteOther = 0;
   rws.on('message', raw => { try { const m = JSON.parse(raw); if (m.t === 'party' || m.t === 'partySetup') remoteFrames.push(m); else remoteOther++; } catch { } });
   await new Promise(r => rws.on('open', r));
+  // sans la clé du relais, se dire « à distance » ne suffit pas (dispense du mot de passe maître)
+  const bad = new WebSocket(`ws://127.0.0.1:${PORT}/ws?token=${token}&remote=pilote`, { headers: { Host: `127.0.0.1:${PORT}` } }); assert.equal(await new Promise(r => { bad.on('open', () => r('ouvert')); bad.on('error', () => r('refusé')); }), 'refusé');
   try {
     const d = await api('POST', '/api/party', { topic: 'Choisir un format de fichier', cwd: src, rounds: 2,
       agents: [{ key: 'pour', ai: 'claude', role: 'avocat du pour' }, { key: 'contre', ai: 'vibe', role: 'avocat du contre' }] });
