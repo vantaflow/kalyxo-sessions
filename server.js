@@ -2200,12 +2200,16 @@ const pendingRelaunch = s => (s.applyOnIdle && s.settingsFile !== settingsFor(s)
 on('idle', s => {
   if (!pendingRelaunch(s)) { delete s.applyOnIdle; return; }
   const idleAt = Date.now();
-  setTimeout(() => {
+  const relaunch = again => {
     if (!s.pty || !pendingRelaunch(s)) return;
+    const last = Math.max(s.inputAt || 0, s.promptAt || 0); // promptAt : file d'attente, envoi groupé (lib/queue.js)
     // un tour vient de commencer, ou un message a été tapé ou envoyé depuis (Claude ne l'a pas encore signalé) : repris au prochain « idle »
-    if (s.status === 'working' || s.status === 'attention' || s.status === 'starting' || Math.max(s.inputAt || 0, s.promptAt || 0) >= idleAt) return; // promptAt : file d'attente, envoi groupé (lib/queue.js)
+    if (s.status === 'working' || s.status === 'attention' || s.status === 'starting' || last >= idleAt) return;
+    // tapé juste avant la fin du tour (machine lente : fin affichée avant d'être signalée) : son tour a le temps de commencer
+    if (!again && last > idleAt - 1500) { setTimeout(relaunch, 3000, true); return; }
     restartSession(s).catch(() => { });
-  }, 800);
+  };
+  setTimeout(relaunch, 800);
 });
 
 const ctx = {

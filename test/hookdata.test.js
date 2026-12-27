@@ -71,3 +71,9 @@ test('tâches de fond d’une session partagée avec un contact : jamais retenue
     shared.add('a'); ctx.bgNote({ id: 'a' }, work); assert.deepEqual(read(), ['b']); ctx.bgNote({ id: 'b', hookOnly: true }, work); assert.deepEqual(read(), []);
   } finally { fs.rmSync(DATA, { recursive: true, force: true }); }
 });
+
+test('session relancée : rappels à vérifier avant d’être recréés (Claude Code les garde souvent), rien à ce sujet sans rappel', () => {
+  const { message } = require('../lib/bgwork'), cron = { schedule: '*/29 * * * *', recurring: true, prompt: 'surveille' };
+  assert.match(message({ tasks: ['suivi'], crons: [cron] }), /surveille\nUn rappel a pu être gardé.*CronList.*ne recrée que ceux qui manquent\.\n\nRelance/);
+  assert.doesNotMatch(message({ tasks: ['suivi'], crons: [] }), /CronList/);
+});
