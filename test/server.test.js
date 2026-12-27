@@ -6532,6 +6532,8 @@ test('ouvrir une session depuis une autre, sur le serveur : code par mail à cha
   Object.assign(ENV, { KALYXO_ACTION_URL: `http://127.0.0.1:${srv.address().port}`, KALYXO_ACTION_KEY: 'cle-des-mails', FAKE_ENV_SHOW: 'KALYXO_ACTION_KEY', CSM_SERVER: '1' }); await stopServer(); await startServer(); let A = null, c = null; const made = [], notes = [];
   try {
     A = await api('POST', '/api/sessions', { cwd: WORK, name: 'ouvreuse' }); c = await wsClient(); c.ws.on('message', d => { const m = JSON.parse(d); if (m.t === 'opened') notes.push(m); }); await idle(A.id); const tk = await tokenOf(A.id), open = b => req('POST', '/api/peers/open', b, { headers: { 'X-CSM-Token': tk } }), ok = { dossier: dir, message: 'bonjour la nouvelle', nom: 'Neuve' };
+    // une session déjà ouverte dans le dossier personnel ou un dossier caché n'y donne pas droit
+    for (const cwd of [HOME, path.join(HOME, '.cache-x', 'y')]) made.push((await api('POST', '/api/sessions', { cwd, name: 'deja-la' })).id);
     for (const dossier of ['', 'relatif', HOME, path.join(HOME, '.cache-x', 'y'), path.join(HOME, 'absent'), '/etc', DATA, path.join(dir, '..', '..')]) assert.equal((await open({ ...ok, dossier })).status, 400, dossier);
     if (process.platform !== 'win32') { fs.symlinkSync(path.join(HOME, '.cache-x'), path.join(HOME, 'projets', 'lien')); assert.equal((await open({ ...ok, dossier: path.join(HOME, 'projets', 'lien', 'y') })).status, 400, 'lien vers un dossier caché'); }
     // une session du serveur qui se dit venue d'un ordinateur, ou réglage de l'écran éteint : toujours le code
