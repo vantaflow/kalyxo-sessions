@@ -950,7 +950,7 @@
     if (!dlg.open) return;
     let d; try { d = await api('GET', '/api/serverlink/drive'); } catch { return; }
     row.hidden = !d.on && SETTINGS.shareServer !== false;
-    const at = d.at ? new Date(d.at).toLocaleTimeString(LANG === 'en' ? 'en-GB' : 'fr-FR', { hour: '2-digit', minute: '2-digit' }) : '';
+    const lang = LANG === 'en' ? 'en-GB' : 'fr-FR', at = d.at ? new Date(d.at).toLocaleTimeString(lang, { hour: '2-digit', minute: '2-digit' }) : '';
     if (d.error) out.textContent = t(d.error);
     else out.textContent = at && `${t('Dernier échange')} : ${at} (${d.files})`;
   };
