@@ -17,6 +17,7 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; ve
 - Usage de Claude, « Par projet » : la part de chaque projet, et environ combien de ta limite de 7 jours il prend. Un budget au choix te prévient à 80 % puis à 100 %. Il n'arrête rien.
 - Aperçu : le bouton « Images » montre la page de ton projet en téléphone et en ordinateur, et signale si elle dépasse de l'écran. Il marche aussi pour un projet qui tourne sur ton serveur, même depuis ton téléphone.
 - Kalyxo sur un serveur : « État du serveur », en haut du tableau des sessions. Version installée, mise à jour en attente et ce qui la bloque, place et mémoire libres.
+- Azure DevOps : bouton « Anomalies » dans le panneau Modifications. Tu vois tes anomalies ouvertes, et « Résoudre » lance une session qui corrige dans une branche à part. Rien n'est envoyé ni changé dans la fiche sans toi. Il faut un jeton (PAT) dans le coffre.
 
 ### Modifié
 - Sécurité : Kalyxo se méfie davantage de ce qui vient d'ailleurs (dépôt copié, conversation ou modèle importé, page d'un projet). Un lien du terminal montre sa vraie adresse au survol.
