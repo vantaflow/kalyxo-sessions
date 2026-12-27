@@ -535,7 +535,7 @@ sessionTokens = createSessionTokens(HOOK_SECRET, sessions);
 sessions.delete = function (id) { sessionTokens.drop(id); return Map.prototype.delete.call(this, id); };
 
 // Champs ajoutés par les modules (lib/*) : mémorisés et envoyés à l'interface tels quels.
-const EXTRA_FIELDS = ['group', 'pinned', 'color', 'worktree', 'queue', 'quotaWait', 'alerts', 'remote', 'syncId', 'origin', 'syncCwd', 'type', 'paused', 'quotaStop', 'sleeping', 'noSleep', 'sonar', 'sonarState', 'usedAt', 'onServer', 'sendKey', 'returned', 'awayOn'];
+const EXTRA_FIELDS = ['group', 'pinned', 'color', 'worktree', 'queue', 'quotaWait', 'alerts', 'remote', 'syncId', 'origin', 'syncCwd', 'type', 'paused', 'quotaStop', 'sleeping', 'noSleep', 'sonar', 'sonarState', 'usedAt', 'onServer', 'sendKey', 'returned', 'awayOn', 'openedBy'];
 const extra = s => Object.fromEntries(EXTRA_FIELDS.filter(k => s[k] !== undefined).map(k => [k, s[k]]));
 
 // Appelés après chaque écriture de sessions.json (lib/sync : repère les changements à envoyer).
@@ -1401,7 +1401,7 @@ function sessionRoute(method, p) {
   if ((method === 'GET' && p === '/api/salons/mine') || (method === 'POST' && p === '/api/salons/send')) return 'collab'; // salons entre utilisateurs (lib/salons.js)
   if (method === 'GET' && /^\/api\/memory\/ai\/(search|item|timeline)(\/|$)/.test(p)) return 'own'; // MCP csm-memoire (lib/memai/mcp.js)
   if (method === 'GET' && p === '/api/hub/search') return 'own'; // outil `savoir` (lib/hub)
-  if ((method === 'GET' && p === '/api/peers') || (method === 'POST' && p === '/api/peers/wake')) return 'own'; // sessions entre elles (lib/peers.js)
+  if ((method === 'GET' && p === '/api/peers') || (method === 'POST' && (p === '/api/peers/wake' || p === '/api/peers/open'))) return 'own'; // sessions entre elles (lib/peers.js)
   if (method === 'POST' && (p === '/api/vault/from-session' || p === '/api/vault/load-session')) return 'own'; // outils `coffre` (ajout seul) et `coffre_charger` (lib/vault)
   if (method === 'GET' && (p === '/api/engineering/environment' || p === '/api/engineering/capabilities')) return 'own'; // outils `environnement` et `capacites` (lib/engineering.js)
   return '';

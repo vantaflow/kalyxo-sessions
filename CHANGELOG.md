@@ -20,6 +20,7 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; ve
 - Azure DevOps : bouton « Anomalies » dans le panneau Modifications. Tu vois tes anomalies ouvertes, et « Résoudre » lance une session qui corrige dans une branche à part. Rien n'est envoyé ni changé dans la fiche sans toi. Il faut un jeton (PAT) dans le coffre.
 - Kalyxo sur un serveur : ajouté à l'écran d'accueil du téléphone (Partager › Sur l'écran d'accueil), Kalyxo s'ouvre comme une application, sans barre d'adresse. « Mes fichiers » aussi.
 - Chantiers : une idée en deux lignes suffit. Claude écrit le cahier des charges, la liste des fonctions et les écrans, puis s'en sert pour développer. Tu peux les lire et les faire changer depuis l'écran, et demander à les voir avant le développement.
+- Une session peut en ouvrir une autre quand tu le lui demandes. C'est coupé par défaut : Réglages › Sessions › Avancé. Le nombre est limité et tu es prévenu à chaque fois.
 
 ### Modifié
 - Sécurité : Kalyxo se méfie davantage de ce qui vient d'ailleurs (dépôt copié, conversation ou modèle importé, page d'un projet). Un lien du terminal montre sa vraie adresse au survol.

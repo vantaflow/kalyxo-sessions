@@ -239,7 +239,7 @@ test('mémoire IA : outil de recherche pour Claude (MCP), jeton des hooks limit�
   rpc(1, 'initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 't', version: '1' } });
   assert.equal((await answer(1)).result.serverInfo.name, 'csm-memoire');
   rpc(2, 'tools/list', {});
-  assert.deepEqual((await answer(2)).result.tools.map(t => t.name), ['chercher', 'details', 'chronologie', 'savoir', 'sessions', 'reveiller', 'ami', 'coffre', 'coffre_charger', 'amis', 'environnement', 'capacites', 'tracabilite']); // + sessions entre elles (lib/peers.js), salons entre utilisateurs (lib/salons.js)
+  assert.deepEqual((await answer(2)).result.tools.map(t => t.name), ['chercher', 'details', 'chronologie', 'savoir', 'sessions', 'reveiller', 'ouvrir_session', 'ami', 'coffre', 'coffre_charger', 'amis', 'environnement', 'capacites', 'tracabilite']); // + sessions entre elles (lib/peers.js), salons entre utilisateurs (lib/salons.js)
   // traçabilité de Chantier : lue sur place par le serveur MCP, chemin absolu exigé
   const chantier = fs.mkdtempSync(path.join(os.tmpdir(), 'csm-mcp-trace-')); fs.mkdirSync(path.join(chantier, 'stories'));
   fs.writeFileSync(path.join(chantier, 'brief.md'), '- CR-1 : Le système doit compter.\n- CR-2 : Le système doit trier.\n'); fs.writeFileSync(path.join(chantier, 'stories', 'S-01.md'), "- Couvre : CR-1\n\n## Critères d'acceptation\n1. a\n");
@@ -6510,6 +6510,22 @@ test('veille : session au repos arrêtée et gardée, jamais si affichée, « ja
     ENV.CSM_SLEEP_PRESSURE = '0';
     await stopServer(); await startServer();
   }
+});
+
+test('ouvrir une session depuis une autre : au choix de l’utilisateur, dossier permis, jamais sans demander, nombre limité, pas en chaîne', { timeout: 120000 }, async () => {
+  const dir = path.join(HOME, 'projets', 'neuf'); fs.mkdirSync(dir, { recursive: true }); fs.mkdirSync(path.join(HOME, '.cache-x', 'y'), { recursive: true });
+  const before = await api('GET', '/api/settings'), A = await api('POST', '/api/sessions', { cwd: WORK, name: 'ouvreuse' }), c = await wsClient(), made = [], notes = []; c.ws.on('message', d => { const m = JSON.parse(d); if (m.t === 'opened') notes.push(m); });
+  try {
+    await idle(A.id); const tk = await tokenOf(A.id), open = (b, t = tk) => req('POST', '/api/peers/open', b, { headers: { 'X-CSM-Token': t } }), ok = { dossier: dir, message: 'bonjour la nouvelle', nom: 'Neuve' };
+    assert.equal(before.peerOpen, false); assert.match((await open(ok)).body.error, /Réglages/); await api('PUT', '/api/settings', { peerOpen: true, defaultMode: 'bypassPermissions' });
+    for (const dossier of ['', 'relatif', HOME, path.join(HOME, '.cache-x', 'y'), path.join(HOME, 'absent'), '/etc', DATA, path.join(dir, '..', '..')]) assert.equal((await open({ ...ok, dossier })).status, 400, dossier);
+    if (process.platform !== 'win32') { fs.symlinkSync(path.join(HOME, '.cache-x'), path.join(HOME, 'projets', 'lien')); assert.equal((await open({ ...ok, dossier: path.join(HOME, 'projets', 'lien', 'y') })).status, 400, 'lien vers un dossier caché'); }
+    assert.equal((await open({ ...ok, message: ' ' })).status, 400); const r = await open(ok); assert.equal(r.status, 200, r.text); made.push(r.body.id);
+    const N = await idle(r.body.id); assert.equal(N.name, 'Neuve'); assert.doesNotMatch(String(N.args || ''), /bypass/); await waitFor(() => notes.length === 1, 5000, 'utilisateur prévenu'); assert.equal(notes[0].by, 'ouvreuse');
+    const said = await waitFor(() => { const f = fs.readdirSync(path.join(HOME, '.claude', 'projects')).map(d => path.join(HOME, '.claude', 'projects', d, N.claudeSessionId + '.jsonl')).find(p => fs.existsSync(p)); const t = f && fs.readFileSync(f, 'utf8'); return t?.includes('bonjour la nouvelle') ? t : null; }, 15000, 'premier message'); assert.match(said, /ouverte par la session « ouvreuse »/);
+    assert.match((await open(ok, await tokenOf(N.id))).body.error, /elle-même été ouverte/, 'pas en chaîne');
+    for (let i = 0; i < 2; i++) made.push((await open(ok)).body.id); assert.match((await open(ok)).body.error, /trop de sessions/);
+  } finally { c.ws.close(); await api('PUT', '/api/settings', { peerOpen: false, defaultMode: before.defaultMode }); for (const id of [A.id, ...made]) if (id) await api('DELETE', `/api/sessions/${id}`).catch(() => { }); }
 });
 
 test('sessions entre elles : une session voit les autres et réveille une session en veille avec un message (MCP csm-memoire)', async () => {
