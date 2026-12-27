@@ -629,10 +629,13 @@ test('compaction : l’écran effacé par Claude Code (ESC[2J ESC[3J) reste dans
     await w('\x1b[2J\x1b[3J\x1b[H');
     const kept = text().includes('avant-compaction-e2e');
     // réglage coupé : comportement d'origine, l'historique est effacé
-    SETTINGS.keepScrollback = false; applySettings();
-    await w('avant-effacement-e2e\r\n');
-    await w('\x1b[2J\x1b[3J\x1b[H');
-    const erased = !text().includes('avant-effacement-e2e');
+    // (réglages renvoyés par le serveur au même moment, après le test d'avant : ils remettent keepScrollback, d'où les essais)
+    let erased = false;
+    for (let i = 0; i < 3 && !erased; i++) {
+      SETTINGS.keepScrollback = false; applySettings();
+      await w(`avant-effacement-${i}-e2e\r\n\x1b[2J\x1b[3J\x1b[H`);
+      erased = !text().includes(`avant-effacement-${i}-e2e`);
+    }
     SETTINGS.keepScrollback = true; applySettings();
     return { kept, erased };
   });
@@ -940,7 +943,7 @@ test('thème clair : le code coloré pour un fond sombre reste lisible (contrast
 test('serveur mort pendant que la fenêtre est ouverte : bandeau, relance automatique, terminaux revenus et en couleur', async () => {
   const term = () => win.evaluate(() => { const tt = terms.get(active); const b = tt.term.buffer.active; let s = ''; for (let y = 0; y < b.length; y++) s += b.getLine(y).translateToString(true) + '\n'; return s; });
   const pid = Number(fs.readFileSync(path.join(DATA, 'server.pid'), 'utf8'));
-  process.kill(pid); // arrêt brutal, comme un plantage
+  process.kill(pid, 'SIGKILL'); // arrêt brutal, comme un plantage (SIGTERM : arrêt propre, dernière synchro comprise, jusqu'à 15 s)
   await win.waitForFunction(() => !document.querySelector('#srvDown').hidden && document.body.classList.contains('srvOff'), null, { timeout: 15000 });
   // relancé par l'app (electron/main.js, surveillance), puis la page se reconnecte d'elle-même
   await win.waitForFunction(() => document.querySelector('#srvDown').hidden && !document.querySelector('#conn').classList.contains('off'), null, { timeout: 90000 });
@@ -1473,8 +1476,10 @@ test('audit : export Markdown par la boîte native, écriture limitée au chemin
 
 test('audit : liste des sessions rediffusée (ordre) sans effacer les terminaux', async () => {
   const id = await win.evaluate(() => [...sessions.values()].find(s => s.name === 'e2e').id);
-  const has = () => win.evaluate(id => { const b = terms.get(id).term.buffer.active; for (let y = 0; y < b.length; y++) if (b.getLine(y).translateToString().includes('echo: bonjour e2e')) return true; return false; }, id);
-  assert.equal(await has(), true);
+  const has = () => win.evaluate(id => { const b = terms.get(id).term.buffer.active; for (let y = 0; y < b.length; y++) if (b.getLine(y).translateToString().includes('repere-ordre-e2e')) return true; return false; }, id);
+  // repère écrit ici : le texte du début a pu être perdu avec le plantage simulé plus haut (écran gardé une fois par minute)
+  await win.evaluate(id => new Promise(r => { terms.get(id).term.write('\r\nrepere-ordre-e2e\r\n', r); }), id);
+  assert.equal(await has(), true, 'repère écrit');
   await win.evaluate(() => new Promise(r => {
     const h = e => { if (e.detail.t === 'sessions') { window.removeEventListener('csm:ws', h); setTimeout(r, 300); } };
     window.addEventListener('csm:ws', h);

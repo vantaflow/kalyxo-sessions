@@ -80,7 +80,7 @@ try { fs.chmodSync(TOKEN_FILE, 0o600); } catch { }
 // clé des requêtes rejouées par le relais du pilotage à distance (lib/remote/host.js) : en mémoire seulement, jamais
 // écrite ni donnée à la page ou aux sessions. Une requête marquée « autre machine » (X-CSM-Remote) sans elle est
 // refusée : une session ne peut pas se faire passer pour une autre machine (saisie directe, lib/peers.js).
-const REMOTE_KEY = crypto.randomBytes(24).toString('hex');
+const REMOTE_KEY = process.env.CSM_REMOTE_KEY_TEST || crypto.randomBytes(24).toString('hex'); // variable : tests seulement
 // Jetons donnés aux sessions (hooks, MCP csm-memoire) : un par session (S-06), dérivé d'un secret gardé en mémoire
 // seulement (jamais écrit), stable pendant la vie du serveur, renouvelé à son redémarrage. Tout ce que Claude exécute
 // (Bash, MCP, scripts d'un dépôt cloné) en hérite : il n'ouvre que les routes des sessions (sessionRoute), toujours
@@ -1979,6 +1979,8 @@ if (process.env.CSM_SERVER === '1') server.requestTimeout = 30 * 60e3; // projet
 server.on('upgrade', (req, sock, head) => {
   const url = new URL(req.url, `http://${req.headers.host}`);
   if (!hostOk(req) || url.pathname !== '/ws' || !safeEqual(String(url.searchParams.get('token') || ''), TOKEN)) { sock.destroy(); return; }
+  // se dire « à distance » dispense du mot de passe maître : réservé au relais, qui signe (lib/remote/host.js)
+  if (url.searchParams.has('remote') && !safeEqual(String(req.headers['x-csm-remote-key'] || ''), REMOTE_KEY)) { sock.destroy(); return; }
   wss.handleUpgrade(req, sock, head, ws => {
     if (ctx.masterWsBlocked?.(req, url)) { ws.close(4001, 'csm-master'); return; } // mot de passe maître (lib/master.js)
     clients.add(ws);
@@ -2247,7 +2249,7 @@ Object.defineProperty(ctx, 'CLAUDE', { get: claudeBin, enumerable: true }); // c
 ctx.claudePath = () => claudeBin(); ctx.sysNode = () => stablePath(which(IS_WIN ? 'node.exe' : 'node')) || ''; // exclusions Defender (lib/windefender.js)
 // effacement interrompu (lib/wipemark.js) : connu avant tout module, rien n'est synchronisé, relancé ni écrit
 if (require('./lib/wipemark').read(DATA)) ctx.isWiping = () => true;
-for (const mod of ['csmcontext', 'lock', 'master', 'git', 'checkpoints', 'settings', 'auth', 'extensions', 'secrets', 'usage', 'tools', 'skills', 'queue', 'quotastop', 'remote', 'memory', 'memai', 'vault', 'githost', 'topics', 'morning', 'sync', 'remote/host', 'remote/pilot', 'schedule', 'bgwork', 'transfer', 'rtk', 'devtools', 'conflicts', 'projectcard', 'tests', 'preview', 'shots', 'board', 'tokenopt-remove', 'sleep', 'startwatch', 'sonar', 'peers', 'salons', 'wipe', 'windefender', 'party', 'netwait', 'claudeclean', 'engineering', 'handover', 'lastuse', 'chantiers', 'hub/index', 'serverfolders', 'serverwork', 'serverlink']) {
+for (const mod of ['csmcontext', 'lock', 'master', 'git', 'checkpoints', 'settings', 'auth', 'extensions', 'secrets', 'usage', 'tools', 'skills', 'queue', 'quotastop', 'remote', 'memory', 'memai', 'vault', 'githost', 'topics', 'serverstate', 'morning', 'sync', 'remote/host', 'remote/pilot', 'schedule', 'bgwork', 'transfer', 'rtk', 'devtools', 'conflicts', 'projectcard', 'tests', 'preview', 'shots', 'board', 'tokenopt-remove', 'sleep', 'startwatch', 'sonar', 'peers', 'salons', 'wipe', 'windefender', 'party', 'netwait', 'claudeclean', 'engineering', 'handover', 'lastuse', 'chantiers', 'hub/index', 'serverfolders', 'serverwork', 'serverlink']) {
   const t = Date.now();
   try { require(`./lib/${mod}`)(ctx); } catch (e) { console.error(`module ${mod} :`, e); }
   // démarrage lent (Windows : serveur figé 16 s) : le module coupable est nommé dans server.log
