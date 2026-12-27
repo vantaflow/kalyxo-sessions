@@ -15,7 +15,10 @@ const COMMITS_MAX = 100, FILES_MAX = 300, RESULTS_MAX = 50;
 const CLOSED = [/^\.github\//i, /^session-server\//i, /(^|\/)\.git(attributes|modules)$/i, /^test\/(porte|brouillons)\.test\.js$/i, /^electron\/update-key\.js$/i];
 
 // raw : « git diff --raw -z --no-renames » ; authors : une ligne « auteur committer » par commit. Rend la raison du refus, sinon ''
+// email : une adresse, ou plusieurs séparées par des virgules (adresse changée en cours de route)
+const ownEmails = email => String(email || '').split(/[\s,]+/).filter(Boolean);
 function refusal({ raw, authors, email }) {
+  const own = ownEmails(email);
   const parts = raw.split('\0').filter(Boolean), files = [];
   for (let i = 0; i + 1 < parts.length; i += 2) files.push({ mode: parts[i].split(' ')[1], file: parts[i + 1] });
   if (!files.length) return 'aucun changement par rapport à main';
@@ -26,7 +29,7 @@ function refusal({ raw, authors, email }) {
   if (odd) return `${odd.file} : lien ou sous-module refusé`;
   const list = authors.split('\n').filter(Boolean);
   if (list.length > COMMITS_MAX) return `trop de commits (${COMMITS_MAX} au plus)`;
-  if (list.some(l => l !== `${email} ${email}`)) return `un commit ne vient pas de vantaflow (auteur et committer attendus : ${email})`;
+  if (list.some(l => { const [author, committer, ...more] = l.split(' '); return more.length || !own.includes(author) || !own.includes(committer); })) return `un commit ne vient pas de vantaflow (auteur et committer attendus : ${own.join(' ou ')})`;
   return '';
 }
 
