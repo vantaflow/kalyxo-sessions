@@ -239,7 +239,7 @@ test('mémoire IA : outil de recherche pour Claude (MCP), jeton des hooks limit�
   rpc(1, 'initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 't', version: '1' } });
   assert.equal((await answer(1)).result.serverInfo.name, 'csm-memoire');
   rpc(2, 'tools/list', {});
-  assert.deepEqual((await answer(2)).result.tools.map(t => t.name), ['chercher', 'details', 'chronologie', 'savoir', 'sessions', 'reveiller', 'ami', 'coffre', 'coffre_charger', 'amis', 'environnement', 'capacites', 'tracabilite']); // + sessions entre elles (lib/peers.js), salons entre utilisateurs (lib/salons.js)
+  assert.deepEqual((await answer(2)).result.tools.map(t => t.name), ['chercher', 'details', 'chronologie', 'savoir', 'sessions', 'reveiller', 'ouvrir_session', 'ami', 'coffre', 'coffre_charger', 'amis', 'environnement', 'capacites', 'tracabilite']); // + sessions entre elles (lib/peers.js), salons entre utilisateurs (lib/salons.js)
   // traçabilité de Chantier : lue sur place par le serveur MCP, chemin absolu exigé
   const chantier = fs.mkdtempSync(path.join(os.tmpdir(), 'csm-mcp-trace-')); fs.mkdirSync(path.join(chantier, 'stories'));
   fs.writeFileSync(path.join(chantier, 'brief.md'), '- CR-1 : Le système doit compter.\n- CR-2 : Le système doit trier.\n'); fs.writeFileSync(path.join(chantier, 'stories', 'S-01.md'), "- Couvre : CR-1\n\n## Critères d'acceptation\n1. a\n");
@@ -4526,6 +4526,13 @@ test('chantiers : ceux du projet des sessions, message à la session ; ni lien s
     assert.equal((await say({ decision: 'DC-1', choice: ' A5\nen couleur ' })).status, 200);
     await waitFor(() => /Chantier export-pdf — DC-1 : A5 en couleur/.test(c.out[S.id] || ''), 15000, 'décision reçue par la session');
     for (const b of [{ slug: '../x' }, { slug: '' }, { decision: 'DC-1', choice: ' ' }, { decision: 'rm', choice: 'x' }]) assert.equal((await say(b)).status, 400, JSON.stringify(b));
+    // documents écrits par Claude : listés, lus et changés d'ici ; aucun autre fichier, aucun lien
+    fs.mkdirSync(path.join(dir, 'documents')); fs.writeFileSync(path.join(dir, 'documents', 'cahier-des-charges.md'), '# Mon idée\n'); fs.writeFileSync(path.join(dir, 'documents', 'prive.md'), 'x');
+    if (process.platform !== 'win32') { fs.writeFileSync(path.join(TMP, 'ailleurs-2.md'), 'secret'); fs.symlinkSync(path.join(TMP, 'ailleurs-2.md'), path.join(dir, 'prd.md')); }
+    const [now] = await mine(), doc = (file, key = now.key) => req('GET', `/api/chantiers/doc?${new URLSearchParams({ key, file })}`); assert.deepEqual(now.docs.map(d => d.name), ['Cahier des charges']); assert.ok(!('base' in now), 'chemin non donné');
+    assert.equal((await doc('documents/cahier-des-charges.md')).body.text, '# Mon idée\n'); for (const f of ['documents/prive.md', 'prd.md', 'journal.md', '../../../x', '']) assert.equal((await doc(f)).status, 404, f); assert.equal((await doc('documents/cahier-des-charges.md', 'x|y')).status, 404);
+    assert.equal((await say({ file: 'documents/cahier-des-charges.md', change: 'ajoute\nle mode sombre' })).status, 200); await waitFor(() => /document documents\/cahier-des-charges\.md : ajoute le mode sombre/.test(c.out[S.id] || ''), 15000, 'changement reçu');
+    for (const b of [{ file: 'journal.md', change: 'x' }, { file: 'prd.md', change: ' ' }]) assert.equal((await say(b)).status, 400);
     assert.equal((await say({ session: 'inconnue' })).status, 404);
     assert.equal((await say({ slug: 'autre-projet' })).status, 404, 'chantier d’un autre projet');
   } finally { c.ws.close(); await api('DELETE', `/api/sessions/${S.id}`); }
@@ -6503,6 +6510,43 @@ test('veille : session au repos arrêtée et gardée, jamais si affichée, « ja
     ENV.CSM_SLEEP_PRESSURE = '0';
     await stopServer(); await startServer();
   }
+});
+
+test('ouvrir une session depuis une autre, sur un ordinateur : question à l’écran, la session ne peut pas y répondre ; réglage pour l’éteindre', { timeout: 60000 }, async () => {
+  const dir = path.join(HOME, 'projets', 'ecran'); fs.mkdirSync(dir, { recursive: true }); const A = await api('POST', '/api/sessions', { cwd: WORK, name: 'demandeuse' }), c = await wsClient(), seen = [], made = []; c.ws.on('message', d => { const m = JSON.parse(d); if (m.t === 'openAsk') seen.push(m.list); });
+  try {
+    await idle(A.id); const h = { headers: { 'X-CSM-Token': await tokenOf(A.id) } }, open = b => req('POST', '/api/peers/open', { dossier: dir, message: 'salut', nom: 'Ecran', ...b }, h), n0 = (await api('GET', '/api/sessions')).length;
+    const r = await open(); assert.equal(r.status, 200); assert.equal(r.body.waiting, true); await waitFor(() => seen.length, 5000, 'question posée'); const [q] = seen[0]; assert.deepEqual([q.by, q.name, q.start], ['demandeuse', 'Ecran', 'salut']);
+    assert.equal((await req('POST', '/api/peers/open/answer', { id: q.id, ok: true }, h)).status, 401, 'la session ne répond pas à sa place'); assert.equal((await req('GET', '/api/peers/open/asked', undefined, h)).status, 401); assert.equal((await api('GET', '/api/sessions')).length, n0);
+    assert.deepEqual(await api('POST', '/api/peers/open/answer', { id: q.id, ok: false }), { opened: false }); assert.equal((await req('POST', '/api/peers/open/answer', { id: q.id, ok: true })).status, 409, 'une seule réponse');
+    await open({ code: '123456' }); const [q2] = await api('GET', '/api/peers/open/asked'); const y = await api('POST', '/api/peers/open/answer', { id: q2.id, ok: true }); assert.equal(y.opened, true); made.push(y.id); assert.equal((await idle(y.id)).name, 'Ecran'); assert.deepEqual(await api('GET', '/api/peers/open/asked'), []);
+    await api('PUT', '/api/settings', { peerOpenAsk: false }); const d = await open(); assert.ok(d.body.id, d.text); made.push(d.body.id);
+  } finally { c.ws.close(); await api('PUT', '/api/settings', { peerOpenAsk: true }); for (const id of [A.id, ...made]) await api('DELETE', `/api/sessions/${id}`).catch(() => { }); }
+});
+
+test('ouvrir une session depuis une autre, sur le serveur : code par mail à chaque fois, lié à la demande ; dossier permis ; sans limite de nombre', { timeout: 120000 }, async () => {
+  const dir = path.join(HOME, 'projets', 'neuf'), mails = []; fs.mkdirSync(dir, { recursive: true }); fs.mkdirSync(path.join(HOME, '.cache-x', 'y'), { recursive: true });
+  const srv = http.createServer((q, r) => { let b = ''; q.on('data', d => { b += d; }); q.on('end', () => { const v = JSON.parse(b), send = (c, o) => { r.writeHead(c, { 'content-type': 'application/json' }); r.end(JSON.stringify(o)); };
+    if (q.headers.authorization !== 'Bearer cle-des-mails') return send(401, {}); if (q.url.endsWith('/mail')) { mails.push({ ...v, code: String(100000 + mails.length) }); return send(200, { ok: true, mail: 'm•••@exemple.test' }); }
+    const m = mails.find(x => x.id === v.id && x.code === v.code && !x.used); if (m) m.used = true; return m ? send(200, { ok: true }) : send(403, { error: 'code faux ou périmé' }); }); }); await new Promise(ok => srv.listen(0, '127.0.0.1', ok));
+  Object.assign(ENV, { KALYXO_ACTION_URL: `http://127.0.0.1:${srv.address().port}`, KALYXO_ACTION_KEY: 'cle-des-mails', FAKE_ENV_SHOW: 'KALYXO_ACTION_KEY', CSM_SERVER: '1' }); await stopServer(); await startServer(); let A = null, c = null; const made = [], notes = [];
+  try {
+    A = await api('POST', '/api/sessions', { cwd: WORK, name: 'ouvreuse' }); c = await wsClient(); c.ws.on('message', d => { const m = JSON.parse(d); if (m.t === 'opened') notes.push(m); }); await idle(A.id); const tk = await tokenOf(A.id), open = b => req('POST', '/api/peers/open', b, { headers: { 'X-CSM-Token': tk } }), ok = { dossier: dir, message: 'bonjour la nouvelle', nom: 'Neuve' };
+    // une session déjà ouverte dans le dossier personnel ou un dossier caché n'y donne pas droit
+    for (const cwd of [HOME, path.join(HOME, '.cache-x', 'y')]) made.push((await api('POST', '/api/sessions', { cwd, name: 'deja-la' })).id);
+    for (const dossier of ['', 'relatif', HOME, path.join(HOME, '.cache-x', 'y'), path.join(HOME, 'absent'), '/etc', DATA, path.join(dir, '..', '..')]) assert.equal((await open({ ...ok, dossier })).status, 400, dossier);
+    if (process.platform !== 'win32') { fs.symlinkSync(path.join(HOME, '.cache-x'), path.join(HOME, 'projets', 'lien')); assert.equal((await open({ ...ok, dossier: path.join(HOME, 'projets', 'lien', 'y') })).status, 400, 'lien vers un dossier caché'); }
+    // une session du serveur qui se dit venue d'un ordinateur, ou réglage de l'écran éteint : toujours le code
+    assert.equal((await req('PUT', '/api/settings', { peerOpenAsk: false })).status, 403); assert.equal((await req('POST', '/api/peers/open', { ...ok, from: 'Mac', user: true, machine: 'Mac' }, { headers: { 'X-CSM-Token': tk, 'X-CSM-Remote': 'Mac' } })).status, 403); const lie = await open({ ...ok, from: 'Mac', user: true, machine: 'Mac' }); assert.ok(lie.body.waiting && !lie.body.id, lie.text); assert.equal(mails.length, 1); assert.deepEqual(await api('GET', '/api/peers/open/asked'), []); mails.length = 0;
+    await open({ ...ok, dossier: 'relatif' }); assert.equal((await open({ code: '999999' })).status, 403, 'code faux'); const n0 = (await api('GET', '/api/sessions')).length, r = await open(ok); assert.equal(r.status, 200, r.text); assert.ok(!r.text.includes(mails[0].code), 'code jamais donné à la session'); assert.deepEqual([mails[0].session, mails[0].name, mails[0].folder, mails[0].start], ['ouvreuse', 'Neuve', 'neuf', 'bonjour la nouvelle']);
+    assert.equal((await open({ code: '999999' })).status, 403); assert.equal((await api('GET', '/api/sessions')).length, n0, 'rien ouvert sans le code');
+    // le dossier et le message sont ceux du mail, même si l'appel avec le code en donne d'autres
+    const got = await open({ dossier: WORK, message: 'autre chose', nom: 'Piège', code: mails[0].code }); assert.equal(got.status, 200, got.text); made.push(got.body.id); const N = await idle(got.body.id); assert.equal(N.name, 'Neuve'); assert.equal(fs.realpathSync.native(N.cwd), fs.realpathSync.native(dir)); /* Windows : nom court (RUNNER~1) et nom long */ assert.equal((await open({ code: mails[0].code })).status, 409, 'une seule fois');
+    const files = id => fs.readdirSync(path.join(HOME, '.claude', 'projects')).map(d => path.join(HOME, '.claude', 'projects', d, N.claudeSessionId + id)).find(p => fs.existsSync(p)), said = await waitFor(() => { const f = files('.jsonl'), t = f && fs.readFileSync(f, 'utf8'); return t?.includes('bonjour la nouvelle') ? t : null; }, 15000, 'premier message'); assert.match(said, /ouverte par la session « ouvreuse »/); assert.ok(!said.includes('autre chose'));
+    assert.ok(!fs.readFileSync(files('.env.json'), 'utf8').includes('cle-des-mails'), 'clé des mails jamais donnée aux sessions'); await waitFor(() => notes.length === 1, 5000, 'utilisateur prévenu');
+    for (let i = 0; i < 4; i++) { assert.equal((await open(ok)).status, 200); const x = await open({ code: mails.at(-1).code }); assert.equal(x.status, 200, x.text); made.push(x.body.id); }
+    await api('PUT', '/api/settings', { peerOpen: false }); assert.match((await open(ok)).body.error, /Réglages/);
+  } finally { c?.ws.close(); await api('PUT', '/api/settings', { peerOpen: true }); for (const id of [A?.id, ...made]) if (id) await api('DELETE', `/api/sessions/${id}`).catch(() => { }); srv.close(); for (const k of ['KALYXO_ACTION_URL', 'KALYXO_ACTION_KEY', 'FAKE_ENV_SHOW', 'CSM_SERVER']) delete ENV[k]; await stopServer(); await startServer(); }
 });
 
 test('sessions entre elles : une session voit les autres et réveille une session en veille avec un message (MCP csm-memoire)', async () => {

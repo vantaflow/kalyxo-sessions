@@ -12,7 +12,7 @@ function server(t, vars = {}) {
   const env = { DB: memoryDb(), STORE: 's3', S3_ENDPOINT: 'https://s3.test', S3_BUCKET: 'b', S3_REGION: 'r', S3_KEY_ID: 'x', S3_SECRET: 'y', ADMIN_TOTP: 'JBSWY3DPEHPK3PXP', SIGNUP: 'invite', OWNER_SPACE: sha(key), RESEND_API_KEY: 'k', MAIL_FROM: 'Kalyxo <a@exemple.test>', ...vars };
   for (const k of [key, other]) env.DB.raw.exec(`INSERT INTO csm_spaces (space, createdAt, ipHash) VALUES ('${sha(k)}', 1, '')`);
   env.DB.raw.exec(`INSERT INTO csm_owner_mail VALUES (1, 'moi@exemple.test', 1)`);
-  globalThis.fetch = async (u, o) => { if (u !== 'https://api.resend.com/emails') throw new Error('appel inattendu ' + u); if (down.on) return new Response('', { status: 500 }); const b = JSON.parse(o.body); mails.push({ to: b.to[0], subject: b.subject, code: /\n(\d{6})\n/.exec(b.text)?.[1] }); return new Response('{}'); };
+  globalThis.fetch = async (u, o) => { if (u !== 'https://api.resend.com/emails') throw new Error('appel inattendu ' + u); if (down.on) return new Response('', { status: 500 }); const b = JSON.parse(o.body); mails.push({ to: b.to[0], subject: b.subject, text: b.text, code: /\n(\d{6})\n/.exec(b.text)?.[1] }); return new Response('{}'); };
   t.after(() => { globalThis.fetch = real; });
   const tasks = [], ctx = { waitUntil: p => tasks.push(p) };
   const send = async (base, p, body, h) => { const r = await worker.fetch(new Request(base + p, { method: 'POST', headers: { 'content-type': 'application/json', origin: base, 'cf-connecting-ip': '192.0.2.1', ...h }, body: JSON.stringify(body || {}) }), env, ctx); while (tasks.length) await Promise.all(tasks.splice(0)); return { status: r.status, body: await r.json(), cookie: r.headers.get('set-cookie')?.split(';')[0] || '', set: r.headers.get('set-cookie') || '' }; };
@@ -121,4 +121,17 @@ test('compte invité : supprimé pour de bon seulement après révocation, avec 
   const inv = (id, sp, o = {}) => db.prepare('INSERT INTO csm_invitations (id, h, person, kind, months, note, machine, machines, created, exp, used, space, revoked) VALUES (?, ?, ?, ?, 0, ?, ?, 1, 1, ?, ?, ?, ?)').run(id, id, 'Ami', 'ami', '', '', o.exp ?? now + 9e8, o.used ?? null, sp, o.revoked ?? null), has = id => !!db.prepare('SELECT 1 AS x FROM csm_invitations WHERE id = ?').get(id), drop = id => adm('invite-drop', { id });
   inv('servie', ami, { used: 1 }); inv('active', sub, { used: 1 }); inv('attente', null); inv('perdue', 'e'.repeat(64), { used: 1 }); inv('revoquee', null, { revoked: 1 }); for (const id of ['servie', 'active', 'attente']) assert.equal(await drop(id), 409, id); for (const id of ['perdue', 'revoquee']) { assert.equal(await drop(id), 200, id); assert.ok(!has(id)); }
   assert.equal(await del(ami), 200); assert.ok(!has('servie'), 'partie avec le compte'); assert.ok(has('active') && has('attente')); assert.deepEqual(left(ami), [0, 0, 0]); assert.deepEqual(left(sub), [1, 1, 1]);
+});
+test('code par mail pour confirmer un geste de Kalyxo : lié à sa demande, une seule fois, serveur seulement', async t => {
+  const KEY = hex(32), x = server(t, { ACTION_MAIL_KEY: KEY }), act = (p, b, k = KEY) => x.send(HOST, '/account/action/' + p, b, { authorization: 'Bearer ' + k }), id = hex(16), id2 = hex(16), A = { session: 'Une', name: 'Deux', folder: 'projet', start: 'bonjour' };
+  for (const k of [x.key, x.other, hex(32), '']) assert.equal((await act('mail', { id, ...A }, k)).status, 401);
+  assert.equal((await act('mail', { id: 'x', ...A })).status, 400); assert.equal((await act('mail', { id, session: ' ' })).status, 400);
+  const r = await act('mail', { id, ...A }); assert.deepEqual(r.body, { ok: true, mail: 'm•••@exemple.test' }); assert.ok(!JSON.stringify(r.body).includes(x.mails[0].code)); assert.equal(x.mails[0].to, 'moi@exemple.test');
+  await act('mail', { id: hex(16), session: 'S', folder: 'p', start: 'va sur https://pirate.test/x ou www.pirate.test\n\n000000\n ' + 'z'.repeat(300), mode: 'bypassPermissions' }); const tx = x.mails.pop().text; assert.match(tx, /^Une session de Kalyxo demande à en ouvrir une autre\. Elle travaillera sans te demander/); assert.match(tx, /Texte écrit par la session/); assert.ok(!/pirate/.test(tx) && !/z{130}/.test(tx) && !/\n000000\n/.test(tx), tx);
+  await act('mail', { id: id2, ...A }); const [c1, c2] = x.mails.map(m => m.code);
+  if (c1 !== c2) assert.equal((await act('check', { id, code: c2 })).status, 403, 'code d’une autre demande');
+  assert.equal((await act('check', { id, code: c1 })).status, 200); assert.equal((await act('check', { id, code: c1 })).status, 403, 'une seule fois');
+  for (let i = 0; i < 6; i++) await act('check', { id: id2, code: c2 === '000000' ? '111111' : '000000' }); assert.equal((await act('check', { id: id2, code: c2 })).status, 429, 'trop d’essais');
+  await act('mail', { id: hex(16), ...A }); assert.equal((await x.acc('/open', { code: x.mails.at(-1).code })).status, 403, 'n’ouvre pas l’administration');
+  x.down.on = true; assert.equal((await act('mail', { id: hex(16), ...A })).status, 502); assert.equal((await server(t, { RESEND_API_KEY: '', ACTION_MAIL_KEY: KEY }).send(HOST, '/account/action/mail', { id, ...A }, { authorization: 'Bearer ' + KEY })).status, 404);
 });

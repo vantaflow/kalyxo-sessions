@@ -1401,7 +1401,7 @@ function sessionRoute(method, p) {
   if ((method === 'GET' && p === '/api/salons/mine') || (method === 'POST' && p === '/api/salons/send')) return 'collab'; // salons entre utilisateurs (lib/salons.js)
   if (method === 'GET' && /^\/api\/memory\/ai\/(search|item|timeline)(\/|$)/.test(p)) return 'own'; // MCP csm-memoire (lib/memai/mcp.js)
   if (method === 'GET' && p === '/api/hub/search') return 'own'; // outil `savoir` (lib/hub)
-  if ((method === 'GET' && p === '/api/peers') || (method === 'POST' && p === '/api/peers/wake')) return 'own'; // sessions entre elles (lib/peers.js)
+  if ((method === 'GET' && p === '/api/peers') || (method === 'POST' && (p === '/api/peers/wake' || p === '/api/peers/open'))) return 'own'; // sessions entre elles (lib/peers.js)
   if (method === 'POST' && (p === '/api/vault/from-session' || p === '/api/vault/load-session')) return 'own'; // outils `coffre` (ajout seul) et `coffre_charger` (lib/vault)
   if (method === 'GET' && (p === '/api/engineering/environment' || p === '/api/engineering/capabilities')) return 'own'; // outils `environnement` et `capacites` (lib/engineering.js)
   return '';
@@ -1977,7 +1977,7 @@ Object.defineProperty(ctx, 'CLAUDE', { get: claudeBin, enumerable: true }); // c
 ctx.claudePath = () => claudeBin(); ctx.sysNode = () => stablePath(which(IS_WIN ? 'node.exe' : 'node')) || ''; // exclusions Defender (lib/windefender.js)
 // effacement interrompu (lib/wipemark.js) : connu avant tout module, rien n'est synchronisé, relancé ni écrit
 if (require('./lib/wipemark').read(DATA)) ctx.isWiping = () => true;
-for (const mod of ['csmcontext', 'lock', 'master', 'git', 'checkpoints', 'settings', 'auth', 'extensions', 'secrets', 'usage', 'tools', 'skills', 'queue', 'quotastop', 'remote', 'memory', 'memai', 'vault', 'githost', 'azurebugs', 'topics', 'serverstate', 'morning', 'sync', 'remote/host', 'remote/pilot', 'schedule', 'bgwork', 'transfer', 'rtk', 'devtools', 'conflicts', 'projectcard', 'tests', 'preview', 'shots', 'board', 'tokenopt-remove', 'sleep', 'startwatch', 'sonar', 'peers', 'salons', 'wipe', 'windefender', 'party', 'netwait', 'claudeclean', 'engineering', 'handover', 'lastuse', 'chantiers', 'hub/index', 'serverfolders', 'serverwork', 'serverlink']) {
+for (const mod of ['csmcontext', 'lock', 'master', 'git', 'checkpoints', 'settings', 'auth', 'extensions', 'secrets', 'usage', 'tools', 'skills', 'queue', 'quotastop', 'remote', 'memory', 'memai', 'vault', 'githost', 'azurebugs', 'topics', 'serverstate', 'morning', 'sync', 'remote/host', 'remote/pilot', 'schedule', 'bgwork', 'transfer', 'rtk', 'devtools', 'conflicts', 'projectcard', 'tests', 'preview', 'shots', 'board', 'tokenopt-remove', 'sleep', 'startwatch', 'sonar', 'mailcode', 'peers', 'salons', 'wipe', 'windefender', 'party', 'netwait', 'claudeclean', 'engineering', 'handover', 'lastuse', 'chantiers', 'hub/index', 'serverfolders', 'serverwork', 'serverlink']) {
   const t = Date.now();
   try { require(`./lib/${mod}`)(ctx); } catch (e) { console.error(`module ${mod} :`, e); }
   // démarrage lent (Windows : serveur figé 16 s) : le module coupable est nommé dans server.log

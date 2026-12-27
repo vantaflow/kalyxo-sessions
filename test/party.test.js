@@ -1475,7 +1475,7 @@ test('Chantier 2.1 : niveau du chantier et cadrage PRD / UX', () => {
   const rules = {
     'skills/methode/SKILL.md': [/## Niveau du chantier/, /0 — correctif/, /1 — évolution/, /2 — fonctionnalité/, /3 — produit/, /`securite` et `transactions`/, /ne descend jamais/, /non lancé — niveau <n>/, /`prd\.md` et `ux\.md`/],
     'skills/chantier/SKILL.md': [/niveau : <0-3>/, /`\/chantier niveau <0-3> <besoin>`/],
-    'skills/cadrer/SKILL.md': [/\*\*Niveau\*\*/, /`FR-1`/, /`NFR-n`/, /MoSCoW/, /vide, chargement, erreur, droit refusé/, /Mermaid/, /sans question/],
+    'skills/cadrer/SKILL.md': [/Une idée seule : écrire d'abord les documents/, /quel que soit le niveau/, /jamais une fonction inventée/, /« Reprendre » vaut accord/, /\*\*Niveau\*\*/, /`FR-1`/, /`NFR-n`/, /MoSCoW/, /vide, chargement, erreur, droit refusé/, /Mermaid/, /sans question/],
     'skills/concevoir/SKILL.md': [/niveau 0 → une seule approche/, /\*\*Architecture\*\* \(niveau 3\)/, /non lancé — niveau 0/, /`prd\.md`, `ux\.md`/],
     'skills/decouper/SKILL.md': [/FR-n, NFR-n/, /Niveau 0 : \*\*une\*\* story/, /le niveau monte/, /relance ciblée/, /verificateur-decoupage-<n>\.md/, /même écart/],
     'skills/auditer/SKILL.md': [/\*\*Selon le niveau\*\*/, /à tout niveau/],
@@ -1483,7 +1483,7 @@ test('Chantier 2.1 : niveau du chantier et cadrage PRD / UX', () => {
     'agents/mistral.md': [/au niveau 3 `prd\.md` et `ux\.md`/],
   };
   for (const [f, rs] of Object.entries(rules)) for (const r of rs) assert.match(read(f), r, `${f} : ${r}`);
-  assert.equal(JSON.parse(read('.claude-plugin/plugin.json')).version, '2.4.0');
+  assert.equal(JSON.parse(read('.claude-plugin/plugin.json')).version, '2.5.0');
 });
 
 // Chantier 2.3 : exigences EARS, traçabilité contrôlée sans IA, deux passes de relecture, rétrospective

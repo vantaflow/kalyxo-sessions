@@ -8,7 +8,7 @@
 // POST /account/admin/address-confirm { code }         → { ok, mail }
 // POST /account/admin/rescue          { }              → { rescue: [..] }   anciens codes annulés
 // url : https://admin.<domaine>/#entree=<billet> ; le billet (une minute, une fois) s'échange contre la session : POST /admin/api/enter
-import { jsonBody, count, ipOf } from './limits.js';
+import { jsonBody, count, ipOf, plain } from './limits.js';
 import { isOwner, ownerSet } from './signup.js';
 import { esc, para, badge, layout } from './mail.js';
 
@@ -143,6 +143,55 @@ async function renewRescue({ env, to, log, alert }) {
   log('codes de secours de l’administration refaits'); alert('codes de secours de l’administration refaits');
   await warn(env, to, 'Les codes de secours de l’administration de Kalyxo ont été refaits. Les anciens ne marchent plus.');
   return json({ rescue });
+}
+// ---- code par mail pour confirmer un geste fait dans Kalyxo (ouvrir une session depuis une autre, lib/mailcode.js) : l'application ne reçoit
+// jamais le code, elle le fait vérifier ici. Pour le Kalyxo hébergé seulement, avec une clé qui ne sert qu'à ça (ACTION_MAIL_KEY) ; sur un
+// ordinateur, Kalyxo demande à l'écran.
+// POST /account/action/mail  { id, session, name, folder, start, mode } → { ok, mail }   code envoyé (10 min, 5 essais). Le texte du mail est
+// fixe ; de la session, seulement ces quelques mots, courts, sans adresse web, présentés comme écrits par elle
+// POST /account/action/check { id, code } → { ok }         une seule fois
+const ACTION_ID = /^[0-9a-f]{32}$/, ACTIONS_PER_HOUR = 60, ACTIONS_PER_DAY = 200; // borne contre une session qui enverrait des mails en boucle, pas une limite d'usage
+// mot par mot : une adresse web (http://…, www.…, site.fr/…) est retirée
+const isLink = w => w.includes('://') || w.toLowerCase().includes('www.') || (w.includes('/') && w.split('/')[0].includes('.'));
+const words = (v, max) => plain(String(v ?? '').slice(0, 2000).split(/\s+/).map(w => (isLink(w) ? '[adresse retirée]' : w)).join(' ')).trim().slice(0, max);
+const ASKS_NOTHING = { bypassPermissions: 'Elle travaillera sans te demander d’autorisation.', auto: 'Elle travaillera en mode automatique.' };
+function actionText(b) {
+  const from = words(b?.session, 60), name = words(b?.name, 60), folder = words(b?.folder, 80), start = words(b?.start, 120);
+  if (!from || !folder || !start) return null;
+  return { fixed: ['Une session de Kalyxo demande à en ouvrir une autre.', Object.hasOwn(ASKS_NOTHING, String(b?.mode)) ? ASKS_NOTHING[b.mode] : ''].filter(Boolean).join(' '), said: `Texte écrit par la session : session « ${from} », nouvelle session « ${name || folder} », projet « ${folder} », demande : « ${start} »` };
+}
+const ACTION_NOTE = 'Tu n’as rien demandé ? Ne donne ce code à personne, même à une session : sans lui, rien ne se fait.';
+async function actionMail(env, who, id, t) {
+  const to = await addressOf(env), kind = 'action:' + id;
+  if (!to) return json({ error: 'aucune adresse mail n’est encore liée à ce compte' }, 409);
+  if (!t) return json({ error: 'action à décrire' }, 400);
+  if (await count(env, `action-mail:${who}`, HOUR) > ACTIONS_PER_HOUR || await count(env, `action-mail-jour:${who}`, 24 * HOUR) > ACTIONS_PER_DAY) return json({ error: 'trop de codes demandés : réessaie dans une heure' }, 429);
+  const code = pick(6, '0123456789'), h = await codeHash(kind, code);
+  await env.DB.batch([env.DB.prepare(`DELETE FROM csm_owner_codes WHERE kind = ?1 OR (kind LIKE 'action:%' AND exp < ?2)`).bind(kind, Date.now()),
+    env.DB.prepare(`INSERT INTO csm_owner_codes (h, kind, mail, exp) VALUES (?, ?, '', ?)`).bind(h, kind, Date.now() + 10 * MIN)]);
+  const ok = await send(env, to, `${code} : ton code Kalyxo`, 'Confirme cette action', para('<b>' + esc(t.fixed) + '</b>') + para(esc(t.said)) + badge(code) + para('Il marche une fois, pendant 10 minutes, pour cette action seulement. <b>' + esc(ACTION_NOTE) + '</b>'),
+    `${t.fixed}\n\n${t.said}\n\n${code}\n\nIl marche une fois, pendant 10 minutes, pour cette action seulement.\n${ACTION_NOTE}`);
+  if (ok) return json({ ok: true, mail: hidden(to) });
+  await env.DB.prepare('DELETE FROM csm_owner_codes WHERE h = ?').bind(h).run();
+  return json({ error: 'le mail n’est pas parti : réessaie dans un instant' }, 502);
+}
+async function sameKey(a, b) { // comparées par leurs empreintes : durée sans rapport avec la clé
+  const [x, y] = await Promise.all([sha256(a), sha256(b)]);
+  let diff = 0;
+  for (let i = 0; i < x.length; i++) diff |= x.codePointAt(i) ^ y.codePointAt(i);
+  return !diff;
+}
+export async function actionRoutes(req, env, url) {
+  if (req.method !== 'POST') return json({ error: 'method not allowed' }, 405);
+  if (!env.RESEND_API_KEY || !/@/.test(String(env.MAIL_FROM || ''))) return json({ error: 'ce serveur n’envoie pas de mail' }, 404);
+  const key = /^Bearer (\S{32,200})$/.exec(req.headers.get('authorization') || '')?.[1] || '', own = String(env.ACTION_MAIL_KEY || '');
+  const who = own.length >= 32 && key && await sameKey(key, own) ? 'serveur' : '';
+  if (!who) return json({ error: 'unauthorized' }, 401);
+  const { b } = await jsonBody(req, 4096), id = String(b?.id || '');
+  if (!ACTION_ID.test(id)) return json({ error: 'demande invalide' }, 400);
+  if (url.pathname === '/account/action/mail') return actionMail(env, who, id, actionText(b));
+  const r = await useCode(env, who, 'action:' + id, digits(b?.code));
+  return r.stop || json({ ok: true });
 }
 const FREE = { '/mail': ({ env, space, to }) => mailCode(env, space, 'mail', to), '/open': openWith };
 const KNOWN = { '/address': newAddress, '/address-confirm': confirmAddress, '/rescue': renewRescue }; // navigateur confirmé seulement

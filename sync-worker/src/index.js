@@ -51,7 +51,7 @@ import { ipOf, jsonBody, count, room, NO_ROOM, spaceMax, totalMax, spaceLimit, E
 import { readBody } from './read-body.js';
 import { salonRoutes } from './salon.js';
 import { approveReady, news } from './approve.js';
-import { isOwnerSpace } from './owner-entry.js';
+import { actionRoutes, isOwnerSpace } from './owner-entry.js';
 import { gate, wipeRoutes, wipeDone, wipeAnswer, wipeReport, adminRoutes, accountRoutes, audit, alert, blockedStop, eachSalon, ownerAlone, OWNER_KEEPS } from './security.js';
 import { whoIs, devOf, deviceKeyRoute, browserSession, cutSockets } from './devices.js';
 import { ACCOUNT_PAGE, framesOf } from './account-page.js';
@@ -755,6 +755,7 @@ export default {
       const sp = req.method === 'POST' ? await spaceOf(req, env) : '';
       return req.method === 'POST' && !sp ? json({ error: 'unauthorized' }, 401) : browserSession(req, env, sp);
     }
+    if (url.pathname === '/account/action/mail' || url.pathname === '/account/action/check') return actionRoutes(req, env, url); // src/owner-entry.js
     const tx = url.pathname.match(/^\/transcripts(?:\/([^/]+)(?:\/([^/]+)\/([^/]+))?)?$/);
     const wa = url.pathname.match(/^\/web-access(?:\/([0-9a-f]{32})(?:\/(code|open))?)?$/);
     const wr = /^\/web-request(\/done)?$/.test(url.pathname);

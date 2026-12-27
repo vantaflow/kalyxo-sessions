@@ -626,6 +626,9 @@
           <div class="setCard">
             <label class="check"><input type="checkbox" data-set="peerMessages"> <span>Accepter les messages entre sessions</span></label>
             <p class="hint">Une session reçoit les messages de tes autres sessions même si leurs modes d'autorisation diffèrent (par exemple bypass et auto) ; sinon Claude Code les retient. Ce qu'un message demande reste soumis aux autorisations habituelles.</p>
+            <label data-sub="1" class="check"><input type="checkbox" data-set="peerOpen"> <span>Une session peut en ouvrir une autre, si je le lui demande</span></label>
+            <label data-sub="1" class="check"><input type="checkbox" data-set="peerOpenAsk"> <span>Me poser la question à l'écran avant d'ouvrir</span></label>
+            <p class="hint">Sur le serveur, tu reçois un code par mail à chaque fois. Sur un ordinateur, Kalyxo te pose la question à l'écran. Cela évite une ouverture non voulue, mais ne protège pas d'une session vraiment piégée, qui a les mêmes droits que Kalyxo sur la machine.</p>
             <label data-sub="1" class="check"><input type="checkbox" data-set="peerMachines"> <span>Aussi avec les sessions de mes autres machines</span></label>
             <label data-sub="1" class="check"><input type="checkbox" data-set="peerUserInput"> <span>Recevoir mes demandes tapées sur mes autres machines (<code>&gt;&gt;MACHINE texte</code> dans la palette) : la session les traite comme si je les tapais ici</span></label>
             <p class="hint">Avec la synchronisation, une session peut écrire à une session d'une autre machine, ou la réveiller, pour lui demander ce que seule cette machine peut faire (une clé, un accès, son réseau). Les messages passent par le relais chiffré du pilotage à distance, limité à ces messages : la machine n'est pas pilotable pour autant. Réglable seulement sur la machine elle-même.</p>
@@ -1174,6 +1177,7 @@
 <script src="mdview.js"></script>
 <script src="party.js"></script>
 <script src="board.js"></script>
+<script src="openask.js"></script>
 <script src="morning.js"></script>
 <script src="chantiers.js"></script>
 <script src="hub.js"></script>
