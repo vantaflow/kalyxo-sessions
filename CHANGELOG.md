@@ -12,6 +12,7 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; ve
 - Kalyxo sur un serveur : « Savoir » cherche dans les documents et la mémoire que tes ordinateurs ont mis en ligne. « Demander à Claude » les cite.
 - Rien en cours dans la liste ? Un bouton montre tes sessions en veille.
 - Kalyxo sur un serveur : « Ne jamais mettre en veille » dans le menu d'une session.
+- Résumé à ton retour : après 5 heures d'absence, Kalyxo montre ce qui t'attend, ce qui bloque et ce qui a avancé. Aussi dans la palette, « Résumé des dernières heures ». Il ne consomme rien de ton abonnement.
 
 ### Modifié
 - Téléphone : réglages, usage, nouvelle session, coffre, palette et historique tiennent dans l'écran. Les boutons sont plus grands au doigt.

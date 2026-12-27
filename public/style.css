@@ -1461,3 +1461,8 @@ details.syncDanger .setRowBtn { display: flex; gap: 8px; padding: 0 14px 14px; m
 #histServer { flex: 0 1 auto; max-height: 45%; overflow-y: auto; border-top: 1px solid var(--line); padding: 8px 12px; } #histServer h3 { margin: 4px 0 6px; font-size: 13px; }
 #histServer button { display: grid; gap: 2px; width: 100%; padding: 8px 10px; margin-bottom: 4px; text-align: left; } #histServer small { color: var(--dim); overflow-wrap: anywhere; }
 .talkDlg { width: min(900px, 96vw); max-height: 90vh; } .talkDlg pre { max-height: 65vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; }
+/* résumé du matin (public/morning.js) */
+.moBody section { margin: 14px 0; } .moBody h3 { margin: 0 0 6px; font-size: 13px; } .moBody ul { list-style: none; margin: 0; padding: 0; }
+.moBody li { padding: 8px 12px; border-left: 3px solid var(--line2); margin-bottom: 8px; overflow-wrap: anywhere; } .moBody li p { margin: 3px 0 0; font-size: 12px; color: var(--dim); } .moBody a { color: var(--fg); font-weight: 600; }
+.moGo { background: none; border: 0; padding: 0; font-weight: 600; color: var(--fg); text-decoration: underline; text-align: left; cursor: pointer; }
+.mo-ask li { border-color: var(--accent); } .mo-bad li { border-color: #e06c75; } .mo-ok li { border-color: var(--ok); } .mo-run li { border-color: var(--work); }

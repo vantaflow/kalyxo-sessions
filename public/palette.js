@@ -93,6 +93,7 @@
       ['history', t('Historique des conversations'), () => openHistory(), `${CTRL_ALT}H`],
       ['search', t('Rechercher dans toutes les sessions'), () => F.openSearch(), `${MOD}+Maj+F`],
       ['send', t('Envoyer à plusieurs sessions'), () => F.openBroadcast(), `${CTRL_ALT}B`],
+      ['book', t('Résumé des dernières heures'), () => F.openMorning?.()],
       ['bell', t('Centre d’attention (demandes des sessions)'), () => F.openAttention?.(), `${CTRL_ALT}I`],
       ['chat', t('Party mode : faire débattre des agents'), () => F.openParty?.()],
       ...(s && SETTINGS.partyMode ? [['chat', t('Débattre de…'), () => F.partyFromSession?.(s.id)]] : []), // débat rattaché à la session active (spec 8.2)
