@@ -28,21 +28,21 @@ sans_lien() {
   local p="$1"
   case "$p" in /*) ;; *) stop "chemin absolu attendu : $p" ;; esac
   case "$p/" in */../* | */./* | *//*) stop "chemin à écrire simplement : $p" ;; esac
-  while [ "$p" != / ]; do
-    if [ -L "$p" ]; then stop "lien symbolique refusé : $p"; fi
+  while [[ "$p" != / ]]; do
+    if [[ -L "$p" ]]; then stop "lien symbolique refusé : $p"; fi
     p="$(dirname "$p")"
   done
 }
 # élément que seul root peut modifier (propriétaire root ou nous-mêmes, ni groupe ni autres ; /tmp et ses semblables admis)
 a_root() {
-  { [ -O "$1" ] || [ -n "$(find "$1" -prune -user 0)" ]; } && [ -z "$(find "$1" -prune \( -perm -0020 -o -perm -0002 \) ! -perm -1000)" ]
+  { [[ -O "$1" ]] || [[ -n "$(find "$1" -prune -user 0)" ]]; } && [[ -z "$(find "$1" -prune \( -perm -0020 -o -perm -0002 \) ! -perm -1000)" ]]
 }
 # tout le chemin est à root
 chemin_root() {
   local p="$1"
   while :; do
     a_root "$p" || return 1
-    if [ "$p" = / ]; then return 0; fi
+    if [[ "$p" = / ]]; then return 0; fi
     p="$(dirname "$p")"
   done
 }
@@ -50,8 +50,8 @@ chemin_root() {
 # ---------------------------------------------------------------- réglages
 charger() {
   local f="$ETC/deploiement.env" x
-  [ "$(id -u)" = 0 ] || stop 'à lancer avec sudo'
-  [ -f "$f" ] || stop "$f manquant : copie deploiement.env.exemple et adapte-le"
+  [[ "$(id -u)" = 0 ]] || stop 'à lancer avec sudo'
+  [[ -f "$f" ]] || stop "$f manquant : copie deploiement.env.exemple et adapte-le"
   sans_lien "$f"
   if ! a_root "$f" || ! a_root "$ETC"; then stop "$f doit appartenir à root et n'être modifiable que par lui"; fi
   # shellcheck source=/dev/null
@@ -60,8 +60,8 @@ charger() {
   SYNC_DB="${SYNC_DB:-csm-sync}"
   [[ "$MCP_URL" =~ ^https://[A-Za-z0-9.-]+(:[0-9]+)?/memory/mcp$ ]] || stop 'MCP_URL : https://<ton-domaine>/memory/mcp attendu'
   [[ "$SYNC_URL" =~ ^http://(127\.0\.0\.1|localhost):[0-9]+$ ]] || stop 'SYNC_URL : http://127.0.0.1:<port> attendu'
-  [ "$SYNC_USER" != "$COMPTE" ] || stop "SYNC_USER : un autre compte que $COMPTE"
-  if [ ! -d "$SYNC_DIR/src" ] || [ ! -f "$SYNC_CONFIG" ]; then stop 'SYNC_DIR ou SYNC_CONFIG introuvable'; fi
+  [[ "$SYNC_USER" != "$COMPTE" ]] || stop "SYNC_USER : un autre compte que $COMPTE"
+  if [[ ! -d "$SYNC_DIR/src" ]] || [[ ! -f "$SYNC_CONFIG" ]]; then stop 'SYNC_DIR ou SYNC_CONFIG introuvable'; fi
   VARS="$(dirname "$SYNC_CONFIG")/.dev.vars"
   LIBS="$(dirname "$SYNC_DIR")/lib"
   for x in "$SYNC_CONFIG" "$SYNC_DATA" "$VARS" "$LIBS/memai" "$SYNC_DIR/src" "$SYNC_DIR/web"; do sans_lien "$x"; done
@@ -72,15 +72,15 @@ charger() {
   chemin_root "$SYNC_DIR" || QUI_CODE="$SYNC_USER"
   chemin_root "$(dossier_libs)" || QUI_CODE="$SYNC_USER"
 }
-dossier_libs() { if [ -d "$LIBS" ]; then dire "$LIBS"; else dirname "$LIBS"; fi; }
+dossier_libs() { if [[ -d "$LIBS" ]]; then dire "$LIBS"; else dirname "$LIBS"; fi; }
 # commande sous un autre compte, détachée du terminal de root (setsid) : elle ne peut pas y injecter de saisie
 autre() { local q="$1"; shift; setsid -w runuser -u "$q" -- "$@"; }
-sous() { local q="$1"; shift; if [ "$q" = root ]; then "$@"; else autre "$q" "$@"; fi; }
+sous() { local q="$1"; shift; if [[ "$q" = root ]]; then "$@"; else autre "$q" "$@"; fi; }
 source_ok() {
   case "${1:-}" in /*) ;; *) stop 'source : chemin absolu du dossier du dépôt' ;; esac
-  if [ ! -f "$1/memory-server/server.js" ] || [ ! -f "$1/lib/memai/tools.js" ] || [ ! -f "$1/sync-worker/src/memory-purge.js" ]; then stop 'source invalide'; fi
+  if [[ ! -f "$1/memory-server/server.js" ]] || [[ ! -f "$1/lib/memai/tools.js" ]] || [[ ! -f "$1/sync-worker/src/memory-purge.js" ]]; then stop 'source invalide'; fi
 }
-valeur() { if [ -f "$ETC/service.env" ]; then sed -n "s/^$1=//p" "$ETC/service.env" | tail -n 1; fi; }
+valeur() { if [[ -f "$ETC/service.env" ]]; then sed -n "s/^$1=//p" "$ETC/service.env" | tail -n 1; fi; }
 port() { local p; p="$(valeur MEMORY_PORT)"; [[ "$p" =~ ^[0-9]+$ ]] || stop 'service.env absent, ou MEMORY_PORT invalide'; dire "$p"; }
 url_service() { local p; p="$(port)"; dire "http://127.0.0.1:$p"; }
 
@@ -89,13 +89,13 @@ ARRETEE=0 SECOURS='' TMP=''
 fin() {
   local rc=$?
   trap - EXIT INT TERM HUP; set +e
-  if [ "$rc" != 0 ] && [ -n "$SECOURS" ]; then
+  if [[ "$rc" != 0 ]] && [[ -n "$SECOURS" ]]; then
     dire 'échec : état précédent remis' >&2
     (set -e; "$SECOURS") >&2
     ARRETEE=1
   fi
-  if [ "$ARRETEE" = 1 ]; then systemctl start "$SYNC_UNIT" || dire "RELANCER À LA MAIN : systemctl start $SYNC_UNIT" >&2; fi
-  if [ -n "$TMP" ]; then rm -rf "${TMP:?}"; fi
+  if [[ "$ARRETEE" = 1 ]]; then systemctl start "$SYNC_UNIT" || dire "RELANCER À LA MAIN : systemctl start $SYNC_UNIT" >&2; fi
+  if [[ -n "$TMP" ]]; then rm -rf "${TMP:?}"; fi
   exit "$rc"
 }
 trap fin EXIT
@@ -125,9 +125,9 @@ ecrire_vars() {
     ancien="$(printf '%s\n' "$ancien" | grep -vE '^[[:space:]]*(export[[:space:]]+)?MEMORY_(URL|SECRET|MCP_URL)[[:space:]]*=' || true)"
   fi
   neuf="$ancien"
-  if [ "$1" = avec ]; then
+  if [[ "$1" = avec ]]; then
     adresse="$(url_service)"; secret="$(valeur MEMORY_SECRET)"
-    [ "${#secret}" -ge 32 ] || stop 'MEMORY_SECRET absent : lancer « service » avant'
+    [[ "${#secret}" -ge 32 ]] || stop 'MEMORY_SECRET absent : lancer « service » avant'
     neuf="$ancien${ancien:+$'\n'}MEMORY_URL=$adresse"$'\n'"MEMORY_SECRET=$secret"$'\n'"MEMORY_MCP_URL=$MCP_URL"
   fi
   # contenu passé par l'entrée standard, jamais en argument
@@ -160,13 +160,13 @@ poser_worker() {
 }
 remettre_worker() { # dernière archive gardée
   local b; b="$(cat "$OPT/worker/precedent")"
-  [ -f "$b" ] || stop 'aucun Worker précédent gardé'
+  [[ -f "$b" ]] || stop 'aucun Worker précédent gardé'
   poser_worker <"$b"
 }
 secours_activer() { systemctl stop "$SYNC_UNIT"; ecrire_vars sans; }
 secours_worker() { systemctl stop "$SYNC_UNIT"; remettre_worker; }
 secours_service() {
-  if [ ! -s "$OPT/precedent" ]; then return 0; fi
+  if [[ ! -s "$OPT/precedent" ]]; then return 0; fi
   ln -sfn "$(cat "$OPT/precedent")" "$OPT/courant"; systemctl restart "$UNIT"
 }
 
@@ -175,14 +175,14 @@ action_service() {
   local s="$1" v noeud d garde
   source_ok "$s"
   noeud="$(command -v node)" || stop 'node introuvable (22 ou plus récent)'
-  [ "$(node -p 'Number(process.versions.node.split(".")[0]) >= 22')" = true ] || stop 'node 22 ou plus récent attendu'
+  [[ "$(node -p 'Number(process.versions.node.split(".")[0]) >= 22')" = true ]] || stop 'node 22 ou plus récent attendu'
   sans_lien "$OPT"; sans_lien "$DATA"
   getent passwd "$COMPTE" >/dev/null || useradd --system --user-group --no-create-home --shell /usr/sbin/nologin "$COMPTE"
   install -d -m 0755 "$OPT" "$OPT/versions"
   install -d -m 0700 -o "$COMPTE" -g "$COMPTE" "$DATA"
-  [ -f "$ETC/service.env" ] || install -m 0600 "$s/memory-server/deploy/service.env.exemple" "$ETC/service.env"
+  [[ -f "$ETC/service.env" ]] || install -m 0600 "$s/memory-server/deploy/service.env.exemple" "$ETC/service.env"
   chmod 0600 "$ETC/service.env"
-  if [ -z "$(valeur MEMORY_SECRET)" ]; then
+  if [[ -z "$(valeur MEMORY_SECRET)" ]]; then
     TMP="$(mktemp "$ETC/.service.XXXXXX")"
     { grep -v '^MEMORY_SECRET=' "$ETC/service.env" || true; printf 'MEMORY_SECRET='; openssl rand -hex 32; } >"$TMP"
     mv -f "$TMP" "$ETC/service.env"; TMP=''
@@ -194,7 +194,7 @@ action_service() {
   chown -R root:root "$v"; chmod -R u=rwX,go=rX "$v"
   # modèle posé avant le démarrage, sous le compte du service (512 Mo téléchargés la première fois, 128 Mo gardés)
   autre "$COMPTE" env MEMORY_DATA="$DATA" node "$v/memory-server/scripts/model.js"
-  if [ -L "$OPT/courant" ]; then readlink "$OPT/courant" >"$OPT/precedent"; fi
+  if [[ -L "$OPT/courant" ]]; then readlink "$OPT/courant" >"$OPT/precedent"; fi
   SECOURS=secours_service
   ln -sfn "$v" "$OPT/courant"
   sed "s#/usr/bin/node#$noeud#" "$s/memory-server/deploy/csm-memoire.service" >"$SYSTEMD/$UNIT"; chmod 0644 "$SYSTEMD/$UNIT"
@@ -203,7 +203,7 @@ action_service() {
   SECOURS=''
   # versions gardées : celle en service et la précédente
   garde="$(cat "$OPT/precedent" 2>/dev/null || true)"
-  for d in "$OPT"/versions/*; do if [ "$d" != "$v" ] && [ "$d" != "$garde" ]; then rm -rf "${d:?}"; fi; done
+  for d in "$OPT"/versions/*; do if [[ "$d" != "$v" ]] && [[ "$d" != "$garde" ]]; then rm -rf "${d:?}"; fi; done
   dire 'service installé'
 }
 action_schema() {
@@ -219,7 +219,7 @@ action_worker() {
   source_ok "$s"
   for d in "$SYNC_DIR" "$(dossier_libs)"; do sous "$QUI_CODE" test -w "$d" || stop "$QUI_CODE ne peut pas écrire dans $d : donner ce dossier à root ou à $SYNC_USER"; done
   neuf="$(empreinte "$s/sync-worker" "$s/lib" root)"; place="$(empreinte "$SYNC_DIR" "$LIBS" "$SYNC_USER")"
-  if [ "$neuf" = "$place" ]; then lancer_synchro; dire 'Worker déjà en place'; return; fi
+  if [[ "$neuf" = "$place" ]]; then lancer_synchro; dire 'Worker déjà en place'; return; fi
   install -d -m 0755 "$OPT"; install -d -m 0700 "$OPT/worker"
   b="$OPT/worker/$(date +%Y%m%d-%H%M%S)-$$.tar"
   # shellcheck disable=SC2016
@@ -246,7 +246,7 @@ action_couper() { ecrire_vars sans; lancer_synchro; dire 'mémoire coupée, fich
   dire "est notée, et les fiches ne sont effacées qu'au retour de la fonction (« activer »). Pour tout effacer : retirer EFFACER"
 }
 action_retour() {
-  [ -s "$OPT/worker/precedent" ] || stop 'aucun Worker précédent gardé'
+  [[ -s "$OPT/worker/precedent" ]] || stop 'aucun Worker précédent gardé'
   arreter_synchro
   ecrire_vars sans
   remettre_worker
@@ -259,7 +259,7 @@ action_retour() {
 # fiches et index de tous les comptes (le modèle reste)
 vider() {
   sans_lien "$DATA"
-  if [ -d "$DATA" ]; then find "${DATA:?}" -mindepth 1 -maxdepth 1 ! -name model -exec rm -rf {} +; fi
+  if [[ -d "$DATA" ]]; then find "${DATA:?}" -mindepth 1 -maxdepth 1 ! -name model -exec rm -rf {} +; fi
 }
 OPTIONS_OFF='UPDATE csm_memory_opt SET enabled = 0; DELETE FROM csm_memory_tokens; DELETE FROM csm_oauth_grants; DELETE FROM csm_oauth_codes; DELETE FROM csm_memory_purge;'
 action_apres_restauration() {
@@ -276,7 +276,7 @@ action_apres_restauration() {
   dire 'options coupées, accès effacés, fiches vidées : chaque compte peut réactiver la mémoire'
 }
 action_retirer() {
-  [ "${1:-}" = EFFACER ] || stop 'efface toute la mémoire lisible : installer.sh retirer EFFACER'
+  [[ "${1:-}" = EFFACER ]] || stop 'efface toute la mémoire lisible : installer.sh retirer EFFACER'
   local ko=0
   arreter_synchro
   systemctl disable --now "$UNIT" || true
@@ -287,7 +287,7 @@ action_retirer() {
   rm -f "${SYSTEMD:?}/${UNIT:?}" "${ETC:?}/service.env"
   systemctl daemon-reload
   lancer_synchro
-  [ "$ko" = 0 ] || stop 'fiches effacées, mais options et accès encore dans la base : relance « retirer EFFACER »'
+  [[ "$ko" = 0 ]] || stop 'fiches effacées, mais options et accès encore dans la base : relance « retirer EFFACER »'
   dire 'mémoire retirée'
 }
 # shellcheck disable=SC2329 # fonctions appelées par teste
@@ -295,15 +295,15 @@ action_verifier() {
   local ko=0 o u x
   teste() { local t="$1"; shift; if "$@" >/dev/null 2>&1; then dire "ok  $t"; else dire "KO  $t"; ko=1; fi; }
   statut() { curl -s -m 10 -o /dev/null -w '%{http_code}' "$1"; }
-  code() { [ "$(statut "$2")" = "$1" ]; }
-  pas_code() { local c; c="$(statut "$2")" || return 1; [ "$c" != "$1" ]; }
+  code() { [[ "$(statut "$2")" = "$1" ]]; }
+  pas_code() { local c; c="$(statut "$2")" || return 1; [[ "$c" != "$1" ]]; }
   seul_local() {
     local l n=0; l="$(ss -Hltn "sport = :$(port)" | awk '{print $4}')"
     while read -r x; do case "$x" in 127.0.0.1:*) n=1 ;; *) return 1 ;; esac; done <<<"$l"
-    [ "$n" = 1 ]
+    [[ "$n" = 1 ]]
   }
-  illisible() { [ -e "$1" ] && ! autre "$SYNC_USER" "$2" "$1"; }
-  prive() { [ -f "$1" ] && [ -z "$(find "$1" -prune \( -perm -0004 -o -perm -0002 \))" ]; }
+  illisible() { [[ -e "$1" ]] && ! autre "$SYNC_USER" "$2" "$1"; }
+  prive() { [[ -f "$1" ]] && [[ -z "$(find "$1" -prune \( -perm -0004 -o -perm -0002 \))" ]]; }
   o="${MCP_URL%/memory/mcp}"; u="$(url_service)"
   teste 'service actif' systemctl is-active "$UNIT"
   teste 'modèle présent' test -s "$DATA/model/model.i8"
@@ -326,7 +326,7 @@ action_verifier() {
 
 usage() { sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 case "${1:-}" in
-  service | schema | worker) [ -n "${2:-}" ] || usage ;;
+  service | schema | worker) [[ -n "${2:-}" ]] || usage ;;
   activer | verifier | couper | retour | apres-restauration | retirer) ;;
   *) usage ;;
 esac
