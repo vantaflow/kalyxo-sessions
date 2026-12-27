@@ -537,15 +537,31 @@ ${c.h.slice(0, 10)}">
     if (frame && !force && frame.dataset.url === previewUrl) { renderPreviewBar(el, list); return; } // pas de rechargement inutile
     const frameHtml = '<iframe class="pvFrame" sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-modals" referrerpolicy="no-referrer" data-url="' + esc(previewUrl) + '" src="' + esc(previewUrl) + '"></iframe>';
     const none = '<p class="hint">' + t('Aucun serveur local vu dans cette session. Quand Claude lance l’application (npm run dev, dotnet run…), son adresse (http://localhost:…) apparaît ici. Tu peux aussi en saisir une.') + '</p>';
-    el.innerHTML = '<div class="pvBar"></div>' + (previewUrl ? frameHtml : none);
+    // Kalyxo hébergé : « localhost » serait celui de cet appareil, pas du serveur ; des images à la place
+    const far = document.documentElement.dataset.serveur !== undefined, images = '<p class="hint">' + t('La page tourne sur ton serveur. Appuie sur Images pour la voir.') + '</p>';
+    const page = far ? images : frameHtml;
+    el.innerHTML = '<div class="pvBar"></div><div class="pvShots"></div>' + (previewUrl ? page : none);
     renderPreviewBar(el, list);
+  }
+  // images de la page (lib/shots.js), prises sur la machine où elle tourne
+  async function takeShots(el, btn) {
+    if (!previewUrl) return;
+    const box = el.querySelector('.pvShots'), id = active, label = btn.textContent; btn.disabled = true; btn.textContent = t('Un instant…');
+    try {
+      const r = await api('POST', `/api/sessions/${id}/preview/shots`, { url: previewUrl });
+      if (id !== active) return;
+      box.replaceChildren(...r.shots.map(x => {
+        const f = document.createElement('figure'), img = document.createElement('img'), c = document.createElement('figcaption'), name = x.name === 'phone' ? t('Téléphone') : t('Ordinateur');
+        f.className = 'pv-' + x.name; img.src = x.image; img.alt = name; c.textContent = name + (x.overflow ? ` · ⚠ ${t('la page dépasse de l’écran')} (${x.overflow} px)` : ''); f.append(c, img); return f;
+      }));
+    } catch (e) { toast(t(e.message), true); } finally { btn.disabled = false; btn.textContent = label; }
   }
   function renderPreviewBar(el, list) {
     const bar = el.querySelector('.pvBar'); if (!bar) return;
     const opt = x => '<option value="' + esc(x.url) + '"' + (x.url === previewUrl ? ' selected' : '') + '>' + (x.alive ? '●' : '○') + ' ' + esc(x.url) + '</option>';
     bar.innerHTML = '<select id="pvSel" title="' + t('Serveurs locaux vus dans la session') + '">' + list.map(opt).join('') + '<option value="">' + t('Autre adresse…') + '</option></select>'
       + '<input id="pvUrl" placeholder="' + t('Adresse locale à afficher (ex. http://localhost:5173)') + '" spellcheck="false" hidden>'
-      + '<button class="icon" data-pv="reload" title="' + t('Recharger') + '">⟳</button><button class="icon" data-pv="open" title="' + t('Ouvrir dans le navigateur') + '">↗</button>';
+      + '<button data-pv="shots" title="' + t('Voir la page en téléphone et en ordinateur') + '">' + t('Images') + '</button><button class="icon" data-pv="reload" title="' + t('Recharger') + '">⟳</button><button class="icon" data-pv="open" title="' + t('Ouvrir dans le navigateur') + '">↗</button>';
     const sel = bar.querySelector('#pvSel'), inp = bar.querySelector('#pvUrl');
     const go = v => {
       if (!/^https?:\/\/(localhost|127\.0\.0\.1):\d{2,5}(\/|$)/.test(v)) { toast(t('Seulement une adresse locale (http(s)://localhost:port)'), true); return; }
@@ -560,6 +576,7 @@ ${c.h.slice(0, 10)}">
       inp.hidden = true; sel.hidden = false; sel.value = previewUrl || '';
     };
     bar.querySelector('[data-pv=reload]').onclick = () => { const f = el.querySelector('iframe.pvFrame'); if (f) f.src = f.dataset.url; else loadPreview(true).catch(() => { }); };
+    bar.querySelector('[data-pv=shots]').onclick = e => { takeShots(el, e.currentTarget).catch(() => { }); };
     bar.querySelector('[data-pv=open]').onclick = () => { if (previewUrl) window.open(previewUrl, '_blank'); };
   }
   window.addEventListener('csm:preview', e => { if (e.detail?.id === active && open && tab === 'preview') loadPreview().catch(() => { }); });
