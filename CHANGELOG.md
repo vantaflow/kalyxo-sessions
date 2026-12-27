@@ -3,6 +3,8 @@
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; versions [SemVer](https://semver.org/lang/fr/).
 
 ## [Non publié]
+
+## [3.148.0] — 2026-12-27
 ### Ajouté
 - Une session peut en ouvrir une autre sur un autre de tes ordinateurs. La question s'affiche là où tu es. L'autre ordinateur peut refuser : Réglages › Sessions › Avancé.
 - En ouvrant une session depuis une autre, tu peux choisir son type, par exemple « Revue de PR ».

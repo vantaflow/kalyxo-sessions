@@ -1,4 +1,10 @@
 {
+  "3.148.0": [
+    "A session can open another one on another of your computers. The question shows where you are, and the other computer can refuse.",
+    "When a session opens another one, you can choose its type, for example a pull request review.",
+    "“Reopen”, at the top of the list: the sleeping sessions you used most over the last 14 days. One click reopens one, or all of them one after the other.",
+    "Session working on a chantier: “View” and “Terminal” tabs, as for a pull request review. The view shows the current step, the documents and the choices made for you."
+  ],
   "3.147.0": [
     "Update or restart of Kalyxo: a session cut off in the middle of its work resumes by itself, with its background tasks and scheduled reminders.",
     "A session can open another one on the same machine, when you ask for it. On a computer, Kalyxo asks you on screen first.",
