@@ -24,6 +24,12 @@ A **commit** is a step saved in the history of the project.
 
 The commit stays on your computer until you push it.
 
+## Know if the tests pass
+
+For a project on GitHub, the panel shows the tests of the last push. If they fail, **Why** gives the reason for each test. A **cancelled** run is not a failure: a more recent push replaced it.
+
+**To approve** lists the proposals waiting for your decision.
+
 ## Go back
 
 **A single file**: click ↺ next to its name, then confirm. Its unsaved changes are lost.

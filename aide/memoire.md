@@ -39,6 +39,7 @@ La liste déroulante à gauche de la recherche donne aussi les **Notes de Claude
 ## Partager avec tes ordinateurs et d'autres IA
 
 - **Tes ordinateurs** : avec la [synchro](synchro.md), la mémoire suit partout, chiffrée (illisible pour le serveur).
+- **Ton serveur**, si tu y fais tourner des sessions : les fiches écrites là-bas arrivent aussi sur tes ordinateurs. Oubliées d'un côté, elles ne reviennent pas de l'autre.
 - **D'autres IA** : la case **Mémoire commune** permet à ChatGPT ou Claude.ai d'y chercher. Elle est décochée au départ.
 
 Attention : avec la **Mémoire commune**, l'administrateur du serveur de synchro peut lire tes fiches. Lis bien la confirmation avant d'accepter.

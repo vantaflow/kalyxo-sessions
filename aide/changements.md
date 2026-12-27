@@ -24,6 +24,12 @@ Un **commit** est une étape enregistrée dans l'historique du projet.
 
 Le commit reste sur ton ordinateur tant que tu ne l'envoies pas.
 
+## Savoir si les tests passent
+
+Pour un projet sur GitHub, le panneau montre l'état des tests du dernier envoi. En cas d'échec, **Pourquoi** donne la raison de chaque test. Une série **annulée** n'est pas un échec : un envoi plus récent l'a remplacée.
+
+**À approuver** liste les propositions qui attendent ta décision.
+
 ## Revenir en arrière
 
 **Un seul fichier** : clique sur ↺ à côté de son nom, puis confirme. Ses modifications non enregistrées sont perdues.

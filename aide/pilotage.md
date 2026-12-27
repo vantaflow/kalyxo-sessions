@@ -58,6 +58,8 @@ Un fichier fini t'attend dans **Mes fichiers**. Pour le télécharger, ouvre [Mo
 
 **Reprendre ici** ramène tout. Le code arrive dans une branche à part. Un fichier changé là-bas arrive à côté du tien, avec « (serveur) » dans son nom. La conversation continue au même endroit. Un message pour Claude est prêt : relis-le, puis appuie sur Entrée.
 
+Une session créée sur le serveur se reprend de la même façon : choisis le dossier où la ranger. Pour lire seulement une conversation du serveur, ouvre **Historique**, partie **Sur le serveur**.
+
 ## Rester en sécurité
 
 Celui qui pilote a les mêmes droits que toi sur l'ordinateur. Choisis un mot de passe long, que tu n'utilises nulle part ailleurs.
