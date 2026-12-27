@@ -4,7 +4,7 @@
 (() => {
   const F = window.csmFeatures || (window.csmFeatures = {});
   let dlg = null, shownId = '';
-  const el = (tag, text, cls) => { const e = document.createElement(tag); if (text) e.textContent = text; if (cls) e.className = cls; return e; };
+  const el = (tag, text = '', cls = '') => Object.assign(document.createElement(tag), { textContent: text, className: cls });
   async function answer(id, ok) {
     try { const r = await api('POST', '/api/peers/open/answer', { id, ok }); if (r.opened) select(r.id); } catch (e) { toast(t(e.message), true); }
   }
