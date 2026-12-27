@@ -12,7 +12,10 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; ve
 - Kalyxo sur un serveur : « Savoir » cherche dans les documents et la mémoire que tes ordinateurs ont mis en ligne. « Demander à Claude » les cite.
 - Rien en cours dans la liste ? Un bouton montre tes sessions en veille.
 - Kalyxo sur un serveur : « Ne jamais mettre en veille » dans le menu d'une session.
+- Résumé à ton retour : après 5 heures d'absence, Kalyxo montre ce qui t'attend, ce qui bloque et ce qui a avancé. Aussi dans la palette, « Résumé des dernières heures ». Il ne consomme rien de ton abonnement.
 - Mise à jour ou redémarrage de Kalyxo : une session reprend ses tâches de fond et ses rappels programmés, qui s'arrêtaient sans prévenir. Actif sur un serveur ; au choix sur un ordinateur : Réglages › Sessions.
+- Usage de Claude, « Par projet » : la part de chaque projet, et environ combien de ta limite de 7 jours il prend. Un budget au choix te prévient à 80 % puis à 100 %. Il n'arrête rien.
+- Aperçu : le bouton « Images » montre la page de ton projet en téléphone et en ordinateur, et signale si elle dépasse de l'écran. Il marche aussi pour un projet qui tourne sur ton serveur, même depuis ton téléphone.
 - Session partagée avec un contact : elle tourne dans un bac à sable. Ses commandes ne lisent ni tes autres dossiers, ni tes secrets, ni tes autres sessions.
 
 ### Modifié
