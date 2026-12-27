@@ -3407,7 +3407,7 @@ test('synchro : fichier trop gros, dossier déplacé, casse changée, disparitio
     // fichier retenu par un autre programme : la version reçue attend, l'ancienne d'ici ne la remplace pas
     if (process.platform !== 'win32') {
       fs.writeFileSync(a('tenu.txt'), 'v1'); await arrives(b('tenu.txt'), 'tenu'); await sleep(1100);
-      fs.mkdirSync(b('tenu.txt') + '.partage-tmp'); fs.writeFileSync(b('tenu.txt'), 'ancien-B'); const past = new Date(Date.now() - 600e3); fs.utimesSync(b('tenu.txt'), past, past);
+      fs.mkdirSync(b('tenu.txt') + '.partage-tmp'); const past = new Date(Date.now() - 600e3), aside = path.join(TMP, 'ancien-b.txt'); fs.writeFileSync(aside, 'ancien-B'); fs.utimesSync(aside, past, past); fs.renameSync(aside, b('tenu.txt')); // posé d'un coup, déjà ancien : la synchro automatique le voyait parfois tout neuf
       fs.writeFileSync(a('tenu.txt'), 'v2-du-Mac'); for (let i = 0; i < 4; i++) { await both(); await sleep(150); }
       assert.equal(fs.readFileSync(a('tenu.txt'), 'utf8'), 'v2-du-Mac'); assert.deepEqual((await B.call('GET', '/api/sync')).body.shareStuck, ['tenu.txt']);
     }
