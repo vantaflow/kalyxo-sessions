@@ -27,5 +27,9 @@
     const q = list[0];
     if (q && !dlg?.open) ask(q);
   };
-  if (document.documentElement.dataset.serveur === undefined) setTimeout(() => { api('GET', '/api/peers/open/asked').then(F.openAsk).catch(() => { }); }, 1500);
+  // demandes du serveur reçues sans fenêtre ouverte (lib/peers.js) : dites maintenant
+  async function late() {
+    for (const x of await api('GET', '/api/peers/phone/said')) { const title = x.error ? t('Ouverture refusée') : `${t('Session ouverte par ton serveur')} : ${x.name}`; toast(`${title} · ${new Date(x.at).toLocaleString()}`, !!x.error); sayServer(title, x.text, ''); }
+  }
+  if (document.documentElement.dataset.serveur === undefined) setTimeout(() => { late().catch(() => { }); api('GET', '/api/peers/open/asked').then(F.openAsk).catch(() => { }); }, 1500);
 })();

@@ -29,8 +29,13 @@ test('code du téléphone : une seule fois, dix minutes au plus, à l’horloge 
 test('code du téléphone : cinq codes faux ou absents, plus rien pendant une heure, même un code juste, même après redémarrage', async t => {
   const x = bench(t); await x.link(); for (const c of [undefined, '', 'abcdef', x.wrong()]) await assert.rejects(x.p.check(c), /sans code|faux/); await assert.rejects(x.boot().check(x.wrong()), /une heure/);
   await assert.rejects(x.p.check(x.code()), /bloqué encore/); x.clock.at += 59 * MIN; await assert.rejects(x.boot().check(x.code()), /bloqué/); x.clock.at += 2 * MIN; await x.p.check(x.code());
-  const f = path.join(x.DATA, 'open-code.json'); assert.ok(!fs.readFileSync(f, 'utf8').includes(x.secret)); fs.writeFileSync(f, '{"last":'); x.clock.at += MIN; await assert.rejects(x.p.check(x.code()), /bloqué/, 'fichier abîmé : jamais remis à zéro');
+  const f = path.join(x.DATA, 'open-code.json'); assert.ok(!fs.readFileSync(f, 'utf8').includes(x.secret)); fs.writeFileSync(f, '{"last":'); x.clock.at += MIN; await assert.rejects(x.p.check(x.code()), /bloqué/, 'fichier abîmé : jamais remis à zéro'); fs.rmSync(f); await assert.rejects(x.p.check(x.code()), /bloqué/, 'fichier effacé : pareil'); 
   await x.p.off(); assert.equal(x.kept.size, 0); assert.ok(!fs.existsSync(f)); await assert.rejects(x.p.check(x.code()), /pas encore réglé/);
+});
+test('code du téléphone : dix codes faux depuis le dernier juste, blocages compris : éteint, téléphone à relier de nouveau', async t => {
+  const x = bench(t); await x.link(); const five = async () => { for (let i = 0; i < 4; i++) await assert.rejects(x.p.check(x.wrong()), e => !e.off); };
+  await five(); x.clock.at += MIN; await x.p.check(x.code()); await five(); await assert.rejects(x.p.check(x.wrong()), /une heure/, 'un code juste remet le compte à zéro'); x.clock.at += 61 * MIN; x.p = x.boot();
+  await five(); await assert.rejects(x.p.check(x.wrong()), e => e.off && /Relie ton téléphone/.test(e.message)); assert.equal(x.kept.size, 0); x.clock.at += 61 * MIN; await assert.rejects(x.p.check(x.code()), /pas encore réglé/);
 });
 test('QR code : identique à celui de qrencode (version 5, correction L)', () => {
   const { matrix, svg } = require('../lib/qr'), text = 'otpauth://totp/Kalyxo:Mac?secret=ABCDEFGHIJKLMNOPQRSTUVWXYZ234567&issuer=Kalyxo';
