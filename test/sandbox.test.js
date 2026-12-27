@@ -386,6 +386,21 @@ test('critère 3 : mode inconnu et data absent refusés', () => {
 });
 
 // ---- critère 2 : bloc sandbox ----
+test('essai réel S-06 : dossier temporaire propre à la session, ceux des autres sessions et des applications fermés', () => {
+  assert.equal(S.sessionTmpDir({ id: ID, platform: 'darwin' }), `/private/tmp/ky-${ID}`); assert.equal(S.sessionTmpDir({ id: ID, platform: 'linux' }), `/tmp/ky-${ID}`); assert.equal(S.sessionTmpDir({ id: ID, platform: 'win32' }), '');
+  assert.ok(S.sessionTmpDir({ id: ID, platform: 'darwin' }).length <= 30, 'trop long : Claude Code revient au dossier commun sans le dire'); assert.throws(() => S.sessionTmpDir({ id: '../x' }));
+  const o = { ...PLAT.darwin, uid: 501, tmpBase: '/var/folders/a/T', cacheRoot: '/var/folders/a/T/csm-collab-1', realpath: p => (p.startsWith('/var/') ? '/private' + p : p) }, f = S.sharedSettings('sandbox', o).sandbox.filesystem;
+  for (const d of ['/tmp/claude-501', '/private/tmp/claude-501', '/private/tmp/claude-host-501']) assert.ok(f.denyRead.includes(d) && f.denyWrite.includes(d), d);
+  for (const d of ['/var/folders/a/T', '/private/var/folders/a/T', '/Library/Keychains']) assert.ok(f.denyRead.includes(d), d);
+  for (const d of ['/var/folders/a/T/csm-collab-1', '/private/var/folders/a/T/csm-collab-1']) assert.ok(f.allowRead.includes(d) && f.allowWrite.includes(d) && !f.denyWrite.includes(d), d);
+  const l = S.sharedSettings('sandbox', { ...PLAT.linux, uid: 1000, tmpBase: '/tmp' }).sandbox.filesystem; assert.ok(l.denyRead.includes('/tmp/claude-1000')); assert.ok(!l.denyRead.includes('/tmp') && !l.denyRead.includes('/Library/Keychains'));
+});
+test('essai réel S-06 : fichiers inclus par ~/.gitconfig ouverts, jamais un secret ni un dossier sensible', () => {
+  const H = '/Users/u', files = { [`${H}/.gitconfig`]: '[user]\n\tpath = ~/.zshrc\n[include]\n  path = ~/.gitconfig-perso\n  path = .gitconfig-rel\n[includeIf "gitdir:~/x/"]\n\tpath = "~/.config/git/pro"\n[include]\npath=~/.ssh/config\npath=~/.aws/x\npath=/etc/passwd\npath=~/jeton.inc\npath=~/.config/gh/hosts\npath=~/lien\npath=~/absent\npath=~/.config/git/credentials\n',
+    [`${H}/.gitconfig-perso`]: '[user]\nname=x', [`${H}/.gitconfig-rel`]: '', [`${H}/.config/git/pro`]: '', [`${H}/.ssh/config`]: '', [`${H}/.aws/x`]: '', '/etc/passwd': '', [`${H}/jeton.inc`]: '[http]\nextraheader = x', [`${H}/.config/gh/hosts`]: '', [`${H}/.config/git/credentials`]: '' };
+  const got = S.gitIncludes({ ...PLAT.darwin, home: H, readFile: f => { if (!(f in files)) throw new Error('absent'); return files[f]; }, realpath: p => (p === `${H}/lien` ? `${H}/.ssh/config` : p in files ? p : null), lstat: p => (p in files ? { isFile: () => true } : null) });
+  assert.deepEqual(got, [`${H}/.gitconfig-perso`, `${H}/.gitconfig-rel`, `${H}/.config/git/pro`]);
+});
 test('critère 2 : macOS — bloc sandbox exact, denyWrite sans le dossier personnel', () => {
   const out = S.sharedSettings('sandbox', { ...PLAT.darwin, env: { ANTHROPIC_API_KEY: FAKE, CSM_TOKEN: FAKE } });
   const d = PLAT.darwin.data, app = '/Users/u/Projects/app';
@@ -393,7 +408,7 @@ test('critère 2 : macOS — bloc sandbox exact, denyWrite sans le dossier perso
     enabled: true, failIfUnavailable: true, allowUnsandboxedCommands: false, autoAllowBashIfSandboxed: false,
     network: { allowedDomains: [], allowLocalBinding: false, allowAllUnixSockets: false },
     filesystem: {
-      denyRead: ['/Users/u', d, '/Users/u/CSM Partage', '/Users/u/Kalyxo Drive', '/Volumes'],
+      denyRead: ['/Users/u', d, '/Users/u/CSM Partage', '/Users/u/Kalyxo Drive', '/Volumes', '/Library/Keychains'],
       denyWrite: [d, '/Users/u/CSM Partage', '/Users/u/Kalyxo Drive', '/Volumes', `${app}/.claude`, `${app}/.mcp.json`, `${app}/.git/hooks`, `${app}/.git/config`, `${app}/.git/commondir`, `${app}/.git/config.worktree`, `${app}/.git/modules`, `${app}/CLAUDE.md`, `${app}/CLAUDE.local.md`, `${app}/.git`],
       allowRead: [app, `${app}/.git`, '/Users/u/.gitconfig', '/Users/u/.config/git/config', '/Users/u/.config/git/ignore', '/Users/u/.config/git/attributes'],
     },

@@ -8662,7 +8662,7 @@ test('S-03 environnement et arguments : liste blanche, caches propres, aucun sec
     // (PWD : ajouté par node-pty, dossier de travail ; __CF_USER_TEXT_ENCODING : ajouté par macOS dans tout processus node,
     // même lancé avec un environnement vide)
     const { ENV_ALLOW } = require('../lib/sandbox');
-    const extra = new Set(['CSM_ID', 'CSM_PORT', 'CSM_TOKEN', 'CSM_MCP_COLLAB', 'XDG_CACHE_HOME', 'NPM_CONFIG_CACHE', 'COLORTERM', 'TERM', 'CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN', 'CLAUDE_CODE_DISABLE_REFUSAL_FALLBACK', 'PWD', '__CF_USER_TEXT_ENCODING']);
+    const extra = new Set(['CSM_ID', 'CSM_PORT', 'CSM_TOKEN', 'CSM_MCP_COLLAB', 'XDG_CACHE_HOME', 'NPM_CONFIG_CACHE', 'COLORTERM', 'TERM', 'CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN', 'CLAUDE_CODE_TMPDIR', 'CLAUDE_CODE_DISABLE_REFUSAL_FALLBACK', 'PWD', '__CF_USER_TEXT_ENCODING']);
     for (const k of env.keys) assert.ok(ENV_ALLOW.has(k.toUpperCase()) || extra.has(k.toUpperCase()) || /^(LC_|ANTHROPIC_)/i.test(k), `variable hors liste blanche : ${k}`);
     for (const k of ['GH_TOKEN', 'AWS_SECRET_ACCESS_KEY', 'CLAUDE_CODE_OAUTH_TOKEN', 'S03_COFFRE', 'CLAUDE_ENV_FILE', 'CSM_USER_ENV_FILE', 'CSM_SHARE', 'CSM_VIEW_FILE', 'CSM_DATA', 'CLAUDECODE', 'CLAUDE_CODE_S03', 'CLAUDE_MEM_DATA_DIR', 'CLAUDE_MEM_WORKER_PORT']) {
       assert.ok(!env.keys.includes(k), `${k} absent`);
