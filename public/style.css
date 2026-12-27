@@ -1377,7 +1377,7 @@ body.chantierOn #bar, body.chantierOn #work, body.chantierOn #splitBar, body.cha
 .chBody { flex: 1; min-height: 0; overflow: auto; padding: 14px; display: flex; flex-direction: column; gap: 12px; }
 .chBody > * { width: 100%; max-width: 860px; margin: 0 auto; box-sizing: border-box; }
 .chForm { display: flex; flex-direction: column; gap: 14px; } .chForm label:not(.check) { display: flex; flex-direction: column; gap: 4px; }
-.chForm textarea { font: inherit; resize: vertical; } .chForm .pick { display: flex; gap: 6px; } .chForm .pick input { flex: 1; min-width: 0; }
+.chForm textarea { font: inherit; resize: vertical; } .chForm .pick { display: flex; flex-wrap: wrap; gap: 6px; } .chForm .pick input { flex: 1 1 260px; min-width: 0; }
 .chBody .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .chBody :is(input:not([type=checkbox], [type=file]), select, textarea) { font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--line2); border-radius: 8px; padding: 8px 10px; }
 .chBody :is(input, select, textarea):focus { outline: none; border-color: var(--accent); }
