@@ -168,15 +168,17 @@ function openText(b) {
   const text = visible(b.text), path = oneLine(b.path, 1000), from = words(b.session, 60), name = words(b.name, 60), type = words(b.type, 80), machine = oneLine(b.machine, 80);
   if (!text || !path || !from || !machine) return { error: 'action à décrire' };
   if (text.length > TEXT_MAX) return { error: `texte trop long pour un autre ordinateur : ${TEXT_MAX} caractères au plus` };
+  const kind = type ? `, type « ${type} »` : '';
   return { machine, open: { text, path, from, name, type }, shown: text, fixed: `Une session de ton serveur demande à en ouvrir une autre sur ton ordinateur « ${words(machine, 80)} ».`,
-    said: `Session « ${from} », nouvelle session « ${name || 'sans nom'} »${type ? `, type « ${type} »` : ''}, dossier « ${noLink(path)} »` };
+    said: `Session « ${from} », nouvelle session « ${name || 'sans nom'} »${kind}, dossier « ${noLink(path)} »` };
 }
 function actionText(b) {
   if (b?.machine) return openText(b);
   const full = visible(b?.text), from = words(b?.session, 60), name = words(b?.name, 60), folder = words(b?.folder, 80), start = words(full || b?.start, 120);
   if (!from || !folder || !start) return { error: 'action à décrire' };
   const long = Math.max(full.length, Math.min(Number(b?.length) || 0, 1e6));
-  return { shown: full.slice(0, TEXT_MAX), cut: full && long > TEXT_MAX ? `Texte coupé : ${TEXT_MAX} caractères montrés sur ${long}. Demande la suite à la session avant de donner le code.` : '', fixed: ['Une session de Kalyxo demande à en ouvrir une autre.', Object.hasOwn(ASKS_NOTHING, String(b?.mode)) ? ASKS_NOTHING[b.mode] : ''].filter(Boolean).join(' '), said: `Texte écrit par la session : session « ${from} », nouvelle session « ${name || folder} », projet « ${folder} »${full ? '' : `, demande : « ${start} »`}` };
+  const asks = full ? '' : `, demande : « ${start} »`;
+  return { shown: full.slice(0, TEXT_MAX), cut: full && long > TEXT_MAX ? `Texte coupé : ${TEXT_MAX} caractères montrés sur ${long}. Demande la suite à la session avant de donner le code.` : '', fixed: ['Une session de Kalyxo demande à en ouvrir une autre.', Object.hasOwn(ASKS_NOTHING, String(b?.mode)) ? ASKS_NOTHING[b.mode] : ''].filter(Boolean).join(' '), said: `Texte écrit par la session : session « ${from} », nouvelle session « ${name || folder} », projet « ${folder} »${asks}` };
 }
 const ACTION_NOTE = 'Tu n’as rien demandé ? Ne donne ce code à personne, même à une session : sans lui, rien ne se fait.';
 // ordinateur du propriétaire, reconnu à sa clé et ni coupé ni à effacer, par son nom exact (majuscules et accents près)
@@ -185,8 +187,7 @@ async function ownMachine(env, name) {
   const { results } = await env.DB.prepare(`SELECT d.space, d.dev, d.name FROM csm_devices d JOIN csm_device_keys k ON k.space = d.space AND k.dev = d.dev AND k.state = 'ok' AND k.h <> ''
     WHERE NOT EXISTS (SELECT 1 FROM csm_device_blocks b WHERE b.space = d.space AND b.dev = d.dev) AND NOT EXISTS (SELECT 1 FROM csm_wipes w WHERE w.space = d.space AND w.dev = d.dev)
       AND NOT EXISTS (SELECT 1 FROM csm_blocked z WHERE z.space = d.space) AND (d.space = ?1 OR d.space IN (SELECT space FROM csm_accounts WHERE owner = ?1))`).bind(String(env.OWNER_SPACE || '').trim().toLowerCase()).all();
-  const found = [];
-  for (const r of results) if (fold(r.name) === fold(name) && await isOwnerSpace(env, r.space)) found.push(r);
+  const named = results.filter(r => fold(r.name) === fold(name)), mine = await Promise.all(named.map(r => isOwnerSpace(env, r.space))), found = named.filter((r, i) => mine[i]);
   return found.length === 1 ? found[0] : { error: found.length ? 'plusieurs ordinateurs portent ce nom' : 'ordinateur inconnu : donner son nom exact, comme dans Mon compte' };
 }
 const dropOld = env => env.DB.prepare('DELETE FROM csm_kv WHERE owner = ? AND at < ?').bind(OWN, Date.now() - 10 * MIN);
@@ -228,8 +229,16 @@ async function actionMail(env, who, id, t) {
 }
 // texte de la session, à part et marqué ligne à ligne : ne passe ni pour une phrase de Kalyxo ni pour le code
 const WROTE = 'Son premier message, écrit par la session :';
-const textHtml = t => (t.shown ? para(esc(WROTE)) + `<p style="margin:0 0 16px;padding:10px 14px;border-left:3px solid #e8c3a6;white-space:pre-wrap;overflow-wrap:anywhere">${esc(noLink(t.shown)).replaceAll('\n', '<br>')}</p>` + (t.cut ? para('<b>' + esc(t.cut) + '</b>') : '') : '');
-const textPlain = t => (t.shown ? `${WROTE}\n${noLink(t.shown).split('\n').map(l => '> ' + l).join('\n')}\n\n${t.cut ? t.cut + '\n\n' : ''}` : '');
+function textHtml(t) {
+  if (!t.shown) return '';
+  const box = 'margin:0 0 16px;padding:10px 14px;border-left:3px solid #e8c3a6;white-space:pre-wrap;overflow-wrap:anywhere', lines = esc(noLink(t.shown)).replaceAll('\n', '<br>');
+  return para(esc(WROTE)) + `<p style="${box}">${lines}</p>` + (t.cut ? para('<b>' + esc(t.cut) + '</b>') : '');
+}
+function textPlain(t) {
+  if (!t.shown) return '';
+  const lines = noLink(t.shown).split('\n').map(l => '> ' + l), cut = t.cut ? [t.cut, ''] : [];
+  return [WROTE, ...lines, '', ...cut, ''].join('\n');
+}
 async function sameKey(a, b) { // comparées par leurs empreintes : durée sans rapport avec la clé
   const [x, y] = await Promise.all([sha256(a), sha256(b)]);
   let diff = 0;

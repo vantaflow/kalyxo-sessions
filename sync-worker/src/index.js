@@ -172,7 +172,10 @@ export class Hub {
       return new Response('ok');
     }
     if (url.pathname === '/openreq') {
-      for (const ws of this.state.getWebSockets()) { if (this.state.getTags(ws).includes('relay')) continue; try { ws.send('openreq'); } catch { } }
+      for (const ws of this.state.getWebSockets()) {
+        if (this.state.getTags(ws).includes('relay')) continue;
+        try { ws.send('openreq'); } catch { }
+      }
       return new Response('ok');
     }
     // pilotage à distance : ticket d'un pilote web (créé après /web/unlock, usage unique), générations d'accès web
