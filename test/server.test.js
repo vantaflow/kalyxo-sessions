@@ -3407,7 +3407,7 @@ test('synchro : fichier trop gros, dossier déplacé, casse changée, disparitio
     // fichier retenu par un autre programme : la version reçue attend, l'ancienne d'ici ne la remplace pas
     if (process.platform !== 'win32') {
       fs.writeFileSync(a('tenu.txt'), 'v1'); await arrives(b('tenu.txt'), 'tenu'); await sleep(1100);
-      fs.mkdirSync(b('tenu.txt') + '.partage-tmp'); fs.writeFileSync(b('tenu.txt'), 'ancien-B'); const past = new Date(Date.now() - 600e3); fs.utimesSync(b('tenu.txt'), past, past);
+      fs.mkdirSync(b('tenu.txt') + '.partage-tmp'); const past = new Date(Date.now() - 600e3), aside = path.join(TMP, 'ancien-b.txt'); fs.writeFileSync(aside, 'ancien-B'); fs.utimesSync(aside, past, past); fs.renameSync(aside, b('tenu.txt')); // posé d'un coup, déjà ancien : la synchro automatique le voyait parfois tout neuf
       fs.writeFileSync(a('tenu.txt'), 'v2-du-Mac'); for (let i = 0; i < 4; i++) { await both(); await sleep(150); }
       assert.equal(fs.readFileSync(a('tenu.txt'), 'utf8'), 'v2-du-Mac'); assert.deepEqual((await B.call('GET', '/api/sync')).body.shareStuck, ['tenu.txt']);
     }
@@ -4540,6 +4540,14 @@ test('chantiers : ceux du projet des sessions, message à la session ; ni lien s
     assert.equal((await say({ slug: 'autre-projet' })).status, 404, 'chantier d’un autre projet');
   } finally { c.ws.close(); await api('DELETE', `/api/sessions/${S.id}`); }
   assert.deepEqual(await mine(), [], 'plus de session dans ce projet : plus lu');
+});
+
+test('chantiers : la session prend le nom du projet dès qu’il est écrit, sauf si l’utilisateur l’a renommée', async () => {
+  const proj = path.join(TMP, 'projet-nomme'); fs.mkdirSync(path.join(proj, '.git'), { recursive: true }); const mk = () => api('POST', '/api/sessions', { cwd: proj, name: 'une appli pour', autoName: 'une appli pour' }), A = await mk(), B = await mk();
+  try {
+    await idle(A.id); await idle(B.id); await api('POST', `/api/sessions/${B.id}/rename`, { name: 'Mon nom' }); const dir = path.join(proj, 'docs', 'chantiers', 'zapea'); fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, 'journal.md'), '# Zapéa — journal\n\n| 2026-12-27 | cadrer | fait | brief | — |\n');
+    for (const x of [A, B]) await api('POST', `/api/sessions/${x.id}/prompt`, { text: 'bonjour' }); await waitFor(async () => (await session(A.id)).name === 'Zapéa', 15000, 'renommée'); await idle(B.id); await sleep(500); assert.equal((await session(B.id)).name, 'Mon nom');
+  } finally { for (const x of [A, B]) await api('DELETE', `/api/sessions/${x.id}`); }
 });
 
 test('chantiers : dépôt verrouillé jamais lu, nom porté par deux projets non plus, worktree rattaché à son dépôt, dossier lié ignoré', async () => {
@@ -6515,6 +6523,11 @@ test('veille : session au repos arrêtée et gardée, jamais si affichée, « ja
   }
 });
 
+test('écran d’accueil du téléphone : le manifeste et ses icônes sont vraiment servis', async () => {
+  const get = p => fetch(`http://127.0.0.1:${PORT}${p}`), r = await get('/app.webmanifest'); assert.equal(r.status, 200); assert.match(r.headers.get('content-type'), /manifest\+json/);
+  for (const i of (await r.json()).icons) assert.equal((await get('/' + i.src)).status, 200, i.src);
+});
+
 test('ouvrir une session depuis une autre, sur un ordinateur : question à l’écran, la session ne peut pas y répondre ; réglage pour l’éteindre', { timeout: 60000 }, async () => {
   const dir = path.join(HOME, 'projets', 'ecran'); fs.mkdirSync(dir, { recursive: true }); const A = await api('POST', '/api/sessions', { cwd: WORK, name: 'demandeuse' }), c = await wsClient(), seen = [], made = []; c.ws.on('message', d => { const m = JSON.parse(d); if (m.t === 'openAsk') seen.push(m.list); });
   try {
@@ -6523,8 +6536,11 @@ test('ouvrir une session depuis une autre, sur un ordinateur : question à l’�
     assert.equal((await req('POST', '/api/peers/open/answer', { id: q.id, ok: true }, h)).status, 401, 'la session ne répond pas à sa place'); assert.equal((await req('GET', '/api/peers/open/asked', undefined, h)).status, 401); assert.equal((await api('GET', '/api/sessions')).length, n0);
     assert.deepEqual(await api('POST', '/api/peers/open/answer', { id: q.id, ok: false }), { opened: false }); assert.equal((await req('POST', '/api/peers/open/answer', { id: q.id, ok: true })).status, 409, 'une seule réponse');
     await open({ code: '123456' }); const [q2] = await api('GET', '/api/peers/open/asked'); const y = await api('POST', '/api/peers/open/answer', { id: q2.id, ok: true }); assert.equal(y.opened, true); made.push(y.id); assert.equal((await idle(y.id)).name, 'Ecran'); assert.deepEqual(await api('GET', '/api/peers/open/asked'), []);
+    // type de session d'une extension, par son nom ; inconnu : la liste, et rien n'est demandé à l'utilisateur
+    await api('POST', '/api/extensions', { content: JSON.stringify({ csm: 1, id: 'types-ouverture', sessionTypes: [{ id: 'revue', name: 'Revue de PR', instructions: 'relis' }] }) }); const no = await open({ type: 'Revue de quoi' }); assert.equal(no.status, 400); assert.match(no.text, /Types disponibles : .*Revue de PR/); assert.deepEqual(await api('GET', '/api/peers/open/asked'), []);
+    await open({ type: 'revue de pr' }); const [q3] = await api('GET', '/api/peers/open/asked'); assert.equal(q3.type, 'Revue de PR'); const v = await api('POST', '/api/peers/open/answer', { id: q3.id, ok: true }); made.push(v.id); assert.equal((await session(v.id)).typeInfo?.name, 'Revue de PR');
     await api('PUT', '/api/settings', { peerOpenAsk: false }); const d = await open(); assert.ok(d.body.id, d.text); made.push(d.body.id);
-  } finally { c.ws.close(); await api('PUT', '/api/settings', { peerOpenAsk: true }); for (const id of [A.id, ...made]) await api('DELETE', `/api/sessions/${id}`).catch(() => { }); }
+  } finally { c.ws.close(); await req('DELETE', '/api/extensions/types-ouverture'); await api('PUT', '/api/settings', { peerOpenAsk: true }); for (const id of [A.id, ...made]) await api('DELETE', `/api/sessions/${id}`).catch(() => { }); }
 });
 
 test('ouvrir une session depuis une autre, sur le serveur : code par mail à chaque fois, lié à la demande ; dossier permis ; sans limite de nombre', { timeout: 120000 }, async () => {
@@ -6540,7 +6556,7 @@ test('ouvrir une session depuis une autre, sur le serveur : code par mail à cha
     for (const dossier of ['', 'relatif', HOME, path.join(HOME, '.cache-x', 'y'), path.join(HOME, 'absent'), '/etc', DATA, path.join(dir, '..', '..')]) assert.equal((await open({ ...ok, dossier })).status, 400, dossier);
     if (process.platform !== 'win32') { fs.symlinkSync(path.join(HOME, '.cache-x'), path.join(HOME, 'projets', 'lien')); assert.equal((await open({ ...ok, dossier: path.join(HOME, 'projets', 'lien', 'y') })).status, 400, 'lien vers un dossier caché'); }
     // une session du serveur qui se dit venue d'un ordinateur, ou réglage de l'écran éteint : toujours le code
-    assert.equal((await req('PUT', '/api/settings', { peerOpenAsk: false })).status, 403); assert.equal((await req('POST', '/api/peers/open', { ...ok, from: 'Mac', user: true, machine: 'Mac' }, { headers: { 'X-CSM-Token': tk, 'X-CSM-Remote': 'Mac' } })).status, 403); const lie = await open({ ...ok, from: 'Mac', user: true, machine: 'Mac' }); assert.ok(lie.body.waiting && !lie.body.id, lie.text); assert.equal(mails.length, 1); assert.deepEqual(await api('GET', '/api/peers/open/asked'), []); mails.length = 0;
+    assert.equal((await req('PUT', '/api/settings', { peerOpenAsk: false })).status, 403); assert.equal((await req('POST', '/api/peers/open', { ...ok, from: 'Mac', user: true, machine: 'Mac' }, { headers: { 'X-CSM-Token': tk, 'X-CSM-Remote': 'Mac' } })).status, 403); assert.equal((await open({ ...ok, machine: 'Mac' })).status, 403, 'vers un ordinateur : pas encore'); const lie = await open({ ...ok, from: 'Mac', user: true, origin: 'Mac' }); assert.ok(lie.body.waiting && !lie.body.id, lie.text); assert.equal(mails.length, 1); assert.deepEqual(await api('GET', '/api/peers/open/asked'), []); mails.length = 0;
     await open({ ...ok, dossier: 'relatif' }); assert.equal((await open({ code: '999999' })).status, 403, 'code faux'); const n0 = (await api('GET', '/api/sessions')).length, r = await open(ok); assert.equal(r.status, 200, r.text); assert.ok(!r.text.includes(mails[0].code), 'code jamais donné à la session'); assert.deepEqual([mails[0].session, mails[0].name, mails[0].folder, mails[0].start], ['ouvreuse', 'Neuve', 'neuf', 'bonjour la nouvelle']);
     assert.equal((await open({ code: '999999' })).status, 403); assert.equal((await api('GET', '/api/sessions')).length, n0, 'rien ouvert sans le code');
     // le dossier et le message sont ceux du mail, même si l'appel avec le code en donne d'autres
@@ -6710,6 +6726,12 @@ test('sessions entre machines : une session d’une machine réveille une sessio
     const it = list.body.find(x => x.name === 'cle-azure' && x.machine === 'pc-maison');
     assert.ok(it, list.text);
     assert.equal(it.state, 'en veille');
+    // ouvrir une session sur l'autre ordinateur : question sur celui qui demande, dossier et réglage vérifiés par celui qui reçoit
+    const far = path.join(HOME, 'projets', 'loin'); fs.mkdirSync(far, { recursive: true }); const D = (await B.call('POST', '/api/sessions', { cwd: WORK, name: 'demande-loin' })).body, notes = []; c.ws.on('message', d => { const m = JSON.parse(d); if (m.t === 'opened') notes.push(m); });
+    const far1 = b => B.call('POST', '/api/peers/open', { machine: 'pc-maison', dossier: far, message: 'bonjour de loin', nom: 'Loin', ...b }, { 'X-CSM-From': D.id }), yes = async () => B.call('POST', '/api/peers/open/answer', { id: (await B.call('GET', '/api/peers/open/asked')).body[0].id, ok: true }), here = async () => (await api('GET', '/api/sessions')).filter(x => x.name === 'Loin');
+    assert.equal((await far1({ machine: 'inconnue' })).status, 404); const q1 = await far1(); assert.equal(q1.body.waiting, true, q1.text); assert.equal((await here()).length, 0, 'rien avant l’accord'); assert.equal((await B.call('GET', '/api/peers/open/asked')).body[0].machine, 'pc-maison');
+    await api('PUT', '/api/settings', { defaultMode: 'bypassPermissions' }); const y1 = await yes(); assert.equal(y1.status, 200, y1.text); const [L1] = await waitFor(async () => { const l = await here(); return l.length ? l : null; }, 10000, 'ouverte sur l’autre'); assert.doesNotMatch(String(L1.args || ''), /bypass/); await waitFor(() => notes.some(n => /demande-loin \(mac-portable\)/.test(n.by)), 5000, 'annoncée là-bas'); await api('PUT', '/api/settings', { defaultMode: '' });
+    await far1({ dossier: '/etc' }); assert.match((await yes()).text, /pc-maison : dossier introuvable/); await api('PUT', '/api/settings', { peerOpenFrom: false }); await far1(); assert.match((await yes()).text, /n’accepte pas/); await api('PUT', '/api/settings', { peerOpenFrom: true }); assert.equal((await here()).length, 1); await api('DELETE', `/api/sessions/${L1.id}`);
     assert.equal((await api('GET', '/api/remote/status')).host.pilots.length, 0, 'pas affichée comme pilotée');
     const w = await B.call('POST', '/api/peers/wake', { session: 'cle-azure', machine: 'pc-maison', message: 'lance-la-commande' });
     assert.equal(w.status, 200, w.text);

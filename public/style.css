@@ -1377,7 +1377,7 @@ body.chantierOn #bar, body.chantierOn #work, body.chantierOn #splitBar, body.cha
 .chBody { flex: 1; min-height: 0; overflow: auto; padding: 14px; display: flex; flex-direction: column; gap: 12px; }
 .chBody > * { width: 100%; max-width: 860px; margin: 0 auto; box-sizing: border-box; }
 .chForm { display: flex; flex-direction: column; gap: 14px; } .chForm label:not(.check) { display: flex; flex-direction: column; gap: 4px; }
-.chForm textarea { font: inherit; resize: vertical; } .chForm .pick { display: flex; gap: 6px; } .chForm .pick input { flex: 1; min-width: 0; }
+.chForm textarea { font: inherit; resize: vertical; } .chForm .pick { display: flex; flex-wrap: wrap; gap: 6px; } .chForm .pick input { flex: 1 1 260px; min-width: 0; }
 .chBody .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .chBody :is(input:not([type=checkbox], [type=file]), select, textarea) { font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--line2); border-radius: 8px; padding: 8px 10px; }
 .chBody :is(input, select, textarea):focus { outline: none; border-color: var(--accent); }
@@ -1452,7 +1452,7 @@ details.syncDanger .setRowBtn { display: flex; gap: 8px; padding: 0 14px 14px; m
 .mcmNew { display: grid; gap: 8px; } .mcmPanel summary { cursor: pointer; font-size: 12px; color: var(--dim); }
 /* Kalyxo hébergé sur un serveur (CSM_SERVER) : le code de synchro ne s'y saisit jamais */
 [data-serveur] :is([data-st="sync"], [data-st="party"], [data-st="friends"], #syncSetup, #memServerState, #memServerPanel, section[data-st="transfer"]) { display: none !important; }
-[data-serveur] label:has(> #memServerChk, > [data-set="peerMachines"], > [data-set="peerUserInput"], > [data-set="peerOpenAsk"], > [data-set="remoteControl"]) { display: none !important; }
+[data-serveur] label:has(> #memServerChk, > [data-set="peerMachines"], > [data-set="peerUserInput"], > [data-set="peerOpenAsk"], > [data-set="peerOpenFrom"], > [data-set="remoteControl"]) { display: none !important; }
 .sfDlg { width: min(520px, 94vw); } .sfList { display: grid; gap: 4px; max-height: 45vh; overflow: auto; margin: 10px 0; } .sfList button { text-align: left; } .sfDlg input[type=search] { width: 100%; }
 .sfProject { display: grid; gap: 2px; padding: 10px 12px; } .sfProject .mono, .sfProject small { font-size: 12px; opacity: .75; overflow-wrap: anywhere; } .sfAll { margin: 8px 0; } .sfAll summary { cursor: pointer; padding: 8px 0; }
 .slDlg { width: min(600px, 94vw); } .slDlg fieldset { display: grid; gap: 8px; border: 0; padding: 0; margin: 14px 0; } .slDlg legend { font-weight: 600; padding: 0 0 6px; } .slDlg label.check { flex-direction: row; align-items: baseline; gap: 8px; margin: 0; } .slDlg small { color: var(--dim); }

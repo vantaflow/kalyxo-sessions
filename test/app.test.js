@@ -1135,9 +1135,10 @@ test('chantiers : démarrage par une idée et un document, puis suivi des étape
     assert.deepEqual(said, { session: 'abc', slug: 'export', decision: 'DC-1', choice: 'A5' });
     await win.click('#chNew'); await win.click('#chGo');
     assert.match(await win.textContent('#chErr'), /dossier|idée/);
-    await win.fill('#chBody [name=cwd]', WORK); await win.fill('#chBody [name=idea]', 'Export PDF'); assert.equal(await win.isChecked('#chBody [name=prepare]'), true, 'idée seule : documents écrits par Claude');
+    await win.fill('#chBody [name=cwd]', WORK); await win.fill('#chBody [name=idea]', 'Export PDF'); assert.equal(await win.isChecked('#chBody [name=prepare]'), true, 'idée seule : documents écrits par Claude'); assert.equal(await win.isVisible('#chJoin'), false, 'rien à joindre');
+    await win.uncheck('#chBody [name=prepare]'); assert.equal(await win.isVisible('#chJoin'), true);
     await win.setInputFiles('#chFiles', { name: 'cahier.md', mimeType: 'text/plain', buffer: Buffer.from('besoin') });
-    await win.waitForFunction(() => /cahier\.md/.test(document.querySelector('#chDocs').textContent)); assert.equal(await win.isChecked('#chBody [name=prepare]'), false, 'document joint : parcours d’avant');
+    await win.waitForFunction(() => /cahier\.md/.test(document.querySelector('#chDocs').textContent));
     if (process.env.CSM_SHOT) await win.screenshot({ path: process.env.CSM_SHOT + '-debut.png' });
     // fermé puis rouvert : ce qui était écrit est gardé
     await win.keyboard.press('Escape'); await win.waitForSelector('#chantierView', { state: 'hidden' });

@@ -6,16 +6,18 @@
   let dlg = null, shownId = '';
   const el = (tag, text = '', cls = '') => Object.assign(document.createElement(tag), { textContent: text, className: cls });
   async function answer(id, ok) {
-    try { const r = await api('POST', '/api/peers/open/answer', { id, ok }); if (r.opened) select(r.id); } catch (e) { toast(t(e.message), true); }
+    try { const r = await api('POST', '/api/peers/open/answer', { id, ok }); if (r.id) select(r.id); else if (r.opened) toast(r.text); } catch (e) { toast(t(e.message), true); }
   }
   function ask(q) {
     dlg?.remove(); shownId = q.id;
     dlg = el('dialog', '', 'openAsk');
+    const where = q.machine ? ` (${t('sur')} ${q.machine})` : '';
     const no = el('button', t('Refuser')), yes = el('button', t('Ouvrir'), 'primary'), row = el('div', '', 'row');
     no.onclick = () => { dlg.close(); answer(q.id, false).catch(() => { }); };
     yes.onclick = () => { dlg.close(); answer(q.id, true).catch(() => { }); };
     row.append(no, yes);
-    dlg.append(el('h3', t('Ouvrir une nouvelle session ?')), el('p', `« ${q.by} » ${t('demande à ouvrir la session')} « ${q.name} ».`), el('p', `${t('Dossier')} : ${q.cwd}`));
+    dlg.append(el('h3', t('Ouvrir une nouvelle session ?')), el('p', `« ${q.by} » ${t('demande à ouvrir la session')} « ${q.name} ».`), el('p', `${t('Dossier')} : ${q.cwd}${where}`));
+    if (q.type) dlg.append(el('p', `${t('Type')} : ${q.type}`));
     if (q.mode === 'bypassPermissions') dlg.append(el('p', '⚠ ' + t('Elle travaillera sans te demander d’autorisation.'), 'err'));
     dlg.append(el('small', t('Son premier message, écrit par la session :'), 'hint'), el('blockquote', q.start), row);
     document.body.append(dlg); dlg.showModal(); no.focus(); // « Refuser » par défaut
