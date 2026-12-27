@@ -7966,6 +7966,15 @@ test('synchro : session ouverte et au repos ici, suite de la même conversation 
   }
 });
 
+test('file d’attente : saisie commencée juste avant l’envoi du message (0,6 s) → il attend aussi, jamais collé', async () => {
+  const c = await wsClient(), s = await api('POST', '/api/sessions', { cwd: WORK, name: 'saisie-au-dernier-moment' });
+  try {
+    await idle(s.id); await api('PUT', `/api/sessions/${s.id}/queue`, [{ text: 'message-qui-attend' }]); await new Promise(r => setTimeout(r, 150)); c.input(s.id, 'je-tape');
+    await new Promise(r => setTimeout(r, 1500)); assert.doesNotMatch(c.out[s.id] || '', /echo: /, 'rien envoyé pendant la saisie'); assert.equal((await session(s.id)).queue?.length, 1, 'remis en file');
+    c.input(s.id, '\r'); await waitFor(() => (c.out[s.id] || '').includes('echo: je-tape\r'), 15000, 'texte de l’utilisateur seul'); await waitFor(() => (c.out[s.id] || '').includes('echo: message-qui-attend'), 20000, 'message parti ensuite');
+  } finally { c.ws.close(); await api('DELETE', `/api/sessions/${s.id}`); }
+});
+
 test('file d’attente : un message d’une autre session attend que le texte tapé dans le terminal soit envoyé', async () => {
   const c = await wsClient();
   const s = await api('POST', '/api/sessions', { cwd: WORK, name: 'saisie-en-cours' });
