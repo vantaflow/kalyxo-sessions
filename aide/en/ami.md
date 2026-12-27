@@ -53,9 +53,12 @@ On your friend's card, click **Send a file…** (100 MB at most). Your friend ch
 
 - Erasing, pushing code or running a system command needs the agreement of the computer's owner.
 - Your vault, your memory and your other sessions stay invisible.
+- The shared session works in a **sandbox**: its commands cannot read your other folders and cannot reach the Internet.
 - The server cannot read your messages.
 
-The session still runs on your computer: share only with a person you trust.
+**Windows:** this sandbox does not exist there. Sharing is refused, so that nothing is exposed.
+
+The session still runs on your computer. A request that leaves the project is shown on screen: read it before you accept, and share only with a person you trust.
 
 ## Stop
 

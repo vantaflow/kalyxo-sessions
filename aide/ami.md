@@ -53,9 +53,12 @@ Sur la fiche de ton ami, clique sur **Envoyer un fichier…** (100 Mo au plus). 
 
 - Effacer, envoyer du code ou lancer une commande système demande l'accord du propriétaire de l'ordinateur.
 - Ton coffre, ta mémoire et tes autres sessions restent invisibles.
+- La session partagée travaille dans un **bac à sable** : ses commandes ne lisent pas tes autres dossiers et ne vont pas sur Internet.
 - Le serveur ne peut pas lire vos messages.
 
-La session tourne quand même chez toi : partage seulement avec une personne de confiance.
+**Windows :** ce bac à sable n'y existe pas. Le partage y est donc refusé, pour ne rien exposer.
+
+La session tourne quand même chez toi. Une demande qui sort du projet s'affiche à l'écran : lis-la avant d'accepter, et partage seulement avec une personne de confiance.
 
 ## Arrêter
 
