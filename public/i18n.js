@@ -473,6 +473,8 @@ const EN = {
   'session ou dossier introuvable': 'session or folder not found',
   'Skills et agents de Kalyxo dans toutes les sessions (': 'Kalyxo skills and agents in every session (',
   'Faire confiance au dossier de chaque session': 'Trust every session’s folder',
+  'Après une relance, reprendre les tâches de fond': 'After a restart, resume background tasks',
+  'Une mise à jour ou un redémarrage arrête les commandes en arrière-plan et les rappels programmés de Claude. Il en reçoit la liste et relance ce qui est utile. Compte un message par relance.': 'An update or a restart stops Claude’s background commands and scheduled reminders. It receives the list and restarts what is useful. Counts one message per restart.',
   'Accepter les messages entre sessions': 'Accept messages between sessions',
   "Messages d'attente de Claude en darija": 'Claude’s waiting messages in Moroccan Darija',
   "Pendant que Claude travaille, « Polishing… » ou « Thinking… » deviennent « Kan-khemem a sahbi… », « Sber m3aya chwia… », « Kan7fer f had lcode… ». Décoché : les messages de Claude Code.": 'While Claude works, “Polishing…” or “Thinking…” become “Kan-khemem a sahbi…”, “Sber m3aya chwia…”, “Kan7fer f had lcode…”. Unchecked: Claude Code’s own messages.',
