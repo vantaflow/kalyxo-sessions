@@ -54,14 +54,14 @@
   function startForm() {
     if (SETTINGS.chantier === false) { offForm(); return; }
     mode = 'new';
+    const here = sessions.get(active); // proposé, jamais rempli d'office : un nouveau projet partait dans le dossier de la session affichée
     const docs = []; let sending = 0;
-    const cwd = el('input', { name: 'cwd', value: sessions.get(active)?.cwd || '', spellcheck: 'false', autocomplete: 'off', placeholder: t('Dossier du projet, même vide') });
+    const cwd = el('input', { name: 'cwd', value: '', spellcheck: 'false', autocomplete: 'off', placeholder: t('Dossier du projet, même vide') });
     const idea = el('textarea', { name: 'idea', rows: '5', placeholder: t('Exemple : ajouter un export en PDF des factures, avec notre logo.') });
     const files = el('input', { type: 'file', multiple: true, hidden: true, id: 'chFiles' }), list = el('ul', { class: 'chDocs', id: 'chDocs' });
-    // sans document joint : Claude les écrit ; joindre un document décoche, sauf choix déjà fait à la main
-    const prepare = el('input', { type: 'checkbox', name: 'prepare', checked: true }), review = el('input', { type: 'checkbox', name: 'review' }); let picked = false;
-    prepare.onchange = () => { picked = true; };
-    files.onchange = () => { if (files.files.length && !picked) prepare.checked = false; // « Démarrer » attend la fin de l'envoi
+    // l'un ou l'autre : Claude écrit les documents, ou l'utilisateur joint les siens (bouton caché tant que la case est cochée)
+    const prepare = el('input', { type: 'checkbox', name: 'prepare', checked: true }), review = el('input', { type: 'checkbox', name: 'review' });
+    files.onchange = () => { // « Démarrer » attend la fin de l'envoi
       sending++; go.disabled = true;
       addDocs([...files.files], list, docs).catch(() => { }).finally(() => { sending--; go.disabled = sending > 0; });
       files.value = '';
@@ -78,21 +78,22 @@
       const args = [SETTINGS.defaultModel && `--model ${SETTINGS.defaultModel}`, SETTINGS.defaultMode && SETTINGS.defaultMode !== 'plan' && `--permission-mode ${SETTINGS.defaultMode}`].filter(Boolean).join(' ');
       const name = (idea.value.trim().split('\n')[0] || docs[0].name).slice(0, 50);
       try {
-        const s = await api('POST', '/api/sessions', { cwd: cwd.value.trim(), name, args, initialPrompt: startMessage({ idea: idea.value.trim(), level: level.value, files: docs, outside: outside.checked, prepare: prepare.checked, review: review.checked }) });
+        const s = await api('POST', '/api/sessions', { cwd: cwd.value.trim(), name, autoName: name, args, initialPrompt: startMessage({ idea: idea.value.trim(), level: level.value, files: docs, outside: outside.checked, prepare: prepare.checked, review: review.checked }) });
         dirty = () => false; mode = 'list';
         sessions.set(s.id, s); ensureTerm(s.id); hide(); select(s.id);
       } catch (e) { err.textContent = t(e.message); go.disabled = false; }
     }, { class: 'primary', id: 'chGo' });
+    const join = el('div', { hidden: true, id: 'chJoin' }, [button(t('Ajouter des documents…'), () => files.click()), files, list]);
+    prepare.onchange = () => { join.hidden = prepare.checked; if (prepare.checked) { docs.length = 0; docList(list, docs); } };
     body.replaceChildren(el('div', { class: 'chForm' }, [
       el('p', { class: 'hint', text: t('Décris ce que tu veux, même en deux lignes, ou donne tes documents. Claude cadre, conçoit, développe et vérifie, étape par étape. Il ne t’arrête pas à chaque question : il choisit, et tu peux changer ses choix ensuite.') }),
       el('label', {}, [el('span', { text: t('Ton idée') }), idea]),
-      el('div', {}, [button(t('Ajouter des documents…'), () => files.click()), files, list]),
-      el('label', {}, [el('span', { text: t('Dossier du projet') }), el('span', { class: 'pick' }, [cwd, button(t('Parcourir…'), async () => {
-        const dir = window.csmNative ? await window.csmNative.pickFolder(cwd.value) : (await api('POST', '/api/pick-folder', { initial: cwd.value }).catch(() => ({}))).path;
+      el('label', { class: 'check' }, [prepare, el('span', { text: t('Écrire les documents à partir de mon idée : cahier des charges, fonctions, écrans') })]), join,
+      el('label', {}, [el('span', { text: t('Dossier du projet') }), el('span', { class: 'pick' }, [cwd, here && button(`${t('Celui de')} « ${here.name.slice(0, 24)} »`, () => { cwd.value = here.cwd; err.textContent = ''; }, { title: here.cwd }), button(t('Parcourir…'), async () => {
+        const dir = window.csmNative ? await window.csmNative.pickFolder(cwd.value || here?.cwd || '') : (await api('POST', '/api/pick-folder', { initial: cwd.value || here?.cwd || '' }).catch(() => ({}))).path;
         if (dir) cwd.value = dir;
       })])]),
       el('label', {}, [el('span', { text: t('Taille du travail') }), level]),
-      el('label', { class: 'check' }, [prepare, el('span', { text: t('Écrire les documents à partir de mon idée : cahier des charges, fonctions, écrans') })]),
       el('label', { class: 'check' }, [review, el('span', { text: t('Me montrer les documents avant de développer') })]),
       el('label', { class: 'check' }, [outside, el('span', { text: t('Garder les documents du chantier hors du projet (projet public ou contenu sensible)') })]),
       err, el('div', { class: 'row' }, [go, button(t('Annuler'), () => { dirty = () => false; load().catch(() => { }); })]),

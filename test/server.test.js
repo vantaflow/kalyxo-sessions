@@ -4542,6 +4542,14 @@ test('chantiers : ceux du projet des sessions, message à la session ; ni lien s
   assert.deepEqual(await mine(), [], 'plus de session dans ce projet : plus lu');
 });
 
+test('chantiers : la session prend le nom du projet dès qu’il est écrit, sauf si l’utilisateur l’a renommée', async () => {
+  const proj = path.join(TMP, 'projet-nomme'); fs.mkdirSync(path.join(proj, '.git'), { recursive: true }); const mk = () => api('POST', '/api/sessions', { cwd: proj, name: 'une appli pour', autoName: 'une appli pour' }), A = await mk(), B = await mk();
+  try {
+    await idle(A.id); await idle(B.id); await api('POST', `/api/sessions/${B.id}/rename`, { name: 'Mon nom' }); const dir = path.join(proj, 'docs', 'chantiers', 'zapea'); fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, 'journal.md'), '# Zapéa — journal\n\n| 2026-12-27 | cadrer | fait | brief | — |\n');
+    for (const x of [A, B]) await api('POST', `/api/sessions/${x.id}/prompt`, { text: 'bonjour' }); await waitFor(async () => (await session(A.id)).name === 'Zapéa', 15000, 'renommée'); await idle(B.id); await sleep(500); assert.equal((await session(B.id)).name, 'Mon nom');
+  } finally { for (const x of [A, B]) await api('DELETE', `/api/sessions/${x.id}`); }
+});
+
 test('chantiers : dépôt verrouillé jamais lu, nom porté par deux projets non plus, worktree rattaché à son dépôt, dossier lié ignoré', async () => {
   const T = path.join(TMP, 'ch2'), J = t => `# ${t} — journal\n\n| 2026-12-24 | cadrer | fait | brief | — |\n`;
   const put = (dir, slug) => { fs.mkdirSync(path.join(dir, slug), { recursive: true }); fs.writeFileSync(path.join(dir, slug, 'journal.md'), J(slug)); };
