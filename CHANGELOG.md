@@ -18,6 +18,7 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; ve
 - Aperçu : le bouton « Images » montre la page de ton projet en téléphone et en ordinateur, et signale si elle dépasse de l'écran. Il marche aussi pour un projet qui tourne sur ton serveur, même depuis ton téléphone.
 
 ### Modifié
+- Sécurité : Kalyxo se méfie davantage de ce qui vient d'ailleurs (dépôt copié, conversation ou modèle importé, page d'un projet). Un lien du terminal montre sa vraie adresse au survol.
 - Au repos, Kalyxo lit et écrit beaucoup moins sur le disque : réglages, état et dossiers de conversations ne sont plus relus en boucle.
 - Téléphone : réglages, usage, nouvelle session, coffre, palette et historique tiennent dans l'écran. Les boutons sont plus grands au doigt.
 - Panneau Modifications, GitHub : la raison de chaque test en échec, les propositions à approuver. Une série annulée ne s'affiche plus comme un échec.

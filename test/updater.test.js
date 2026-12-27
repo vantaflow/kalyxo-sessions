@@ -77,7 +77,7 @@ test('mises à jour macOS : coupure réseau pendant le téléchargement, nouvel 
     app: { isPackaged: true, getVersion: () => '1.0.0', getPath: () => tmp, quit: () => { } },
     net: { fetch: async u => {
       if (/releases\/latest$/.test(u)) return { ok: true, json: async () => ({ tag_name: 'v2.0.0', html_url: 'https://x', assets: [{ name: 'x-arm64.dmg', size: 1 }, { name: 'x-x64.dmg', size: 1 }, { name: 'latest-mac.yml' }] }) };
-      if (/latest-mac\.yml$/.test(u)) { ymlTries++; if (ymlTries <= 2) throw new Error('net::ERR_NETWORK_CHANGED'); return { ok: true, text: async () => 'files: []' }; }
+      if (/latest-mac\.yml$/.test(u)) { ymlTries++; if (ymlTries <= 2) throw new Error('net::ERR_NETWORK_CHANGED'); return { ok: true, text: async () => 'version: 2.0.0\nfiles: []' }; }
       return { ok: false, status: 404, text: async () => '' }; // .sig absente : « version non signée », pas de nouvel essai
     } },
     shell: { openExternal: () => { } }, Notification: { isSupported: () => false },

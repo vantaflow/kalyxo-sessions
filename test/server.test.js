@@ -18,6 +18,7 @@ const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'csm-test-'));
 const HOME = path.join(TMP, 'home'), DATA = path.join(TMP, 'data'), WORK = path.join(TMP, 'work');
 for (const d of [HOME, DATA, WORK, path.join(TMP, 'mem')]) fs.mkdirSync(d, { recursive: true });
 const ENV = {
+  CSM_REMOTE_KEY_TEST: 'cle-du-relais-de-test',
   ...process.env, CSM_PORT: String(PORT), CSM_DATA: DATA, CSM_SECRETS_FILE_ONLY: '1', CSM_HARDWARE_FILE: path.join(DATA, '..', 'materiel.txt'), HOME, USERPROFILE: HOME,
   CSM_SYNC_INTERVAL: '700', CSM_SYNC_DELAY: '300', CSM_SYNC_NET_WAIT_MS: '100', CSM_MEM_DB: path.join(TMP, 'mem', 'claude-mem.db'), CSM_NO_PLUGIN_INSTALL: '1', CSM_NO_RTK: '1', CSM_EXT_ALLOW_LOCAL: '1', CSM_SHOP_URL: `http://127.0.0.1:${PORT + 4}/b/`, CSM_SHOP_SIGNER: SHOP_KEY.signer, CSM_SEMANTIC_FAKE: '1', CSM_SEMANTIC_DELAY: '300', CSM_CHECKPOINT_MAX_FILES: '40', CSM_SLEEP_PRESSURE: '0', CSM_SLEEP_RESTORE: '0', CSM_TOKENOPT_DELAY: '86400000', CSM_DEFAULT_SYNC_SERVER: 'http://127.0.0.1:9', CSM_QUOTA_MARGIN: '300', CSM_SCHEDULE_EVERY: '300', CSM_SYS_LANG: 'fr', CSM_GITHUB_API: `http://127.0.0.1:${PORT + 3}`, CSM_NO_GH_TOKEN: '1',
   CSM_QUOTA7_MIN_H: '0.000001', CSM_SCROLL_SAVE_MS: '500', CSM_SONAR_FAKE: path.join(TMP, 'sonar-fake.json'),
@@ -7644,7 +7645,9 @@ test('party mode : débat complet par l’API, diffusé sur la WebSocket', async
   ws.on('message', raw => { try { const m = JSON.parse(raw); if (m.t === 'party') frames.push(m); } catch { } });
   await new Promise(r => ws.on('open', r));
   // pilote distant (lib/remote/host.js : ?remote=<nom>)
-  const rws = new WebSocket(`ws://127.0.0.1:${PORT}/ws?token=${token}&remote=pilote`, { headers: { Host: `127.0.0.1:${PORT}` } });
+  const rws = new WebSocket(`ws://127.0.0.1:${PORT}/ws?token=${token}&remote=pilote`, { headers: { Host: `127.0.0.1:${PORT}`, 'x-csm-remote-key': ENV.CSM_REMOTE_KEY_TEST } });
+  // sans la clé du relais, se dire « à distance » ne suffit pas (dispense du mot de passe maître)
+  const bad = new WebSocket(`ws://127.0.0.1:${PORT}/ws?token=${token}&remote=pilote`, { headers: { Host: `127.0.0.1:${PORT}` } }); assert.equal(await new Promise(r => { bad.on('open', () => r('ouvert')); bad.on('error', () => r('refusé')); }), 'refusé');
   const remoteFrames = [];
   let remoteOther = 0;
   rws.on('message', raw => { try { const m = JSON.parse(raw); if (m.t === 'party' || m.t === 'partySetup') remoteFrames.push(m); else remoteOther++; } catch { } });

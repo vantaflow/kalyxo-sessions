@@ -79,7 +79,7 @@ try { fs.chmodSync(TOKEN_FILE, 0o600); } catch { }
 // clé des requêtes rejouées par le relais du pilotage à distance (lib/remote/host.js) : en mémoire seulement, jamais
 // écrite ni donnée à la page ou aux sessions. Une requête marquée « autre machine » (X-CSM-Remote) sans elle est
 // refusée : une session ne peut pas se faire passer pour une autre machine (saisie directe, lib/peers.js).
-const REMOTE_KEY = crypto.randomBytes(24).toString('hex');
+const REMOTE_KEY = process.env.CSM_REMOTE_KEY_TEST || crypto.randomBytes(24).toString('hex'); // variable : tests seulement
 // Jetons donnés aux sessions (hooks, MCP csm-memoire) : un par session (S-06), dérivé d'un secret gardé en mémoire
 // seulement (jamais écrit), stable pendant la vie du serveur, renouvelé à son redémarrage. Tout ce que Claude exécute
 // (Bash, MCP, scripts d'un dépôt cloné) en hérite : il n'ouvre que les routes des sessions (sessionRoute), toujours
@@ -1730,6 +1730,8 @@ if (process.env.CSM_SERVER === '1') server.requestTimeout = 30 * 60e3; // projet
 server.on('upgrade', (req, sock, head) => {
   const url = new URL(req.url, `http://${req.headers.host}`);
   if (!hostOk(req) || url.pathname !== '/ws' || !safeEqual(String(url.searchParams.get('token') || ''), TOKEN)) { sock.destroy(); return; }
+  // se dire « à distance » dispense du mot de passe maître : réservé au relais, qui signe (lib/remote/host.js)
+  if (url.searchParams.has('remote') && !safeEqual(String(req.headers['x-csm-remote-key'] || ''), REMOTE_KEY)) { sock.destroy(); return; }
   wss.handleUpgrade(req, sock, head, ws => {
     if (ctx.masterWsBlocked?.(req, url)) { ws.close(4001, 'csm-master'); return; } // mot de passe maître (lib/master.js)
     clients.add(ws);

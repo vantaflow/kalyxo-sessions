@@ -13,8 +13,13 @@
   let review = null; // relecture avant commit (3.112) : { id, summary, findings, at }
 
   const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
-  const fmtN = n => n >= 1e6 ? (n / 1e6).toFixed(1) + ' M' : n >= 1e3 ? (n / 1e3).toFixed(1) + ' k' : String(n || 0);
-  const fmt$ = n => (n || 0) < 0.01 ? '< 0,01 $' : (n || 0).toFixed(2).replace('.', ',') + ' $';
+  // toujours un nombre à l'arrivée : ces textes vont dans du HTML
+  const fmtN = v => {
+    const n = Number(v) || 0;
+    if (n >= 1e6) return (n / 1e6).toFixed(1) + ' M';
+    return n >= 1e3 ? (n / 1e3).toFixed(1) + ' k' : String(n);
+  };
+  const fmt$ = v => { const n = Number(v) || 0; return n < 0.01 ? '< 0,01 $' : n.toFixed(2).replace('.', ',') + ' $'; };
 
   function setOpen(v, which) {
     open = v; if (which) tab = which;
