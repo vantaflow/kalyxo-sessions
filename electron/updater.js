@@ -129,6 +129,8 @@ module.exports = function setupUpdater({ enabled, canRestart = async () => false
     const [text, sig] = await Promise.all([get(`${RELEASES}/v${version}/${name}`), get(`${RELEASES}/v${version}/${name}.sig`).catch(() => '')]);
     if (!sig) throw new Error('version non signée');
     if (!signedByProject(text, sig)) throw new Error('signature invalide');
+    // une ancienne version, signée elle aussi, ne passe pas pour une nouvelle
+    if (/^version:\s*['"]?([^\s'"]+)/m.exec(text)?.[1] !== version) throw new Error('version signée différente de celle annoncée');
     return text;
   }
   async function verifiedWin(version, info) {

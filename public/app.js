@@ -164,7 +164,8 @@ function ensureTerm(id) {
     theme: termTheme(), minimumContrastRatio: termContrast(),
     // liens de terminal (OSC 8, ceux de Claude Code) : ouverts dans le navigateur comme les URL en clair. Sans ce
     // gestionnaire, xterm demande une confirmation puis ouvre une fenêtre vide, refusée par l'app : rien ne s'ouvre.
-    linkHandler: { activate: (e, uri) => window.open(uri, '_blank'), allowNonHttpProtocols: false },
+    // au survol : la vraie adresse, le texte du lien peut en montrer une autre
+    linkHandler: { activate: (e, uri) => window.open(uri, '_blank'), hover: (e, uri) => { el.title = uri; }, leave: () => { el.removeAttribute('title'); }, allowNonHttpProtocols: false },
   });
   const fit = new FitAddon.FitAddon();
   term.loadAddon(fit);

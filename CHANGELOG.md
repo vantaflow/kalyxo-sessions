@@ -16,8 +16,10 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; ve
 - Mise à jour ou redémarrage de Kalyxo : une session reprend ses tâches de fond et ses rappels programmés, qui s'arrêtaient sans prévenir. Actif sur un serveur ; au choix sur un ordinateur : Réglages › Sessions.
 - Usage de Claude, « Par projet » : la part de chaque projet, et environ combien de ta limite de 7 jours il prend. Un budget au choix te prévient à 80 % puis à 100 %. Il n'arrête rien.
 - Aperçu : le bouton « Images » montre la page de ton projet en téléphone et en ordinateur, et signale si elle dépasse de l'écran. Il marche aussi pour un projet qui tourne sur ton serveur, même depuis ton téléphone.
+- Kalyxo sur un serveur : « État du serveur », en haut du tableau des sessions. Version installée, mise à jour en attente et ce qui la bloque, place et mémoire libres.
 
 ### Modifié
+- Sécurité : Kalyxo se méfie davantage de ce qui vient d'ailleurs (dépôt copié, conversation ou modèle importé, page d'un projet). Un lien du terminal montre sa vraie adresse au survol.
 - Au repos, Kalyxo lit et écrit beaucoup moins sur le disque : réglages, état et dossiers de conversations ne sont plus relus en boucle.
 - Téléphone : réglages, usage, nouvelle session, coffre, palette et historique tiennent dans l'écran. Les boutons sont plus grands au doigt.
 - Panneau Modifications, GitHub : la raison de chaque test en échec, les propositions à approuver. Une série annulée ne s'affiche plus comme un échec.
