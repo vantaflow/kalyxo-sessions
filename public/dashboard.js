@@ -67,6 +67,21 @@
       .map(([o, n], i) => `${n} ${i === 0 ? t(n > 1 ? 'sessions sur' : 'session sur') : t('sur')} ${label(o, o === '' ? mine : plat[o])}`).join(' · ');
   }
 
+  // par projet : part de la consommation, part estimée de la limite de 7 jours, budget au choix (lib/budget.js)
+  function projectRow(p) {
+    const li = el('li', p.used >= 100 ? 'over' : p.used >= 80 ? 'near' : ''), bar = el('div', 'dbBar'), fill = el('span'), pick = el('select');
+    li.title = p.dir; fill.style.width = `${Math.min(100, p.limit && p.used !== null ? p.used : p.share)}%`; bar.append(fill);
+    pick.setAttribute('aria-label', `${t('Budget')} ${p.name}`);
+    for (const n of new Set([0, 10, 20, 30, 50, 75, p.limit])) pick.append(new Option(n ? `${t('Budget')} ${n} %` : t('Sans budget'), n, false, n === p.limit));
+    pick.onchange = async () => { try { await api('POST', '/api/usage/budget', { dir: p.dir, pct: Number(pick.value) }); await load(); } catch (e) { toast(e.message, true); } };
+    const text = [`${Math.round(p.share)} % ${t('de l’usage')}`, p.week === null ? '' : `≈ ${Math.round(p.week)} % ${t('de la limite de 7 jours')}`].filter(Boolean).join(' · ');
+    li.append(el('b', '', p.name), el('span', 'hint', text), pick, bar);
+    return li;
+  }
+  function projectRows(list, label) {
+    $('#dbPT').textContent = `${t('Par projet')} (${label})`;
+    $('#dbProjects').replaceChildren(...(list.length ? list.map(projectRow) : [el('li', 'hint', t('Pas encore de consommation sur cette période.'))]));
+  }
   async function load() {
     const q = `days=${days}${scope === 'all' ? '&scope=all' : ''}`;
     const [usage, quota, work, sch, tpls, sync] = await Promise.all([
@@ -138,6 +153,7 @@
       return d;
     }) : [el('p', 'hint', t('Aucune tâche planifiée.'))]));
 
+    projectRows(usage?.projects || [], label);
     // par session sur la période (+ colonne Machine en vue « toutes »)
     const rows = A ? A.rows : (usage?.top || []).map(x => ({ machine: '', name: x.name, work: x.work, tokens: (x.in || 0) + (x.out || 0) + (x.cr || 0) + (x.cw || 0), cost: x.cost }));
     $('#dbColMachine').hidden = !A;

@@ -1466,3 +1466,7 @@ details.syncDanger .setRowBtn { display: flex; gap: 8px; padding: 0 14px 14px; m
 .moBody li { padding: 8px 12px; border-left: 3px solid var(--line2); margin-bottom: 8px; overflow-wrap: anywhere; } .moBody li p { margin: 3px 0 0; font-size: 12px; color: var(--dim); } .moBody a { color: var(--fg); font-weight: 600; }
 .moGo { background: none; border: 0; padding: 0; font-weight: 600; color: var(--fg); text-decoration: underline; text-align: left; cursor: pointer; }
 .mo-ask li { border-color: var(--accent); } .mo-bad li { border-color: #e06c75; } .mo-ok li { border-color: var(--ok); } .mo-run li { border-color: var(--work); }
+/* budget par projet (tableau d'usage) */
+.dbProjects { list-style: none; margin: 0 0 8px; padding: 0; } .dbProjects li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); } .dbProjects li b { overflow-wrap: anywhere; }
+.dbProjects li > .hint { grid-column: 1; } .dbProjects li > select { grid-column: 2; grid-row: 1 / span 2; } .dbBar { grid-column: 1 / -1; height: 5px; border-radius: 3px; background: var(--line); overflow: hidden; } .dbBar span { display: block; height: 100%; background: var(--accent); }
+.dbProjects .near .dbBar span { background: var(--work); } .dbProjects .over .dbBar span { background: #e06c75; } .dbProjects .over b { color: #e06c75; }
