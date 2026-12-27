@@ -950,7 +950,9 @@
     if (!dlg.open) return;
     let d; try { d = await api('GET', '/api/serverlink/drive'); } catch { return; }
     row.hidden = !d.on && SETTINGS.shareServer !== false;
-    out.textContent = d.error ? t(d.error) : d.at ? `${t('Dernier échange')} : ${new Date(d.at).toLocaleTimeString(LANG === 'en' ? 'en-GB' : 'fr-FR', { hour: '2-digit', minute: '2-digit' })} (${d.files})` : '';
+    const at = d.at ? new Date(d.at).toLocaleTimeString(LANG === 'en' ? 'en-GB' : 'fr-FR', { hour: '2-digit', minute: '2-digit' }) : '';
+    if (d.error) out.textContent = t(d.error);
+    else out.textContent = at && `${t('Dernier échange')} : ${at} (${d.files})`;
   };
   new MutationObserver(() => { show().catch(() => { }); }).observe(dlg, { attributes: true, attributeFilter: ['open'] });
 })();
