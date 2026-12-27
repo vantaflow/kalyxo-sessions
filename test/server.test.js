@@ -8342,7 +8342,7 @@ test('S-06 mise à jour de CSM : ancien jeton refusé, session relancée avec so
   p.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'sessions', arguments: {} } }) + '\n');
   const r = (await waitFor(() => out.split('\n').map(l => { try { return JSON.parse(l); } catch { return null; } }).find(m => m && m.id === 1), 10000, 'réponse MCP')).result;
   assert.ok(r.isError);
-  assert.match(r.content[0].text, /jeton de session refusé \(CSM mis à jour ou session relancée\) : relancer la session/);
+  assert.match(r.content[0].text, /jeton de session refusé \(Kalyxo mis à jour ou session relancée\) : relancer la session/);
 });
 
 // ---------------------------------------------------------------- bac à sable, S-01 : caractérisation des sessions non partagées

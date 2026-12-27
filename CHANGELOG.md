@@ -6,7 +6,7 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; ve
 ### Modifié
 - Écran Chantiers : toute la largeur sert. Les chantiers se rangent côte à côte, « Nouveau chantier » tient sur deux colonnes, et les boutons sont alignés, sur ordinateur comme sur téléphone.
 
-## [3.148.0] — 2026-12-27
+## [3.148.1] — 2026-12-27
 ### Ajouté
 - Une session peut en ouvrir une autre sur un autre de tes ordinateurs. La question s'affiche là où tu es. L'autre ordinateur peut refuser : Réglages › Sessions › Avancé.
 - En ouvrant une session depuis une autre, tu peux choisir son type, par exemple « Revue de PR ».
@@ -25,6 +25,7 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; ve
 ### Corrigé
 - Kalyxo sur un serveur, téléphone Android : l'ajout à l'écran d'accueil est mieux reconnu.
 - Windows : ouvrir Kalyxo pendant une mise à jour ne la fait plus échouer. Si elle échoue quand même, Kalyxo se rouvre et la raison est écrite dans `update.log`.
+- Site, page Guide : les liens vers les fichiers du projet s'ouvrent de nouveau, et deux images s'affichent.
 - Chantiers : un chantier suivi par une session ouverte dans un autre dossier s'affiche aussi, avec cette session.
 - Choix d'un dossier du serveur : le bouton « Choisir ce dossier » n'est plus collé au champ du dessus.
 - Nouvelle session : « Nouveau groupe… » demande de nouveau le nom du groupe.
