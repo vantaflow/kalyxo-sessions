@@ -1474,3 +1474,8 @@ details.syncDanger .setRowBtn { display: flex; gap: 8px; padding: 0 14px 14px; m
 .pvShots { display: flex; flex-wrap: wrap; gap: 12px; } .pvShots:empty { display: none; } .pvShots figure { margin: 8px 0; min-width: 0; } .pvShots figcaption { font-size: 12px; color: var(--dim); margin-bottom: 4px; } .pvShots img { max-width: 100%; border: 1px solid var(--line); border-radius: 8px; display: block; } .pvShots .pv-phone img { width: 260px; }
 /* anomalies Azure Boards */
 .bugList { flex-basis: 100%; } .bugList ul { list-style: none; margin: 6px 0; padding: 0; } .bugList li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 6px 0; border-top: 1px solid var(--line); } .bugList li a { flex: 1 1 200px; min-width: 0; border: 0; padding: 0; } .bugList li small { color: var(--dim); }
+/* documents d'un chantier */
+.chFiles { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; font-size: 13px; }
+dialog.chDoc { width: min(760px, 94vw); max-height: 88dvh; } dialog.chDoc[open] { display: flex; flex-direction: column; gap: 10px; } dialog.chDoc header { display: flex; justify-content: space-between; align-items: center; } dialog.chDoc h3 { margin: 0; }
+.chDocText { flex: 1; min-height: 0; overflow: auto; overflow-wrap: anywhere; } dialog.chDoc .row { display: flex; flex-wrap: wrap; gap: 8px; } dialog.chDoc textarea { flex: 1 1 220px; font: inherit; resize: vertical; }
+.chTable { overflow-x: auto; } .chTable table { border-collapse: collapse; margin: 8px 0; } .chTable :is(th, td) { border: 1px solid var(--line2); padding: 4px 8px; text-align: left; vertical-align: top; } .chTable p { margin: 0; }

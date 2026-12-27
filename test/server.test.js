@@ -4526,6 +4526,13 @@ test('chantiers : ceux du projet des sessions, message à la session ; ni lien s
     assert.equal((await say({ decision: 'DC-1', choice: ' A5\nen couleur ' })).status, 200);
     await waitFor(() => /Chantier export-pdf — DC-1 : A5 en couleur/.test(c.out[S.id] || ''), 15000, 'décision reçue par la session');
     for (const b of [{ slug: '../x' }, { slug: '' }, { decision: 'DC-1', choice: ' ' }, { decision: 'rm', choice: 'x' }]) assert.equal((await say(b)).status, 400, JSON.stringify(b));
+    // documents écrits par Claude : listés, lus et changés d'ici ; aucun autre fichier, aucun lien
+    fs.mkdirSync(path.join(dir, 'documents')); fs.writeFileSync(path.join(dir, 'documents', 'cahier-des-charges.md'), '# Mon idée\n'); fs.writeFileSync(path.join(dir, 'documents', 'prive.md'), 'x');
+    if (process.platform !== 'win32') { fs.writeFileSync(path.join(TMP, 'ailleurs-2.md'), 'secret'); fs.symlinkSync(path.join(TMP, 'ailleurs-2.md'), path.join(dir, 'prd.md')); }
+    const [now] = await mine(), doc = (file, key = now.key) => req('GET', `/api/chantiers/doc?${new URLSearchParams({ key, file })}`); assert.deepEqual(now.docs.map(d => d.name), ['Cahier des charges']); assert.ok(!('base' in now), 'chemin non donné');
+    assert.equal((await doc('documents/cahier-des-charges.md')).body.text, '# Mon idée\n'); for (const f of ['documents/prive.md', 'prd.md', 'journal.md', '../../../x', '']) assert.equal((await doc(f)).status, 404, f); assert.equal((await doc('documents/cahier-des-charges.md', 'x|y')).status, 404);
+    assert.equal((await say({ file: 'documents/cahier-des-charges.md', change: 'ajoute\nle mode sombre' })).status, 200); await waitFor(() => /document documents\/cahier-des-charges\.md : ajoute le mode sombre/.test(c.out[S.id] || ''), 15000, 'changement reçu');
+    for (const b of [{ file: 'journal.md', change: 'x' }, { file: 'prd.md', change: ' ' }]) assert.equal((await say(b)).status, 400);
     assert.equal((await say({ session: 'inconnue' })).status, 404);
     assert.equal((await say({ slug: 'autre-projet' })).status, 404, 'chantier d’un autre projet');
   } finally { c.ws.close(); await api('DELETE', `/api/sessions/${S.id}`); }

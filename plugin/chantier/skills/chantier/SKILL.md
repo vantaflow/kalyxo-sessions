@@ -31,6 +31,7 @@ Lire d'abord le skill `methode` (règles communes), puis :
 3. Lire la dernière ligne du journal : étape et état.
    - « en cours » ou « repris » → reprendre cette étape ;
    - « fait » → étape suivante : après réaliser, story suivante non faite, puis auditer, corriger, vérifier, livrer ;
+   - « suspendu » pour relecture des documents → « Reprendre » vaut accord : étape suivante ;
    - « suspendu » → relire la raison, la traiter si c'est possible, sinon faire un compte rendu ;
    - « annulé » → ne rien faire, le dire.
 4. Écrire une ligne « repris » au journal, puis continuer.
@@ -38,6 +39,10 @@ Lire d'abord le skill `methode` (règles communes), puis :
 ## Changer une décision (`DC-n : <nouveau choix>`)
 
 `decisions.md` du chantier en cours (skill `cadrer`) : appliquer le nouveau choix, puis reprendre seulement ce qui cite `DC-n`.
+
+## Changer un document (`Chantier <slug> — document <fichier> : <changement>`)
+
+Skill `cadrer`, « Changer un document ».
 
 ## À la fin de chaque étape
 
