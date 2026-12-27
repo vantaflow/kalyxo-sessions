@@ -1529,6 +1529,7 @@ function moreItems(id) {
     [t('Enregistrer comme modèle…'), () => saveSessionAsTemplate(id)],
     '-',
     [t('Déplacer vers le groupe…'), () => showMenu(moveItems(id), ...lastMenuPos)],
+    [t('Autorisations…'), () => showMenu(modeItems(id), ...lastMenuPos), { disabled: !!s.locked }],
     [t('Changer de dossier…'), () => changeFolder(s), { disabled: !!(s.worktree || s.onServer || s.awayOn || s.liveOn) }],
     [s.pinned ? t('Désépingler') : t('Épingler en haut'), () => api('POST', `/api/sessions/${id}/meta`, { pinned: !s.pinned })],
     ...(window.csmFeatures.lockItems?.(id) || []),
@@ -1541,6 +1542,23 @@ function moreItems(id) {
     [sonarOn(s) ? t('Désactiver l’analyse Sonar pour cette session') : t('Activer l’analyse Sonar pour cette session'), () => api('POST', `/api/sessions/${id}/meta`, { sonar: !sonarOn(s) })],
     [window.csmFeatures.quotaStopLabel?.(s) || t('Plafond de quota…'), () => window.csmFeatures.openQuotaStop(id)],
   ];
+}
+// ce que Claude peut faire sans demander, changé même en cours de session (lib/settings.js)
+const PERM_MODES = [['', 'Par défaut : demande avant d’agir'], ['acceptEdits', 'Modifier les fichiers sans demander'], ['plan', 'Plan : réfléchir sans rien changer'], ['auto', 'Automatique : demande seulement si c’est risqué'], ['bypassPermissions', '⚠ Tout faire sans demander (bypass)']];
+function modeNow(args) {
+  const a = String(args || '');
+  if (a.includes('--dangerously-skip-permissions')) return 'bypassPermissions';
+  return [...a.matchAll(/--permission-mode[= ](\w+)/g)].at(-1)?.[1] || '';
+}
+const modeItems = id => PERM_MODES.map(([mode, label]) => [`${modeNow(sessions.get(id)?.args) === mode ? '✓ ' : ''}${t(label)}`, () => setPermMode(id, mode)]);
+async function setPermMode(id, mode) {
+  const s = sessions.get(id); if (!s || modeNow(s.args) === mode) return;
+  const risk = t('Claude pourra lancer n’importe quelle commande, modifier ou supprimer des fichiers et envoyer du code, sans jamais te demander.');
+  if (mode === 'bypassPermissions' && !confirm(`${t('Tout faire sans demander')} : « ${s.name} » ?\n\n${risk}`)) return;
+  try {
+    const r = await api('POST', `/api/sessions/${id}/mode`, { mode, confirm: mode === 'bypassPermissions' });
+    toast(t(r.later ? 'Mode changé à la fin de sa réponse' : 'Mode changé'));
+  } catch (e) { toast(t(e.message), true); }
 }
 // session ouverte au mauvais endroit : rangée dans le dossier de son projet, avec sa conversation (lib/sessionfolder.js)
 async function changeFolder(s) {
