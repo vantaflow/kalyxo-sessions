@@ -28,5 +28,5 @@
     busy = true; last = Date.now();
     try { const d = await api('GET', '/api/morning'); if (d.show && !document.querySelector('dialog[open]')) show(d); await api('POST', '/api/morning/seen'); } catch { last = 0; /* serveur occupé : au prochain geste */ } finally { busy = false; }
   }
-  window.addEventListener('csm:ready', () => { for (const ev of ['pointerdown', 'keydown']) document.addEventListener(ev, e => { if (!e.target?.closest?.('input, textarea, select, [contenteditable]')) touched().catch(() => { }); }, { capture: true, passive: true }); // jamais pendant une saisie }, { once: true });
+  window.addEventListener('csm:ready', () => { for (const ev of ['pointerdown', 'keydown']) document.addEventListener(ev, e => { if (!e.target?.closest?.('input, textarea, select, [contenteditable]')) touched().catch(() => { }); }, { capture: true, passive: true }); }, { once: true }); // jamais pendant une saisie
 })();
