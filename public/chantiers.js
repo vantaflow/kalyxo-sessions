@@ -87,8 +87,11 @@
     prepare.onchange = () => { join.hidden = prepare.checked; if (prepare.checked) { docs.length = 0; docList(list, docs); } };
     body.replaceChildren(el('div', { class: 'chForm' }, [
       el('p', { class: 'hint', text: t('Décris ce que tu veux, même en deux lignes, ou donne tes documents. Claude cadre, conçoit, développe et vérifie, étape par étape. Il ne t’arrête pas à chaque question : il choisit, et tu peux changer ses choix ensuite.') }),
-      el('label', {}, [el('span', { text: t('Ton idée') }), idea]),
-      el('label', { class: 'check' }, [prepare, el('span', { text: t('Écrire les documents à partir de mon idée : cahier des charges, fonctions, écrans') })]), join,
+      el('div', { class: 'chWhat' }, [
+        el('label', {}, [el('span', { text: t('Ton idée') }), idea]),
+        el('label', { class: 'check' }, [prepare, el('span', { text: t('Écrire les documents à partir de mon idée : cahier des charges, fonctions, écrans') })]), join,
+      ]),
+      el('div', { class: 'chHow' }, [
       el('label', {}, [el('span', { text: t('Dossier du projet') }), el('span', { class: 'pick' }, [cwd, here && button(`${t('Celui de')} « ${here.name.slice(0, 24)} »`, () => { cwd.value = here.cwd; err.textContent = ''; }, { title: here.cwd }), button(t('Parcourir…'), async () => {
         const dir = window.csmNative ? await window.csmNative.pickFolder(cwd.value || here?.cwd || '') : (await api('POST', '/api/pick-folder', { initial: cwd.value || here?.cwd || '' }).catch(() => ({}))).path;
         if (dir) cwd.value = dir;
@@ -97,6 +100,7 @@
       el('label', { class: 'check' }, [review, el('span', { text: t('Me montrer les documents avant de développer') })]),
       el('label', { class: 'check' }, [outside, el('span', { text: t('Garder les documents du chantier hors du projet (projet public ou contenu sensible)') })]),
       err, el('div', { class: 'row' }, [go, button(t('Annuler'), () => { dirty = () => false; load().catch(() => { }); })]),
+      ]),
     ]));
     body.firstChild.oninput = () => { err.textContent = ''; };
     idea.focus();
@@ -158,12 +162,13 @@
     const to = inside ? { sel: { value: inside }, node: null } : target(c), n = c.stories.total ? ` ${c.stories.done}/${c.stories.total}` : '';
     const open = c.state !== 'finished' && c.state !== 'cancelled';
     return el('section', { class: `chCard ch-${c.state}`, 'data-slug': c.slug }, [
-      el('header', {}, [el('h3', { text: c.title }), el('small', { class: 'hint', text: `${c.project} · ${t(STATES[c.state])} · ${new Date(c.at).toLocaleDateString(LANG === 'en' ? 'en-GB' : 'fr-FR')}` })]),
+      el('header', {}, [el('div', {}, [el('h3', { text: c.title }), el('small', { class: 'hint', text: `${c.project} · ${t(STATES[c.state])} · ${new Date(c.at).toLocaleDateString(LANG === 'en' ? 'en-GB' : 'fr-FR')}` })]), el('div', { class: 'row chActs' }, [
+        inside ? null : button(t('Voir la session'), () => { hide(); select(to.sel.value); }),
+        open ? button(t('Reprendre'), () => { say(c, to, {}).catch(() => { }); }, { title: t('Demande à la session de continuer ce chantier') }) : null])]),
       el('ol', { class: 'chSteps' }, c.steps.map(s => el('li', { class: s.state, 'aria-current': s.state === 'now' ? 'step' : false, text: t(STEPS[s.id]) + (s.id === 'realiser' ? n : '') }))),
       c.last ? el('p', { class: 'chLast', text: c.last.text }) : null,
-      docsRow(c, to),
       c.decisions.length ? el('details', { open: c.decisions.some(d => d.state === 'bloquante') }, [el('summary', { text: `${t('Choix pris pour toi')} (${c.decisions.length})` }), el('ul', { class: 'chDecs' }, c.decisions.map(d => decisionRow(c, d, to)))]) : null,
-      el('div', { class: 'row' }, [to.node, inside ? null : button(t('Voir la session'), () => { hide(); select(to.sel.value); }), open ? button(t('Reprendre'), () => { say(c, to, {}).catch(() => { }); }, { title: t('Demande à la session de continuer ce chantier') }) : null]),
+      c.docs?.length || to.node ? el('div', { class: 'chFoot' }, [docsRow(c, to), to.node]) : null,
     ]);
   }
   async function load(auto = false) {
