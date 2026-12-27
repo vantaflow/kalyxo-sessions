@@ -168,7 +168,7 @@ async function actionMail(env, who, id, what) {
 async function sameKey(a, b) { // comparées par leurs empreintes : durée sans rapport avec la clé
   const [x, y] = await Promise.all([sha256(a), sha256(b)]);
   let diff = 0;
-  for (let i = 0; i < x.length; i++) diff |= x.charCodeAt(i) ^ y.charCodeAt(i);
+  for (let i = 0; i < x.length; i++) diff |= x.codePointAt(i) ^ y.codePointAt(i);
   return !diff;
 }
 export async function actionRoutes(req, env, url, openSpace) {
