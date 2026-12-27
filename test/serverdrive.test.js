@@ -47,3 +47,10 @@ test('fichier demandé : trouvé dans le dossier seulement, jamais dehors, ni la
   if (process.platform === 'win32') return;
   fs.symlinkSync(path.join(top, 'secret'), path.join(root, 'lien')); fs.symlinkSync(top, path.join(root, 'dossier')); for (const bad of ['lien', 'dossier/secret']) assert.equal(D.resolve(root, bad), '', bad);
 });
+
+test('écran d’accueil du téléphone : Kalyxo et Mes fichiers s’ouvrent comme des applications', async () => {
+  const pub = f => fs.readFileSync(path.join(__dirname, '..', 'public', f), 'utf8'), html = pub('index.html'), m = JSON.parse(pub('app.webmanifest'));
+  assert.deepEqual([m.display, m.start_url, m.scope], ['standalone', '/', '/']); for (const i of m.icons) assert.ok(fs.existsSync(path.join(__dirname, '..', 'public', i.src)));
+  assert.match(html, /<link rel="manifest" href="app\.webmanifest" crossorigin="use-credentials">/); assert.match(html, /apple-mobile-web-app-capable" content="yes"/);
+  let page = ''; await load().handle({ method: 'GET', headers: {} }, { writeHead() { }, end: v => { page = String(v || ''); } }, '/fichiers', null, '/absent'); assert.match(page, /apple-mobile-web-app-title" content="Fichiers"/);
+});

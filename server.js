@@ -1344,7 +1344,7 @@ async function importExternal(pid, sessionId, mode) {
 }
 
 // ---------------------------------------------------------------- HTTP
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2' };
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json' };
 const STATIC = {
   '/xterm.js': 'node_modules/@xterm/xterm/lib/xterm.js',
   '/xterm.css': 'node_modules/@xterm/xterm/css/xterm.css',

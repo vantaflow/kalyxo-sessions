@@ -18,6 +18,7 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; ve
 - Aperçu : le bouton « Images » montre la page de ton projet en téléphone et en ordinateur, et signale si elle dépasse de l'écran. Il marche aussi pour un projet qui tourne sur ton serveur, même depuis ton téléphone.
 - Kalyxo sur un serveur : « État du serveur », en haut du tableau des sessions. Version installée, mise à jour en attente et ce qui la bloque, place et mémoire libres.
 - Azure DevOps : bouton « Anomalies » dans le panneau Modifications. Tu vois tes anomalies ouvertes, et « Résoudre » lance une session qui corrige dans une branche à part. Rien n'est envoyé ni changé dans la fiche sans toi. Il faut un jeton (PAT) dans le coffre.
+- Kalyxo sur un serveur : ajouté à l'écran d'accueil du téléphone (Partager › Sur l'écran d'accueil), Kalyxo s'ouvre comme une application, sans barre d'adresse. « Mes fichiers » aussi.
 
 ### Modifié
 - Sécurité : Kalyxo se méfie davantage de ce qui vient d'ailleurs (dépôt copié, conversation ou modèle importé, page d'un projet). Un lien du terminal montre sa vraie adresse au survol.
