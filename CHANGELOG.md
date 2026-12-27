@@ -16,6 +16,7 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; ve
 - Chantiers : un chantier suivi par une session ouverte dans un autre dossier s'affiche aussi, avec cette session.
 - Choix d'un dossier du serveur : le bouton « Choisir ce dossier » n'est plus collé au champ du dessus.
 - Nouvelle session : « Nouveau groupe… » demande de nouveau le nom du groupe.
+- Kalyxo sur un serveur : l'analyse de qualité du code ne fige plus les sessions. Sa mémoire est limitée, elle s'arrête plus vite après usage, et les fichiers de plus de 400 Ko sont laissés de côté.
 
 ## [3.147.0] — 2026-12-27
 ### Ajouté
