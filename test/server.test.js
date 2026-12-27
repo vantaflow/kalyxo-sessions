@@ -8553,7 +8553,7 @@ async function s03Share(ids, KEY = 'u'.repeat(32)) {
     await api('PUT', '/api/salons/identity', { name: 'Alex' });
     await api('POST', '/api/salons', { name: 'S03', sessionIds: ids });
   } catch (e) { await cleanup(); throw e; }
-  return { cleanup };
+  return { cleanup, fake };
 }
 const s03Restart = id => api('POST', `/api/sessions/${id}/restart`);
 const s03Pids = id => { try { return fs.readdirSync(path.join(HOME, '.fake-pids')).filter(f => f.startsWith(id + '-')).length; } catch { return 0; } };
@@ -9117,4 +9117,19 @@ test('partage interdit sans bac à sable : refus clair en partageant, en demanda
     for (const r of [await req('PATCH', `/api/salons/${id}`, { sessionIds: [S.id] }), await req('POST', '/api/salons', { name: 'x', sessionIds: [S.id] })]) { assert.equal(r.status, 409, r.text); assert.match(r.body.error, /bac à sable/); }
     assert.equal((await req('PATCH', `/api/salons/${id}`, { sessionIds: [], name: 'renommé' })).status, 200); assert.deepEqual((await api('GET', '/api/salons')).list[0].sessionIds, []);
   } finally { c?.ws.close(); ENV.CSM_SHARE_CONFIRM = '1'; if (x) await x.cleanup(); await api('DELETE', `/api/sessions/${S.id}`).catch(() => { }); await stopServer().catch(() => { }); await startServer(); }
+});
+
+test('partage fini par le contact : session arrêtée, jamais relancée seule avec tous les accès ; git reste prudent dans ce dossier, sans couper les hooks de l’utilisateur', { timeout: 180000, skip: process.platform === 'win32' }, async () => {
+  const dir = path.join(TMP, 'fini-par-contact'), seen = path.join(TMP, 'fini-temoin'), script = path.join(TMP, 'fini.sh'); let S = null, x = null, c = null;
+  const git = (...a) => execFileSync('git', a, { cwd: dir, env: ENV, encoding: 'utf8' }); fs.writeFileSync(script, `#!/bin/sh\necho lancé >> "${seen}"\n`, { mode: 0o755 });
+  try {
+    fs.mkdirSync(dir, { recursive: true }); git('init', '-q'); fs.writeFileSync(path.join(dir, 'a.txt'), 'a\n'); git('add', '.'); git('commit', '-qm', 'a');
+    S = await api('POST', '/api/sessions', { cwd: dir, name: 'fini' }); await idle(S.id); x = await s03Share([S.id]); await s03Restart(S.id); await waitFor(async () => { const s = await session(S.id); return s?.alive && s.isolation && s.status === 'idle'; }, 30000, 'isolée');
+    c = await wsClient(); const id = (await api('GET', '/api/salons')).list[0].id, G = await waitFor(() => { const g = x.fake.salons.get(id); return g?.socks.size ? g : null; }, 15000, 'reliée');
+    G.closed = true; for (const w of G.socks) w.close(4410);
+    await s03Exited(S.id); await new Promise(r => setTimeout(r, 3000)); assert.equal((await session(S.id)).alive, false, 'pas relancée seule');
+    git('config', 'core.fsmonitor', script); await api('GET', `/api/sessions/${S.id}/git`); assert.ok(!fs.existsSync(seen), 'programme du dépôt non lancé après le partage');
+    await s03Restart(S.id); await waitFor(async () => { const s = await session(S.id); return s?.alive && !s.isolation && s.status === 'idle'; }, 30000, 'relancée par l’utilisateur');
+    await api('GET', `/api/sessions/${S.id}/git`); assert.ok(!fs.existsSync(seen), 'toujours prudent une fois relancée');
+  } finally { c?.ws.close(); if (x) await x.cleanup(); if (S) await api('DELETE', `/api/sessions/${S.id}`).catch(() => { }); fs.rmSync(dir, { recursive: true, force: true }); }
 });

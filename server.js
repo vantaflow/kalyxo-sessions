@@ -618,7 +618,7 @@ function dropSharedSettings(id) {
 sessions.delete = function (id) { sessionTokens.drop(id); dropSharedSettings(id); return Map.prototype.delete.call(this, id); };
 
 // Champs ajoutés par les modules (lib/*) : mémorisés et envoyés à l'interface tels quels.
-const EXTRA_FIELDS = ['group', 'pinned', 'color', 'worktree', 'queue', 'quotaWait', 'alerts', 'remote', 'syncId', 'origin', 'syncCwd', 'type', 'paused', 'quotaStop', 'sleeping', 'noSleep', 'sonar', 'sonarState', 'usedAt', 'onServer', 'sendKey', 'returned', 'awayOn'];
+const EXTRA_FIELDS = ['group', 'pinned', 'color', 'worktree', 'queue', 'quotaWait', 'alerts', 'remote', 'syncId', 'origin', 'syncCwd', 'type', 'paused', 'quotaStop', 'sleeping', 'noSleep', 'sonar', 'sonarState', 'usedAt', 'onServer', 'sendKey', 'returned', 'awayOn', 'wasShared'];
 const extra = s => Object.fromEntries(EXTRA_FIELDS.filter(k => s[k] !== undefined).map(k => [k, s[k]]));
 
 // Appelés après chaque écriture de sessions.json (lib/sync : repère les changements à envoyer).
@@ -895,6 +895,7 @@ function collabLaunch(s, { resume, fork }) {
   }
   const env = collabEnv(s);
   s.isolation = mode;
+  s.wasShared = true; // gardé après le partage : précautions de git dans ce dossier (lib/git.js)
   s.hookOnly = true; // ses hooks n'arrivent plus qu'avec le jeton de hook (D-13)
   ctx.vaultUnload?.(s.id);
   // options de la session en liste blanche, puis celles de CSM (sans --chrome), puis l'isolation des réglages et des MCP
@@ -2179,6 +2180,12 @@ setInterval(() => {
     if (!s.hookOnly || !s.pty || collabOf(s) || s.status !== 'idle' || s.queue?.length || s.draftLen > 0) continue;
     if (Math.max(s.inputAt || 0, s.promptAt || 0) > now - 2000 || now - (s.unshareAt || 0) < 60e3) continue;
     s.unshareAt = now;
+    // partage fini par le contact : sa dernière demande est encore dans la conversation, à l'utilisateur de décider de la reprendre
+    if (ctx.closedByContact?.(s.id)) {
+      s.wantRun = false; persist();
+      appendOut(s, '\r\n\x1b[33m[Kalyxo] Ton contact a mis fin au partage : session arrêtée. Relis ses dernières demandes, puis clique « Relancer » pour continuer seul, avec tous tes accès.\x1b[0m\r\n');
+      killSession(s); continue;
+    }
     restartSession(s).catch(e => console.error('[Kalyxo] relance après partage', s.name, e.message));
   }
 }, Number(process.env.CSM_NAME_POLL) || 5000).unref?.();

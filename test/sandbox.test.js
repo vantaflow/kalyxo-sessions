@@ -285,7 +285,8 @@ const DENY = {
 };
 const PROJ = { darwin: '//Users/u/Projects/app', linux: '//home/u/p', win32: '//c/Users/u/p' };
 const WEB_LOCAL = ['127.0.0.1', 'localhost', 'localhost.', '[::1]', '0.0.0.0'].map(d => `WebFetch(domain:${d})`);
-const projEdit = r => [`Edit(${r}/.claude/**)`, `Edit(${r}/.mcp.json)`, `Edit(${r}/.git/hooks/**)`, `Edit(${r}/.git/config)`, `Edit(${r}/.git/commondir)`, `Edit(${r}/.git/config.worktree)`, `Edit(${r}/.git/modules/**)`, `Edit(${r}/CLAUDE.md)`, `Edit(${r}/CLAUDE.local.md)`, `Edit(${r}/.git)`]; // projet sans dossier .git : .git refusé aussi
+const projEdit = r => [`Edit(${r}/.claude/**)`, `Edit(${r}/.mcp.json)`, `Edit(${r}/.git/hooks/**)`, `Edit(${r}/.git/config)`, `Edit(${r}/.git/commondir)`, `Edit(${r}/.git/config.worktree)`, `Edit(${r}/.git/modules/**)`, `Edit(${r}/CLAUDE.md)`, `Edit(${r}/CLAUDE.local.md)`, `Edit(${r}/.git)`,
+  ...['.claude/**', '.mcp.json', 'CLAUDE.md', 'CLAUDE.local.md', '.git/config', '.git/hooks/**'].map(f => `Edit(${r}/**/${f})`)]; // projet sans dossier .git : .git refusé aussi
 // revue sécurité S-03, à vérifier 1 : envoi vers les autres sessions de Claude Code du propriétaire refusé
 const CROSS_SESSION = ['SendMessage', 'CronCreate', 'ScheduleWakeup', 'RemoteTrigger'];
 const denyOf = (dirs, projs = []) => [...dirs.flatMap(d => [`Read(${d}/**)`, `Edit(${d}/**)`]), ...projs.flatMap(projEdit), ...WEB_LOCAL, ...CROSS_SESSION];
