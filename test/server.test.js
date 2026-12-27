@@ -184,10 +184,10 @@ test('mémoire IA : session triviale ignorée ; échecs puis suspension ; quota 
   // échecs : Haiku renvoie une erreur trois fois → suspendue, plus aucun appel
   Object.assign(ENV, { FAKE_AI_FAIL: '1' });
   await stopServer(); await startServer();
-  const ids = [];
+  const ids = [], cids = [];
   for (let i = 0; i < 4; i++) {
     const X = await api('POST', '/api/sessions', { cwd: WORK, name: 'echec' + i });
-    await idle(X.id); await talk(X.id, 'un ' + i, 'deux ' + i); ids.push(X.id);
+    cids.push((await idle(X.id)).claudeSessionId); await talk(X.id, 'un ' + i, 'deux ' + i); ids.push(X.id);
     await waitFor(async () => { const st = await api('GET', '/api/memory/ai/status'); return st.running === '' && aiCalls().length - before >= Math.min(i + 1, 3) ? st : null; }, 15000, 'analyse ' + i);
   }
   await sleep(1200);
@@ -198,6 +198,8 @@ test('mémoire IA : session triviale ignorée ; échecs puis suspension ; quota 
   for (const id of ids) await api('DELETE', `/api/sessions/${id}`);
   delete ENV.FAKE_AI_FAIL;
   await stopServer(); await startServer();
+  // analyses en attente reprises au démarrage, sessions supprimées entre-temps : leurs fiches gardent quand même leur nom
+  for (const [i, cid] of cids.entries()) assert.equal((await waitFor(() => { try { return JSON.parse(fs.readFileSync(aiFile(cid), 'utf8')); } catch { return null; } }, 20000, 'fiche echec' + i)).sessionName, 'echec' + i);
   // quota 5 h à 95 % : analyse reportée (en attente), faite une fois le quota redescendu
   const n0 = aiCalls().length;
   const Q = await api('POST', '/api/sessions', { cwd: WORK, name: 'quota-ia' });

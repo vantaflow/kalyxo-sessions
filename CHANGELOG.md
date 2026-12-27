@@ -23,6 +23,7 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; ve
 - Panneau Modifications, GitHub : la raison de chaque test en échec, les propositions à approuver. Une série annulée ne s'affiche plus comme un échec.
 
 ### Corrigé
+- Mémoire IA : une session supprimée avant la fin de son résumé garde son nom dans la fiche.
 - Message envoyé juste à la fin d'un tour, quand la session doit être relancée pour un réglage : il n'est plus perdu sur une machine lente.
 - Bouton de l'affichage d'une session (« Publier »…) : ton action ne se mélange plus avec le message que Kalyxo envoie pour rafraîchir l'affichage.
 - Fichiers échangés avec un contact : Kalyxo vérifie le vrai emplacement du fichier, à l'envoi comme à l'enregistrement. Un raccourci posé dans le projet ne peut plus désigner un fichier d'ailleurs.
