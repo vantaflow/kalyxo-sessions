@@ -111,6 +111,30 @@
     return `<a href="${esc(account || p.url)}" target="_blank" rel="noopener" title="${esc(p.branch)}"><b>#${p.id}</b> <span class="ttl">${esc(p.title)}</span>${draft}${badge} ↗</a>`;
   }
   const openHtml = list => (list?.length ? `<div class="prWait"><h6>${t('À approuver')}</h6>${list.map(openItem).join('')}</div>` : '');
+  // anomalies d'Azure Boards (lib/azurebugs.js) : null (fermée) ou { id, all, list, error }
+  let bugs = null;
+  function bugItem(b) {
+    const more = [b.priority ? 'P' + Number(b.priority) : '', b.severity, b.state, b.assigned].filter(Boolean).join(' · ');
+    return `<li><a href="${esc(b.url)}" target="_blank" rel="noopener"><b>#${Number(b.id)}</b> <span class="ttl">${esc(b.title)}</span></a><small>${esc(more)}</small><button data-solve="${Number(b.id)}">${t('Résoudre')}</button></li>`;
+  }
+  function bugsHtml() {
+    if (!bugs || bugs.id !== active) return '';
+    let body = `<p class="hint">${t('Chargement…')}</p>`;
+    if (bugs.error) body = `<p class="err">${esc(t(bugs.error))}</p>`;
+    else if (bugs.list) body = bugs.list.length ? `<ul>${bugs.list.map(bugItem).join('')}</ul>` : `<p class="hint">${t('Aucune anomalie ouverte.')}</p>`;
+    return `<div class="bugList"><label class="check"><input type="checkbox" data-act="bugsall" ${bugs.all ? 'checked' : ''}> ${t('Toutes celles du projet')}</label>${body}</div>`;
+  }
+  async function loadBugs(all) {
+    const mine = bugs = { id: active, all };
+    renderHostBar();
+    try { mine.list = await api('GET', `/api/sessions/${mine.id}/bugs${all ? '?all=1' : ''}`); } catch (e) { mine.error = e.message; }
+    if (bugs === mine) renderHostBar();
+  }
+  async function solveBug(btn) {
+    btn.disabled = true;
+    try { const s = await api('POST', `/api/sessions/${active}/bugs/${btn.dataset.solve}/solve`); toast(t('Session lancée sur cette anomalie, dans une branche à part')); select(s.id); }
+    catch (e) { toast(t(e.message), true); btn.disabled = false; }
+  }
   function hostHtml() {
     const h = hostState;
     if (!h || h.id !== active) return '';
@@ -123,6 +147,7 @@
       ${ci ? `<a class="ciBadge ${ci[0]}" href="${esc(h.ci.url || h.web)}" target="_blank" rel="noopener" title="${esc(h.ci.name)} ${esc(h.ci.detail || '')}">● ${t(ci[1])}</a>` : ''}
       ${pr ? `<a class="prLink ${pr.state}" href="${esc(pr.url)}" target="_blank" rel="noopener" title="${esc(pr.title)} · ${esc(pr.author)} → ${esc(pr.target)}">PR #${pr.id} ${pr.draft ? t('brouillon') : t(PRS[pr.state] || pr.state)}</a>` : ''}
       ${workItemsHtml(h.workItems)}
+      ${h.kind === 'azure' ? `<button data-act="bugs">${t('Anomalies')}</button>` : ''}${bugsHtml()}
       ${whyHtml(h.ci?.reasons)}${openHtml(h.open)}
       ${!pr || pr.state !== 'open' ? (h.branch === h.defaultBranch ? '' : h.pushed ? `<button data-act="newpr">${t('Créer une pull request')}</button>` : `<span class="hint">${t('Pousse la branche pour ouvrir une pull request')}</span>`) : ''}
       ${prForm ? `<div class="prForm">
@@ -140,6 +165,9 @@
   function renderHostBar() {
     const bar = $('#tab-changes .hostBar'); if (!bar) return;
     bar.innerHTML = hostHtml();
+    bar.querySelector('[data-act=bugs]')?.addEventListener('click', () => { if (bugs?.id === active) { bugs = null; renderHostBar(); } else loadBugs(false).catch(() => { }); });
+    bar.querySelector('[data-act=bugsall]')?.addEventListener('change', e => { loadBugs(e.currentTarget.checked).catch(() => { }); });
+    bar.querySelectorAll('[data-solve]').forEach(b => b.addEventListener('click', () => { solveBug(b).catch(() => { }); }));
     bar.querySelector('[data-act=newpr]')?.addEventListener('click', () => { prForm = true; renderHostBar(); $('#prTitle')?.focus(); });
     bar.querySelector('[data-act=prcancel]')?.addEventListener('click', () => { prForm = false; renderHostBar(); });
     bar.querySelector('[data-act=prtext]')?.addEventListener('click', async e => {
