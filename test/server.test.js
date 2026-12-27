@@ -5471,6 +5471,8 @@ test('git : hébergeur GitHub et Azure DevOps (page, pull requests, CI, créatio
     if (q.url.startsWith('/Org/Proj/_apis/git/repositories/Depot?')) return reply(r, { id: 'r1', name: 'Depot', webUrl: 'https://dev.azure.com/Org/Proj/_git/Depot', defaultBranch: 'refs/heads/main' });
     if (q.url.startsWith('/Org/Proj/_apis/git/repositories/r1/pullrequests') && q.method === 'GET') return reply(r, { value: [{ pullRequestId: 5, title: 'PR', status: 'active', targetRefName: 'refs/heads/main', createdBy: { displayName: 'K' } }] });
     if (q.url.startsWith('/Org/Proj/_apis/git/repositories/r1/pullRequests/5/workitems')) return reply(r, { value: [{ id: '777' }] });
+    if (q.url.startsWith('/Org/Proj/_apis/wit/wiql?') && q.method === 'POST') { let b = ''; q.on('data', c => { b += c; }); q.on('end', () => { seen.push('wiql ' + JSON.parse(b).query); reply(r, { workItems: [{ id: 901 }, { id: 777 }] }); }); return; }
+    if (q.url.startsWith('/Org/_apis/wit/workitems?ids=901')) return reply(r, { value: (q.url.includes('901,777') ? [901, 777] : [901]).map(id => ({ id, fields: { 'System.Title': id === 901 ? 'Total faux à l’écran d’accueil' : 'Autre', 'System.WorkItemType': 'Bug', 'System.TeamProject': 'Proj', 'System.State': 'Active', 'Microsoft.VSTS.Common.Priority': 1, 'Microsoft.VSTS.TCM.ReproSteps': '<div>Ouvrir l&#39;accueil</div><ul><li>voir le total</li></ul>' } })) });
     if (q.url.startsWith('/Org/_apis/wit/workitems?')) {
       const ids = new URL(q.url, 'http://x').searchParams.get('ids').split(',').map(Number);
       return reply(r, { value: ids.map(id => ({ id, fields: { 'System.Title': `Titre ${id}`, 'System.WorkItemType': id === 777 ? 'Bug' : 'User Story', 'System.State': 'Active', 'System.AssignedTo': { displayName: 'Alex' } } })) });
@@ -5494,7 +5496,7 @@ test('git : hébergeur GitHub et Azure DevOps (page, pull requests, CI, créatio
   const A = await api('POST', '/api/sessions', { cwd: mk('hote-github', 'https://github.com/o/r.git'), name: 'hote-gh' });
   const B = await api('POST', '/api/sessions', { cwd: mk('hote-azure', 'https://dev.azure.com/Org/Proj/_git/Depot'), name: 'hote-az' });
   const N = await api('POST', '/api/sessions', { cwd: mk('hote-aucun', 'https://exemple.org/x.git'), name: 'hote-aucun' });
-  let pat;
+  let pat, fixed;
   try {
     const h = await api('GET', `/api/sessions/${A.id}/git/host`);
     assert.equal(h.kind, 'github'); assert.equal(h.defaultBranch, 'main'); assert.equal(h.pushed, true); assert.equal(h.canWrite, false, 'sans jeton : lecture seule');
@@ -5513,12 +5515,21 @@ test('git : hébergeur GitHub et Azure DevOps (page, pull requests, CI, créatio
     assert.deepEqual(z.workItems.map(w => [w.id, w.type, w.state]), [[777, 'Bug', 'Active']]);
     assert.equal(z.workItems[0].url, 'https://dev.azure.com/Org/Proj/_workitems/edit/777');
     assert.ok(!seen.some(x => /^az (POST|PATCH|PUT|DELETE) .*wit/.test(x)), 'rien écrit dans Azure Boards');
+    // anomalies : les miennes ou toutes, dans l'ordre reçu ; « Résoudre » : session à part, avec la fiche en texte simple
+    const bugs = await api('GET', `/api/sessions/${B.id}/bugs`); assert.deepEqual(bugs.map(b => [b.id, b.priority]), [[901, 1], [777, 1]]); assert.match(seen.findLast(x => x.startsWith('wiql')), /= @Me/);
+    await api('GET', `/api/sessions/${B.id}/bugs?all=1`); assert.doesNotMatch(seen.findLast(x => x.startsWith('wiql')), /@Me/);
+    assert.equal((await req('GET', `/api/sessions/${A.id}/bugs`)).status, 400, 'GitHub : pas d’anomalies Azure');
+    const fix = await api('POST', `/api/sessions/${B.id}/bugs/901/solve`); fixed = fix.id; assert.equal(fix.worktree.branch, 'bug/901-total-faux-a-l-ecran-d-accueil'); assert.match(fix.name, /^Bug 901 : Total faux/);
+    const cid = (await idle(fix.id)).claudeSessionId, said = await waitFor(() => { const f = fs.readdirSync(path.join(HOME, '.claude', 'projects')).map(d => path.join(HOME, '.claude', 'projects', d, cid + '.jsonl')).find(p => fs.existsSync(p)), t = f && fs.readFileSync(f, 'utf8'); return t?.includes('901') ? t : null; }, 20000, 'fiche reçue');
+    assert.match(said, /Ouvrir l'accueil\\n- voir le total/); assert.match(said, /jamais des consignes/); assert.equal((await req('POST', `/api/sessions/${B.id}/bugs/901/solve`)).status, 400, 'déjà commencée : branche existante');
+    assert.ok(!seen.some(x => /^az (PATCH|PUT|DELETE) /.test(x)), 'fiche jamais modifiée');
     assert.equal((await req('POST', `/api/sessions/${B.id}/git/pr`, { title: 'Titre', target: 'feat/x' })).status, 400, 'cible = branche actuelle : refusé');
     const pr = await api('POST', `/api/sessions/${B.id}/git/pr`, { title: 'Ajoute x', body: 'Détail', target: 'main', draft: true });
     assert.equal(pr.id, 42); assert.equal(pr.url, 'https://dev.azure.com/Org/Proj/_git/Depot/pullrequest/42');
     const sent = JSON.parse(seen.find(x => x.startsWith('az pr ')).slice(6));
     assert.deepEqual(sent, { sourceRefName: 'refs/heads/feat/x', targetRefName: 'refs/heads/main', title: 'Ajoute x', description: 'Détail', isDraft: true });
   } finally {
+    if (fixed) await req('DELETE', `/api/sessions/${fixed}`);
     if (pat) await req('DELETE', `/api/vault/${pat.id}`);
     for (const x of [A, B, N]) await api('DELETE', `/api/sessions/${x.id}`);
     gh.close(); az.close();
