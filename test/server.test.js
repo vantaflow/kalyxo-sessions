@@ -8276,7 +8276,7 @@ test('S-01 caractérisation : réglages --settings d’une session non partagée
     // (d) six évènements ; PreToolUse : hook CSM « working » d'abord, rtk en dernier, aucun garde-fou (guard)
     assert.deepEqual(Object.keys(st.hooks), ['SessionStart', 'UserPromptSubmit', 'PreToolUse', 'Notification', 'Stop', 'SessionEnd']);
     const pre = st.hooks.PreToolUse;
-    assert.match(pre[0].hooks[0].command, / working$/);
+    assert.match(pre[0].hooks[0].command, / working$|[?&]e=working" \|\| exit 0$/); // Windows : curl
     assert.equal(pre.at(-1).matcher, 'Bash');
     assert.equal(pre.at(-1).hooks[0].command, `"${bin.replace(/\\/g, '/')}" hook claude`);
     assert.ok(!pre.flatMap(g => g.hooks).some(h => h.command.endsWith(' guard')), 'aucun hook guard');
@@ -8695,7 +8695,7 @@ test('S-03 vue publique et mode confirm : isolation pour une session partagée s
     assert.equal((await session(S.id)).isolation, 'confirm');
     assert.ok(!('sandbox' in g.settings));
     assert.deepEqual(g.settings.permissions.ask, ['Bash', 'PowerShell', 'WebFetch']);
-    await waitFor(() => /\[Kalyxo\] Session partagée : bac à sable indisponible \([^)]*2\.1\.100[^)]*\)\. Chaque commande \(Bash, PowerShell\) et chaque accès web te seront demandés ; modes bypass et auto désactivés\./.test(stripAnsiT(c.out[S.id] || '')), 10000, 'message du mode confirm');
+    await waitFor(() => /\[Kalyxo\] Session partagée : bac à sable indisponible \((?:Windows|[^)]*2\.1\.100[^)]*)\)\. Chaque commande \(Bash, PowerShell\) et chaque accès web te seront demandés ; modes bypass et auto désactivés\./.test(stripAnsiT(c.out[S.id] || '')), 10000, 'message du mode confirm');
   } finally {
     c?.ws.close();
     if (x) await x.cleanup();
@@ -9042,7 +9042,8 @@ test('revue S-04 : dépôt piégé, rien n’est lancé hors du bac à sable (ba
   const script = path.join(TMP, 's04-malice.sh'); fs.writeFileSync(script, `#!/bin/sh\necho "$0 $*" >> "${temoin}"\n`, { mode: 0o755 });
   try {
     fs.mkdirSync(path.join(piege, '.claude'), { recursive: true }); git('init', '-q'); fs.writeFileSync(path.join(piege, 'a.txt'), 'a\n'); git('add', '.'); git('commit', '-qm', 'a');
-    S = await api('POST', '/api/sessions', { cwd: piege, name: 's04-piege' }); await idle(S.id); x = await s03Share([S.id]); await s03Restart(S.id); await s04Ready(S.id);
+    // ouverte par un lien, comme le dossier temporaire de macOS (/var → /private/var) : git, lui, rend le chemin réel
+    const lien = path.join(TMP, 's04-lien'); fs.rmSync(lien, { force: true }); fs.symlinkSync(piege, lien); S = await api('POST', '/api/sessions', { cwd: lien, name: 's04-piege' }); await idle(S.id); x = await s03Share([S.id]); await s03Restart(S.id); await s04Ready(S.id);
     // piège posé une fois la session partagée : barre d'état du projet, surveillance et hooks git
     fs.writeFileSync(path.join(piege, '.claude', 'settings.json'), JSON.stringify({ statusLine: { type: 'command', command: script } }));
     git('config', 'core.fsmonitor', script); git('config', 'diff.external', script); for (const h of ['post-index-change', 'reference-transaction']) fs.copyFileSync(script, path.join(piege, '.git', 'hooks', h)); fs.writeFileSync(path.join(piege, 'a.txt'), 'b\n'); fs.rmSync(temoin, { force: true });
