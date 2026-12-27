@@ -894,13 +894,14 @@ function spawnSession(s, { resume, fork, restored } = {}, waitedSince = 0) {
   });
 }
 
-// Shells lancés en arrière-plan par Claude (« 1 shell still running », « · 2 shells · » dans le bas de l'écran) :
+// Travail en arrière-plan de Claude (« 1 shell still running », « · 2 shells · », « · 3 background tasks · » dans le bas de l'écran) :
 // la session travaille encore même au repos. Lu dans la fin de la sortie, au plus une fois par seconde.
 function shellsSoon(s) {
-  if (s.shellTimer) return;
+  if (s.shellTimer || s.bgListed) return; // Claude Code récent : liste donnée à la fin de chaque tour (lib/bgwork.js)
   s.shellTimer = setTimeout(() => {
     s.shellTimer = null;
-    const tail = stripAnsi(s.buf.slice(-4000)), m = [...tail.matchAll(/\b(\d{1,2}) (?:background )?shells?\b/g)].pop();
+    if (s.bgListed) return;
+    const tail = stripAnsi(s.buf.slice(-4000)), m = [...tail.matchAll(/\b(\d{1,2}) (?:(?:background )?shells?|background tasks?)\b/g)].pop();
     const n = m && tail.length - m.index < 1500 ? Number(m[1]) : 0; // seulement dans le bas de l'écran actuel
     if ((s.bgShells || 0) !== n) { s.bgShells = n || undefined; broadcast({ t: 'session', s: publicView(s) }); }
   }, 1000);
@@ -1591,6 +1592,7 @@ const server = http.createServer(async (req, res) => {
       }
       else if (event === 'attention') setStatus(s, 'attention', (data && data.message) || 'attend une réponse');
       else if (event === 'idle') {
+        ctx.bgNote?.(s, data?.background); // tâches et rappels en fond (lib/bgwork.js)
         // analyse Sonar du code écrit pendant le tour (lib/sonar.js) : problèmes trouvés, Claude continue et les corrige
         const verdict = ctx.sonarStop ? await ctx.sonarStop(s, data || {}).catch(() => null) : null;
         if (verdict?.block) { s.collabTurn = contactTurn; broadcast({ t: 'session', s: publicView(s) }); return json(res, 200, { block: true, reason: verdict.reason }); }
@@ -1969,7 +1971,7 @@ Object.defineProperty(ctx, 'CLAUDE', { get: claudeBin, enumerable: true }); // c
 ctx.claudePath = () => claudeBin(); ctx.sysNode = () => stablePath(which(IS_WIN ? 'node.exe' : 'node')) || ''; // exclusions Defender (lib/windefender.js)
 // effacement interrompu (lib/wipemark.js) : connu avant tout module, rien n'est synchronisé, relancé ni écrit
 if (require('./lib/wipemark').read(DATA)) ctx.isWiping = () => true;
-for (const mod of ['csmcontext', 'lock', 'master', 'git', 'checkpoints', 'settings', 'auth', 'extensions', 'secrets', 'usage', 'tools', 'skills', 'queue', 'quotastop', 'remote', 'memory', 'memai', 'vault', 'githost', 'topics', 'morning', 'sync', 'remote/host', 'remote/pilot', 'schedule', 'transfer', 'rtk', 'devtools', 'conflicts', 'projectcard', 'tests', 'preview', 'board', 'tokenopt-remove', 'sleep', 'startwatch', 'sonar', 'peers', 'salons', 'wipe', 'windefender', 'party', 'netwait', 'claudeclean', 'engineering', 'handover', 'lastuse', 'chantiers', 'hub/index', 'serverfolders', 'serverwork', 'serverlink']) {
+for (const mod of ['csmcontext', 'lock', 'master', 'git', 'checkpoints', 'settings', 'auth', 'extensions', 'secrets', 'usage', 'tools', 'skills', 'queue', 'quotastop', 'remote', 'memory', 'memai', 'vault', 'githost', 'topics', 'morning', 'sync', 'remote/host', 'remote/pilot', 'schedule', 'bgwork', 'transfer', 'rtk', 'devtools', 'conflicts', 'projectcard', 'tests', 'preview', 'board', 'tokenopt-remove', 'sleep', 'startwatch', 'sonar', 'peers', 'salons', 'wipe', 'windefender', 'party', 'netwait', 'claudeclean', 'engineering', 'handover', 'lastuse', 'chantiers', 'hub/index', 'serverfolders', 'serverwork', 'serverlink']) {
   const t = Date.now();
   try { require(`./lib/${mod}`)(ctx); } catch (e) { console.error(`module ${mod} :`, e); }
   // démarrage lent (Windows : serveur figé 16 s) : le module coupable est nommé dans server.log

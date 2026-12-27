@@ -53,3 +53,11 @@ test('Sonar : dossier de travail et dossiers visés par une commande transmis, j
   assert.ok(!JSON.stringify(r).includes('secret'), 'texte de la commande gardé hors du message');
   assert.equal(shape('idle', { cwd: home }).cwd, home, 'dossier de fin du tour');
 });
+
+test('fin de tour : tâches et rappels en fond, sans les commandes ; liste absente ou piégée supportée', () => {
+  const { shape } = require('../lib/hookdata'), of = d => shape('idle', d).background;
+  assert.deepEqual(of({ background_tasks: [{ type: 'shell', status: 'running', description: 'Suivi\n des tests', command: 'x --cle secret' }, { type: 'shell', status: 'completed', description: 'finie' }, { type: 'monitor', status: 'running' }, null, 3], session_crons: [{ schedule: '*/5 * * * *', recurring: true, prompt: 'regarde' }, { schedule: 3, prompt: {} }] }),
+    { tasks: ['Suivi des tests', 'monitor'], crons: [{ schedule: '*/5 * * * *', recurring: true, prompt: 'regarde' }] });
+  assert.equal(of({}), undefined, 'ancien Claude Code'); assert.deepEqual(of({ background_tasks: [] }), { tasks: [], crons: [] }); assert.equal(shape('working', { background_tasks: [] }).background, undefined);
+  assert.equal(of({ background_tasks: Array.from({ length: 50 }, () => ({ description: 'x'.repeat(5000) })) }).tasks.length, 20);
+});

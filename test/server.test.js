@@ -7838,6 +7838,7 @@ test('shells en arrière-plan : comptés depuis le bas de l’écran, la session
     await idle(X.id);
     c.input(X.id, 'done · 2 shells still running\r');
     await waitFor(async () => (await session(X.id)).bgShells === 2, 10000, 'bgShells = 2');
+    c.input(X.id, 'auto mode on · 3 background tasks · esc\r'); await waitFor(async () => (await session(X.id)).bgShells === 3, 10000, 'affichage récent de Claude Code');
     c.input(X.id, 'x'.repeat(1700) + '\r'); // le bas de l'écran n'en parle plus
     assert.ok(await waitFor(async () => !(await session(X.id)).bgShells, 10000, 'bgShells retombé'));
   } finally { c.ws.close(); await api('DELETE', `/api/sessions/${X.id}`); }
@@ -8219,4 +8220,19 @@ test('S-06 mise à jour de CSM : ancien jeton refusé, session relancée avec so
   const r = (await waitFor(() => out.split('\n').map(l => { try { return JSON.parse(l); } catch { return null; } }).find(m => m && m.id === 1), 10000, 'réponse MCP')).result;
   assert.ok(r.isError);
   assert.match(r.content[0].text, /jeton de session refusé \(CSM mis à jour ou session relancée\) : relancer la session/);
+});
+
+test('relance de Kalyxo : la session reçoit une fois la liste de ses tâches de fond et rappels ; arrêtée par l’utilisateur, ou réglage coupé : rien', { timeout: 180000 }, async () => {
+  const file = path.join(DATA, 'bgwork.json'), read = () => { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return {}; } }, before = (await api('GET', '/api/settings')).bgResume; let c = null, S = null, K = null;
+  const said = id => (c.out[id] || '').split('Message de Kalyxo').length - 1, again = async () => { c?.ws.close(); await stopServer(); await startServer(); c = await wsClient(); };
+  try {
+    assert.equal(before, false, 'ordinateur : au choix'); await api('PUT', '/api/settings', { bgResume: true });
+    S = await api('POST', '/api/sessions', { cwd: WORK, name: 'fond' }); K = await api('POST', '/api/sessions', { cwd: WORK, name: 'fond-arretee' }); await idle(S.id); await idle(K.id);
+    for (const x of [S, K]) { await api('POST', `/api/sessions/${x.id}/prompt`, { text: 'taches-de-fond' }); await waitFor(() => read()[x.id], 15000, 'tâches retenues'); }
+    assert.equal((await session(S.id)).bgShells, 1); assert.ok(!fs.readFileSync(file, 'utf8').includes('secret-de-commande')); if (process.platform !== 'win32') assert.equal(fs.statSync(file).mode & 0o777, 0o600);
+    await api('POST', `/api/sessions/${K.id}/kill`); await waitFor(() => !read()[K.id], 15000, 'arrêtée par l’utilisateur : oubliée');
+    await again(); await waitFor(() => said(S.id), 30000, 'liste reçue'); assert.match(c.out[S.id], /Suivi des tests/); assert.match(c.out[S.id], /29 \* \* \* \*.*regarde GitHub/s); assert.equal(read()[S.id], undefined);
+    await idle(S.id); const n = said(S.id); await again(); await idle(S.id); await sleep(5000); assert.ok(said(S.id) <= n, 'une seule fois');
+    await api('POST', `/api/sessions/${S.id}/prompt`, { text: 'taches-de-fond' }); await waitFor(() => read()[S.id], 15000, 'retenues de nouveau'); await api('PUT', '/api/settings', { bgResume: false }); await again(); await idle(S.id); await waitFor(() => !read()[S.id], 15000, 'oubliées'); await sleep(4000); assert.ok(said(S.id) <= n);
+  } finally { c?.ws.close(); await api('PUT', '/api/settings', { bgResume: before }); for (const x of [S, K]) if (x) await api('DELETE', `/api/sessions/${x.id}`).catch(() => { }); }
 });

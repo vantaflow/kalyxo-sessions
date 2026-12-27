@@ -599,6 +599,8 @@
         </div>
         <div class="setCard">
           <h3>Claude Code</h3>
+          <label class="check"><input type="checkbox" data-set="bgResume"> <span>Après une relance, reprendre les tâches de fond</span></label>
+          <p class="hint">Une mise à jour ou un redémarrage arrête les commandes en arrière-plan et les rappels programmés de Claude. Il en reçoit la liste et relance ce qui est utile. Compte un message par relance.</p>
           <label class="check"><input type="checkbox" data-set="trustFolders"> <span>Faire confiance au dossier de chaque session</span></label>
           <p class="hint">Claude Code ne demande plus « Do you trust the files in this folder? » au lancement d'une session : son dossier est approuvé d'avance, quel qu'il soit.</p>
           <label>Compactage automatique <select data-set="autoCompactWindow"><option value="model">Fenêtre complète du modèle (recommandé)</option><option value="400000">Vers 400 000 tokens</option><option value="200000">Vers 200 000 tokens</option><option value="claude">Réglage de Claude Code</option></select></label>

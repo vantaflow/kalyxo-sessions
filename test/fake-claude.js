@@ -212,7 +212,8 @@ async function prompt(text) {
   out(`\r\n● ${reply}\r\n`);
   if (/attends/.test(k)) await hook('Notification', { message: 'Claude attend ta permission' });
   if (/quota-limite/.test(k)) out('\r\n  ⎿  5-hour limit reached ∙ resets 3am\r\n'); // message de Claude Code à la limite
-  await hook('Stop');
+  // « taches-de-fond » : comme Claude Code 2.1.358, la liste de ce qui tourne en fond accompagne la fin du tour
+  await hook('Stop', /taches-de-fond/.test(k) ? { background_tasks: [{ id: 'b1', type: 'shell', status: 'running', description: 'Suivi des tests', command: 'secret-de-commande' }, { id: 'b2', type: 'shell', status: 'completed', description: 'finie' }], session_crons: [{ id: 'c1', schedule: '*/29 * * * *', recurring: true, prompt: 'regarde GitHub' }] } : {});
   out('\r\n❯ ');
 }
 
