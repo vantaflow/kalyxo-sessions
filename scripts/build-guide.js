@@ -39,7 +39,17 @@ function siteUrl(u) {
   const file = u.split('#')[0], dir = fs.statSync(path.join(ROOT, file)).isDirectory(); // chemin faux : la construction s'arrête
   return `${REPO_URL}/${dir ? 'tree' : 'blob'}/main/${u}`;
 }
-const image = (src, alt, width = '') => `<p><img class="shot" src="${siteUrl(src)}" alt="${esc(alt)}"${width ? ` width="${width}"` : ''} loading="lazy"></p>`;
+function image(src, alt, width) {
+  const size = width ? ` width="${width}"` : '';
+  return `<p><img class="shot" src="${siteUrl(src)}" alt="${esc(alt)}"${size} loading="lazy"></p>`;
+}
+// image seule sur sa ligne, en Markdown ou en balise <img> ; '' si la ligne n'en est pas une
+function imageLine(l) {
+  const md = /^!\[([^\]]*)\]\(([^)]+)\)$/.exec(l);
+  if (md) return image(md[2], md[1]);
+  const tag = /^\s*<img src="([^"]+)" width="(\d+)" alt="([^"]*)">$/.exec(l);
+  return tag ? image(tag[1], tag[3], tag[2]) : '';
+}
 
 // Mise en forme en ligne : code, gras, italique, liens ; les balises <kbd> du README sont conservées.
 function inline(s) {
@@ -116,9 +126,7 @@ for (let i = 0; i < lines.length; i++) {
     i--;
     out.push(`<${ordered ? 'ol' : 'ul'}>${items.map(x => `<li>${inline(x)}</li>`).join('')}</${ordered ? 'ol' : 'ul'}>`);
   } else if (l.startsWith('> ')) out.push(`<p class="note">${inline(l.slice(2))}</p>`);
-  else if ((m = l.match(/^!\[([^\]]*)\]\(([^)]+)\)$/))) out.push(image(m[2], m[1]));
-  else if ((m = l.match(/^\s*<img src="([^"]+)" width="(\d+)" alt="([^"]*)">$/))) out.push(image(m[1], m[3], m[2]));
-  else out.push(`<p>${inline(l)}</p>`);
+  else out.push(imageLine(l) || `<p>${inline(l)}</p>`);
 }
 closeFold();
 out.push('</section>');
