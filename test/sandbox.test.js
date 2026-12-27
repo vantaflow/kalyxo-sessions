@@ -285,9 +285,9 @@ const DENY = {
 };
 const PROJ = { darwin: '//Users/u/Projects/app', linux: '//home/u/p', win32: '//c/Users/u/p' };
 const WEB_LOCAL = ['127.0.0.1', 'localhost', 'localhost.', '[::1]', '0.0.0.0'].map(d => `WebFetch(domain:${d})`);
-const projEdit = r => [`Edit(${r}/.claude/**)`, `Edit(${r}/.mcp.json)`, `Edit(${r}/.git/hooks/**)`, `Edit(${r}/.git/config)`, `Edit(${r}/.git/commondir)`, `Edit(${r}/.git/config.worktree)`, `Edit(${r}/.git)`]; // projet sans dossier .git : .git refusé aussi
+const projEdit = r => [`Edit(${r}/.claude/**)`, `Edit(${r}/.mcp.json)`, `Edit(${r}/.git/hooks/**)`, `Edit(${r}/.git/config)`, `Edit(${r}/.git/commondir)`, `Edit(${r}/.git/config.worktree)`, `Edit(${r}/.git/modules/**)`, `Edit(${r}/CLAUDE.md)`, `Edit(${r}/CLAUDE.local.md)`, `Edit(${r}/.git)`]; // projet sans dossier .git : .git refusé aussi
 // revue sécurité S-03, à vérifier 1 : envoi vers les autres sessions de Claude Code du propriétaire refusé
-const CROSS_SESSION = ['SendMessage'];
+const CROSS_SESSION = ['SendMessage', 'CronCreate', 'ScheduleWakeup', 'RemoteTrigger'];
 const denyOf = (dirs, projs = []) => [...dirs.flatMap(d => [`Read(${d}/**)`, `Edit(${d}/**)`]), ...projs.flatMap(projEdit), ...WEB_LOCAL, ...CROSS_SESSION];
 
 test('critère 3 : ruleAbs — forme //chemin, Windows //c/…, métacaractères échappés', () => {
@@ -393,7 +393,7 @@ test('critère 2 : macOS — bloc sandbox exact, denyWrite sans le dossier perso
     network: { allowedDomains: [], allowLocalBinding: false, allowAllUnixSockets: false },
     filesystem: {
       denyRead: ['/Users/u', d, '/Users/u/CSM Partage', '/Users/u/Kalyxo Drive', '/Volumes'],
-      denyWrite: [d, '/Users/u/CSM Partage', '/Users/u/Kalyxo Drive', '/Volumes', `${app}/.claude`, `${app}/.mcp.json`, `${app}/.git/hooks`, `${app}/.git/config`, `${app}/.git/commondir`, `${app}/.git/config.worktree`, `${app}/.git`],
+      denyWrite: [d, '/Users/u/CSM Partage', '/Users/u/Kalyxo Drive', '/Volumes', `${app}/.claude`, `${app}/.mcp.json`, `${app}/.git/hooks`, `${app}/.git/config`, `${app}/.git/commondir`, `${app}/.git/config.worktree`, `${app}/.git/modules`, `${app}/CLAUDE.md`, `${app}/CLAUDE.local.md`, `${app}/.git`],
       allowRead: [app, `${app}/.git`, '/Users/u/.gitconfig', '/Users/u/.config/git/config', '/Users/u/.config/git/ignore', '/Users/u/.config/git/attributes'],
     },
     credentials: { envVars: [{ name: 'ANTHROPIC_API_KEY', mode: 'deny' }, { name: 'CSM_TOKEN', mode: 'deny' }] },
@@ -406,7 +406,7 @@ test('critère 2 : Linux — volumes, partage configuré et par défaut, aucun s
   const d = PLAT.linux.data;
   assert.deepEqual(sb.filesystem.denyRead, ['/home/u', d, '/srv/partage', '/home/u/CSM Partage', '/home/u/Kalyxo Drive', '/mnt', '/media', '/run/media']);
   assert.deepEqual(sb.filesystem.denyWrite, [d, '/srv/partage', '/home/u/CSM Partage', '/home/u/Kalyxo Drive', '/mnt', '/media', '/run/media',
-    '/home/u/p/.claude', '/home/u/p/.mcp.json', '/home/u/p/.git/hooks', '/home/u/p/.git/config', '/home/u/p/.git/commondir', '/home/u/p/.git/config.worktree', '/home/u/p/.git']);
+    '/home/u/p/.claude', '/home/u/p/.mcp.json', '/home/u/p/.git/hooks', '/home/u/p/.git/config', '/home/u/p/.git/commondir', '/home/u/p/.git/config.worktree', '/home/u/p/.git/modules', '/home/u/p/CLAUDE.md', '/home/u/p/CLAUDE.local.md', '/home/u/p/.git']);
   assert.deepEqual(sb.credentials, { envVars: [] });
 });
 

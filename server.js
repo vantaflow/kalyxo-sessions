@@ -555,6 +555,8 @@ function userHasStatusLine(cwd) {
 }
 // session partagée avec un contact : garde-fous (lib/salons.js), gardés tant qu'un de ses messages est en cours ou dans la file,
 // même s'il ferme le partage entre-temps
+// suite du tour d'avant (reprise après la limite, tâche de fond finie) : elle garde son origine
+const CONTINUES = /^\s*(?:continue\s*$|<task-notification|\[SYSTEM NOTIFICATION)/i;
 const FROM_CONTACT = 'Message de « ';
 const collabOf = s => !!ctx.salonsOf?.(s.id)?.length || !!s.collabTurn || !!s.queue?.some(x => x.text.startsWith(FROM_CONTACT));
 const statusLineFor = s => (userHasStatusLine(s.cwd) ? 'relay' : ctx.getSettings?.().statusLine !== false);
@@ -977,7 +979,10 @@ function spawnSession(s, { resume, fork, restored, prepared } = {}, waitedSince 
   const collab = collabOf(s);
   if (collab !== !!s.hookOnly) sessionTokens.renew(s.id); // partagée, ou plus partagée : les jetons d'avant ne servent plus (M1)
   delete s.pendingClaudeId;
-  if (!collab) { delete s.isolation; delete s.hookOnly; }
+  if (!collab) {
+    if (s.hookOnly && s.claudeSessionId) for (const skip of ctx.memorySkips || []) try { skip(s.claudeSessionId); } catch (e) { console.error('mémoire', e.message); } // tour du contact coupé en route
+    delete s.isolation; delete s.hookOnly;
+  }
   else if (!prepared) { prepareCollab(s, { resume, fork, restored }); return; }
   // conversation d'un autre projet, retenue avant le partage : pas reprise (B1)
   if (collab && resume && !sandbox.conversationInProject({ projects: PROJECTS, cwd: s.cwd, id: resume })) resume = undefined;
@@ -1791,7 +1796,10 @@ const server = http.createServer(async (req, res) => {
       // garde-fou d'une session partagée (3.96) : décision pour l'outil demandé, sans toucher à l'état de la session
       if (event === 'guard') { const g = ctx.collabGuard?.(s, data?.tool_name, data?.tool_input); return json(res, 200, g?.decision ? g : { none: true }); }
       // tour ouvert par le message d'un contact (lib/salons.js) : les garde-fous « demander » s'appliquent jusqu'à sa fin
-      if (event === 'working' && typeof data?.prompt === 'string') s.collabTurn = data.prompt.startsWith(FROM_CONTACT);
+      if (event === 'working' && typeof data?.prompt === 'string') {
+        if (!s.hookOnly || !CONTINUES.test(data.prompt)) s.turnContact = data.prompt.startsWith(FROM_CONTACT);
+        s.collabTurn = !!s.turnContact;
+      }
       // demande envoyée : copie des fichiers du dépôt avant que Claude commence (« Revenir avant cette demande »,
       // lib/checkpoints.js) ; Claude Code attend la réponse du hook, la copie est donc faite avant ses modifications
       if (event === 'working' && typeof data?.prompt === 'string' && s.pty) { if (!collabOf(s) && !s.hookOnly) await ctx.checkpointTake?.(s, data.prompt); } // partagée : aucun git de Kalyxo sur ses fichiers en plein travail (H2)
