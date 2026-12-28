@@ -11,6 +11,10 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; ve
 - « Nouvelle session » : la liste des modèles montre, sous chaque nom, à quoi il sert.
 - Écran Chantiers : les cartes d'une même ligne ont la même taille, et leurs boutons aussi.
 
+### Corrigé
+- Mémoire commune : serveur de synchro changé en pleine synchronisation, plus aucune demande ne part au nouveau avant ton accord.
+- Connexion coupée pendant que tu écris à une session : ton texte est gardé, puis remis au retour. Tu le relis et tu valides, rien ne part tout seul.
+
 ## [3.149.0] — 2026-12-28
 ### Ajouté
 - Une session de ton serveur peut en ouvrir une sur ton ordinateur, avec un code de ton téléphone à chaque fois. Ton ordinateur vérifie ce code lui-même : un serveur piraté ne peut rien ouvrir seul. Un mail te montre l'ordinateur, le dossier et le message en entier, avec un mot à donner aussi : il lie ton accord à cette demande-là. Éteint au départ : à allumer sur l'ordinateur, Réglages › Sessions › Avancé, en lisant un QR code avec ton téléphone.

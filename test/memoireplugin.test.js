@@ -42,7 +42,7 @@ test('pendant la session : pas avant quinze minutes ; projet exclu, Kalyxo, ou s
   const b = await bench(t); b.say(['a', 'b'], ['c', 'd']); await b.hook('Stop'); await b.hook('Stop'); await new Promise(r => setTimeout(r, 500)); assert.equal(b.calls().length, 0);
   await b.hook('SessionEnd', { CSM_ID: 'x' }); await b.hook('SessionEnd', { CLAUDE_PLUGIN_OPTION_ACCES: '' }); await b.hook('SessionEnd', { KALYXO_MEMOIRE_OFF: '1' });
   assert.match(b.cmd('exclure'), /exclu/); await b.hook('SessionEnd'); { const x = card('fiche-0001', 'T', 'git.test/equipe/appli'); b.store(x.id, { updated: x.updated, blob: seal(x) }); } assert.equal(await b.hook('SessionStart'), ''); await new Promise(r => setTimeout(r, 700)); assert.equal(b.calls().length, 0); assert.equal(b.puts.length, 0); assert.match(b.cmd('etat'), /est exclu/);
-  b.cmd('inclure'); await b.hook('Stop', { KALYXO_MEMOIRE_EVERY: '1' }); await wait(() => b.puts.length === 1); assert.match(b.cmd('etat'), /Premier sujet/);
+  b.cmd('inclure'); await b.hook('Stop', { KALYXO_MEMOIRE_EVERY: '1' }); await wait(() => b.puts.length === 1); await b.idle(); assert.match(b.cmd('etat'), /Premier sujet/);
 });
 test('début de session : fiches de ce projet seulement ; serveur en panne ou accès coupé sans bloquer', async t => {
   const b = await bench(t); for (const x of [card('fiche-0001', 'Ici', 'git.test/equipe/appli'), card('fiche-0002', 'Ailleurs', 'autre')]) b.store(x.id, { updated: x.updated, blob: seal(x) }); b.store('fiche-0003', { updated: 1e12, blob: seal(card('fiche-0001', 'Échangée', 'git.test/equipe/appli')) });

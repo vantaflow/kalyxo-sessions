@@ -902,7 +902,7 @@ const EN = {
   "Des extensions prêtes à l’emploi, faites par Kalyxo. Gratuites, elles s’installent en un clic et se mettent à jour seules.": "Ready-to-use extensions made by Kalyxo. They are free, install in one click and update by themselves.",
   "Une IA ne répond plus ? La revérifier": "Is an AI no longer answering? Check it again",
   "Chantiers": "Chantiers",
-  "Mes chantiers": "My chantiers", "‹ Précédents": "‹ Previous", "Suivants ›": "Next ›", "Rouvrir ces": "Reopen these", "Page précédente": "Previous page", "Page suivante": "Next page",
+  "Mes chantiers": "My chantiers", 'ton texte tapé pendant la coupure est remis. Relis-le, puis Entrée.': 'the text you typed while disconnected is back. Check it, then press Enter.', 'texte tapé pendant la coupure, pas remis': 'text typed while disconnected, not restored', "‹ Précédents": "‹ Previous", "Suivants ›": "Next ›", "Rouvrir ces": "Reopen these", "Page précédente": "Previous page", "Page suivante": "Next page",
   "+ Nouveau chantier": "+ New chantier",
   "Poser une question, corriger, analyser": "Ask a question, fix, analyse", "Un chantier": "A chantier", "Un développement complet, étape par étape": "A full development, step by step", "Sans modèle": "No template", "Derniers utilisés": "Recently used", "Autres": "Others", "Options": "Options", "Que doit faire Claude ? (facultatif)": "What should Claude do? (optional)", "mot de passe": "password", "plafond de quota": "quota limit", "arguments": "arguments",
   "Chantiers : démarrer ou suivre un développement": "Chantiers: start or follow a development",
