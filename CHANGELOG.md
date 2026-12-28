@@ -3,7 +3,11 @@
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; versions [SemVer](https://semver.org/lang/fr/).
 
 ## [Non publié]
+### Ajouté
+- Une session de ton serveur peut en ouvrir une sur ton ordinateur, avec un code de ton téléphone à chaque fois. Ton ordinateur vérifie ce code lui-même : un serveur piraté ne peut rien ouvrir seul. Un mail te montre l'ordinateur, le dossier et le message en entier, avec un mot à donner aussi : il lie ton accord à cette demande-là. Éteint au départ : à allumer sur l'ordinateur, Réglages › Sessions › Avancé, en lisant un QR code avec ton téléphone.
+
 ### Modifié
+- Code par mail pour ouvrir une session : le mail montre le message, et prévient s'il est trop long pour être montré en entier.
 - Écran Chantiers : toute la largeur sert. Les chantiers se rangent côte à côte, « Nouveau chantier » tient sur deux colonnes, et les boutons sont alignés, sur ordinateur comme sur téléphone. Ceux en cours passent devant, six par page.
 - « À rouvrir » : fermé au départ, un clic l'ouvre et ton choix est gardé. Trois sessions par page, sans barre de défilement ni bouton coupé.
 

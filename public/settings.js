@@ -108,8 +108,27 @@
       if (el.type === 'checkbox') el.checked = !!v; else if (el.type === 'radio') el.checked = el.value === v; else el.value = v ?? '';
     });
     $('#editorCmdRow').hidden = SETTINGS.editor !== 'custom';
-    $('#memServerChk').checked = SETTINGS.memoryServer === true;
+    $('#memServerChk').checked = SETTINGS.memoryServer === true; $('#peerOpenServerChk').checked = SETTINGS.peerOpenServer === true;
   }
+  // « Mon serveur peut ouvrir une session ici » (lib/phonecode.js) : allumé seulement par un premier code juste du téléphone
+  async function linkPhone() {
+    const { secret, svg } = await api('POST', '/api/peers/phone/begin', {}), el = (tag, text = '', o = {}) => Object.assign(document.createElement(tag), { textContent: text }, o);
+    const pc = el('dialog', '', { className: 'phoneDlg' }), code = el('input', '', { inputMode: 'numeric', autocomplete: 'one-time-code', maxLength: 7, placeholder: '000000', ariaLabel: t('Code à 6 chiffres') }), err = el('p', '', { className: 'err' });
+    const key = el('p', t('QR code illisible ? Écris cette clé dans l’application :') + ' ', { className: 'hint' }), row = el('div', '', { className: 'row' }), no = el('button', t('Annuler'), { type: 'button' }), yes = el('button', t('Activer'), { type: 'button', className: 'primary' });
+    key.append(el('code', secret.match(/.{4}/g).join(' '))); row.append(no, yes);
+    pc.append(el('h3', t('Relier ton téléphone')), el('p', t('Lis ce QR code avec l’application de codes de ton téléphone, puis écris le code à 6 chiffres qu’elle affiche.')), el('img', '', { alt: 'QR code', src: 'data:image/svg+xml,' + encodeURIComponent(svg) }), key, code, err, row);
+    const send = async () => {
+      yes.disabled = true;
+      try { await api('POST', '/api/peers/phone/confirm', { code: code.value }); pc.close(); toast(t('Ton téléphone est relié. Ton serveur peut ouvrir une session ici, avec un code à chaque fois.')); } catch (e) { err.textContent = t(e.message); code.select(); }
+      yes.disabled = false;
+    };
+    no.onclick = () => pc.close(); yes.onclick = send; code.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); send().catch(() => { }); } };
+    pc.onclose = () => { pc.remove(); fill(); };
+    document.body.append(pc); pc.showModal(); code.focus();
+  }
+  $('#peerOpenServerChk').onchange = async e => {
+    try { if (e.target.checked) { e.target.checked = false; await linkPhone(); } else await api('POST', '/api/peers/phone/off', {}); } catch (error_) { toast(t(error_.message), true); fill(); }
+  };
   // mémoire lisible par le serveur (chantier « mémoire IA centralisée », S-03) : accord de cette machine, confirmé
   // en nommant le serveur ; l'option du compte (Mon compte) est le second accord
   let syncServerHost = '';
