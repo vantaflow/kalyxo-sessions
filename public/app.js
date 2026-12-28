@@ -527,7 +527,44 @@ function bigPaste(id, txt) {
 }
 
 // ------------------------------------------------------------------ WebSocket
-function send(m) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(m)); }
+function send(m) {
+  if (ws && ws.readyState === 1) { ws.send(JSON.stringify(m)); return; }
+  if (m.t === 'input') heldType(held, m.id, m.d, Date.now());
+}
+// texte tapé pendant une coupure : gardé, puis remis dans la session au retour, sans l'envoyer (l'utilisateur relit et valide). Jamais une
+// touche de commande ni « Entrée » : la session a pu changer entre-temps, une question a pu apparaître
+const held = new Map(), HELD_MAX = 10000, HELD_MS = 5 * 60e3; // session → { text, at }
+function heldType(map, id, d, now) {
+  let text = map.get(id)?.text || '';
+  const keys = d.replaceAll(/\x1b\[20[01]~/g, '').replaceAll(/\x1b(?:\[[0-9;<?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)?|O.|.)?/gs, '');
+  for (const c of keys) {
+    if (c === '\x7f' || c === '\b') text = [...text].slice(0, -1).join('');
+    else if (c === '\x15' || c === '\x03') text = '';
+    else if (c === '\r' || c === '\n') text += '\n';
+    else if (c >= ' ' || c === '\t') text += c;
+  }
+  if (text) map.set(id, { text: text.slice(0, HELD_MAX), at: now }); else map.delete(id);
+}
+// ce qui peut être remis : session en marche, sans question en attente (un chiffre y vaudrait réponse), coupure courte
+// session qui redémarre avec Kalyxo : attendue (last : fini d'attendre)
+function heldBack(map, find, now, last) {
+  const out = [];
+  for (const [id, h] of map) {
+    const s = find(id), text = h.text.trim(), ok = !!s?.alive && ['idle', 'working'].includes(s.status) && now - h.at < HELD_MS;
+    if (text && !ok && !last && s && s.status !== 'attention') continue;
+    map.delete(id);
+    if (text) out.push({ id, text, name: s?.name || '', ok });
+  }
+  return out;
+}
+function giveHeld(tries = 20) {
+  if (ws?.readyState !== 1) return; // recoupé : au prochain retour
+  const list = heldBack(held, id => sessions.get(id), Date.now(), tries === 0);
+  if (held.size) setTimeout(giveHeld, 1500, tries - 1);
+  for (const h of list) {
+    if (h.ok) { send({ t: 'input', id: h.id, d: `\x1b[200~${h.text}\x1b[201~` }); toast(`${h.name} : ${t('ton texte tapé pendant la coupure est remis. Relis-le, puis Entrée.')}`); } else toast(`${h.name} : ${t('texte tapé pendant la coupure, pas remis')} : « ${h.text.slice(0, 200)} »`, true);
+  }
+}
 // sessions affichées : jamais mises en veille, réveillées si elles l'étaient (lib/sleep.js)
 let lastShown = '';
 function sendShown() {
@@ -563,6 +600,7 @@ function connect() {
       for (const s of m.list) sessions.set(s.id, s);
       // nouvelle connexion : terminaux remis à zéro, relus à la demande (« sub » renvoyé par syncTerms)
       if (fresh) { for (const tt of terms.values()) { tt.term.reset(); tt.pos = null; } snaps.clear(); lastSubIds = new Set(); }
+      if (fresh && held.size) setTimeout(giveHeld, 500); // une fois la liste en place
       fresh = false;
       if (!sessions.has(active)) active = sorted()[0]?.id || null;
       render(); select(active, { keepParty: true }); setLayout(layout);

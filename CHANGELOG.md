@@ -13,6 +13,7 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; ve
 - Bandeau de connexion à Claude : plus de fond jaune. Il a la couleur de la barre du dessous, et seule l'icône change : orange avant la fin, rouge une fois expirée, anneau qui tourne pendant le renouvellement.
 
 ### Corrigé
+- Connexion coupée pendant que tu écris à une session : ton texte est gardé, puis remis au retour. Tu le relis et tu valides, rien ne part tout seul.
 - Une session fermée ne revient plus dans la liste, avec une page noire, quand un dernier message arrive en retard.
 
 ## [3.148.1] — 2026-12-27
