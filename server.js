@@ -2243,6 +2243,7 @@ const ctx = {
 // réglages de lancement changés sans passer par l'interface (RTK installé) : chaque session ouverte est relancée
 // dans sa conversation à la fin de son prochain tour
 ctx.appendNote = (s, text) => appendOut(s, `\r\n\x1b[90m${text}\x1b[0m\r\n`);
+ctx.windowsOpen = () => [...clients].some(c => wsReady(c) && !c.csmRemote); // une fenêtre d'ici reçoit-elle les messages ?
 ctx.applySettingsOnIdle = () => { for (const s of staleSessions()) s.applyOnIdle = true; };
 // modèle, mode ou effort changé sur une autre machine (lib/sync.js) : Claude Code ne les lit qu'au lancement. Session
 // ouverte ici : relancée dans sa conversation, tout de suite au repos, sinon à la fin de son tour
