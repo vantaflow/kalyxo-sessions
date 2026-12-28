@@ -3,6 +3,8 @@
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; versions [SemVer](https://semver.org/lang/fr/).
 
 ## [Non publié]
+### Modifié
+- Mode chat : le bouton est coloré quand il est allumé, un seul trombone à l'écran, et plus de barre de défilement dans le champ vide.
 
 ## [3.151.0] — 2026-12-28
 ### Ajouté

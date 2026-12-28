@@ -146,7 +146,12 @@
   }
 
   // ---------------------------------------------------------------- écrire
-  const grow = ta => { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight, 180) + 'px'; };
+  // hauteur du texte, bordures comprises ; barre de défilement seulement au-delà du maximum
+  function grow(ta) {
+    ta.style.height = 'auto';
+    const want = ta.scrollHeight + ta.offsetHeight - ta.clientHeight;
+    ta.style.height = Math.min(want, 180) + 'px'; ta.style.overflowY = want > 180 ? 'auto' : 'hidden';
+  }
   async function submit(c) {
     const text = c.ta.value; if (!text.trim() || c.sending) return;
     c.sending = true; c.go.disabled = true;

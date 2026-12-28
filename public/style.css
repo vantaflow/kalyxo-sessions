@@ -1515,3 +1515,4 @@ body.compact #frequent { display: none; }
 @keyframes cDot { 0%, 60%, 100% { transform: none; opacity: .4; } 30% { transform: translateY(-4px); opacity: 1; } } @media (prefers-reduced-motion: reduce) { .cDots i { animation: none; } }
 .cForm { display: flex; gap: 8px; align-items: flex-end; padding: 8px max(16px, calc((100% - 860px) / 2)) calc(12px + env(safe-area-inset-bottom)); }
 .cForm textarea { flex: 1; min-width: 0; resize: none; font: inherit; line-height: 1.45; padding: 9px 12px; max-height: 180px; border: 1px solid var(--line2, var(--line)); border-radius: 12px; background: var(--panel); color: var(--fg); } .cForm button { height: 40px; border-radius: 12px; } .cClip { display: inline-flex; align-items: center; justify-content: center; width: 40px; padding: 0; }
+#btnChat[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; } .chatOn #btnAttach { display: none; } /* le trombone est près de la saisie */
