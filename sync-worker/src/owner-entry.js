@@ -152,8 +152,9 @@ async function renewRescue({ env, to, log, alert }) {
 //   text, length : demande écrite par la session, montrée en entier jusqu'à TEXT_MAX, sinon le mail dit qu'elle est coupée
 //   machine, path, type : la session s'ouvrira sur cet ordinateur du propriétaire. Demande figée ici (texte toujours entier), prête une fois le
 //   code donné. Ce code-là est celui du téléphone : ni choisi ni vérifié ici, seulement transmis à l'ordinateur, qui le vérifie avec un secret
-//   qu'il est seul à avoir (lib/phonecode.js). Le mail, sans code, montre ce qui sera ouvert
-// POST /account/action/check { id, code } → { ok }         une seule fois
+//   qu'il est seul à avoir (lib/phonecode.js). Le mail montre ce qui sera ouvert, avec un mot de quatre lettres que la session ne connaît pas :
+//   donné avec le code, il lie l'accord à la demande lue. Sans lui, une session piégée ferait servir à une autre demande le code donné pour une première
+// POST /account/action/check { id, code, word } → { ok }   une seule fois ; word : mot du mail, pour un ordinateur
 // POST /open-requests (clé de machine) → { list }          demandes accompagnées de leur code, pour cette machine, données une seule fois, 10 min au plus
 const ACTION_ID = /^[0-9a-f]{32}$/, ACTIONS_PER_HOUR = 60, ACTIONS_PER_DAY = 200; // borne contre une session qui enverrait des mails en boucle, pas une limite d'usage
 // mot par mot : une adresse web (http://…, www.…, site.fr/…) est retirée
@@ -162,7 +163,8 @@ const words = (v, max) => plain(String(v ?? '').slice(0, 2000).split(/\s+/).map(
 const ASKS_NOTHING = { bypassPermissions: 'Elle travaillera sans te demander d’autorisation.', auto: 'Elle travaillera en mode automatique.' };
 const TEXT_MAX = 2000, OWN = 'ouvertures', ASKED = 'demande:', READY = 'prete:';
 // ce qui est montré est ce qui sera exécuté : ni caractère invisible, ni inversion de sens
-const visible = v => String(v ?? '').slice(0, 20000).replace(/\r\n?|[\u2028\u2029]/g, '\n').replace(/[^\P{C}\n\t]/gu, '').trim();
+// (même règle dans lib/peers.js) ; ni longue suite de lignes vides, qui repousserait la fin du texte hors de l'écran
+const visible = v => String(v ?? '').slice(0, 20000).replace(/\r\n?|[\u2028\u2029]/g, '\n').replace(/[^\P{C}\n\t]|\p{Default_Ignorable_Code_Point}|\u2800/gu, '').replace(/\n\s*\n\s*\n/g, '\n\n').trim();
 const oneLine = (v, max) => visible(v).replace(/\s+/g, ' ').slice(0, max);
 const noLink = v => v.replaceAll('://', '[:]//').replace(/www\./gi, 'www[.]'); // jamais cliquable dans le mail
 function openText(b) {
@@ -211,14 +213,17 @@ export async function takeOpens(req, env, space, me) {
   const { results } = await env.DB.prepare('DELETE FROM csm_kv WHERE owner = ? AND substr(k, 1, ?) = ? RETURNING v').bind(OWN, at.length, at).all();
   return json({ list: results.map(r => JSON.parse(r.v)).filter(v => v.space === space).map(v => v.open) });
 }
-// vers un ordinateur : mail sans code. Une seule demande en attente, la nouvelle annule la précédente
-const PHONE_NOTE = 'Tu n’as rien demandé ? Ne donne aucun code : sans celui de ton téléphone, cet ordinateur n’ouvre rien.';
+// vers un ordinateur : mail avec le mot de cette demande. Une seule demande en attente, la nouvelle annule la précédente
+const PHONE_NOTE = 'Tu n’as rien demandé ? Ne donne ni ce mot ni aucun code : sans eux, cet ordinateur n’ouvre rien.';
+const WORD = 'ABCDEFGHJKMNPQRSTUVWXYZ'; // sans I, L, O ; jamais de chiffre : pas confondu avec le code du téléphone
 async function openMail(env, to, id, t, pc) {
-  await env.DB.batch([dropOld(env), env.DB.prepare('DELETE FROM csm_kv WHERE owner = ? AND substr(k, 1, ?) = ?').bind(OWN, ASKED.length, ASKED), keep(env, ASKED + id, { space: pc.space, dev: pc.dev, open: t.open })]);
-  const how = 'Si c’est bien ce que tu veux, donne à la session le code « Kalyxo » affiché par l’application de codes de ton téléphone. La demande est valable 10 minutes.';
-  if (await send(env, to, 'Ouvrir une session sur ton ordinateur ?', 'Vérifie cette demande', para('<b>' + esc(t.fixed) + '</b>') + para(esc(t.said)) + textHtml(t) + para(esc(how)) + para('<b>' + esc(PHONE_NOTE) + '</b>'),
-    `${t.fixed}\n\n${t.said}\n\n${textPlain(t)}${how}\n${PHONE_NOTE}`)) return json({ ok: true, mail: hidden(to) });
-  await env.DB.prepare('DELETE FROM csm_kv WHERE owner = ? AND k = ?').bind(OWN, ASKED + id).run();
+  const word = pick(4, WORD), kind = 'action:' + id, h = await codeHash(kind, word);
+  await env.DB.batch([dropOld(env), env.DB.prepare('DELETE FROM csm_kv WHERE owner = ? AND substr(k, 1, ?) = ?').bind(OWN, ASKED.length, ASKED), keep(env, ASKED + id, { space: pc.space, dev: pc.dev, open: t.open }),
+    env.DB.prepare(`DELETE FROM csm_owner_codes WHERE kind = ?1 OR (kind LIKE 'action:%' AND exp < ?2)`).bind(kind, Date.now()), env.DB.prepare(`INSERT INTO csm_owner_codes (h, kind, mail, exp) VALUES (?, ?, '', ?)`).bind(h, kind, Date.now() + 10 * MIN)]);
+  const how = 'Si c’est bien ce que tu veux, donne à la session ce mot, puis le code « Kalyxo » affiché par l’application de codes de ton téléphone. Le mot ne vaut que pour cette demande, pendant 10 minutes.';
+  if (await send(env, to, 'Ouvrir une session sur ton ordinateur ?', 'Vérifie cette demande', para('<b>' + esc(t.fixed) + '</b>') + para(esc(t.said)) + textHtml(t) + para(esc(how)) + badge(word) + para('<b>' + esc(PHONE_NOTE) + '</b>'),
+    `${t.fixed}\n\n${t.said}\n\n${textPlain(t)}${how}\n\n${word}\n\n${PHONE_NOTE}`)) return json({ ok: true, mail: hidden(to) });
+  await env.DB.batch([env.DB.prepare('DELETE FROM csm_kv WHERE owner = ? AND k = ?').bind(OWN, ASKED + id), env.DB.prepare('DELETE FROM csm_owner_codes WHERE h = ?').bind(h)]);
   return json({ error: 'le mail n’est pas parti : réessaie dans un instant' }, 502);
 }
 async function actionMail(env, who, id, t) {
@@ -264,10 +269,14 @@ export async function actionRoutes(req, env, url, tell) {
   const { b } = await jsonBody(req, 32 * 1024), id = String(b?.id || '');
   if (!ACTION_ID.test(id)) return json({ error: 'demande invalide' }, 400);
   if (url.pathname === '/account/action/mail') return actionMail(env, who, id, actionText(b));
-  const code = digits(b?.code), space = /^\d{6}$/.test(code) ? await release(env, id, code) : '';
-  if (space) { tell?.(space); return json({ ok: true, sent: true }); } // l'ordinateur visé vient la chercher, et vérifie le code
-  const r = await useCode(env, who, 'action:' + id, code);
-  return r.stop || json({ ok: true });
+  const code = digits(b?.code), far = await env.DB.prepare('SELECT 1 AS x FROM csm_kv WHERE owner = ? AND k = ?').bind(OWN, ASKED + id).first();
+  if (far && !/^\d{6}$/.test(code)) return json({ error: 'code du téléphone à six chiffres manquant' }, 400);
+  const r = await useCode(env, who, 'action:' + id, far ? String(b?.word || '').toUpperCase().replace(/[^A-Z]/g, '') : code);
+  if (r.stop || !far) return r.stop || json({ ok: true });
+  const space = await release(env, id, code);
+  if (!space) return json({ error: 'demande périmée : à refaire' }, 403);
+  tell?.(space); // l'ordinateur visé vient la chercher, et vérifie le code
+  return json({ ok: true, sent: true });
 }
 const FREE = { '/mail': ({ env, space, to }) => mailCode(env, space, 'mail', to), '/open': openWith };
 const KNOWN = { '/address': newAddress, '/address-confirm': confirmAddress, '/rescue': renewRescue }; // navigateur confirmé seulement

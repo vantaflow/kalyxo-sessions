@@ -35,7 +35,7 @@ test('code du téléphone : cinq codes faux ou absents, plus rien pendant une he
 test('code du téléphone : dix codes faux depuis le dernier juste, blocages compris : éteint, téléphone à relier de nouveau', async t => {
   const x = bench(t); await x.link(); const five = async () => { for (let i = 0; i < 4; i++) await assert.rejects(x.p.check(x.wrong()), e => !e.off); };
   await five(); x.clock.at += MIN; await x.p.check(x.code()); await five(); await assert.rejects(x.p.check(x.wrong()), /une heure/, 'un code juste remet le compte à zéro'); x.clock.at += 61 * MIN; x.p = x.boot();
-  await five(); await assert.rejects(x.p.check(x.wrong()), e => e.off && /Relie ton téléphone/.test(e.message)); assert.equal(x.kept.size, 0); x.clock.at += 61 * MIN; await assert.rejects(x.p.check(x.code()), /pas encore réglé/);
+  await five(); await assert.rejects(x.p.check(x.wrong()), e => e.off && /Relie ton téléphone/.test(e.message)); x.clock.at += 61 * MIN; x.p = x.boot(); await assert.rejects(x.p.check(x.code()), e => e.off, 'même un code juste, tant que le secret n’est pas effacé'); await x.p.off(); assert.equal(x.kept.size, 0); await assert.rejects(x.p.check(x.code()), /pas encore réglé/); await x.link(); await x.p.check(x.code());
 });
 test('QR code : identique à celui de qrencode (version 5, correction L)', () => {
   const { matrix, svg } = require('../lib/qr'), text = 'otpauth://totp/Kalyxo:Mac?secret=ABCDEFGHIJKLMNOPQRSTUVWXYZ234567&issuer=Kalyxo';
