@@ -670,7 +670,7 @@ const EN = {
   'en ce moment : « Déplacer » l’arrête dans le terminal, puis la tâche reprend toute seule dans Kalyxo. « Copier » ne l’interrompt pas.': 'right now: “Move” stops it in the terminal, then the task resumes on its own in csm. “Copy” doesn’t interrupt it.',
   'Cliquer pour la ramener dans Kalyxo': 'Click to bring it into csm', 'prête': 'ready',
   'Envoi de': 'Sending', 'fichiers': 'files', 'fichiers ajoutés': 'files added', 'Échec': 'Failed', 'Sélecteur indisponible': 'Picker unavailable', 'Renommage impossible': 'Rename failed',
-  'Ouverture…': 'Opening…',
+  
   'Enregistré': 'Saved', 'Échec de l’enregistrement': 'Save failed',
   'Variable d’environnement': 'Environment variable', 'désactivée : coche pour l’activer ici': 'disabled: tick to enable it here',
   "Avant d'ouvrir une session sur l'autre machine, laisse la synchro se faire (quelques secondes, ou « Synchroniser maintenant »). En quittant l'app, la dernière synchro part d'elle-même.": "Before opening a session on the other machine, let the sync run (a few seconds, or “Sync now”). When you quit the app, a last sync runs on its own.",

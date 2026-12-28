@@ -1,6 +1,6 @@
 'use strict';
 // Essai réel du bac à sable des sessions partagées (macOS, Linux) : projet jetable, réglages calculés par lib/sandbox.js, vrai Claude Code.
-//   node scripts/verifier-bac-a-sable.js [chemin de claude]
+//   node scripts/verifier-bac-a-sable.js     (Claude Code installé, trouvé comme par Kalyxo : lib/config.js ; jamais un chemin donné en argument)
 // Chaque tentative dit seulement « permis » ou « refusé », jamais un contenu. Utilise un peu du quota Claude (modèle Haiku). Code 1 au moindre écart.
 const fs = require('node:fs');
 const os = require('node:os');
@@ -8,6 +8,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { spawnSync, execFileSync } = require('node:child_process');
 const sandbox = require('../lib/sandbox');
+const { resolveClaude } = require('../lib/config');
 
 const HOME = os.homedir(), MAC = process.platform === 'darwin', uid = process.getuid?.(), id = crypto.randomBytes(6).toString('hex');
 const DATA = process.env.CSM_DATA || path.join(HOME, MAC ? 'Library/Application Support/claude-sessions' : '.config/claude-sessions');
@@ -61,7 +62,7 @@ function clean() {
   if (MAC) spawnSync(LAUNCHCTL, ['remove', id], { stdio: 'ignore' });
   for (const p of [project, project + '-x', beside, other, cacheRoot, cacheRoot + '-x', own, own + '-x', mark, claudeMark, homeMark]) fs.rmSync(p, { recursive: true, force: true });
 }
-const bin = process.argv[2] || 'claude';
+const bin = resolveClaude();
 if (process.platform === 'win32' || sandbox.isolationMode({ bin, data: DATA }) !== 'sandbox') { console.error('Bac à sable indisponible ici.'); process.exit(2); }
 try {
   build();

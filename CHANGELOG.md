@@ -18,6 +18,7 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; ve
 
 ### Corrigé
 - Un simple bilan de fin de tour (Sonar) n'est plus pris pour une question. Il se montre en une ligne, et tu peux écrire à la session.
+- Sécurité : le script qui vérifie le bac à sable ne lance plus un programme donné en argument, seulement le Claude Code installé.
 
 ## [3.151.1] — 2026-12-28
 ### Ajouté
