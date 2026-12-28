@@ -46,7 +46,8 @@
     const out = [];
     for (const s of sorted()) {
       if (s.locked) continue;
-      if (s.status === 'attention') {
+      if (s.status === 'attention' && s.note && s.note === s.message) out.push({ s, kind: 'review', ctx: context(s.id, 6) }); // bilan de fin de tour, pas une question
+      else if (s.status === 'attention') {
         const ctx = context(s.id);
         const perm = isPerm(s, ctx);
         out.push({ s, kind: perm ? 'perm' : 'question', ctx, risk: perm && RISK.test(ctx), readOnly: perm && READ_ONLY.test(ctx) && !RISK.test(ctx) });
@@ -107,7 +108,7 @@
       const go = () => {
         const v = clean(inp.value).trim(); if (!v) return;
         if (review) {
-          if (sessions.get(s.id)?.status !== 'idle') { render(true); return; } // la session a repris entre-temps
+          if (sessions.get(s.id)?.status !== 'idle' && !sessions.get(s.id)?.note) { render(true); return; } // la session a repris entre-temps
           keys(s.id, `\x1b[200~${v}\x1b[201~`);
           unread.delete(s.id); api('POST', `/api/sessions/${s.id}/seen`).catch(() => { });
         } else if (!answer(s.id, `\x1b[200~${v}\x1b[201~`)) return;
@@ -125,8 +126,11 @@
     return art;
   }
 
-  // carte d'une seule session, pour le mode chat (public/chat.js)
-  F.askCard = id => { const x = items().find(i => i.s.id === id && i.kind !== 'review'); return x ? card(x) : null; };
+  // demande d'une seule session, pour le mode chat (public/chat.js) : { kind, ask, tool, cmd, risk }
+  F.askOf = id => {
+    const x = items().find(i => i.s.id === id && i.kind !== 'review');
+    return x ? { kind: x.kind, risk: x.risk, message: x.s.message, ...(x.kind === 'perm' ? splitPerm(context(id, 30)) : { ask: '', tool: '', cmd: '' }) } : null;
+  };
   function render(force) {
     const list = items();
     // compteur dans la barre du haut

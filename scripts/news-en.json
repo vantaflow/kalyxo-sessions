@@ -1,4 +1,10 @@
 {
+  "3.152.0": [
+    "Chat mode: Claude's questions have real buttons, with multiple choice and a free answer.",
+    "Chat mode: code changes before your eyes, in a small terminal as wide as the messages.",
+    "Chat mode: AI memory.",
+    "Chat mode: under the field, what you have left over 5 hours and 7 days, and when it resets."
+  ],
   "3.151.1": [
     "Chat mode: attached images are visible, before sending and in the conversation. Click to enlarge, “×” removes one.",
     "Chat mode: text you started in the terminal follows you into the chat, and the other way round, with its images.",

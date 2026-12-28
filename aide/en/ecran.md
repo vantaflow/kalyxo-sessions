@@ -50,7 +50,7 @@ A new installation only shows the settings everyone needs. To see the others, op
 3. Write at the bottom, then click **Send**. The paper clip attaches a file.
 4. Click **Terminal** to go back. It is the same conversation.
 
-If Claude asks for a permission, its buttons show above your message.
+If Claude asks a question or a permission, its buttons show above your message. While it works, you see the code change in a small terminal. The small cards are the memories kept by AI memory.
 
 ## See all your sessions on a board
 

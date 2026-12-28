@@ -621,7 +621,7 @@ function dropSharedSettings(id) {
 sessions.delete = function (id) { sessionTokens.drop(id); dropSharedSettings(id); return Map.prototype.delete.call(this, id); };
 
 // Champs ajoutés par les modules (lib/*) : mémorisés et envoyés à l'interface tels quels.
-const EXTRA_FIELDS = ['group', 'pinned', 'color', 'worktree', 'queue', 'quotaWait', 'alerts', 'remote', 'syncId', 'origin', 'syncCwd', 'type', 'paused', 'quotaStop', 'sleeping', 'noSleep', 'sonar', 'sonarState', 'usedAt', 'onServer', 'sendKey', 'returned', 'awayOn', 'wasShared', 'autoName'];
+const EXTRA_FIELDS = ['group', 'pinned', 'color', 'worktree', 'queue', 'quotaWait', 'alerts', 'remote', 'syncId', 'origin', 'syncCwd', 'type', 'paused', 'quotaStop', 'sleeping', 'noSleep', 'sonar', 'sonarState', 'usedAt', 'onServer', 'sendKey', 'returned', 'awayOn', 'wasShared', 'autoName', 'note'];
 const extra = s => Object.fromEntries(EXTRA_FIELDS.filter(k => s[k] !== undefined).map(k => [k, s[k]]));
 
 // Appelés après chaque écriture de sessions.json (lib/sync : repère les changements à envoyer).
@@ -1207,9 +1207,11 @@ function splitInput(d) {
   }
   return out;
 }
+// Claude attend-il vraiment une réponse ? (bilan de fin de tour : non)
+const asking = s => s.status === 'attention' && !(s.note && s.note === s.message);
 function ptyInput(s, d) {
   s.inputAt = Date.now(); // saisie récente : pas de relance pour réglages qui couperait le message (on('idle') plus bas)
-  if (s.status !== 'attention') s.draft = draftEdit(s.draft || emptyDraft(), d); // réponse à une question de Claude : pas un brouillon
+  if (!asking(s)) s.draft = draftEdit(s.draft || emptyDraft(), d); // réponse à une question de Claude : pas un brouillon
   s.draftLen = draftAfter(s.draftLen || 0, d); // texte tapé et pas encore envoyé : la file d'attente l'attend (lib/queue.js)
   if (!s.inQ?.length && d.length <= IN_CHUNK) { s.pty.write(d); return; }
   (s.inQ ||= []).push(...splitInput(d));
@@ -1817,6 +1819,7 @@ const server = http.createServer(async (req, res) => {
       if (event === 'idle' && contactTurn && ctx.settingsStale(s)) s.applyOnIdle = true; // partage retiré pendant ce tour : relancée avec ses réglages habituels
       // hooks d'un claude déjà arrêté (arrivés après sa fin) : l'état de la session n'en dépend plus
       if (!s.pty && (event === 'working' || event === 'idle' || event === 'attention')) return json(res, 200, {});
+      if (event !== 'attention' && event !== 'guard' && event !== 'quota') s.ask = data?.questions?.length ? { at: Date.now(), questions: data.questions } : null; // question à choix en cours (lib/chat.js)
       if (event === 'start') {
         // compactage (automatique en plein tour) ou /clear : même processus, la session ne repasse pas « prête »
         // si elle travaille ; les modules ignorent ces sources (file d'attente, premier prompt, plafond de quota)
@@ -1855,6 +1858,7 @@ const server = http.createServer(async (req, res) => {
         const verdict = ctx.sonarStop ? await ctx.sonarStop(s, data || {}).catch(() => null) : null;
         if (verdict?.block) { s.collabTurn = contactTurn; broadcast({ t: 'session', s: publicView(s) }); return json(res, 200, { block: true, reason: verdict.reason }); }
         setStatus(s, 'idle', 'terminé');
+        s.note = verdict?.attention || undefined; // simple information (bilan Sonar), pas une question : on peut écrire à la session
         if (verdict?.attention) setStatus(s, 'attention', verdict.attention);
         if (verdict?.message) hookOut = { message: verdict.message }; // bilan Sonar affiché dans le terminal
         emit('idle', s);
@@ -2255,7 +2259,7 @@ ctx.relaunchForArgs = s => {
   restartSession(s).catch(e => console.error('relance (modèle changé ailleurs)', s.name, e.message));
 };
 // session lancée avec d'autres réglages que ceux qu'elle doit avoir maintenant (ex. garde-fous de collaboration, lib/salons.js)
-ctx.collabOf = collabOf;
+ctx.collabOf = collabOf; ctx.asking = asking;
 // Partage avec un contact : seulement là où le bac à sable existe (décision de l'utilisateur, 27/12/2026) ; '' : possible, sinon la raison.
 // CSM_SHARE_CONFIRM=1 : tests seulement (sans bac à sable, chaque commande est demandée : une commande acceptée peut sortir du projet)
 ctx.shareBlocked = () => (process.env.CSM_SHARE_CONFIRM === '1' || plannedIsolation() === 'sandbox' ? '' : `partage impossible ici : le bac à sable qui protège tes autres fichiers n'est pas disponible (${isolationReason()})`);

@@ -50,7 +50,7 @@ Une nouvelle installation montre seulement les réglages utiles à tous. Pour vo
 3. Écris en bas, puis clique sur **Envoyer**. Le trombone joint un fichier.
 4. Clique sur **Terminal** pour revenir. C'est la même conversation.
 
-Si Claude demande une autorisation, ses boutons s'affichent au-dessus de ton message.
+Si Claude pose une question ou demande une autorisation, ses boutons s'affichent au-dessus de ton message. Pendant qu'il travaille, tu vois le code changer dans un petit terminal. Les petites cartes sont les souvenirs gardés par la mémoire IA.
 
 ## Voir toutes tes sessions en tableau
 

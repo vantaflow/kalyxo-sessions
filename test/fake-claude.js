@@ -184,6 +184,11 @@ async function prompt(text) {
   }
   // compactage automatique en plein tour : SessionStart (source compact) du même processus, puis le tour continue
   if (/compacte/.test(k)) { await hook('SessionStart', { source: 'compact' }); out('\r\nCOMPACTÉ\r\n'); await new Promise(r => setTimeout(r, 1500)); }
+  // question à choix (AskUserQuestion) : annoncée par le hook, comme Claude Code ; Entrée ou un chiffre y répond
+  if (/pose-une-question/.test(k)) {
+    await hook('PreToolUse', { tool_name: 'AskUserQuestion', tool_input: { questions: [{ question: 'Quelle couleur ?', header: 'Couleur', multiSelect: false, options: [{ label: 'Rouge', description: 'Chaud' }, { label: 'Bleu', description: 'Froid' }] }, { question: 'Quels fruits ?', header: 'Fruits', multiSelect: true, options: [{ label: 'Pomme', description: '' }, { label: 'Kiwi', description: '' }] }] } });
+    pending = 'ask'; await hook('Notification', { message: 'Claude needs your input' }); out('\r\nQuelle couleur ?\r\n❯ 1. Rouge\r\n  2. Bleu\r\n  esc to cancel'); return;
+  }
   if (/demande/.test(k)) { pending = 'ask'; await hook('Notification', { message: 'Claude needs your permission' }); out('\r\nDo you want to proceed? ❯ 1. Yes'); return; }
   // commande laissée en arrière-plan (outil Bash) : la session ne doit pas être mise en veille tant qu'elle tourne
   if (/arriere-plan/.test(k)) require('node:child_process').spawn(process.execPath, ['-e', `setTimeout(() => {}, ${process.platform === 'win32' ? 30000 : 9000})`, 'CSM_FAKE_BG'], { stdio: 'ignore' });

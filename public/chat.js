@@ -69,20 +69,38 @@
     box.append(body, foot);
     return box;
   }
-  // actions de Claude qui se suivent : une seule ligne, dépliable ; le résultat de chacune dedans
-  function tools(list, results) {
-    const box = el('details', 'cTools'), bad = list.filter(x => results.get(x.id)?.ok === false).length, names = [...new Set(list.map(x => x.name.split('__').pop()))];
-    const sum = el('summary', '', `${list.length} ${t(list.length > 1 ? 'actions' : 'action')} · ${names.slice(0, 4).join(', ')}${names.length > 4 ? '…' : ''}`);
+  // actions de Claude qui se suivent : un petit terminal, fermé une fois fini ; ouvert et en direct pendant que Claude travaille
+  const short = name => name.split('__').pop();
+  function toolLines(x, r, fresh) {
+    const box = el('div', 'tAct' + (fresh ? ' new' : '')), file = x.lines?.length && !/^(?:Bash|PowerShell)$/.test(x.name);
+    if (file || !x.lines?.length) { const h = el('div', 'tHead'); h.append(el('b', '', short(x.name)), ' ', x.arg); box.append(h); }
+    for (const [n, l] of (x.lines || []).entries()) {
+      const row = el('div', { '+': 'tAdd', '-': 'tDel', $: 'tCmd' }[l[0]] || '', l); if (fresh) row.style.animationDelay = Math.min(n * 45, 2500) + 'ms'; box.append(row);
+    }
+    if (x.more) box.append(el('div', 'tDim', `… ${x.more} ${t('lignes de plus')}`));
+    // résultat : entier pour une commande ; pour un fichier, seulement s'il a échoué
+    const said = r && (!file || !r.ok) ? r.text.split('\n') : [];
+    for (const l of said.slice(0, 40)) box.append(el('div', r.ok ? 'tDim' : 'cBad', l || ' '));
+    if (said.length > 40) box.append(el('div', 'tDim', `… ${said.length - 40} ${t('lignes de plus')}`));
+    if (!r) box.append(el('div', 'tDim tWait', t('en cours…')));
+    return box;
+  }
+  function tools(c, list, results, live) {
+    const box = el('details', 'cTools cTerm' + (live ? ' live' : '')), bad = list.filter(x => results.get(x.id)?.ok === false).length, names = [...new Set(list.map(x => short(x.name)))], key = list[0].id;
+    const sum = el('summary'), screen = el('div', 'tScreen'), sign = v => list.reduce((n, x) => n + (x.lines || []).filter(l => l[0] === v).length, 0), plus = sign('+'), minus = sign('-');
+    sum.append(el('span', 'tDots'), `${list.length} ${t(list.length > 1 ? 'actions' : 'action')} · ${names.slice(0, 4).join(', ')}${names.length > 4 ? '…' : ''}`);
+    if (plus) sum.append(el('span', 'tPlus', ` +${plus}`));
+    if (minus) sum.append(el('span', 'tMinus', ` −${minus}`));
     if (bad) sum.append(el('span', 'cBad', ` · ${bad} ${t('en erreur')}`));
-    box.append(sum); box.dataset.key = list[0].id;
-    box.addEventListener('toggle', () => {
-      if (!box.open || box.childElementCount > 1) return; // contenu écrit à l'ouverture seulement
-      for (const x of list) {
-        const r = results.get(x.id), one = el('details', 'cTool'), head = el('summary');
-        head.append(el('b', '', x.name.split('__').pop()), ' ', el('code', '', x.arg));
-        one.append(head, el('pre', r?.ok === false ? 'cBad' : '', r ? r.text || t('(vide)') : t('en cours…'))); box.append(one);
-      }
-    });
+    box.append(sum, screen); box.dataset.key = key;
+    const fill = () => { if (!screen.childElementCount) screen.append(...list.map(x => toolLines(x, results.get(x.id), live && !c.seen.has(x.id)))); };
+    sum.onclick = () => { c.opened.set(key, !box.open); };
+    box.ontoggle = () => { if (box.open) fill(); };
+    box.open = c.opened.get(key) ?? live;
+    if (box.open) fill();
+    for (const x of list) c.seen.add(x.id);
+    // suit la dernière ligne, sauf si tu remontes dedans
+    if (live) requestAnimationFrame(() => { screen.scrollTop = screen.scrollHeight; });
     return box;
   }
   // pensée écrite par Claude : en retrait, dépliable si elle est longue
@@ -114,10 +132,63 @@
     const now = saying(c.id) || w.dataset.last || t('Claude travaille…'); // entre deux affichages : la dernière reste
     w.dataset.last = now; if (w.textContent !== now) w.textContent = now;
   }
+  // ---------------------------------------------------------------- mémoire IA : cartes épinglées à leur heure dans la conversation
+  const KINDS = { decision: ['🧭', 'Décision'], fix: ['🔧', 'Correction'], discovery: ['💡', 'Découverte'], change: ['🔄', 'Changement'], todo: ['📌', 'À faire'], preference: ['❤️', 'Préférence'] };
+  const RECALL = /kalyxo-mem__(?:chercher|details|chronologie|savoir)$/;
+  function deck(list) {
+    const box = el('details', 'cMem'), sum = el('summary'), pile = el('span', 'cPile');
+    for (const o of list.slice(0, 4)) { const c = el('i'); c.dataset.kind = o.type; pile.append(c); }
+    sum.append(pile, `${list.length} ${t(list.length > 1 ? 'souvenirs retenus' : 'souvenir retenu')}`); box.append(sum); box.dataset.key = 'm' + list[0].id;
+    const wall = el('div', 'cWall');
+    for (const o of list) {
+      const [icon, name] = KINDS[o.type] || ['🧠', 'Souvenir'], c = el('article', 'cNoteCard'); c.dataset.kind = o.type;
+      c.append(el('small', '', `${icon} ${t(name)}`), el('b', '', o.title), el('p', '', o.body)); wall.append(c);
+    }
+    box.append(wall);
+    return box;
+  }
+  // souvenirs retenus ensemble (même analyse) : un seul paquet
+  function decksOf(obs) {
+    const out = [];
+    for (const o of obs) { const last = out.at(-1); if (last && o.at - last.at < 90e3) last.list.push(o); else out.push({ at: o.at, list: [o] }); }
+    return out;
+  }
+  function drawTopic(c) {
+    const m = c.memory?.topic; c.topic.hidden = !m; if (!m) return;
+    const line = (name, v) => { const p = el('p'); p.append(el('b', '', t(name) + ' '), v); return p; };
+    c.topic.replaceChildren(el('summary', '', `🧠 ${m.title}`), ...[['Demande', m.request], ['Où on en est', m.state], ['La suite', m.next]].filter(x => x[1]).map(x => line(...x)));
+  }
+  async function loadMemory(c) {
+    try { const m = await api('GET', `/api/sessions/${c.id}/chat/memory`), key = JSON.stringify([m.topic, m.obs.length]); if (key === c.memKey) return; c.memKey = key; c.memory = m; } catch { return; } // mémoire IA éteinte ou serveur plus ancien
+    c.decks = decksOf(c.memory.obs); drawTopic(c); if (c.items.length) { const end = atEnd(c); draw(c); if (end) toEnd(c); }
+  }
+  // ---------------------------------------------------------------- limites Claude : ce qui reste, et quand elles repartent
+  let quota = null;
+  function drawQuota(c) {
+    const one = (name, q, opts) => {
+      const box = el('span', 'cLeft'), bar = el('i'), left = Math.max(0, Math.round(100 - q.pct)); bar.style.setProperty('--left', left + '%'); if (left <= 20) box.classList.add('low');
+      box.append(el('b', '', t(name)), bar, `${t('reste')} ${left} %`, el('small', '', q.resetAt > Date.now() ? `${t('repart')} ${new Date(q.resetAt).toLocaleString(LANG, opts)}` : ''));
+      return box;
+    };
+    const time = { hour: '2-digit', minute: '2-digit' }, list = [quota?.five && one('5 h', quota.five, time), quota?.seven && one('7 j', quota.seven, { weekday: 'short', ...time })].filter(Boolean);
+    c.left.hidden = !list.length; c.left.replaceChildren(...list);
+  }
+  async function loadQuota() {
+    if (!chats.size) return;
+    try { quota = await api('GET', '/api/quota'); } catch { return; }
+    for (const c of chats.values()) drawQuota(c);
+  }
+  window.addEventListener('csm:quota', () => { void loadQuota(); });
+
+  function answered(x) {
+    const box = el('article', 'cMsg me'), body = el('div', 'cBody cSaid'), foot = el('footer', '', hour(x.at));
+    for (const [q, a] of x.list) { const p = el('p'); p.append(el('small', '', q), el('b', '', a)); body.append(p); }
+    box.append(body, foot); return box;
+  }
   const NOTES = { compact: 'Conversation résumée par Claude pour faire de la place', stop: 'Interrompu' };
   const nodes = new WeakMap(); // message → bulle déjà faite : le Markdown n'est pas refait à chaque passage
   function bubbleOf(x, c) {
-    const make = { note: () => el('p', 'cNote', t(NOTES[x.what])), think: () => thought(x) }[x.k] || (() => bubble(x, c));
+    const make = { note: () => el('p', 'cNote', t(NOTES[x.what])), think: () => thought(x), answers: () => answered(x) }[x.k] || (() => bubble(x, c));
     if (!nodes.has(x)) nodes.set(x, make());
     return nodes.get(x);
   }
@@ -131,25 +202,30 @@
     if (c.late) return;
     const results = new Map(c.items.filter(x => x.k === 'result').map(x => [x.id, x])), out = [];
     let group = [];
+    // pendant que Claude travaille : les deux derniers terminaux restent ouverts, le temps de voir ce qui a changé
+    const runs = c.items.filter((x, i) => x.k === 'tool' && !RECALL.test(x.name) && ['tool', 'result'].indexOf(c.items.slice(0, i).findLast(y => y.k !== 'result')?.k) < 0).map(x => x.id), live = new Set(sessions.get(c.id)?.status === 'working' ? runs.slice(-2) : []);
     function flush() {
-      if (group.length) out.push(tools(group, results));
+      if (group.length) out.push(tools(c, group, results, live.has(group[0].id)));
       group = [];
     }
+    const first = c.items.find(x => x.at)?.at || 0, decks = (c.decks || []).filter(d => !c.more || d.at >= first);
+    const pin = until => { while (decks.length && decks[0].at <= until) { flush(); out.push(deck(decks.shift().list)); } };
     for (const x of c.items) {
-      if (x.k === 'tool') group.push(x);
+      if (x.at) pin(x.at);
+      if (x.k === 'tool' && RECALL.test(x.name)) { flush(); out.push(el('p', 'cRecall', `🔎 ${t('Claude fouille sa mémoire')}${x.arg && !/^[\w-]+:\d+$/.test(x.arg) ? ` : « ${x.arg} »` : ''}`)); } else if (x.k === 'tool') group.push(x);
       else if (x.k !== 'result') { flush(); out.push(bubbleOf(x, c)); }
     }
-    flush();
+    flush(); pin(Infinity);
     const busy = sessions.get(c.id)?.status === 'working';
     for (const x of c.sent) {
       const b = bubbleOf(x, c); b.classList.add('wait'); b.querySelectorAll('.cNow').forEach(old => old.remove()); out.push(b);
       if (busy) b.querySelector('footer').prepend(el('span', 'cNow', t('En attente') + ' · '), button(t('Envoyer maintenant'), 'cNow', () => sendNow(c)));
     }
-    const open = new Set([...c.list.querySelectorAll('.cTools[open]')].map(d => d.dataset.key));
+    const open = new Set([...c.list.querySelectorAll('.cMem[open]')].map(d => d.dataset.key));
     if (c.more) out.unshift(button(t('Messages plus anciens'), 'cMore', () => { void older(c); }));
     if (!out.length) out.push(el('p', 'cNote', t('La conversation s’affichera ici dès ton premier message.')));
     c.list.replaceChildren(...out);
-    for (const d of c.list.querySelectorAll('.cTools')) if (open.has(d.dataset.key)) d.open = true;
+    for (const d of c.list.querySelectorAll('.cMem')) if (open.has(d.dataset.key)) d.open = true;
   }
   const atEnd = c => c.list.scrollHeight - c.list.scrollTop - c.list.clientHeight < 80;
   const toEnd = c => { c.list.scrollTop = c.list.scrollHeight; };
@@ -169,7 +245,7 @@
       if (chats.get(id) !== c) return;
       const end = !c.conv || atEnd(c);
       if (reset) { c.items = r.items; c.from = r.from; c.more = r.more; } else c.items.push(...r.items);
-      c.conv = r.conv; c.to = r.to;
+      c.conv = r.conv; c.to = r.to; c.ask = r.ask || null; if (sessions.has(id)) state(c, sessions.get(id));
       if (!reset && !r.items.length && !c.late) return;
       settle(c, r.items);
       if (end && c.items.length > KEEP * 2) { // longue conversation laissée ouverte : relue depuis la fin
@@ -280,13 +356,13 @@
     p.setAttribute('d', CLIP); s.append(p); return s;
   }
   function build(id, host) {
-    const box = el('section', 'chatView'), list = el('div', 'cList'), foot = el('div', 'cState'), tray = el('div', 'cTray'), form = el('form', 'cForm'), ta = el('textarea'), go = el('button', 'primary', t('Envoyer')), pick = el('input'), clip = button('', 'cClip', () => pick.click());
+    const box = el('section', 'chatView'), topic = el('details', 'cTopic'), left = el('div', 'cQuota'), list = el('div', 'cList'), foot = el('div', 'cState'), tray = el('div', 'cTray'), form = el('form', 'cForm'), ta = el('textarea'), go = el('button', 'primary', t('Envoyer')), pick = el('input'), clip = button('', 'cClip', () => pick.click());
     box.setAttribute('aria-label', t('Chat')); list.tabIndex = 0; list.setAttribute('role', 'log'); list.setAttribute('aria-label', t('Messages'));
     ta.rows = 1; ta.placeholder = t('Écrire à Claude…'); ta.setAttribute('aria-label', t('Écrire à Claude…')); ta.value = drafts.get(id) || ''; go.type = 'submit';
     pick.type = 'file'; pick.multiple = true; pick.hidden = true; clip.append(clipIcon()); clip.title = t('Joindre un fichier ou une image'); clip.setAttribute('aria-label', clip.title);
     const stop = button('■', 'cStop', () => send({ t: 'input', id, d: '\x1b' })); stop.hidden = true; stop.title = t('Arrêter Claude'); stop.setAttribute('aria-label', stop.title);
-    form.append(pick, clip, stop, ta, go); box.append(list, foot, tray, form); host.append(box);
-    const c = { id, box, list, foot, tray, ta, go, stop, files: trays.get(id) || [], conv: '', from: 0, to: 0, more: false, items: [], sent: [], busy: false, state: '' };
+    form.append(pick, clip, stop, ta, go); topic.hidden = true; box.append(topic, list, foot, tray, form, left); host.append(box);
+    const c = { id, box, topic, left, list, foot, tray, ta, go, stop, files: trays.get(id) || [], conv: '', from: 0, to: 0, more: false, items: [], sent: [], busy: false, state: '', seen: new Set(), opened: new Map() };
     form.onsubmit = e => { e.preventDefault(); void submit(c); };
     pick.onchange = () => { void join(c, [...pick.files]); pick.value = ''; };
     ta.addEventListener('input', () => { drafts.set(id, ta.value); grow(ta); });
@@ -295,24 +371,100 @@
     ta.addEventListener('paste', e => { const f = [...(e.clipboardData?.files || [])]; if (f.length) { e.preventDefault(); e.stopPropagation(); void join(c, f); } });
     box.addEventListener('dragover', e => { if (hasFiles(e.dataTransfer)) e.preventDefault(); });
     box.addEventListener('drop', e => { if (hasFiles(e.dataTransfer)) { e.preventDefault(); e.stopPropagation(); void join(c, [...e.dataTransfer.files]); } });
-    trays.set(id, c.files); drawFiles(c); chats.set(id, c); void takeDraft(c);
+    trays.set(id, c.files); drawFiles(c); chats.set(id, c); void takeDraft(c); drawQuota(c); void loadQuota(); void loadMemory(c);
     let wide = 0; // largeur du champ : fenêtre élargie, téléphone tourné ; la hauteur, elle, est réglée par grow
     new ResizeObserver(() => { if (ta.clientWidth !== wide) { wide = ta.clientWidth; requestAnimationFrame(() => grow(ta)); } }).observe(ta);
     return c;
   }
 
+  // ---------------------------------------------------------------- questions et autorisations de Claude
+  const pause = ms => new Promise(r => { setTimeout(r, ms); });
+  async function press(id, d) { send({ t: 'input', id, d }); await pause(260); }
+  const cursorOn = (id, what) => screenLines(id, 40).some(l => /^\s*❯/.test(l) && what.test(l));
+  // réponses données au clavier dans la question du terminal : chiffre = choix, « autre » = dernier choix puis texte
+  async function typeAnswers(c, picks) {
+    const { questions } = c.ask;
+    for (const [i, q] of questions.entries()) {
+      const p = picks[i], other = p.other.trim();
+      for (const n of p.set) await press(c.id, String(n + 1));
+      if (other) { await press(c.id, String(q.options.length + 1)); await press(c.id, other.replace(/[\x00-\x1f\x7f]+/g, ' ')); await press(c.id, '\r'); } // eslint-disable-line no-control-regex -- jamais une touche cachée dans le texte
+      // plusieurs choix : « Next » ou « Submit », sous la liste
+      for (let k = 0; q.multi && k < q.options.length + 4; k++) {
+        if (cursorOn(c.id, /❯\s*(?:Submit|Next)\b/)) { await press(c.id, '\r'); break; }
+        await press(c.id, '\x1b[B');
+      }
+    }
+    if (questions.length > 1 && cursorOn(c.id, /1\.\s*Submit answers/)) await press(c.id, '1');
+  }
+  async function answer(c, box, picks) {
+    if (!screenLines(c.id, 60).some(l => /esc to cancel/i.test(l))) { toast(t('La question n’est plus à l’écran du terminal.'), true); return; }
+    box.classList.add('done'); box.querySelectorAll('button, input').forEach(x => { x.disabled = true; });
+    await typeAnswers(c, picks);
+    await pause(1500); void refresh(c.id);
+    if (c.ask && screenLines(c.id, 60).some(l => /esc to cancel/i.test(l))) { c.state = ''; toast(t('Claude attend encore : vérifie dans le terminal.'), true); state(c, sessions.get(c.id)); }
+  }
+  function askForm(c) {
+    const box = el('section', 'cAsk'), qs = c.ask.questions, picks = qs.map(() => ({ set: [], other: '' })), direct = qs.length === 1 && !qs[0].multi;
+    const go = button(t('Répondre'), 'primary', () => { void answer(c, box, picks); }), ready = () => { go.disabled = !picks.every(p => p.set.length || p.other.trim()); };
+    for (const [i, q] of qs.entries()) {
+      const p = picks[i], set = el('fieldset'), row = el('div', 'cOpts'); set.append(el('legend', '', q.question)); if (q.multi) set.append(el('small', '', t('Plusieurs choix possibles')));
+      const marks = () => { row.querySelectorAll('button').forEach((b, n) => b.setAttribute('aria-pressed', String(p.set.includes(n)))); ready(); };
+      const other = el('input'); other.type = 'text'; other.placeholder = t('Autre réponse…'); other.setAttribute('aria-label', other.placeholder);
+      for (const [n, o] of q.options.entries()) {
+        const b = button('', 'cOpt', () => {
+          if (q.multi) p.set = p.set.includes(n) ? p.set.filter(x => x !== n) : [...p.set, n].sort((x, y) => x - y); else { p.set = [n]; p.other = other.value = ''; }
+          marks(); if (direct) void answer(c, box, picks);
+        });
+        b.append(el('b', '', o.label), el('small', '', o.text)); row.append(b);
+      }
+      other.oninput = () => { p.other = other.value; if (!q.multi && other.value.trim()) p.set = []; marks(); };
+      other.onkeydown = e => { if (e.key === 'Enter' && !go.disabled) { e.preventDefault(); void answer(c, box, picks); } };
+      set.append(row, other); box.append(set); marks();
+    }
+    ready(); box.append(go);
+    return box;
+  }
+  // choix numérotés affichés par Claude Code (« ❯ 1. Yes », « 2. Yes, and don't ask again… », « 3. No… »)
+  function menuOf(id) {
+    let out = [];
+    for (const l of screenLines(id, 30)) {
+      const m = /^\s*(?:❯\s*)?([1-9])\.\s+(\S.*)$/.exec(l); if (!m) continue;
+      if (m[1] === '1') out = [];
+      if (Number(m[1]) === out.length + 1) out.push(m[2].trim());
+    }
+    return out;
+  }
+  function sayChoice(v) {
+    if (/^yes$/i.test(v)) return t('Autoriser');
+    if (/^no\b/i.test(v)) return t('Refuser');
+    return /^yes\b/i.test(v) ? t('Autoriser et ne plus demander') : v;
+  }
+  function wantsYou(c) {
+    const q = F.askOf?.(c.id) || { kind: 'question', message: '', ask: '', tool: '', cmd: '' }, menu = menuOf(c.id), box = el('section', 'cAsk'), row = el('div', 'cRow');
+    box.append(el('b', '', q.kind === 'perm' ? t('Claude demande ton accord') : t('Claude attend ta réponse')));
+    if (q.cmd) { box.append(el('small', '', q.tool), el('pre', q.risk ? 'cBad' : '', q.cmd)); } else if (q.ask || q.message) box.append(el('p', '', q.ask || t(q.message)));
+    const say = d => { box.classList.add('done'); row.querySelectorAll('button').forEach(b => { b.disabled = true; }); send({ t: 'input', id: c.id, d }); };
+    const list = menu.length > 1 ? menu.map((v, i) => [sayChoice(v), String(i + 1), v]) : q.kind === 'perm' ? [[t('Autoriser'), '1', ''], [t('Refuser'), '\x1b', '']] : [];
+    for (const [label, d, full] of list) { const b = button(label, d === '1' ? 'primary' : '', () => say(d)); b.title = full; row.append(b); }
+    row.append(button(t('Voir dans le terminal'), 'ghost', () => toggle(c.id, false))); box.append(row);
+    return box;
+  }
+
   // ---------------------------------------------------------------- état : travaille, attend une réponse, en veille
   function state(c, s) {
-    const key = `${s.status} ${s.statusSince} ${s.message} ${!!s.alive} ${!!s.sleeping}`;
+    const key = `${c.ask?.at || ''} ${s.status} ${s.statusSince} ${s.message} ${!!s.alive} ${!!s.sleeping}`;
     if (c.state === key) return;
     c.state = key;
     const end = atEnd(c), kids = [];
-    if (s.status === 'attention') { kids.push(...[F.askCard?.(s.id)].filter(Boolean), button(t('Répondre dans le terminal'), 'ghost', () => toggle(s.id, false))); }
+    const info = s.status === 'attention' && s.note && s.note === s.message;
+    if (c.ask) kids.push(askForm(c));
+    else if (info) kids.push(el('span', 'cInfo', 'ℹ ' + t(s.message)));
+    else if (s.status === 'attention') kids.push(wantsYou(c));
     else if (s.status === 'working') kids.push(dots(), el('span', 'cWork', t('Claude travaille…')));
     else if (s.sleeping) kids.push(el('span', '', t('En veille : ton message la réveille.')));
     else if (!s.alive) kids.push(el('span', '', t('Session arrêtée.')));
     c.stop.hidden = s.status !== 'working';
-    if (c.sent.length) draw(c); // « Envoyer maintenant » : seulement pendant que Claude travaille
+    if (c.items.length) draw(c); // terminal en direct, et « Envoyer maintenant » : seulement pendant que Claude travaille
     c.foot.hidden = !kids.length; c.foot.replaceChildren(...kids); tick(c);
     if (end) toEnd(c);
   }
@@ -346,6 +498,7 @@
     if (chats.has(id) || (id === active && isOn(id))) show(id);
   });
   const visible = c => !document.hidden && c.box.offsetParent !== null;
+  setInterval(() => { for (const c of chats.values()) if (visible(c)) void loadMemory(c); }, 45e3);
   setInterval(() => { for (const c of chats.values()) if (visible(c)) tick(c); }, 500);
   setInterval(() => { for (const c of chats.values()) if (visible(c) && sessions.get(c.id)?.status === 'working') void refresh(c.id); }, 1500);
   setInterval(() => { for (const c of chats.values()) { if (!sessions.has(c.id)) { chats.delete(c.id); drafts.delete(c.id); } else if (visible(c)) show(c.id); } }, 6000);

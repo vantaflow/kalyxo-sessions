@@ -4,6 +4,16 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; ve
 
 ## [Non publié]
 
+## [3.152.0] — 2026-12-28
+### Ajouté
+- Mode chat : les questions de Claude ont de vrais boutons, avec le choix multiple et une réponse libre. Une demande d'autorisation montre la commande et les choix, sans recopier le terminal.
+- Mode chat : le code se modifie sous tes yeux, dans un petit terminal de la largeur des messages. Il se referme une fois le travail fini.
+- Mode chat : la mémoire IA. En haut, le sujet, où on en est et la suite. Dans la conversation, les souvenirs retenus sont épinglés à leur heure, en petites cartes. Quand Claude fouille sa mémoire, tu le vois.
+- Mode chat : sous le champ, ce qui te reste sur 5 heures et sur 7 jours, et quand ça repart.
+
+### Corrigé
+- Un simple bilan de fin de tour (Sonar) n'est plus pris pour une question. Il se montre en une ligne, et tu peux écrire à la session.
+
 ## [3.151.1] — 2026-12-28
 ### Ajouté
 - Mode chat : les images jointes se voient, avant l'envoi comme dans la conversation. Un clic les agrandit, « × » en retire une.

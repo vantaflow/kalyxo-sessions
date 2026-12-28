@@ -33,6 +33,10 @@ test('ce qui s’affiche : demandes, réponses et actions ; rien d’interne', (
   assert.deepEqual(k(user('consigne', { isMeta: true })), []); assert.deepEqual(k({ ...claude([{ type: 'text', text: 'sous-agent' }]), isSidechain: true }), []);
   assert.deepEqual(k(user('salut', { origin: { kind: 'peer' } })), [['other', 'salut']]);
   assert.deepEqual(k(claude([{ type: 'thinking', thinking: '' }, { type: 'thinking', thinking: 'Je vérifie' }, { type: 'text', text: 'Fait' }, { type: 'tool_use', id: 't', name: 'Bash', input: { command: 'ls' } }])), [['think', 'Je vérifie'], ['claude', 'Fait'], ['tool', 'Bash']]);
+  const edit = i => itemsOf(claude([{ type: 'tool_use', id: 't', ...i }]))[0].lines;
+  assert.deepEqual(edit({ name: 'Edit', input: { file_path: 'a.js', old_string: 'un\ndeux\ntrois', new_string: 'un\nDEUX\ntrois' } }), ['-deux', '+DEUX'], 'seulement ce qui change');
+  assert.deepEqual(edit({ name: 'Write', input: { file_path: 'a', content: 'x\ny\n' } }), ['+x', '+y']); assert.deepEqual(edit({ name: 'Bash', input: { command: 'cd a\nls' } }), ['$cd a', ' ls']); assert.deepEqual(edit({ name: 'Read', input: { file_path: 'a' } }), []);
+  assert.deepEqual(itemsOf(user([{ type: 'tool_result', tool_use_id: 't', content: 'ok' }], { toolUseResult: { answers: { 'Couleur ?': 'Bleu' } } })).map(x => x.k), ['result', 'answers']);
   assert.deepEqual(itemsOf(user([{ type: 'tool_result', tool_use_id: 't', is_error: true, content: [{ type: 'text', text: 'raté' }] }])), [{ k: 'result', id: 't', ok: false, text: 'raté' }]);
   assert.deepEqual(k({ type: 'attachment', attachment: { type: 'queued_command', prompt: 'et ça ?' } }), [['me', 'et ça ?']]);
   assert.deepEqual(k(user('[Request interrupted by user]')), [['note', 'stop']]); assert.deepEqual(itemsOf(null), []);
@@ -84,6 +88,11 @@ test('envoi et lecture d’une vraie session ; demande en attente, brouillon et 
   assert.deepEqual((await draft({})).body, { text: 'commencé', files: [] }); assert.deepEqual((await draft({})).body, { text: '', files: [] }, 'pris une seule fois');
   assert.equal((await api('GET', `/api/sessions/${id}/chat/image?file=..%2F..%2Fetc%2Fpasswd`)).status, 404); assert.equal((await api('GET', `/api/sessions/${id}/chat/image?conv=${now.conv}&line=0&n=0`)).status, 404);
   assert.equal((await say('après')).status, 200); await until(async () => (await get()).body.items.some(x => x.k === 'me' && x.text === 'après'), 'terminal vraiment vidé : le message part seul'); await until(async () => (await S()).status === 'idle', 'tour fini');
+  // question à choix : donnée au chat avec ses options, retirée une fois répondue
+  assert.equal((await say('pose-une-question')).status, 200); await until(async () => (await S()).status === 'attention', 'question posée');
+  const { ask } = (await get()).body; assert.deepEqual(ask.questions.map(q => [q.question, q.multi, q.options.map(o => o.label)]), [['Quelle couleur ?', false, ['Rouge', 'Bleu']], ['Quels fruits ?', true, ['Pomme', 'Kiwi']]]);
+  assert.equal((await say('x')).status, 409); await api('POST', `/api/sessions/${id}/prompt`, { text: '' }); await until(async () => (await S()).status === 'idle' && (await get()).body.ask === null, 'question finie');
+  assert.deepEqual((await api('GET', `/api/sessions/${id}/chat/memory`)).body, { topic: null, obs: [] });
   assert.equal((await say('une demande')).status, 200); await until(async () => (await S()).status === 'attention', 'permission demandée');
   assert.equal((await say('1')).status, 409, 'le texte ne répond pas à la place de l’utilisateur');
   assert.equal((await api('POST', `/api/sessions/${id}/lock`, { password: 'correct-horse' })).status, 200);
