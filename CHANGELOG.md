@@ -3,6 +3,14 @@
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; versions [SemVer](https://semver.org/lang/fr/).
 
 ## [Non publié]
+### Ajouté
+- « Accès à configurer » : si le jeton est déjà dans ton Coffre sous un autre nom, choisis-le. Rien à recoller.
+
+### Modifié
+- « Nouvelle session » : un chantier se démarre dans la même fenêtre, sans changer d'écran.
+- « Nouvelle session » : la liste des modèles montre, sous chaque nom, à quoi il sert.
+- Écran Chantiers : les cartes d'une même ligne ont la même taille, et leurs boutons aussi.
+
 ### Corrigé
 - Connexion coupée pendant que tu écris à une session : ton texte est gardé, puis remis au retour. Tu le relis et tu valides, rien ne part tout seul.
 

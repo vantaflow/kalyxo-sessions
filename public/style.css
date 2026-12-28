@@ -665,7 +665,7 @@ dialog.secrets { max-width: 560px; }
 dialog.secrets .secretCard { border: 1px solid var(--line); border-radius: 8px; padding: 10px; margin: 8px 0; display: flex; flex-direction: column; gap: 6px; }
 dialog.secrets .secretCard p { margin: 0; }
 dialog.secrets .secretCard .row { display: flex; gap: 6px; }
-dialog.secrets .secretCard input { flex: 1; }
+dialog.secrets .secretCard :is(input, select) { flex: 1; min-width: 0; } .secretPick { display: flex; flex-direction: column; gap: 6px; }
 dialog.secrets .secretCard a { color: var(--link); }
 dialog.secrets button.link { align-self: flex-start; background: none; border: 0; padding: 0; color: var(--dim); text-decoration: underline; cursor: pointer; }
 dialog.secrets .row.end { display: flex; justify-content: flex-end; }
@@ -1365,7 +1365,7 @@ body.chantierOn #bar, body.chantierOn #work, body.chantierOn #splitBar, body.cha
 .chBody > * { width: 100%; max-width: 860px; margin: 0 auto; box-sizing: border-box; }
 /* toute la largeur : chantiers côte à côte, formulaire en deux parties ; une seule colonne quand la place manque */
 #chBody { container-type: inline-size; } #chBody > * { max-width: 1400px; }
-#chBody:has(> .chCard) { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 480px), 1fr)); align-content: start; align-items: start; } #chBody > .chCard { max-width: none; margin: 0; } #chBody > .chPages { grid-column: 1 / -1; display: flex; align-items: center; justify-content: center; gap: 14px; padding: 4px 0 10px; }
+#chBody:has(> .chCard) { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 480px), 1fr)); align-content: start; align-items: stretch; } #chBody > .chCard { max-width: none; margin: 0; } #chBody > .chCard > .chFoot { margin-top: auto; } #chBody .chCard :is(.chActs, .chFoot) :is(button, select) { height: 36px; padding-block: 0; font-size: 13px; } #chBody > .chPages { grid-column: 1 / -1; display: flex; align-items: center; justify-content: center; gap: 14px; padding: 4px 0 10px; }
 .chWhat, .chHow { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 .chForm label.check { display: flex; gap: 8px; align-items: baseline; } .chForm label.check input { margin: 0; flex: none; } .chForm .err:empty { display: none; }
 .chForm { display: flex; flex-direction: column; gap: 14px; } .chForm label:not(.check) { display: flex; flex-direction: column; gap: 4px; }
@@ -1470,7 +1470,7 @@ details.syncDanger .setRowBtn { display: flex; gap: 8px; padding: 0 14px 14px; m
 /* anomalies Azure Boards */
 .bugList { flex-basis: 100%; } .bugList ul { list-style: none; margin: 6px 0; padding: 0; } .bugList li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 6px 0; border-top: 1px solid var(--line); } .bugList li a { flex: 1 1 200px; min-width: 0; border: 0; padding: 0; } .bugList li small { color: var(--dim); }
 /* documents d'un chantier */
-.chFiles { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; font-size: 13px; }
+.chFiles { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 13px; }
 dialog.chDoc { width: min(760px, 94vw); max-height: 88dvh; } dialog.chDoc[open] { display: flex; flex-direction: column; gap: 10px; } dialog.chDoc header { display: flex; justify-content: space-between; align-items: center; } dialog.chDoc h3 { margin: 0; }
 .chDocText { flex: 1; min-height: 0; overflow: auto; overflow-wrap: anywhere; } dialog.chDoc .row { display: flex; flex-wrap: wrap; gap: 8px; } dialog.chDoc textarea { flex: 1 1 220px; font: inherit; resize: vertical; }
 .chTable { overflow-x: auto; } .chTable table { border-collapse: collapse; margin: 8px 0; } .chTable :is(th, td) { border: 1px solid var(--line2); padding: 4px 8px; text-align: left; vertical-align: top; } .chTable p { margin: 0; }

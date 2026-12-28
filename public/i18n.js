@@ -326,6 +326,7 @@ const EN = {
   'Glisse une session sur un panneau · Ctrl Alt ← → pour changer de panneau': 'Drag a session onto a pane · Ctrl Alt ← → to switch pane',
   'Accessible depuis l’app Claude': 'Available from the Claude app',
   'Premier message': 'First message', '(envoyé dès que la session est prête)': '(sent as soon as the session is ready)', 'Que doit faire Claude ?': 'What should Claude do?',
+  'Partir de zéro, sans modèle': 'Start from scratch, no template', 'Démarrer le chantier': 'Start the chantier', 'Déjà dans ton Coffre ?': 'Already in your Vault?', 'Choisir dans le Coffre…': 'Choose from the Vault…', 'Secret du Coffre': 'Vault secret', 'Utiliser': 'Use', 'Sinon, colle un nouveau jeton :': 'Otherwise, paste a new token:', 'C’est réglé : les prochaines sessions l’auront.': 'Done: the next sessions will have it.', 'ce secret n’est plus dans le Coffre': 'this secret is no longer in the Vault',
   'Verrouiller par mot de passe': 'Lock with a password', 'Lancer la session': 'Launch session', 'Raccourci': 'Shortcut',
   'Dépôt git détecté': 'Git repository detected', 'branche': 'branch', 'Pas un dépôt git': 'Not a git repository',
   'Voir les modifications': 'View changes',

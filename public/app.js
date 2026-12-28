@@ -1728,6 +1728,7 @@ function openNew(tpl) {
     if (tpl) { sel.value = tpl.id; applyTemplate(tpl); }
   }).catch(() => { });
   $('#dlgNew').returnValue = ''; // Échap après un « ok » précédent : pas de création fantôme
+  window.csmFeatures.newKind?.();
   $('#dlgNew').showModal();
   checkRepo();
   const kb = $('#nsKbd'); if (kb) kb.textContent = IS_MAC ? '⌃⌥N' : 'Ctrl Alt N';
