@@ -1638,6 +1638,35 @@ test('nouvelle session : un chantier se démarre dans la même fenêtre, dossier
   } finally { await win.unroute('**/api/sessions'); await win.evaluate(() => { document.querySelector('#formNew [name=idea]').value = ''; document.querySelector('#dlgNew').close(); }); }
 });
 
+test('réglages : mémoire page par page ; contact désactivé ou supprimé depuis sa carte', async () => {
+  const card = i => ({ id: `fiche-${String(i).padStart(4, '0')}`, title: `Fiche ${i}`, state: 'Fait', next: '', project: 'p', machine: 'm', updated: 1e12 - i, obs: 1 }), sent = [];
+  let paused = false;
+  const salon = () => ({ id: 'a'.repeat(32), name: 'Contact', sessionIds: [], sessions: [], paused, closed: false, online: true, peer: { name: 'Camille', fp: '0000-1111-2222-3333', joined: true, allowed: true, verified: true, here: true, sessions: [] }, files: [], inbox: [] });
+  await win.route('**/api/memory/ai/cards?*', r => r.fulfill({ contentType: 'application/json', body: JSON.stringify({ enabled: true, projects: [], items: Array.from({ length: 40 }, (_, i) => card(i)) }) }));
+  await win.route('**/api/salons', async r => { if (r.request().method() !== 'GET') return r.continue(); const j = await (await r.fetch()).json(); return r.fulfill({ contentType: 'application/json', body: JSON.stringify({ ...j, on: true, list: [salon()] }) }); });
+  await win.route('**/api/salons/' + 'a'.repeat(32), r => { sent.push([r.request().method(), r.request().postData() || '']); if (r.request().method() === 'PATCH') ({ paused } = JSON.parse(r.request().postData())); return r.fulfill({ contentType: 'application/json', body: '{}' }); });
+  await win.route('**/api/salons/contacts/**', r => { sent.push(['CONTACT', '']); return r.fulfill({ contentType: 'application/json', body: '{}' }); });
+  const shown = () => win.evaluate(() => [...document.querySelectorAll('#memList li')].filter(x => x.offsetParent).map(x => x.querySelector('b').textContent));
+  try {
+    await win.evaluate(() => window.csmFeatures.openSettings('memory')); await win.waitForFunction(() => document.querySelectorAll('#memList li').length === 40);
+    assert.deepEqual((await shown()).length, 15); assert.match(await win.textContent('#memPages span'), /^1 \/ 3 · 40/);
+    await win.click('#memPages button:last-child'); assert.equal((await shown())[0], 'Fiche 15');
+    await win.click('#memPages button:last-child'); assert.equal((await shown()).length, 10); assert.equal(await win.isDisabled('#memPages button:last-child'), true);
+    await win.evaluate(() => window.csmFeatures.openSettings('friends')); await win.waitForSelector('.coCard .coOn');
+    if (process.env.CSM_SHOT) await win.screenshot({ path: process.env.CSM_SHOT + '-contact.png' });
+    assert.equal(await win.isChecked('.coOn'), true); await win.click('.coOn'); await win.waitForSelector('.coCard.off');
+    assert.equal(await win.isChecked('.coOn'), false); assert.equal(await win.isDisabled('.coCard [data-a=send]'), true);
+    await win.click('.coOn'); await win.waitForSelector('.coCard:not(.off)'); assert.deepEqual(sent, [['PATCH', '{"paused":true}'], ['PATCH', '{"paused":false}']]);
+    await win.evaluate(() => { window.__confirm = window.confirm; window.confirm = m => { window.__asked = m; return false; }; }); await win.click('.coCard [data-a=remove]');
+    assert.match(await win.evaluate(() => window.__asked), /Camille/); assert.equal(sent.length, 2, 'refusé : rien supprimé');
+    await win.evaluate(() => { window.confirm = () => true; }); await win.click('.coCard [data-a=remove]'); await win.waitForTimeout(300);
+    assert.deepEqual(sent.slice(2).map(x => x[0]), ['CONTACT', 'DELETE']);
+  } finally {
+    for (const u of ['**/api/memory/ai/cards?*', '**/api/salons', '**/api/salons/' + 'a'.repeat(32), '**/api/salons/contacts/**']) await win.unroute(u);
+    await win.evaluate(() => { if (window.__confirm) window.confirm = window.__confirm; document.querySelector('#dlgSettings').close(); });
+  }
+});
+
 // 28/12 : session déverrouillée, puis connexion coupée (veille, mise à jour) : page vide, sans demander le mot de passe
 test('session verrouillée : mot de passe redemandé après une coupure de la connexion, jamais une page vide', async () => {
   const id = await win.evaluate(async w => { const s = await api('POST', '/api/sessions', { cwd: w, name: 'verrou-coupure' }); sessions.set(s.id, s); ensureTerm(s.id); select(s.id); return s.id; }, WORK);

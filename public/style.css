@@ -941,7 +941,7 @@ body.compact .palRow .palHint { width: 100%; }
 .coCard { padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; display: grid; gap: 6px; }
 .coCard.wait { border-style: dashed; }
 .coTop { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.coTop .grow { flex: 1; }
+.coTop .grow { flex: 1; } .coActs { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; } .coCard.off :is(.coRow, .coTop > b, .coTop > small, .coBadge) { opacity: .55; }
 .coTop .svDot { margin-top: 0; }
 .coRow { display: grid; grid-template-columns: 120px 1fr; gap: 8px; align-items: center; }
 .coRow > small { color: var(--dim); }
@@ -1001,12 +1001,12 @@ button.coBadge { cursor: pointer; color: var(--work); border-color: color-mix(in
 /* texte à gauche, interrupteur toujours aligné à droite, même dans une liste ou un sous-réglage (pas seulement en enfant direct d'une carte) */
 #dlgSettings label.check > span { flex: 1; min-width: 0; }
 #dlgSettings label.check > input[type=checkbox] { order: 2; margin-left: auto; }
-#dlgSettings label.check > input[type=checkbox], .setCard input[type=checkbox] {
+#dlgSettings label.check > input[type=checkbox], .setCard input[type=checkbox], .coTop > .coOn {
   appearance: none; -webkit-appearance: none; flex: none; width: 40px; height: 23px; border-radius: 99px; background: var(--line); position: relative; cursor: pointer; transition: background .15s; border: 0; margin: 0; }
-#dlgSettings label.check > input[type=checkbox]::after { content: ""; position: absolute; width: 17px; height: 17px; left: 3px; top: 3px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px #0003; transition: transform .15s; }
-#dlgSettings label.check > input[type=checkbox]:checked { background: var(--accent); }
-#dlgSettings label.check > input[type=checkbox]:checked::after { transform: translateX(17px); }
-#dlgSettings label.check > input[type=checkbox]:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
+:is(#dlgSettings label.check > input[type=checkbox], .coTop > .coOn)::after { content: ""; position: absolute; width: 17px; height: 17px; left: 3px; top: 3px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px #0003; transition: transform .15s; }
+:is(#dlgSettings label.check > input[type=checkbox], .coTop > .coOn):checked { background: var(--accent); }
+:is(#dlgSettings label.check > input[type=checkbox], .coTop > .coOn):checked::after { transform: translateX(17px); }
+:is(#dlgSettings label.check > input[type=checkbox], .coTop > .coOn):focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
 /* options rarement touchées */
 details.setAdv { border: 1px dashed var(--line); border-radius: 12px; margin: 0 0 14px; max-width: 760px; }
 #dlgSettings.simple:not(.searching) .adv { display: none !important; }
@@ -1365,7 +1365,7 @@ body.chantierOn #bar, body.chantierOn #work, body.chantierOn #splitBar, body.cha
 .chBody > * { width: 100%; max-width: 860px; margin: 0 auto; box-sizing: border-box; }
 /* toute la largeur : chantiers côte à côte, formulaire en deux parties ; une seule colonne quand la place manque */
 #chBody { container-type: inline-size; } #chBody > * { max-width: 1400px; }
-#chBody:has(> .chCard) { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 480px), 1fr)); align-content: start; align-items: stretch; } #chBody > .chCard { max-width: none; margin: 0; } #chBody > .chCard > .chFoot { margin-top: auto; } #chBody .chCard :is(.chActs, .chFoot) :is(button, select) { height: 36px; padding-block: 0; font-size: 13px; } #chBody > .chPages { grid-column: 1 / -1; display: flex; align-items: center; justify-content: center; gap: 14px; padding: 4px 0 10px; }
+#chBody:has(> .chCard) { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 480px), 1fr)); align-content: start; align-items: stretch; } #chBody > .chCard { max-width: none; margin: 0; } #chBody > .chCard > .chFoot { margin-top: auto; } #chBody .chCard :is(.chActs, .chFoot) :is(button, select) { height: 36px; padding-block: 0; font-size: 13px; } .chPages { display: flex; align-items: center; justify-content: center; gap: 14px; padding: 4px 0 10px; } .chPages[hidden] { display: none; } #chBody > .chPages { grid-column: 1 / -1; } ul.results li[hidden] { display: none; }
 .chWhat, .chHow { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 .chForm label.check { display: flex; gap: 8px; align-items: baseline; } .chForm label.check input { margin: 0; flex: none; } .chForm .err:empty { display: none; }
 .chForm { display: flex; flex-direction: column; gap: 14px; } .chForm label:not(.check) { display: flex; flex-direction: column; gap: 4px; }

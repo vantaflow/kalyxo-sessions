@@ -11,11 +11,14 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; ve
 ### Modifié
 - « Nouvelle session » : un chantier se démarre dans la même fenêtre, sans changer d'écran.
 - « Nouvelle session » : la liste des modèles montre, sous chaque nom, à quoi il sert.
+- Collaborer, tes contacts : un interrupteur pour désactiver un contact sans le perdre, et un bouton pour le supprimer. Ils étaient cachés dans « ⋯ ».
+- Réglages, Mémoire : 15 fiches par page. La recherche porte toujours sur toutes les fiches.
 - Écran Chantiers : les cartes d'une même ligne ont la même taille, et leurs boutons aussi.
 
 ### Corrigé
 - Mémoire commune : serveur de synchro changé en pleine synchronisation, plus aucune demande ne part au nouveau avant ton accord.
 - Connexion coupée pendant que tu écris à une session : ton texte est gardé, puis remis au retour. Tu le relis et tu valides, rien ne part tout seul.
+- Réglages, « Mémoire commune » : la case reste cochée dès que tu l'actives. Elle se décochait à l'écran, alors que c'était bien activé.
 - « Où en est-on » et le panneau Modifications : un dépôt renommé sur GitHub s'affiche de nouveau, au lieu de « Moved Permanently ».
 
 ## [3.149.0] — 2026-12-28

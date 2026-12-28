@@ -173,6 +173,7 @@
     const line = { 'local-off': t('Partage de la mémoire des sessions coupé : rien n’est envoyé.'), absent: t('Ce serveur de synchro n’a pas de mémoire centrale.'),
       unavailable: t('Service mémoire du serveur indisponible : nouvel essai au prochain tour.'), off: t('Coupée pour ton compte : rien n’est envoyé.'),
       full: t('Mémoire du serveur pleine pour ce compte : les nouvelles fiches restent sur tes machines.'),
+      starting: t('Activation en cours : les premières fiches partent.'),
       vault: t('En attente du coffre (lecture des secrets à masquer).'), waiting: t('En attente : trop d’envois, reprise dans une minute.'),
       on: `${t('Active')} : ${ms.sent} ${t('fiches sur le serveur')}` }[ms.state] || '';
     el.textContent = line + (ms.big ? ` · ${ms.big} ${t('fiches trop grosses (2 Mo au plus), non envoyées')}` : '');
@@ -691,9 +692,20 @@
   };
 
   // ---------------------------------------------------------------- mémoire (fiches, notes de Claude Code, claude-mem)
-  let memTimer = null;
-  ['#memQ', '#memProject', '#memMachine', '#memSrc'].forEach(sel => $(sel).addEventListener(sel === '#memQ' ? 'input' : 'change', () => { clearTimeout(memTimer); memTimer = setTimeout(renderMemory, 250); }));
+  const MEM_PAGE = 15;
+  let memTimer = null, memPage = 0;
+  ['#memQ', '#memProject', '#memMachine', '#memSrc'].forEach(sel => $(sel).addEventListener(sel === '#memQ' ? 'input' : 'change', () => { memPage = 0; clearTimeout(memTimer); memTimer = setTimeout(renderMemory, 250); }));
   const when = x => x ? new Date(x).toLocaleString() : '';
+  // quinze fiches par page ; la recherche porte sur toutes. Page gardée quand la liste se relit (fiche corrigée ou oubliée)
+  function memPaging() {
+    const rows = [...$('#memList').querySelectorAll('li:not(.empty)')], pages = Math.ceil(rows.length / MEM_PAGE), nav = $('#memPages');
+    memPage = Math.max(0, Math.min(memPage, pages - 1));
+    rows.forEach((li, i) => { li.hidden = Math.floor(i / MEM_PAGE) !== memPage; });
+    nav.hidden = pages < 2;
+    const go = (label, to, off) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = t(label); b.disabled = off; b.onclick = () => { memPage = to; $('#memEdit').hidden = true; memPaging(); $('#memList').scrollIntoView({ block: 'nearest' }); }; return b; };
+    const at = document.createElement('span'); at.textContent = `${memPage + 1} / ${pages} · ${rows.length} ${t('fiches')}`; at.setAttribute('aria-live', 'polite');
+    nav.replaceChildren(go('‹ Précédents', memPage - 1, memPage === 0), at, go('Suivants ›', memPage + 1, memPage >= pages - 1));
+  }
   async function renderMemory() {
     const src = $('#memSrc').value, q = encodeURIComponent($('#memQ').value.trim());
     $('#memProject').hidden = src !== 'cards' && src !== 'ai';
@@ -725,6 +737,7 @@
           : `<li class="empty"><small>${d.available ? t('Rien trouvé.') : t('claude-mem n’est pas utilisé par l’app sur cette machine.')}</small></li>`;
       }
     } catch (e) { ul.innerHTML = `<li class="empty"><small>${esc(e.message)}</small></li>`; }
+    memPaging();
   }
   async function editCard(id) {
     const e = await api('GET', `/api/memory/cards/${id}`), box = $('#memEdit');

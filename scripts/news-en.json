@@ -3,7 +3,7 @@
     "“Access to set up”: if the token is already in your Vault under another name, pick it. Nothing to paste again.",
     "“New session”: a chantier starts in the same window, without changing screens.",
     "“New session”: the list of templates shows, under each name, what it is for.",
-    "Chantiers screen: cards on the same row are the same size, and so are their buttons."
+    "Collaboration, your contacts: a switch to turn a contact off without losing it, and a button to delete it. They were hidden in “⋯”."
   ],
   "3.149.0": [
     "A session on your server can open one on your computer, with a code from your phone every time.",
