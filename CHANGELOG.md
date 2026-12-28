@@ -3,6 +3,8 @@
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; versions [SemVer](https://semver.org/lang/fr/).
 
 ## [Non publié]
+### Corrigé
+- Onglet « Affichage » d'un chantier : il ne reste plus vide quand Claude a travaillé dans des copies du projet effacées depuis. Kalyxo retient le projet d'origine, et retrouve les chantiers déjà perdus ainsi.
 
 ## [3.153.0] — 2026-12-28
 Relecture de sécurité complète : l'application, la synchro et la publication.
