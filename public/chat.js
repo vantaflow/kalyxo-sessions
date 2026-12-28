@@ -233,6 +233,7 @@
     if (id === active) bar();
     if (chats.has(id) || (id === active && isOn(id))) show(id);
   });
+  window.addEventListener('resize', () => { for (const c of chats.values()) grow(c.ta); }); // téléphone tourné, fenêtre élargie
   const visible = c => !document.hidden && c.box.offsetParent !== null;
   setInterval(() => { for (const c of chats.values()) if (visible(c)) tick(c); }, 500);
   setInterval(() => { for (const c of chats.values()) if (visible(c) && sessions.get(c.id)?.status === 'working') void refresh(c.id); }, 1500);
