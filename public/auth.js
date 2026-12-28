@@ -19,6 +19,10 @@
     if (show) {
       $('#authText').textContent = st.renewing ? t('Connexion à Claude en cours de renouvellement…') : `${t('Ta connexion à Claude')} ${left(st.msLeft)}.`;
       b.classList.toggle('expired', !!st.expired);
+      b.classList.toggle('renewing', !!st.renewing);
+      // en cours : le bouton rouvre seulement la fenêtre de connexion, il n'est plus l'action principale
+      $('#authRenew').textContent = t(st.renewing ? 'Continuer' : 'Renouveler');
+      $('#authRenew').classList.toggle('primary', !st.renewing);
       $('#authLater').hidden = !!st.expired || st.renewing;
     }
     if (dlg.open) {
