@@ -12,6 +12,7 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; ve
 - Écran Chantiers : les cartes d'une même ligne ont la même taille, et leurs boutons aussi.
 
 ### Corrigé
+- Mémoire commune : serveur de synchro changé en pleine synchronisation, plus aucune demande ne part au nouveau avant ton accord.
 - Connexion coupée pendant que tu écris à une session : ton texte est gardé, puis remis au retour. Tu le relis et tu valides, rien ne part tout seul.
 
 ## [3.149.0] — 2026-12-28

@@ -1462,7 +1462,7 @@ function fakeSyncServer(keys, { liveDelay = 0 } = {}) {
         if (M.mode === '404') return send(404, { error: 'not found' });
         const reading = q.method === 'POST' || (q.method === 'GET' && /^\/memory\/(items|timeline)\/./.test(u.pathname));
         if (reading && M.mode === 'down') return q.socket.destroy();
-        if (u.pathname === '/memory/status') return M.mode === '503' ? send(503, { error: 'service mémoire indisponible' }) : send(200, { on: M.on, ...(M.since === undefined ? {} : { since: M.since }), format: M.format });
+        if (u.pathname === '/memory/status') { const say = () => (M.mode === '503' ? send(503, { error: 'service mémoire indisponible' }) : send(200, { on: M.on, ...(M.since === undefined ? {} : { since: M.since }), format: M.format })); return M.slow ? setTimeout(say, M.slow) : say(); }
         if (M.mode === '503') return send(503, { error: 'service mémoire indisponible' });
         if (!M.on || M.mode === '409put') { M.refused++; return send(409, { error: 'mémoire IA désactivée pour ce compte' }); }
         if (u.pathname === '/memory/items' && q.method === 'GET') M.onList?.();
@@ -2912,6 +2912,14 @@ test('mémoire centrale : consentement lié à l’hôte, nouvel hôte « à con
     assert.equal((await centralOf()).last, 'local');
     assert.ok(!M2.calls.some(c => c.startsWith('POST /memory/search') || c.startsWith('PUT /memory/items') || c.startsWith('GET /memory/')), 'rien vers le nouvel hôte : ' + M2.calls.join(', '));
     assert.deepEqual(M2.bodies, []);
+    // serveur changé en plein tour : ni état ni liste demandés au nouvel hôte sans accord
+    M1.slow = 400;
+    for (let i = 0; i < 3; i++) {
+      await api('PUT', '/api/settings', { syncCode: encodeCode(one.url, KEY), memoryServer: true, memoryServerHost: hostOf(one) }); const n = M1.calls.length, go = api('POST', '/api/sync/now').catch(() => { });
+      await waitFor(() => M1.calls.length > n, 15000, 'tour commencé'); await api('PUT', '/api/settings', { syncCode: encodeCode(two.url, KEY) }); await go; await sleep(300);
+      assert.ok(!M2.calls.some(c => c.startsWith('GET /memory/') || c.startsWith('PUT /memory/')), 'en plein tour : ' + M2.calls.join(', '));
+    }
+    M1.slow = 0;
     // recochée (la boîte nomme le nouvel hôte) : envoi et recherche
     await api('PUT', '/api/settings', { memoryServer: true, memoryServerHost: hostOf(two) });
     await waitFor(async () => (await msView()).state === 'on' && (await centralOf()).active, 15000, 'active sur le nouvel hôte');
@@ -6594,7 +6602,7 @@ test('session demandée par le serveur de l’utilisateur : code du téléphone 
     await no({ ...Q, code: good }, /déjà utilisé/); assert.equal((await all('Du serveur')).length, 1);
     const fresh = path.join(HOME, 'projets', 'telecharge'); fs.mkdirSync(fresh, { recursive: true }); fake.put(KEY, { uid: 'c'.repeat(18), origin: 'pc-ailleurs', updatedAt: Date.now(), data: { name: 'copie-d-ailleurs', cwd: '{home}/projets/telecharge', args: '' } }); await api('POST', '/api/sync/now'); await waitFor(async () => (await all('copie-d-ailleurs')).length === 1, 10000, 'copie reçue'); await no({ ...Q, path: fresh, code: now(1) }, /aucune session/); for (const x of await all('copie-d-ailleurs')) await api('DELETE', `/api/sessions/${x.id}`); await api('DELETE', `/api/sessions/${N.id}`);
     // secret : ni dans ce qui part à la synchro, ni en clair dans les données de Kalyxo, réglages et journal compris
-    await api('POST', '/api/sync/now'); const inDir = d => fs.readdirSync(d, { withFileTypes: true }).flatMap(e => (e.isDirectory() ? inDir(path.join(d, e.name)) : e.isFile() ? [path.join(d, e.name)] : [])); for (const f of inDir(DATA)) assert.ok(!fs.readFileSync(f).includes(secret), f); assert.ok(!JSON.stringify([...fake.rows(KEY).keys()].map(u => fake.plain(KEY, u))).includes(secret));
+    await api('POST', '/api/sync/now'); const inDir = d => fs.readdirSync(d, { withFileTypes: true }).flatMap(e => (e.isDirectory() ? inDir(path.join(d, e.name)) : e.isFile() ? [path.join(d, e.name)] : [])); const bytes = f => { try { return fs.readFileSync(f); } catch (e) { if (['ENOENT', 'EBUSY', 'EPERM'].includes(e.code)) return Buffer.alloc(0); throw e; } }; /* fichier retiré ou pris par Kalyxo entre la liste et la lecture */ for (const f of inDir(DATA)) assert.ok(!bytes(f).includes(secret), f); assert.ok(!JSON.stringify([...fake.rows(KEY).keys()].map(u => fake.plain(KEY, u))).includes(secret));
     await api('POST', '/api/peers/phone/off', {}); assert.equal((await api('GET', '/api/settings')).peerOpenServer, false); const asked = fake.device.opensAsked; tell({ ...Q, code: now(1) }); await sleep(800); assert.equal(fake.device.opensAsked, asked); assert.equal((await all('Du serveur')).length, 0);
   } finally { c.ws.close(); if (A) await api('DELETE', `/api/sessions/${A.id}`); await api('POST', '/api/peers/phone/off', {}); await api('PUT', '/api/settings', { defaultMode: '', syncCode: '' }); fake.srv.close(); }
 });
