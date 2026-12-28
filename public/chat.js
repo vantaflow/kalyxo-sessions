@@ -64,6 +64,11 @@
     }
     return '';
   }
+  // trois points qui s'animent tant que Claude réfléchit ou travaille
+  function dots() {
+    const d = el('span', 'cDots'); d.setAttribute('aria-hidden', 'true'); d.append(el('i'), el('i'), el('i'));
+    return d;
+  }
   function tick(c) {
     const w = c.foot.querySelector('.cWork'); if (!w) return;
     const now = saying(c.id) || w.dataset.last || t('Claude travaille…'); // entre deux affichages : la dernière reste
@@ -189,7 +194,7 @@
     c.state = key;
     const end = atEnd(c), kids = [];
     if (s.status === 'attention') { kids.push(...[F.askCard?.(s.id)].filter(Boolean), button(t('Répondre dans le terminal'), 'ghost', () => toggle(s.id, false))); }
-    else if (s.status === 'working') kids.push(el('span', 'cWork', t('Claude travaille…')), button(t('Arrêter'), 'ghost', () => send({ t: 'input', id: s.id, d: '\x1b' })));
+    else if (s.status === 'working') kids.push(dots(), el('span', 'cWork', t('Claude travaille…')), button(t('Arrêter'), 'ghost', () => send({ t: 'input', id: s.id, d: '\x1b' })));
     else if (s.sleeping) kids.push(el('span', '', t('En veille : ton message la réveille.')));
     else if (!s.alive) kids.push(el('span', '', t('Session arrêtée.')));
     c.foot.hidden = !kids.length; c.foot.replaceChildren(...kids); tick(c);
