@@ -3,8 +3,6 @@
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; versions [SemVer](https://semver.org/lang/fr/).
 
 ## [Non publié]
-### Corrigé
-- Onglet « Affichage » d'un chantier : il ne reste plus vide quand Claude a travaillé dans des copies du projet effacées depuis. Kalyxo retient le projet d'origine, et retrouve les chantiers déjà perdus ainsi.
 
 ## [3.153.0] — 2026-12-28
 Relecture de sécurité complète : l'application, la synchro et la publication.
@@ -19,6 +17,7 @@ Relecture de sécurité complète : l'application, la synchro et la publication.
 - La mémoire venue du serveur est toujours marquée comme telle.
 
 ### Corrigé
+- Onglet « Affichage » d'un chantier : il ne reste plus vide quand Claude a travaillé dans des copies du projet effacées depuis. Kalyxo retient le projet d'origine, et retrouve les chantiers déjà perdus ainsi.
 - Session verrouillée : ses conversations d'avant (`/clear`) n'apparaissent plus dans l'Historique, la recherche ni les coûts, et on ne peut plus lui programmer une demande ni la partager sans son mot de passe.
 - Code pas encore envoyé : le dossier et la branche d'une session verrouillée ou partagée restent sur l'ordinateur, même si une autre session travaille dans le même dépôt. Rien de reçu n'est rangé dans un dépôt ouvert à un contact. Plus de fichiers secrets reconnus.
 - Couper ou effacer un ordinateur du propriétaire ferme aussi l'administration ouverte dans son navigateur.
