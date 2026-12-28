@@ -109,6 +109,20 @@ async function memUp() {
 }
 const memDown = () => new Promise(r => { memSvc.once('exit', r); process.kill(memSvc.pid); });
 
+// répond dans la minute ; arrêté tout seul : inutile d'attendre
+async function answers(child) {
+  for (let i = 0; i < 120 && child.exitCode === null; i++) {
+    try { if ((await fetch(U + '/health', { signal: AbortSignal.timeout(5000) })).ok) return true; } catch { /* pas encore prêt */ }
+    await new Promise(r => setTimeout(r, 500));
+  }
+  return false;
+}
+async function stopped(child) {
+  if (child.exitCode !== null) return;
+  const gone = new Promise(r => { child.once('exit', r); });
+  child.kill(); await Promise.race([gone, new Promise(r => setTimeout(r, 5000))]);
+}
+
 before(async () => {
   execFileSync(WRANGLER, [W, 'd1', 'execute', 'csm-sync', '--local', '--persist-to', STATE, '--file', 'schema.sql'], { cwd: DIR, stdio: 'ignore' });
   if (TURSO) { const d = openDb(TFILE); d.exec(fs.readFileSync(path.join(DIR, 'schema.sql'), 'utf8')); d.close(); turso = await startTursoMock(TFILE, 'jeton-test'); }
@@ -139,14 +153,15 @@ before(async () => {
     vars.push(`MEMORY_URL:${MEM}`, `MEMORY_SECRET:${MEM_SECRET}`);
   }
   // sortie de wrangler dev capturée (aucun jeton du faux Google ne doit y paraître) ; CSM_TEST_LOG : copiée dans un fichier
-  dev = spawn(WRANGLER, [W, 'dev', '--local', '--port', String(PORT), '--ip', '127.0.0.1', '--persist-to', STATE, '--test-scheduled', ...vars.flatMap(v => ['--var', v]), '--show-interactive-dev-session=false'], { cwd: DIR, stdio: ['ignore', 'pipe', 'pipe'] });
   const logFile = process.env.CSM_TEST_LOG ? fs.openSync(process.env.CSM_TEST_LOG, 'w') : null;
-  for (const st of [dev.stdout, dev.stderr]) st.on('data', d => { devLog.push(String(d)); if (logFile !== null) fs.writeSync(logFile, d); });
-  for (let i = 0; i < 120; i++) {
-    try { if ((await fetch(U + '/health')).ok) return; } catch { }
-    await new Promise(r => setTimeout(r, 500));
+  // parfois muet au démarrage sur une machine de GitHub chargée : un second essai, et sa sortie dans l'erreur
+  for (let tries = 0; tries < 2; tries++) {
+    dev = spawn(WRANGLER, [W, 'dev', '--local', '--port', String(PORT), '--ip', '127.0.0.1', '--persist-to', STATE, '--test-scheduled', ...vars.flatMap(v => ['--var', v]), '--show-interactive-dev-session=false'], { cwd: DIR, stdio: ['ignore', 'pipe', 'pipe'] });
+    for (const st of [dev.stdout, dev.stderr]) st.on('data', d => { devLog.push(String(d)); if (logFile !== null) fs.writeSync(logFile, d); });
+    if (await answers(dev)) return;
+    await stopped(dev);
   }
-  throw new Error('wrangler dev ne répond pas');
+  throw new Error('wrangler dev ne répond pas :\n' + devLog.join('').slice(-3000));
 });
 after(async () => { dev?.kill(); if (memSvc && memSvc.exitCode === null) process.kill(memSvc.pid); s3?.close(); turso?.close(); tdb?.close(); await google?.close(); try { fs.rmSync(STATE, { recursive: true, force: true }); } catch { } }); // Windows : fichiers encore verrouillés
 
