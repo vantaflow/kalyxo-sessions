@@ -39,7 +39,7 @@
     for (const node of f.template.children) {
       if (node.tagName === 'OPTION' && node.value) {
         const x = (typeof templates !== 'undefined' ? templates : []).find(y => y.id === node.value);
-        out.push({ v: node.value, name: node.textContent, desc: x?.cwd ? x.cwd.split(/[\\/]/).filter(Boolean).pop() : '', group: '' });
+        out.push({ v: node.value, name: node.textContent, desc: x?.cwd ? x.cwd.split(/[\\/]/).findLast(Boolean) : '', group: '' });
       } else if (node.tagName === 'OPTGROUP') {
         for (const o of node.children) out.push({ v: o.value, name: o.textContent, desc: '', group: node.label });
       }

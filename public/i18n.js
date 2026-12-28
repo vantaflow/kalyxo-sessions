@@ -903,7 +903,7 @@ const EN = {
   "Chantiers": "Chantiers",
   "Mes chantiers": "My chantiers", "‹ Précédents": "‹ Previous", "Suivants ›": "Next ›", "Rouvrir ces": "Reopen these", "Page précédente": "Previous page", "Page suivante": "Next page",
   "+ Nouveau chantier": "+ New chantier",
-  "Démarrer un chantier de A à Z": "Start a chantier, from start to finish", "Sans modèle": "No template", "Derniers utilisés": "Recently used", "Autres": "Others", "Options": "Options", "Que doit faire Claude ? (facultatif)": "What should Claude do? (optional)", "mot de passe": "password", "plafond de quota": "quota limit", "arguments": "arguments", "app Claude": "Claude app",
+  "Démarrer un chantier de A à Z": "Start a chantier, from start to finish", "Sans modèle": "No template", "Derniers utilisés": "Recently used", "Autres": "Others", "Options": "Options", "Que doit faire Claude ? (facultatif)": "What should Claude do? (optional)", "mot de passe": "password", "plafond de quota": "quota limit", "arguments": "arguments",
   "Chantiers : démarrer ou suivre un développement": "Chantiers: start or follow a development",
   "Cadrer": "Scope",
   "Concevoir": "Design",
