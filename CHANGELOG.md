@@ -3,6 +3,8 @@
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; versions [SemVer](https://semver.org/lang/fr/).
 
 ## [Non publié]
+### Corrigé
+- Kalyxo sur un serveur : une proposition à approuver s'ouvre directement dans l'administration, plus dans Mon compte.
 
 ## [3.150.0] — 2026-12-28
 ### Ajouté

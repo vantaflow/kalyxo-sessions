@@ -64,12 +64,11 @@
       li.onclick = go; li.onkeydown = e => { if (e.key === 'Enter') go(); };
     });
   }
-  // « Où en est-on » (lib/topics.js) : chaque sujet et son étape ; sur le serveur, une proposition s'approuve dans Mon compte
+  // « Où en est-on » (lib/topics.js) : chaque sujet et son étape ; sur le serveur, une proposition s'approuve dans l'administration (public/panel.js)
   const STEP = { fix: ['bad', 'À corriger'], approve: ['ask', 'À approuver'], testing: ['run', 'En test'], work: ['off', 'En cours'], merged: ['off', 'Fusionné'], live: ['ok', 'En ligne'] };
-  const account = document.documentElement.dataset.compte;
   function topicHtml(x, here) {
     const [cls, label] = STEP[x.state], step = x.state === 'merged' && here ? 'Bientôt en ligne' : label;
-    const url = x.state === 'approve' && here && account && x.branch.startsWith('vps/') ? account + '?vers=approuver' : x.url, title = esc(x.title) + (x.n ? ' <small>#' + x.n + '</small>' : '');
+    const url = (x.state === 'approve' && here && F.approveUrl?.(x.branch)) || x.url, title = esc(x.title) + (x.n ? ' <small>#' + x.n + '</small>' : '');
     const why = x.reasons.slice(0, 3).map(r => '<p>' + esc(r.title) + ' : ' + esc(r.text) + '</p>').join('');
     return '<li><span class="tpStep ' + cls + '">' + t(step) + '</span><div>' + (url ? '<a href="' + esc(url) + '" target="_blank" rel="noopener">' + title + '</a>' : '<b>' + title + '</b>') + why + '</div><small class="tpAgo">' + ago(x.at) + '</small></li>';
   }
