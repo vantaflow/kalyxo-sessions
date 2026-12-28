@@ -263,8 +263,12 @@
 <dialog id="dlgNew">
   <form method="dialog" id="formNew">
     <h2 class="nsHead"><span>Nouvelle session</span> <kbd id="nsKbd" class="nsKbd" title="Raccourci"></kbd></h2>
+    <div class="nsKind">
+      <button type="button" class="on" aria-pressed="true" id="nsSession"><b>Une session</b><small>Poser une question, corriger, analyser</small></button>
+      <button type="button" aria-pressed="false" id="nsChantier"><b>Un chantier</b><small>Un développement complet, étape par étape</small></button>
+    </div>
     <div id="tplRow" hidden>
-      <div class="nsTplHead"><span class="flabel" id="nsTplLbl">Modèle de session</span><button type="button" id="nsChantier" class="link">Démarrer un chantier de A à Z</button></div>
+      <span class="flabel" id="nsTplLbl">Modèle de session</span>
       <button type="button" id="tplPick" class="tplPick" aria-expanded="false" aria-controls="tplPanel" aria-describedby="nsTplLbl"><span class="tn"></span><span class="td"></span><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
       <div id="tplPanel" class="tplPanel" hidden>
         <input id="tplSearch" type="search" placeholder="Chercher un modèle…" aria-label="Chercher un modèle" autocomplete="off" spellcheck="false">
