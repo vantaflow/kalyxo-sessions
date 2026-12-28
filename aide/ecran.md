@@ -45,10 +45,10 @@ Une nouvelle installation montre seulement les réglages utiles à tous. Pour vo
 
 ## Lire une session comme une messagerie
 
-1. Ouvre une session, puis clique sur **Chat**, juste avant son nom.
+1. Ouvre une session, puis clique sur l'icône **Chat**, en haut à droite.
 2. Lis tes messages et les réponses de Claude. Ses actions tiennent sur une ligne : clique dessus pour voir le détail.
 3. Écris en bas, puis clique sur **Envoyer**. Le trombone joint un fichier.
-4. Clique sur **Terminal** pour revenir. C'est la même conversation.
+4. Clique de nouveau sur l'icône pour revenir au terminal. C'est la même conversation.
 
 Si Claude pose une question ou demande une autorisation, ses boutons s'affichent au-dessus de ton message. Pendant qu'il travaille, tu vois le code changer dans un petit terminal. Les petites cartes sont les souvenirs gardés par la mémoire IA.
 

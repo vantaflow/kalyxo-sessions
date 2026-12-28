@@ -11,7 +11,7 @@ body.mobile #bar #btnSide { display: inline-flex; font-size: 18px; width: 38px; 
 
 /* barre de la session : icônes seulement, sans dossier ni disposition */
 body.mobile #bar { padding: 6px 8px; gap: 6px; min-height: 48px; }
-body.mobile #bar .cwd, body.mobile #bar .layoutPick, body.mobile #bar .branch, body.mobile #btnOpen, body.mobile #btnView, body.mobile #bar .typeBadge { display: none !important; }
+body.mobile #bar .cwd, body.mobile #bar .layoutPick, body.mobile #bar .branch, body.mobile #btnOpen, body.mobile #bar .typeBadge { display: none !important; }
 body.mobile #bar .name { font-size: 15px; max-width: 34vw; }
 body.mobile #bar button:not(.atBtn):not(#btnSide) { font-size: 0; gap: 0; padding: 0 9px; min-width: 36px; justify-content: center; }
 body.mobile #bar button svg { flex: none; }
@@ -46,7 +46,7 @@ body.mobile:is(.boardOn, .chantierOn, .hubOn, .partyOn) #mobileInput { display: 
 /* body.phone : écran étroit et tactile (une fenêtre étroite sur ordinateur garde tous ses boutons). Téléphone : barre sur une ligne (relancer, pause et fermer restent dans « … »), menu et cibles assez grands pour le doigt */
 body.phone #bar { flex-wrap: nowrap; padding-top: calc(6px + env(safe-area-inset-top)); }
 body.phone #bar #curId { min-width: 0; flex: 1 1 auto; overflow: hidden; margin-left: 0; } body.phone #bar .name { max-width: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-body.phone #bar .spacer, body.phone #bar #btnRestart, body.phone #bar #btnPause, body.phone #bar #btnClose, body.phone #bar #btnDebate, body.phone #bar #curSonar { display: none; }
+body.phone #bar .spacer, body.phone #bar #btnRestart, body.phone #bar #btnPause, body.phone #bar #btnClose, body.phone #bar #curSonar { display: none; }
 body.phone.stopped #bar #btnRestart { display: inline-flex; }
 body.mobile kbd { display: none; }
 body.mobile #side { padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); }
@@ -96,4 +96,3 @@ body.phone .ctx { max-width: 94vw; max-height: 80dvh; overflow-y: auto; } body.p
 
 /* mode chat : sa propre zone de saisie remplace celle du terminal */
 body.mobile.chatOn #mobileInput { display: none; } body.mobile .cForm textarea { font-size: 16px; } body.mobile .cList { padding: 12px; } body.mobile :is(.cForm, .cState) { padding-left: 10px; padding-right: 10px; } body.mobile .cMsg.me { max-width: 90%; }
-body.mobile #btnChat .lbl { display: none; }

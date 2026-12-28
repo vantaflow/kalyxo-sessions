@@ -11,6 +11,10 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; ve
 - Mode chat : la mémoire IA. En haut, le sujet, où on en est et la suite. Dans la conversation, les souvenirs retenus sont épinglés à leur heure, en petites cartes. Quand Claude fouille sa mémoire, tu le vois.
 - Mode chat : sous le champ, ce qui te reste sur 5 heures et sur 7 jours, et quand ça repart.
 
+### Modifié
+- « Affichage » (extensions et chantiers) et « Chat » sont deux icônes à droite, juste avant l'état de la session. Celle qui est allumée est colorée ; un clic dessus revient au terminal. Sur téléphone aussi.
+- « Débattre de… » n'a plus de bouton dans la barre de la session : il est dans son menu ⋯. Le party mode s'ouvre toujours à gauche.
+
 ### Corrigé
 - Un simple bilan de fin de tour (Sonar) n'est plus pris pour une question. Il se montre en une ligne, et tu peux écrire à la session.
 

@@ -577,10 +577,9 @@
   }
   function remember(d) { if (d?.id) { debates.set(d.id, summary(d)); renderList(); } }
   let loadT = null;
-  // bouton « Débattre de… » de la barre de session et onglet « Débat » : party mode activé seulement
+  // onglet « Débat » : party mode activé seulement ; « Débattre de… » est dans le menu ⋯ de la session (F.partyItems)
   function syncChrome() {
-    const on = !!SETTINGS.partyMode, b = $('#btnDebate'), tb = document.querySelector('.ptabs [data-tab=party]');
-    if (b && b.hidden === on) { b.hidden = !on; try { fitBar(); } catch { /* barre pas encore prête */ } }
+    const on = !!SETTINGS.partyMode, tb = document.querySelector('.ptabs [data-tab=party]');
     if (tb) tb.hidden = !on;
     if (!on) F.panelTabFallback?.(); // onglet « Débat » affiché : retour à Modifications
   }
@@ -778,7 +777,6 @@
     void F.openParty({ cwd: s.cwd || '', topic, sessionId: sid });
   };
   F.partyItems = sid => (SETTINGS.partyMode || setup?.enabled ? [[t('Débattre de…'), () => F.partyFromSession(sid)]] : [[t('Party mode : faire débattre des agents ici…'), () => F.partyFromSession(sid)]]);
-  $('#btnDebate').onclick = () => { if (active) F.partyFromSession(active); };
 
   // ---------------------------------------------------------------- Réglages › Party mode
   function renderSettingsCard() {

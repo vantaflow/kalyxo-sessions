@@ -75,7 +75,9 @@
     const box = el('div', 'tAct' + (fresh ? ' new' : '')), file = x.lines?.length && !/^(?:Bash|PowerShell)$/.test(x.name);
     if (file || !x.lines?.length) { const h = el('div', 'tHead'); h.append(el('b', '', short(x.name)), ' ', x.arg); box.append(h); }
     for (const [n, l] of (x.lines || []).entries()) {
-      const row = el('div', { '+': 'tAdd', '-': 'tDel', $: 'tCmd' }[l[0]] || '', l); if (fresh) row.style.animationDelay = Math.min(n * 45, 2500) + 'ms'; box.append(row);
+      const row = el('div', { '+': 'tAdd', '-': 'tDel', $: 'tCmd' }[l[0]] || '', l);
+      if (fresh) row.style.animationDelay = Math.min(n * 45, 2500) + 'ms';
+      box.append(row);
     }
     if (x.more) box.append(el('div', 'tDim', `… ${x.more} ${t('lignes de plus')}`));
     // résultat : entier pour une commande ; pour un fichier, seulement s'il a échoué
@@ -147,6 +149,10 @@
     box.append(wall);
     return box;
   }
+  function recall(x) {
+    const what = x.arg && !/^[\w-]+:\d+$/.test(x.arg) ? ' : « ' + x.arg + ' »' : ''; // identifiant d'une fiche : rien à lire
+    return el('p', 'cRecall', `🔎 ${t('Claude fouille sa mémoire')}${what}`);
+  }
   // souvenirs retenus ensemble (même analyse) : un seul paquet
   function decksOf(obs) {
     const out = [];
@@ -159,7 +165,9 @@
     c.topic.replaceChildren(el('summary', '', `🧠 ${m.title}`), ...[['Demande', m.request], ['Où on en est', m.state], ['La suite', m.next]].filter(x => x[1]).map(x => line(...x)));
   }
   async function loadMemory(c) {
-    try { const m = await api('GET', `/api/sessions/${c.id}/chat/memory`), key = JSON.stringify([m.topic, m.obs.length]); if (key === c.memKey) return; c.memKey = key; c.memory = m; } catch { return; } // mémoire IA éteinte ou serveur plus ancien
+    const m = await api('GET', `/api/sessions/${c.id}/chat/memory`).catch(() => null), key = m && JSON.stringify([m.topic, m.obs.length]);
+    if (!m || key === c.memKey) return; // mémoire IA éteinte, serveur plus ancien, ou rien de nouveau
+    c.memKey = key; c.memory = m;
     c.decks = decksOf(c.memory.obs); drawTopic(c); if (c.items.length) { const end = atEnd(c); draw(c); if (end) toEnd(c); }
   }
   // ---------------------------------------------------------------- limites Claude : ce qui reste, et quand elles repartent
@@ -211,7 +219,7 @@
     const pin = until => { while (decks.length && decks[0].at <= until) { flush(); out.push(deck(decks.shift().list)); } };
     for (const x of c.items) {
       if (x.at) pin(x.at);
-      if (x.k === 'tool' && RECALL.test(x.name)) { flush(); out.push(el('p', 'cRecall', `🔎 ${t('Claude fouille sa mémoire')}${x.arg && !/^[\w-]+:\d+$/.test(x.arg) ? ` : « ${x.arg} »` : ''}`)); } else if (x.k === 'tool') group.push(x);
+      if (x.k === 'tool' && RECALL.test(x.name)) { flush(); out.push(recall(x)); } else if (x.k === 'tool') group.push(x);
       else if (x.k !== 'result') { flush(); out.push(bubbleOf(x, c)); }
     }
     flush(); pin(Infinity);
@@ -419,7 +427,11 @@
         });
         b.append(el('b', '', o.label), el('small', '', o.text)); row.append(b);
       }
-      other.oninput = () => { p.other = other.value; if (!q.multi && other.value.trim()) p.set = []; marks(); };
+      other.oninput = () => {
+        p.other = other.value;
+        if (!q.multi && other.value.trim()) p.set = [];
+        marks();
+      };
       other.onkeydown = e => { if (e.key === 'Enter' && !go.disabled) { e.preventDefault(); void answer(c, box, picks); } };
       set.append(row, other); box.append(set); marks();
     }
@@ -446,7 +458,8 @@
     box.append(el('b', '', q.kind === 'perm' ? t('Claude demande ton accord') : t('Claude attend ta réponse')));
     if (q.cmd) { box.append(el('small', '', q.tool), el('pre', q.risk ? 'cBad' : '', q.cmd)); } else if (q.ask || q.message) box.append(el('p', '', q.ask || t(q.message)));
     const say = d => { box.classList.add('done'); row.querySelectorAll('button').forEach(b => { b.disabled = true; }); send({ t: 'input', id: c.id, d }); };
-    const list = menu.length > 1 ? menu.map((v, i) => [sayChoice(v), String(i + 1), v]) : q.kind === 'perm' ? [[t('Autoriser'), '1', ''], [t('Refuser'), '\x1b', '']] : [];
+    let list = q.kind === 'perm' ? [[t('Autoriser'), '1', ''], [t('Refuser'), '\x1b', '']] : [];
+    if (menu.length > 1) list = menu.map((v, n) => [sayChoice(v), String(n + 1), v]);
     for (const [label, d, full] of list) { const b = button(label, d === '1' ? 'primary' : '', () => say(d)); b.title = full; row.append(b); }
     row.append(button(t('Voir dans le terminal'), 'ghost', () => toggle(c.id, false))); box.append(row);
     return box;
@@ -482,15 +495,17 @@
   function bar() {
     const s = sessions.get(active), on = usable(s) && isOn(active);
     btn.hidden = !usable(s); btn.setAttribute('aria-pressed', String(on)); btn.querySelector('.lbl').textContent = on ? t('Terminal') : t('Chat');
-    btn.title = on ? t('Revenir au terminal') : t('Lire et écrire comme dans une messagerie');
+    btn.title = on ? t('Revenir au terminal') : `${t('Chat')} : ${t('Lire et écrire comme dans une messagerie')} (Ctrl+Alt+T)`; btn.setAttribute('aria-label', on ? t('Revenir au terminal') : t('Chat'));
     document.body.classList.toggle('chatOn', on);
   }
   function toggle(id, on = !isOn(id)) {
     const c = chats.get(id); if (!on && c) void giveDraft(c);
     LS.set(`csm.chat.${id}`, on);
-    show(id); bar();
+    show(id); bar(); F.renderTypeBar?.(sessions.get(id));
     if (!on) terms.get(id)?.term.focus(); else if (!document.body.classList.contains('phone')) chats.get(id)?.ta.focus();
   }
+  F.chatOn = id => usable(sessions.get(id)) && isOn(id);
+  F.closeChat = id => { if (isOn(id)) toggle(id, false); }; // autre affichage choisi (public/extensions.js)
   F.toggleChat = () => { if (usable(sessions.get(active))) toggle(active); };
   btn.onclick = F.toggleChat;
   window.addEventListener('csm:active', () => { bar(); if (active) show(active); });

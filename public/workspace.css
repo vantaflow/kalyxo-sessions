@@ -56,7 +56,7 @@ body.compact #btnCompact svg path:last-child { transform: scaleX(-1); }
 #bar.fit1 #btnAttention b { font-size: 12px; }
 #bar.fit1 #btnChanges.has::after { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); margin-left: 4px; }
 #bar.fit2 button .lbl { display: none; }
-#bar.fit2 #btnRestart, #bar.fit2 #btnClose, #bar.fit2 #btnPause, #bar.fit2 #btnView { gap: 0; padding: 0 10px; }
+#bar.fit2 #btnRestart, #bar.fit2 #btnClose, #bar.fit2 #btnPause { gap: 0; padding: 0 10px; }
 #bar.fit2 .idRow .msg { max-width: 150px; }
 #bar.fit3 .idRow .msg, #bar.fit3 .branch, #bar.fit3 > .spacer { display: none; }
 #bar.fit4 { flex-wrap: wrap; row-gap: 8px; overflow-x: visible; }

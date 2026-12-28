@@ -471,12 +471,15 @@
     }
     badge.textContent = ch ? t('Chantier') : ti.badge || ti.name;
     badge.style.setProperty('--tc', ti?.color || 'var(--accent)');
-    btn.querySelector('.lbl').textContent = modeOf(s.id) === 'view' ? t('Terminal') : t('Affichage');
+    const seen = modeOf(s.id) === 'view' && !F.chatOn?.(s.id), name = seen ? t('Revenir au terminal') : t('Affichage');
+    btn.querySelector('.lbl').textContent = seen ? t('Terminal') : t('Affichage'); btn.title = name; btn.setAttribute('aria-label', name); btn.setAttribute('aria-pressed', String(seen));
     if (!views.has(s.id)) loadView(s.id).catch(() => { }); else renderView(s.id);
   };
   $('#btnView').onclick = () => {
     if (!active) return;
-    LS2.set(`csm.view.${active}`, modeOf(active) === 'view' ? 'term' : 'view');
+    const fromChat = F.chatOn?.(active); // du chat à l'affichage, d'un seul clic
+    LS2.set(`csm.view.${active}`, modeOf(active) === 'view' && !fromChat ? 'term' : 'view');
+    if (fromChat) F.closeChat(active);
     F.renderTypeBar(sessions.get(active));
     if (modeOf(active) === 'term') terms.get(active)?.term.focus();
   };

@@ -2310,13 +2310,13 @@ test('party mode : « Débattre de… » depuis une session, synthèse envoyée 
     await win.click(`#list li[data-id="${sid}"]`);
     // sélection dans le terminal → sujet prérempli
     await win.evaluate(id => new Promise(r => terms.get(id).term.write('\r\nSUJET-SELECTION\r\n', r)), sid);
-    assert.equal(await win.isVisible('#btnDebate'), true, 'bouton « Débattre de… » dans la barre de la session');
+    assert.equal(await win.evaluate(id => window.csmFeatures.partyItems(id).length, sid), 1, '« Débattre de… » dans le menu de la session');
     // sélection puis clic d'un seul tenant : sous Windows, la sortie du faux claude (réaffichage de l'invite) peut
     // effacer une sélection faite plus tôt
     await win.evaluate(id => {
       const term = terms.get(id).term, b = term.buffer.active;
       for (let y = 0; y < b.length; y++) { const x = b.getLine(y).translateToString().indexOf('SUJET-SELECTION'); if (x >= 0) { term.select(x, y, 15); break; } }
-      document.querySelector('#btnDebate').click();
+      window.csmFeatures.partyItems(id)[0][1]();
     }, sid);
     await win.waitForSelector('#partyView:not([hidden]) #pt-new:not([hidden])');
     assert.equal(await win.inputValue('#pt-new [name=topic]'), 'SUJET-SELECTION');
