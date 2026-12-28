@@ -51,3 +51,24 @@ test('chantier suivi depuis une session ouverte dans un autre dossier : affiché
     k.on.removed(s); assert.deepEqual(await k.list(), []);
   } finally { if (old === undefined) delete process.env.CSM_CHANTIERS_HOME; else process.env.CSM_CHANTIERS_HOME = old; fs.rmSync(base, { recursive: true, force: true }); }
 });
+
+test('chantier suivi dans des copies de travail (worktrees) effacées depuis : toujours retrouvé dans le projet d’origine', async () => {
+  const fs = require('node:fs'), path = require('node:path'), os = require('node:os'), base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'csm-copies-'))), DATA = path.join(base, 'donnees'), FILE = path.join(DATA, 'chantiers-suivis.json'), old = process.env.CSM_CHANTIERS_HOME;
+  const doc = (root, slug) => path.join(base, root, 'docs', 'chantiers', slug), put = (root, slug, step = 'cadrer') => { fs.mkdirSync(doc(root, slug), { recursive: true }); fs.writeFileSync(path.join(doc(root, slug), 'journal.md'), `# Zap — journal\n\nformat: 2\n\n| date | étape | état | fait | preuve |\n|---|---|---|---|---|\n| 2026-12-27 | ${step} | fait | x | y |\n`); };
+  const copy = name => { put(name, 'tv'); fs.mkdirSync(path.join(base, 'zap', '.git', 'worktrees', name), { recursive: true }); fs.writeFileSync(path.join(base, name, '.git'), `gitdir: ${path.join(base, 'zap', '.git', 'worktrees', name)}\n`); }, drop = name => fs.rmSync(path.join(base, name), { recursive: true, force: true });
+  try {
+    process.env.CSM_CHANTIERS_HOME = path.join(base, 'dehors'); fs.mkdirSync(DATA);
+    for (const d of ['autre', 'zap', 'zapping']) fs.mkdirSync(path.join(base, d, '.git'), { recursive: true });
+    put('zap', 'tv'); put('zap', 'suite'); put('zapping', 'tv');
+    const s = { id: 's', name: 'Zap', cwd: path.join(base, 'autre') };
+    const boot = () => { const on = {}; let one; const ctx = { DATA, sessions: new Map([['s', s]]), on: (e, f) => { on[e] = f; }, publicView: x => x, json: (r, code, b) => { r.b = b; }, readBody: async () => ({}), route: (m, re, h) => { if (m === 'GET' && re.test('/api/sessions/s/chantier')) one = h; } }; require('../lib/chantiers')(ctx); return { on, one: async () => { const r = {}; await one({ res: r, m: [null, 's'] }); return r.b.map(c => [c.project, c.slug]); } }; };
+    let k = boot(); k.on.working(s, { cwd: doc('zap', 'suite') });
+    for (const n of ['zap-s1', 'zap-s2', 'zap-s3', 'zap-s4']) { copy(n); k.on.working(s, { cwd: doc(n, 'tv') }); }
+    assert.deepEqual(await k.one(), [['zap', 'tv'], ['zap', 'suite']], 'une copie de plus ne chasse pas un autre chantier');
+    for (const n of ['zap-s1', 'zap-s2', 'zap-s3', 'zap-s4']) drop(n);
+    assert.deepEqual(await k.one(), [['zap', 'tv'], ['zap', 'suite']], 'copies effacées'); k = boot(); assert.deepEqual(await k.one(), [['zap', 'tv'], ['zap', 'suite']], 'gardé après un redémarrage');
+    // suivi noté avant cette correction : seulement des copies, effacées ; un dossier au nom voisin n'est pas pris pour le projet
+    fs.writeFileSync(FILE, JSON.stringify({ s: ['zap-s27', 'zap-s26'].map(n => ({ root: path.join(base, n), slug: 'tv' })) })); k = boot(); assert.deepEqual(await k.one(), [['zap', 'tv']]);
+    fs.writeFileSync(FILE, JSON.stringify({ s: [{ root: path.join(base, 'zappingx'), slug: 'tv' }, { root: path.join(base, 'inconnu-s1'), slug: 'tv' }] })); k = boot(); assert.deepEqual(await k.one(), []);
+  } finally { if (old === undefined) delete process.env.CSM_CHANTIERS_HOME; else process.env.CSM_CHANTIERS_HOME = old; fs.rmSync(base, { recursive: true, force: true }); }
+});
