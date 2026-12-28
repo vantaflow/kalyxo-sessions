@@ -1010,9 +1010,13 @@ test('connexion Claude : bandeau avant expiration, renouvellement dans l’app',
   await win.evaluate(() => api('GET', '/api/auth').then(s => window.dispatchEvent(new CustomEvent('csm:auth', { detail: { status: s } }))));
   await win.waitForSelector('#authBanner:not([hidden])');
   assert.match(await win.textContent('#authText'), /expire dans 2 jours/);
+  // même fond que la barre du dessous (et que les boutons de Windows) ; pendant le renouvellement, « Continuer » au lieu de « Renouveler »
+  const look = () => win.evaluate(() => { const c = s => getComputedStyle(document.querySelector(s)).backgroundColor, b = document.querySelector('#authRenew'); return [c('#authBanner') === c('#bar'), b.textContent, b.classList.contains('primary')]; });
+  assert.deepEqual(await look(), [true, 'Renouveler', true]);
   await win.click('#authRenew');
   await win.waitForSelector('#dlgAuth[open] #authCodeRow:not([hidden])', { timeout: 20000 });
   assert.equal(await win.isVisible('#authLink'), true, 'lien de connexion proposé');
+  assert.deepEqual(await look(), [true, 'Continuer', false]);
   await win.fill('#authCode', 'CODE-OK');
   await win.click('#authCodeSend');
   try {

@@ -6,6 +6,7 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; ve
 ### Modifié
 - Écran Chantiers : toute la largeur sert. Les chantiers se rangent côte à côte, « Nouveau chantier » tient sur deux colonnes, et les boutons sont alignés, sur ordinateur comme sur téléphone. Ceux en cours passent devant, six par page.
 - « À rouvrir » : fermé au départ, un clic l'ouvre et ton choix est gardé. Trois sessions par page, sans barre de défilement ni bouton coupé.
+- Bandeau de connexion à Claude : plus de fond jaune. Il a la couleur de la barre du dessous, et seule l'icône change : orange avant la fin, rouge une fois expirée, anneau qui tourne pendant le renouvellement.
 
 ### Corrigé
 - Une session fermée ne revient plus dans la liste, avec une page noire, quand un dernier message arrive en retard.
