@@ -4180,6 +4180,19 @@ test('extensions : secret demandé (jeton), enregistré sans jamais être renvoy
   } finally { await api('DELETE', '/api/extensions/outil-test'); }
 });
 
+test('extensions : jeton déjà dans le coffre → pas redemandé (PAT Azure DevOps, ou secret de la même variable)', async () => {
+  const ext = { csm: 1, id: 'outil-coffre', name: 'Outil coffre', secrets: [{ id: 'pat', name: 'PAT', env: 'AZURE_DEVOPS_PAT' }, { id: 'jeton', name: 'Jeton', env: 'OUTIL_COFFRE_TOKEN' }] };
+  const made = [], state = async () => Object.fromEntries((await api('GET', '/api/secrets')).filter(x => x.ext === 'outil-coffre').map(x => [x.id, x.present]));
+  await api('POST', '/api/extensions', { content: JSON.stringify(ext) });
+  try {
+    assert.deepEqual(await state(), { pat: false, jeton: false });
+    made.push((await api('POST', '/api/vault', { name: 'PAT_ESSAI', kind: 'azure-pat', value: 'p'.repeat(52) })).id);
+    assert.deepEqual(await state(), { pat: true, jeton: false });
+    made.push((await api('POST', '/api/vault', { name: 'OUTIL_COFFRE_TOKEN', kind: 'secret', value: 'jeton-du-coffre-123', targets: { env: 'OUTIL_COFFRE_TOKEN' } })).id);
+    assert.deepEqual(await state(), { pat: true, jeton: true });
+  } finally { for (const id of made) await api('DELETE', `/api/vault/${id}`); await api('DELETE', '/api/extensions/outil-coffre'); }
+});
+
 test('extensions : fournies par un plugin Claude Code (dossier csm/), non supprimables', async () => {
   const plug = path.join(HOME, 'plugin-prive');
   fs.mkdirSync(path.join(plug, 'csm'), { recursive: true });

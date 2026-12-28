@@ -4,10 +4,12 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; ve
 
 ## [Non publié]
 ### Modifié
+- « Nouvelle session », plus simple : un seul bouton pour choisir le modèle, avec tes derniers utilisés et une recherche. Le reste est dans « Options », avec un résumé de ce qui est réglé.
 - Écran Chantiers : toute la largeur sert. Les chantiers se rangent côte à côte, « Nouveau chantier » tient sur deux colonnes, et les boutons sont alignés, sur ordinateur comme sur téléphone. Ceux en cours passent devant, six par page.
 - « À rouvrir » : fermé au départ, un clic l'ouvre et ton choix est gardé. Trois sessions par page, sans barre de défilement ni bouton coupé.
 
 ### Corrigé
+- « Accès à configurer » ne redemande plus un jeton déjà rangé dans le Coffre.
 - Une session fermée ne revient plus dans la liste, avec une page noire, quand un dernier message arrive en retard.
 
 ## [3.148.1] — 2026-12-27

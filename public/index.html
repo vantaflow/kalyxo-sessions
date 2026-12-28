@@ -262,10 +262,13 @@
 <dialog id="dlgNew">
   <form method="dialog" id="formNew">
     <h2 class="nsHead"><span>Nouvelle session</span> <kbd id="nsKbd" class="nsKbd" title="Raccourci"></kbd></h2>
-    <button type="button" id="nsChantier" class="link nsChantier">Un développement à faire de A à Z ? Démarrer un chantier</button>
     <div id="tplRow" hidden>
-      <div class="secTitle">Partir d'un modèle</div>
-      <div id="tplCards" class="tplCards" role="radiogroup" aria-label="Modèle de session"></div>
+      <div class="nsTplHead"><span class="flabel" id="nsTplLbl">Modèle de session</span><button type="button" id="nsChantier" class="link">Démarrer un chantier de A à Z</button></div>
+      <button type="button" id="tplPick" class="tplPick" aria-expanded="false" aria-controls="tplPanel" aria-describedby="nsTplLbl"><span class="tn"></span><span class="td"></span><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+      <div id="tplPanel" class="tplPanel" hidden>
+        <input id="tplSearch" type="search" placeholder="Chercher un modèle…" aria-label="Chercher un modèle" autocomplete="off" spellcheck="false">
+        <div id="tplCards" class="tplCards" role="radiogroup" aria-label="Modèle de session"></div>
+      </div>
       <select name="template" aria-label="Modèle" class="srOnly" tabindex="-1" aria-hidden="true"><option value="">— aucun —</option></select>
     </div>
     <label id="nsInputRow" class="nsInput" hidden><span id="nsInputLbl">Valeur</span> <input name="input" autocomplete="off" spellcheck="false"></label>
@@ -277,10 +280,13 @@
       <datalist id="dirs"></datalist>
     </label>
     <p id="cwdGit" class="nsGit" aria-live="polite" hidden><svg class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="9" r="2.5"/><path d="M6 8.5v7M18 11.5c0 4-6 3-11 5"/></svg><span id="cwdGitTxt"></span></p>
+    <label class="nsPrompt">Premier message <textarea name="prompt" rows="3" spellcheck="false" placeholder="Que doit faire Claude ? (facultatif)"></textarea></label>
     <div class="row">
       <label>Nom <input name="name" placeholder="(nom du dossier)" autocomplete="off"></label>
       <label>Groupe <select name="group"></select></label>
     </div>
+    <details id="nsOpts" class="nsOpts">
+      <summary><span>Options</span> <span id="nsOptsSum" class="nsOptsSum"></span></summary>
     <div class="row">
       <div class="fieldCol"><span class="flabel">Modèle</span>
         <div id="modelSeg" class="seg" role="radiogroup" aria-label="Modèle Claude">
@@ -316,9 +322,6 @@
       <label>7 jours <select name="qSeven"><option value="">aucun</option><option value="50">50 %</option><option value="60">60 %</option><option value="70">70 %</option><option value="80">80 %</option><option value="85">85 %</option><option value="90">90 %</option><option value="95">95 %</option><option value="99">99 %</option></select></label>
       <label class="check"><input type="checkbox" name="qResume"> <span>reprise automatique</span></label>
     </div>
-    <label class="nsPrompt">Premier message <span class="hint">(envoyé dès que la session est prête)</span> <textarea name="prompt" rows="3" spellcheck="false" placeholder="Que doit faire Claude ?"></textarea></label>
-    <details>
-      <summary>Options avancées</summary>
       <label>Arguments supplémentaires <input name="extra" placeholder="--add-dir ..." spellcheck="false"></label>
     </details>
     <menu>

@@ -80,7 +80,7 @@ body.mobile .dbTable { min-width: 0; font-size: 12px; } body.mobile .dbTable :is
 body.mobile .atTop { flex-wrap: wrap; row-gap: 8px; } body.mobile .atTop .spacer { display: none; }
 /* nouvelle session : « Lancer » toujours à portée */
 body.mobile #dlgNew .seg { flex-wrap: wrap; } body.mobile #dlgNew .seg button { flex: 1 1 40%; }
-body.mobile #dlgNew .tplCards { grid-template-columns: repeat(2, minmax(0, 1fr)); } body.mobile .tplCard { min-width: 0; }
+body.mobile #dlgNew .tplCard { min-height: 44px; align-items: center; }
 body.mobile #formNew > menu { position: sticky; bottom: -16px; margin: 14px -16px -16px; padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); background: var(--panel); border-top: 1px solid var(--line); }
 /* coffre et plafond de quota */
 body.mobile .vaultList li { flex-wrap: wrap; } body.mobile .vaultList li > div:not(.acts) { flex: 1 1 70%; } body.mobile .vaultList .acts { flex: 1 1 100%; justify-content: flex-start; }
