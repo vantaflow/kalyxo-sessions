@@ -1,4 +1,10 @@
 {
+  "3.149.0": [
+    "A session on your server can open one on your computer, with a code from your phone every time.",
+    "“New session”, simpler: you first choose “A session” or “A chantier”.",
+    "Kalyxo on a server, “My files”: 20 files per page, with page numbers at the bottom.",
+    "Email code to open a session: the email shows the message, and tells you when it is too long to be shown in full."
+  ],
   "3.148.1": [
     "A session can open another one on another of your computers. The question shows where you are, and the other computer can refuse.",
     "When a session opens another one, you can choose its type, for example a pull request review.",
