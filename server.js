@@ -674,7 +674,7 @@ function publicView(s) {
     statusSince: s.statusSince, alive: !!s.pty, bgShells: s.pty && s.bgShells || undefined, order: s.order, ...extra(s),
     // copie d'une session ouverte ou partagée sur une autre machine (lib/sync.js) : affichée comme telle ici
     liveOn: !s.pty && s.liveOn && ctx.machineFresh?.(s.liveOn) ? s.liveOn : undefined, sharedOn: s.sharedOn || undefined, awayOn: !s.onServer && s.awayOn || undefined,
-    chantier: ctx.chantierOf?.(s), // chantier où elle travaille : onglet « Affichage » (lib/chantiers.js)
+    chantier: ctx.chantierView?.(s), // chantier où elle travaille : onglet « Affichage » (lib/chantiers.js)
     typeInfo: s.type ? ctx.typeInfo?.(s) || null : undefined, // type de session d'une extension (lib/extensions.js)
     // verrouillée : ni message (peut citer une commande), ni texte des prompts en attente
     ...(s.lock ? { locked: true, lockHint: s.lock.hint || '', lockGroup: s.lock.group || undefined, message: '', queue: s.queue ? s.queue.map(q => ({ id: q.id, text: '' })) : undefined } : {}),

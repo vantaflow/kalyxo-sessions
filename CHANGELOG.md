@@ -12,6 +12,7 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; ve
 
 ### Corrigé
 - Mode chat : quand Claude demande ton accord, la carte dit ce qu'il veut faire, avec le nom de l'action et son détail. Avant, elle montrait seulement « Do you want to proceed? ».
+- Session d'un chantier : le bouton « Affichage » est là dès le lancement, au lieu d'attendre le premier document de Claude.
 - Aperçu d'une image : une capture large s'affiche en entier. Elle était coupée des deux côtés.
 - Mode chat en écran partagé : une ligne du terminal ne dépasse plus au-dessus de la conversation, et chaque panneau a la sienne.
 - L'explication du réglage « Mon serveur peut ouvrir une session ici » ne s'affichait pas.

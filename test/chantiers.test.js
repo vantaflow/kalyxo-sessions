@@ -72,3 +72,19 @@ test('chantier suivi dans des copies de travail (worktrees) effacées depuis : t
     fs.writeFileSync(FILE, JSON.stringify({ s: [{ root: path.join(base, 'zappingx'), slug: 'tv' }, { root: path.join(base, 'inconnu-s1'), slug: 'tv' }] })); k = boot(); assert.deepEqual(await k.one(), []);
   } finally { if (old === undefined) delete process.env.CSM_CHANTIERS_HOME; else process.env.CSM_CHANTIERS_HOME = old; fs.rmSync(base, { recursive: true, force: true }); }
 });
+
+test('chantier demandé : suivi dès le lancement, avant le premier document ; journal écrit par une commande retrouvé à la fin du tour', async () => {
+  const fs = require('node:fs'), path = require('node:path'), os = require('node:os'), base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'csm-depart-'))), DATA = path.join(base, 'donnees'), old = process.env.CSM_CHANTIERS_HOME;
+  try {
+    process.env.CSM_CHANTIERS_HOME = path.join(base, 'dehors'); fs.mkdirSync(DATA); fs.mkdirSync(path.join(base, 'tp', '.git'), { recursive: true });
+    const s = { id: 's', name: 'TP', cwd: path.join(base, 'tp'), createdAt: Date.now() - 60e3 }, c = { ...s, id: 'c', hookOnly: true }, sent = [], on = {};
+    const ctx = { DATA, sessions: new Map([['s', s], ['c', c]]), publicView: x => ({ id: x.id }), broadcast: m => sent.push(m.t), on: (e, f) => { (on[e] ||= []).push(f); }, json: () => { }, readBody: async () => ({}), route: () => { } };
+    require('../lib/chantiers')(ctx); const fire = (e, ...a) => Promise.all(on[e].map(f => f(...a)));
+    await fire('working', s, { prompt: 'parle-moi du /chantier' }); assert.equal(ctx.chantierView(s), undefined, 'seulement la commande elle-même');
+    await fire('working', c, { prompt: '/chantier x' }); assert.equal(ctx.chantierView(c), undefined, 'jamais pour un contact');
+    await fire('working', s, { prompt: '/chantier niveau 2 remplacer la box' }); assert.equal(ctx.chantierView(s), 'en préparation'); assert.equal(ctx.chantierOf(s), undefined); assert.deepEqual(sent, ['session']);
+    await fire('idle', s); assert.equal(ctx.chantierView(s), 'en préparation', 'rien d’écrit : on attend');
+    const d = path.join(s.cwd, 'docs', 'chantiers', 'box'); fs.mkdirSync(d, { recursive: true }); fs.writeFileSync(path.join(d, 'journal.md'), '# Box — journal\n\nformat: 2\n\n| date | étape | état | fait | preuve |\n|---|---|---|---|---|\n| 2026-12-28 | cadrer | fait | x | y |\n');
+    await fire('idle', s); assert.equal(ctx.chantierView(s), 'box');
+  } finally { if (old === undefined) delete process.env.CSM_CHANTIERS_HOME; else process.env.CSM_CHANTIERS_HOME = old; fs.rmSync(base, { recursive: true, force: true }); }
+});
