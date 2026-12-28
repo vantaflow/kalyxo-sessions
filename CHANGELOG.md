@@ -11,6 +11,9 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; ve
 - « Nouvelle session » : la liste des modèles montre, sous chaque nom, à quoi il sert.
 - Écran Chantiers : les cartes d'une même ligne ont la même taille, et leurs boutons aussi.
 
+### Corrigé
+- « Où en est-on » et le panneau Modifications : un dépôt renommé sur GitHub s'affiche de nouveau, au lieu de « Moved Permanently ».
+
 ## [3.149.0] — 2026-12-28
 ### Ajouté
 - Une session de ton serveur peut en ouvrir une sur ton ordinateur, avec un code de ton téléphone à chaque fois. Ton ordinateur vérifie ce code lui-même : un serveur piraté ne peut rien ouvrir seul. Un mail te montre l'ordinateur, le dossier et le message en entier, avec un mot à donner aussi : il lie ton accord à cette demande-là. Éteint au départ : à allumer sur l'ordinateur, Réglages › Sessions › Avancé, en lisant un QR code avec ton téléphone.
