@@ -115,3 +115,17 @@ test('dépôt : aucun lien symbolique ni node_modules envoyé par erreur', t => 
   assert.equal(hit, '', 'nom du compte de cet ordinateur');
   assert.deepEqual(list.split('\n').filter(l => l.startsWith('120000') || /(^|[\t/])node_modules(\/|$)/.test(l)), []);
 });
+
+test('site : aucun lien interne cassé, images comprises (Google les comptait en 404)', () => {
+  const root = path.join(__dirname, '..', 'docs'), pages = fs.readdirSync(root, { recursive: true }).map(String).filter(f => f.endsWith('.html'));
+  assert.ok(pages.length > 40);
+  const broken = [];
+  for (const p of pages) for (const [, raw] of fs.readFileSync(path.join(root, p), 'utf8').matchAll(/<(?:a|img|link|script)\b[^>]*?\s(?:href|src)="([^"]+)"/g)) {
+    const u = raw.split(/[?#]/)[0];
+    if (!u || /^(?:[a-z]+:|\/)/i.test(u)) continue;
+    const f = path.join(root, path.dirname(p), decodeURI(u));
+    if (![f, f + '.html'].some(x => fs.existsSync(x)) && u !== 'roadmap') broken.push(`${p} → ${raw}`); // roadmap : servie à part
+  }
+  assert.deepEqual(broken, []);
+  assert.doesNotMatch(fs.readFileSync(path.join(root, 'guide.html'), 'utf8'), /&lt;img|<p>!<a/, 'image affichée en texte');
+});
