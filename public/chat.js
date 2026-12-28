@@ -86,7 +86,10 @@
     if (c.late) return;
     const results = new Map(c.items.filter(x => x.k === 'result').map(x => [x.id, x])), out = [];
     let group = [];
-    const flush = () => { if (group.length) out.push(tools(group, results)); group = []; };
+    function flush() {
+      if (group.length) out.push(tools(group, results));
+      group = [];
+    }
     for (const x of c.items) {
       if (x.k === 'tool') group.push(x);
       else if (x.k !== 'result') { flush(); out.push(bubbleOf(x)); }
@@ -149,7 +152,10 @@
   }
   async function join(c, files) {
     for (const f of files) {
-      try { const p = await uploadFile(f), v = c.ta.value; c.ta.value = `${v}${v && !v.endsWith(' ') && !v.endsWith('\n') ? ' ' : ''}${/\s/.test(p) ? `"${p}"` : p} `; } catch (e) { toast(t(e.message), true); }
+      try { // l'un après l'autre : dans l'ordre choisi
+        const p = await uploadFile(f), v = c.ta.value, gap = v && !/\s$/.test(v) ? ' ' : '';
+        c.ta.value = v + gap + (/\s/.test(p) ? '"' + p + '"' : p) + ' ';
+      } catch (e) { toast(t(e.message), true); }
     }
     drafts.set(c.id, c.ta.value); grow(c.ta); c.ta.focus();
   }
@@ -182,7 +188,7 @@
     if (c.state === key) return;
     c.state = key;
     const end = atEnd(c), kids = [];
-    if (s.status === 'attention') { const card = F.askCard?.(s.id); if (card) kids.push(card); kids.push(button(t('Répondre dans le terminal'), 'ghost', () => toggle(s.id, false))); }
+    if (s.status === 'attention') { kids.push(...[F.askCard?.(s.id)].filter(Boolean), button(t('Répondre dans le terminal'), 'ghost', () => toggle(s.id, false))); }
     else if (s.status === 'working') kids.push(el('span', 'cWork', t('Claude travaille…')), button(t('Arrêter'), 'ghost', () => send({ t: 'input', id: s.id, d: '\x1b' })));
     else if (s.sleeping) kids.push(el('span', '', t('En veille : ton message la réveille.')));
     else if (!s.alive) kids.push(el('span', '', t('Session arrêtée.')));
@@ -212,9 +218,13 @@
   F.toggleChat = () => { if (usable(sessions.get(active))) toggle(active); };
   btn.onclick = F.toggleChat;
   window.addEventListener('csm:active', () => { bar(); if (active) show(active); });
-  window.addEventListener('csm:session', e => { const id = e.detail?.s?.id; if (id === active) bar(); if (chats.has(id) || (id === active && isOn(id))) show(id); });
+  window.addEventListener('csm:session', e => {
+    const id = e.detail?.s?.id;
+    if (id === active) bar();
+    if (chats.has(id) || (id === active && isOn(id))) show(id);
+  });
   const visible = c => !document.hidden && c.box.offsetParent !== null;
   setInterval(() => { for (const c of chats.values()) if (visible(c)) tick(c); }, 500);
   setInterval(() => { for (const c of chats.values()) if (visible(c) && sessions.get(c.id)?.status === 'working') void refresh(c.id); }, 1500);
-  setInterval(() => { for (const c of [...chats.values()]) { if (!sessions.has(c.id)) { chats.delete(c.id); drafts.delete(c.id); } else if (visible(c)) show(c.id); } }, 6000);
+  setInterval(() => { for (const c of chats.values()) { if (!sessions.has(c.id)) { chats.delete(c.id); drafts.delete(c.id); } else if (visible(c)) show(c.id); } }, 6000);
 })();
