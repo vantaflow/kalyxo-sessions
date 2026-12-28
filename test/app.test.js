@@ -1198,7 +1198,7 @@ test('extensions : modèle dans Nouvelle session, affichage dédié rempli par C
   await win.click('#tplPick'); await win.waitForSelector('#tplCards .tplCard:has-text("Revue e2e")'); await win.keyboard.press('Escape');
   assert.deepEqual([await win.isVisible('#tplPanel'), await win.evaluate(() => document.querySelector('#dlgNew').open)], [false, true]);
   await win.click('#tplPick'); await win.keyboard.type('revue e'); await win.keyboard.press('Enter'); // premier résultat
-  assert.equal(await win.isVisible('#tplPanel'), false, 'refermée après le choix'); assert.equal(await win.textContent('#tplPick .tn'), 'Revue e2e');
+  assert.equal(await win.isVisible('#tplPanel'), false, 'refermée après le choix'); assert.equal(await win.evaluate(() => document.querySelector('#dlgNew').open), true, 'fenêtre toujours ouverte'); assert.equal(await win.textContent('#tplPick .tn'), 'Revue e2e');
   assert.equal(await win.evaluate(() => document.querySelector('#formNew [name=template]').value), 'ext-e2e/rev');
   assert.equal(await win.evaluate(() => document.querySelector('#tplCards .tplCard.on .tn').textContent), 'Revue e2e');
   // champ du modèle : affiché avec son libellé, sa valeur remplace {input} dans le premier message

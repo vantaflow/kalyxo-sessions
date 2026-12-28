@@ -71,11 +71,11 @@
   }
   pick.onclick = () => openPanel(panel.hidden);
   search.oninput = renderCards;
-  // Entrée : premier résultat ; flèches : dans la liste ; Échap : ferme la liste, pas la fenêtre
+  // Entrée : premier résultat, ou celui où l'on est ; flèches : dans la liste ; Échap : ferme la liste, pas la fenêtre
   panel.onkeydown = e => {
     const list = [...box.querySelectorAll('.tplCard')], at = list.indexOf(document.activeElement);
     if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); openPanel(false); pick.focus(); }
-    else if (e.key === 'Enter' && e.target === search) { e.preventDefault(); if (search.value.trim()) list[0]?.click(); }
+    else if (e.key === 'Enter') { e.preventDefault(); (e.target === search ? search.value.trim() && list[0] : list[at])?.click?.(); }
     else if (e.key === 'ArrowDown') { e.preventDefault(); list[Math.min(at + 1, list.length - 1)]?.focus(); }
     else if (e.key === 'ArrowUp') { e.preventDefault(); if (at > 0) list[at - 1].focus(); else search.focus(); }
   };
