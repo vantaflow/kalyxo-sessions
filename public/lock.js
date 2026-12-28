@@ -71,7 +71,7 @@
   window.addEventListener('csm:session', e => { const { prev, s } = e.detail; if (s.locked && !prev?.locked && !tickets.has(s.id)) purge(s.id); else if (!s.locked && prev?.locked) { tickets.delete(s.id); overlays(); } });
   // Connexion refaite (veille de l'ordinateur, mise à jour, coupure) : le serveur a oublié les déverrouillages de l'ancienne, liés à elle. Gardés
   // ici, ils laissaient la session vide, sans demander le mot de passe
-  window.addEventListener('csm:online', () => { for (const id of [...tickets.keys()]) purge(id); });
+  window.addEventListener('csm:online', () => { for (const id of tickets.keys()) purge(id); });
   F.lockNow = id => { if (sessions.get(id)?.locked) { send({ t: 'lock', id }); purge(id); } };
   const lockAll = () => { for (const id of [...tickets.keys()]) F.lockNow(id); window.csmMaster?.lockNow(); };
 
