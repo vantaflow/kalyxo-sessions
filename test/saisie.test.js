@@ -22,3 +22,7 @@ test('retour : remis à une session prête, attendu si elle redémarre, jamais d
   assert.equal(JSON.stringify(put(s('attention'))), '[["1",false],0]', 'un chiffre y vaudrait réponse'); assert.equal(JSON.stringify(put(undefined)), '[["1",false],0]', 'session fermée');
   assert.equal(JSON.stringify(put(s('starting'))), '[[],1]', 'attendue'); assert.equal(JSON.stringify(put(s('starting'), { last: true })), '[["1",false],0]'); assert.equal(JSON.stringify(put(s('idle'), { now: 400000, last: true })), '[["1",false],0]', 'trop vieux');
 });
+test('session à mot de passe : rien de gardé, rien d’affiché, rien de remis, même verrouillée pendant la coupure', () => {
+  for (const s of [{ lock: true }, { locked: true }]) { const m = new Map([['a', { text: 'avant', at: 1 }]]); heldType(m, 'a', 'suite', 1000, s); assert.equal(m.size, 0); }
+  const m = new Map(); heldType(m, 'a', 'texte', 1000, {}); assert.equal(heldBack(m, () => ({ name: 'S', status: 'idle', alive: true, lock: true }), 2000).length, 0); assert.equal(m.size, 0);
+});

@@ -529,12 +529,15 @@ function bigPaste(id, txt) {
 // ------------------------------------------------------------------ WebSocket
 function send(m) {
   if (ws?.readyState === 1) { ws.send(JSON.stringify(m)); return; }
-  if (m.t === 'input') heldType(held, m.id, m.d, Date.now());
+  if (m.t === 'input') heldType(held, m.id, m.d, Date.now(), sessions.get(m.id));
 }
 // texte tapé pendant une coupure : gardé, puis remis dans la session au retour, sans l'envoyer (l'utilisateur relit et valide). Jamais une
 // touche de commande ni « Entrée » : la session a pu changer entre-temps, une question a pu apparaître
 const held = new Map(), HELD_MAX = 10000, HELD_MS = 5 * 60e3; // session → { text, at }
-function heldType(map, id, d, now) {
+// session à mot de passe : rien n'est gardé, le texte ne doit ni s'afficher ni partir avant qu'elle soit déverrouillée de nouveau
+const secret = s => !!(s?.lock || s?.locked);
+function heldType(map, id, d, now, session) {
+  if (secret(session)) { map.delete(id); return; }
   let text = map.get(id)?.text || '';
 // touches spéciales et réponses du terminal : elles commencent par Échap (ici \uE000 ; fin possible : \uE001)
   const keys = d.replaceAll('\x1b', '\uE000').replaceAll('\x07', '\uE001')
@@ -552,7 +555,7 @@ function heldType(map, id, d, now) {
 function heldBack(map, find, now, last) {
   const out = [];
   for (const [id, h] of map) {
-    const s = find(id), text = h.text.trim(), ok = !!s?.alive && ['idle', 'working'].includes(s.status) && now - h.at < HELD_MS;
+    const s = find(id), text = secret(s) ? '' : h.text.trim(), ok = !!s?.alive && ['idle', 'working'].includes(s.status) && now - h.at < HELD_MS;
     if (text && !ok && !last && s && s.status !== 'attention') continue;
     map.delete(id);
     if (text) out.push({ id, text, name: s?.name || '', ok });
