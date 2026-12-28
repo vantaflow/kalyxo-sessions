@@ -202,10 +202,9 @@
     if (c.late) return;
     const results = new Map(c.items.filter(x => x.k === 'result').map(x => [x.id, x])), out = [];
     let group = [];
-    // pendant que Claude travaille : les deux derniers terminaux restent ouverts, le temps de voir ce qui a changé
-    const runs = c.items.filter((x, i) => x.k === 'tool' && !RECALL.test(x.name) && ['tool', 'result'].indexOf(c.items.slice(0, i).findLast(y => y.k !== 'result')?.k) < 0).map(x => x.id), live = new Set(sessions.get(c.id)?.status === 'working' ? runs.slice(-2) : []);
+    const runs = []; // terminaux de la conversation : remplis à la fin, les deux derniers en direct
     function flush() {
-      if (group.length) out.push(tools(c, group, results, live.has(group[0].id)));
+      if (group.length) { runs.push({ at: out.length, list: group }); out.push(null); }
       group = [];
     }
     const first = c.items.find(x => x.at)?.at || 0, decks = (c.decks || []).filter(d => !c.more || d.at >= first);
@@ -216,6 +215,9 @@
       else if (x.k !== 'result') { flush(); out.push(bubbleOf(x, c)); }
     }
     flush(); pin(Infinity);
+    // pendant que Claude travaille : les deux derniers restent ouverts, le temps de voir ce qui a changé
+    const live = sessions.get(c.id)?.status === 'working' ? runs.slice(-2) : [];
+    for (const r of runs) out[r.at] = tools(c, r.list, results, live.includes(r));
     const busy = sessions.get(c.id)?.status === 'working';
     for (const x of c.sent) {
       const b = bubbleOf(x, c); b.classList.add('wait'); b.querySelectorAll('.cNow').forEach(old => old.remove()); out.push(b);
