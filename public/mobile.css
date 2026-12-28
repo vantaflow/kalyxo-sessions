@@ -93,3 +93,7 @@ body.mobile #histList li { grid-template-columns: minmax(0, 1fr); } body.mobile 
 /* au doigt : cibles assez grandes */
 body.phone dialog button:not(.link, .ren), body.phone dialog select { min-height: 40px; } body.phone :is(#palList li:not(.palSec), #histList li) { min-height: 48px; }
 body.phone .ctx { max-width: 94vw; max-height: 80dvh; overflow-y: auto; } body.phone .ctx button { min-height: 44px; align-items: center; font-size: 15px; }
+
+/* mode chat : sa propre zone de saisie remplace celle du terminal */
+body.mobile.chatOn #mobileInput { display: none; } body.mobile .cForm textarea { font-size: 16px; } body.mobile .cList { padding: 12px; } body.mobile :is(.cForm, .cState) { padding-left: 10px; padding-right: 10px; } body.mobile .cMsg.me { max-width: 90%; }
+body.mobile #btnChat .lbl { display: none; }

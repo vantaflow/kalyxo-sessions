@@ -89,6 +89,7 @@
       ['group', t('Nouveau groupe'), () => newGroup()],
       ['search', t('Savoir : chercher dans tes documents et ta mémoire'), () => F.openHub?.()],
       ['bolt', t('Chantiers : démarrer ou suivre un développement'), () => F.openChantiers?.(), `${CTRL_ALT}C`],
+      ['send', t('Chat ou terminal, pour cette session'), () => F.toggleChat?.(), `${CTRL_ALT}T`],
       ['key', t('Renouveler la connexion à Claude (/login)'), () => F.renewLogin?.()],
       ['history', t('Historique des conversations'), () => openHistory(), `${CTRL_ALT}H`],
       ['search', t('Rechercher dans toutes les sessions'), () => F.openSearch(), `${MOD}+Maj+F`],

@@ -12,7 +12,7 @@ From top to bottom:
 
 - **+ New** starts a session.
 - **Search, act…** opens the palette, which finds a session or an action.
-- Three icons open the skills (ready-made know-how), the sessions board and party mode.
+- Four icons open the skills (ready-made know-how), the sessions board, the chantiers (the helmet) and party mode.
 - Four filters: **Running**, **Asleep**, **Working**, **Waiting**.
 - Your sessions, sorted by group.
 - Your Claude limits and the state of sync.
@@ -42,6 +42,15 @@ A session that is **asleep** rests to free memory. Click it: it wakes up by itse
 ## Simple or advanced settings
 
 A new installation only shows the settings everyone needs. To see the others, open **Settings**, then click **Show advanced settings** at the bottom left. The search also finds hidden settings.
+
+## Read a session like a messaging app
+
+1. Open a session, then click **Chat**, next to its name.
+2. Read your messages and Claude's answers. Its actions fit on one line: click it to see the details.
+3. Write at the bottom, then click **Send**. The paper clip attaches a file.
+4. Click **Terminal** to go back. It is the same conversation.
+
+If Claude asks for a permission, its buttons show above your message.
 
 ## See all your sessions on a board
 

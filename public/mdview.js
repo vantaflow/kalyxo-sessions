@@ -398,10 +398,31 @@
   function readParagraph(lines, i, ctx, depth) {
     const para = [lines[i]];
     let k = i + 1;
-    while (k < lines.length && !blank(lines[k]) && !startsBlock(lines[k])) para.push(lines[k++]);
+    while (k < lines.length && !blank(lines[k]) && !startsBlock(lines[k]) && !(ctx.tables && tableAt(lines, k))) para.push(lines[k++]);
     return { node: mk('p', inline(para.join('\n'), ctx, depth)), next: k };
   }
-  const BLOCKS = [readFence, readHeading, readHr, readQuote, readList, readParagraph];
+  // tableau « | a | b | », seulement si demandé (opts.tables : mode chat) ; toujours cellule par cellule, jamais d'innerHTML
+  function cellsOf(line) {
+    const out = [''], src = line.trim();
+    for (let i = src.startsWith('|') ? 1 : 0; i < src.length; i++) {
+      if (src[i] === '\\' && src[i + 1] === '|') { out[out.length - 1] += '|'; i++; }
+      else if (src[i] === '|') { if (i < src.length - 1) out.push(''); }
+      else out[out.length - 1] += src[i];
+    }
+    return out.map(c => c.trim());
+  }
+  const isRule = c => c.length > 0 && [...c].every(x => x === '-' || x === ':') && c.includes('-');
+  const tableAt = (lines, i) => !!lines[i]?.includes('|') && !!lines[i + 1]?.includes('-') && cellsOf(lines[i + 1]).every(isRule) && cellsOf(lines[i + 1]).length === cellsOf(lines[i]).length;
+  function readTable(lines, i, ctx, depth) {
+    if (!ctx.tables || !tableAt(lines, i)) return null;
+    const head = cellsOf(lines[i]), rows = [], row = (tag, cells) => mk('tr', head.map((_, n) => mk(tag, inline(cells[n] || '', ctx, depth))));
+    let k = i + 2;
+    while (k < lines.length && !blank(lines[k]) && lines[k].includes('|')) rows.push(row('td', cellsOf(lines[k++])));
+    const box = mk('div', [mk('table', [mk('thead', [row('th', head)]), mk('tbody', rows)])]);
+    box.className = 'mdTable';
+    return { node: box, next: k };
+  }
+  const BLOCKS = [readFence, readHeading, readHr, readQuote, readList, readTable, readParagraph];
   function blocks(lines, ctx, depth) {
     const out = [];
     let i = 0;
@@ -419,7 +440,7 @@
     const frag = document.createDocumentFragment();
     const src = String(text ?? '').replaceAll('\r\n', '\n').replaceAll('\r', '\n');
     if (src.length > MAX_TEXT) { frag.append(mk('p', [txt(src)])); return frag; } // trop long : texte brut
-    const ctx = { refs: opts.refs || null, onRef: opts.onRef || null, memo: new Map() };
+    const ctx = { refs: opts.refs || null, onRef: opts.onRef || null, tables: opts.tables === true, memo: new Map() };
     const lines = src.split('\n');
     frag.append(...blocks(lines, ctx, 0));
     return frag;

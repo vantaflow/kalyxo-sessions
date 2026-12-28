@@ -125,6 +125,8 @@
     return art;
   }
 
+  // carte d'une seule session, pour le mode chat (public/chat.js)
+  F.askCard = id => { const x = items().find(i => i.s.id === id && i.kind !== 'review'); return x ? card(x) : null; };
   function render(force) {
     const list = items();
     // compteur dans la barre du haut

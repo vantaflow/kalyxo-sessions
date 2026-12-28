@@ -12,7 +12,7 @@ De haut en bas :
 
 - **+ Nouvelle** lance une session.
 - **Rechercher, agir…** ouvre la palette, qui trouve une session ou une action.
-- Trois icônes ouvrent les skills (des savoir-faire prêts à l'emploi), le tableau des sessions et le party mode.
+- Quatre icônes ouvrent les skills (des savoir-faire prêts à l'emploi), le tableau des sessions, les chantiers (le casque) et le party mode.
 - Quatre filtres : **En cours**, **En veille**, **Travaillent**, **Attendent**.
 - Tes sessions, rangées par groupe.
 - Tes limites Claude et l'état de la synchro.
@@ -42,6 +42,15 @@ Une session **en veille** se repose pour libérer de la mémoire. Clique dessus 
 ## Réglages simples ou avancés
 
 Une nouvelle installation montre seulement les réglages utiles à tous. Pour voir les autres, ouvre **Réglages**, puis clique sur **Afficher les réglages avancés**, en bas à gauche. La recherche trouve aussi les réglages cachés.
+
+## Lire une session comme une messagerie
+
+1. Ouvre une session, puis clique sur **Chat**, à côté de son nom.
+2. Lis tes messages et les réponses de Claude. Ses actions tiennent sur une ligne : clique dessus pour voir le détail.
+3. Écris en bas, puis clique sur **Envoyer**. Le trombone joint un fichier.
+4. Clique sur **Terminal** pour revenir. C'est la même conversation.
+
+Si Claude demande une autorisation, ses boutons s'affichent au-dessus de ton message.
 
 ## Voir toutes tes sessions en tableau
 

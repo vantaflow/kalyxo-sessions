@@ -1,4 +1,8 @@
 {
+  "3.151.0": [
+    "Chat mode: the “Chat” button, next to the session name, shows the conversation like a messaging app, on computer, phone and server. “Terminal” goes back to the usual display.",
+    "Code not pushed yet: it also reaches your other computers, encrypted, after each of Claude's answers. It arrives separately, with “Bring back here”. Your work there is never touched."
+  ],
   "3.150.0": [
     "“Access to set up”: if the token is already in your Vault under another name, pick it. Nothing to paste again.",
     "“New session”: a chantier starts in the same window, without changing screens.",
