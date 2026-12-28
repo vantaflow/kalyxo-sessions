@@ -220,7 +220,11 @@
     for (const x of c.items) {
       if (x.at) pin(x.at);
       if (x.k === 'tool' && RECALL.test(x.name)) { flush(); out.push(recall(x)); } else if (x.k === 'tool') group.push(x);
-      else if (x.k !== 'result') { flush(); if (x.k === 'me') asked = out.length; out.push(bubbleOf(x, c)); }
+      else if (x.k !== 'result') {
+        flush();
+        if (x.k === 'me') asked = out.length;
+        out.push(bubbleOf(x, c));
+      }
     }
     flush(); pin(Infinity);
     // pendant que Claude travaille : les deux derniers restent ouverts, le temps de voir ce qui a changé
