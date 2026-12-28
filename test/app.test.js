@@ -1615,6 +1615,29 @@ test('audit : textes de l’interface traduisibles', async () => {
   assert.deepEqual(texts, ['nouvelle session', 'palette', 'historique', 'Plafond de quota']);
 });
 
+test('nouvelle session : un chantier se démarre dans la même fenêtre, dossier à choisir, idée gardée', async () => {
+  const created = [];
+  await win.route('**/api/sessions', r => { if (r.request().method() !== 'POST') return r.continue(); created.push(JSON.parse(r.request().postData())); return r.fulfill({ status: 400, contentType: 'application/json', body: '{"error":"essai"}' }); });
+  const F = s => `#formNew ${s}`;
+  try {
+    await win.evaluate(w => { LS.set('csm.lastCwd', w); openNew(); }, WORK);
+    assert.equal(await win.isVisible('#nsChWhat'), false);
+    await win.click('#nsChantier');
+    assert.equal(await win.isVisible('#dlgNew'), true, 'même fenêtre'); assert.equal(await win.isVisible('#chantierView'), false);
+    for (const s of ['#tplRow', '.nsPrompt', '.nsNames', '#nsOpts', '#btnSaveTpl']) assert.equal(await win.isVisible(F(s)), false, s);
+    assert.equal(await win.inputValue(F('[name=cwd]')), '', 'dossier de la dernière session jamais gardé');
+    await win.fill(F('[name=idea]'), 'Export PDF');
+    if (process.env.CSM_SHOT) await win.screenshot({ path: process.env.CSM_SHOT + '-nouveau-chantier.png' });
+    await win.click('#nsSession'); assert.equal(await win.inputValue(F('[name=cwd]')), WORK); assert.equal(await win.isVisible(F('.nsPrompt')), true);
+    await win.evaluate(() => { document.querySelector('#dlgNew').close(); openNew(); }); await win.click('#nsChantier');
+    assert.equal(await win.inputValue(F('[name=idea]')), 'Export PDF', 'idée gardée');
+    await win.fill(F('[name=cwd]'), WORK); await win.press(F('[name=cwd]'), 'Enter');
+    await win.waitForFunction(() => document.querySelector('#nsErr').textContent === 'essai');
+    assert.equal(await win.isVisible('#dlgNew'), true, 'erreur montrée dans la fenêtre');
+    assert.equal(created.length, 1); assert.equal(created[0].cwd, WORK); assert.match(created[0].initialPrompt, /^\/chantier Export PDF/);
+  } finally { await win.unroute('**/api/sessions'); await win.evaluate(() => { document.querySelector('#formNew [name=idea]').value = ''; document.querySelector('#dlgNew').close(); }); }
+});
+
 // 28/12 : session déverrouillée, puis connexion coupée (veille, mise à jour) : page vide, sans demander le mot de passe
 test('session verrouillée : mot de passe redemandé après une coupure de la connexion, jamais une page vide', async () => {
   const id = await win.evaluate(async w => { const s = await api('POST', '/api/sessions', { cwd: w, name: 'verrou-coupure' }); sessions.set(s.id, s); ensureTerm(s.id); select(s.id); return s.id; }, WORK);

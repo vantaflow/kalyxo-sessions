@@ -245,12 +245,25 @@
           else msg.textContent = t('Enregistré, mais toujours introuvable : vérifie le trousseau ou la variable.');
         } catch (e) { msg.textContent = e.message; } finally { save.disabled = false; }
       } });
+      // déjà dans le Coffre, sous un autre nom : le choisir suffit, rien à recoller
+      const pick = el('select', { 'aria-label': t('Secret du Coffre') }, el('option', { value: '', text: t('Choisir dans le Coffre…') }), ...(x.choices || []).map(c => el('option', { value: c.id, text: c.name })));
+      const use = el('button', { type: 'button', text: t('Utiliser'), disabled: true, onclick: async () => {
+        use.disabled = true; askSeq++;
+        try {
+          await api('POST', `/api/secrets/${x.ext}/${x.id}/use`, { secret: pick.value });
+          card.remove();
+          if (!box.children.length) dlg.close();
+          toast(t('C’est réglé : les prochaines sessions l’auront.'));
+        } catch (e) { msg.textContent = t(e.message); use.disabled = false; }
+      } });
+      pick.onchange = () => { use.disabled = !pick.value; };
       const card = el('div', { class: 'secretCard' },
         el('b', { text: `${x.name} · ${x.extName}` }),
         // nom de la variable bien visible : on sait ce que l'extension va poser
         x.env ? el('p', { class: 'secretEnv' }, el('span', { text: t('Variable d’environnement') + ' : ' }), el('code', { text: x.env })) : null,
         x.description ? el('p', { text: x.description }) : null,
         x.url ? el('p', {}, el('a', { href: x.url, target: '_blank', rel: 'noopener', text: t('Obtenir le jeton') + ' ↗' }), el('small', { class: 'hint', text: ' ' + x.url })) : null,
+        x.choices?.length ? el('div', { class: 'secretPick' }, el('b', { text: t('Déjà dans ton Coffre ?') }), el('div', { class: 'row' }, pick, use), el('small', { class: 'hint', text: t('Sinon, colle un nouveau jeton :') })) : null,
         el('div', { class: 'row' }, input, save),
         el('small', { class: 'hint', text: t('Rangé dans') + ' ' + x.where }),
         msg,

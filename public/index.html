@@ -277,6 +277,7 @@
       <select name="template" aria-label="Modèle" class="srOnly" tabindex="-1" aria-hidden="true"><option value="">— aucun —</option></select>
     </div>
     <label id="nsInputRow" class="nsInput" hidden><span id="nsInputLbl">Valeur</span> <input name="input" autocomplete="off" spellcheck="false"></label>
+    <div id="nsChWhat" class="nsCh"></div>
     <label>Dossier de travail
       <span class="pick">
         <input name="cwd" list="dirs" required autocomplete="off" spellcheck="false" placeholder="C:\chemin\du\projet">
@@ -285,8 +286,9 @@
       <datalist id="dirs"></datalist>
     </label>
     <p id="cwdGit" class="nsGit" aria-live="polite" hidden><svg class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="9" r="2.5"/><path d="M6 8.5v7M18 11.5c0 4-6 3-11 5"/></svg><span id="cwdGitTxt"></span></p>
+    <div id="nsChHow" class="nsCh"></div>
     <label class="nsPrompt">Premier message <textarea name="prompt" rows="3" spellcheck="false" placeholder="Que doit faire Claude ? (facultatif)"></textarea></label>
-    <div class="row">
+    <div class="row nsNames">
       <label>Nom <input name="name" placeholder="(nom du dossier)" autocomplete="off"></label>
       <label>Groupe <select name="group"></select></label>
     </div>
