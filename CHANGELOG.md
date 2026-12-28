@@ -3,6 +3,8 @@
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; versions [SemVer](https://semver.org/lang/fr/).
 
 ## [Non publié]
+
+## [3.150.0] — 2026-12-28
 ### Ajouté
 - « Accès à configurer » : si le jeton est déjà dans ton Coffre sous un autre nom, choisis-le. Rien à recoller.
 
@@ -14,6 +16,7 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; ve
 ### Corrigé
 - Mémoire commune : serveur de synchro changé en pleine synchronisation, plus aucune demande ne part au nouveau avant ton accord.
 - Connexion coupée pendant que tu écris à une session : ton texte est gardé, puis remis au retour. Tu le relis et tu valides, rien ne part tout seul.
+- « Où en est-on » et le panneau Modifications : un dépôt renommé sur GitHub s'affiche de nouveau, au lieu de « Moved Permanently ».
 
 ## [3.149.0] — 2026-12-28
 ### Ajouté

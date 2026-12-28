@@ -19,7 +19,9 @@ test('un sujet par proposition ou branche, à la bonne étape ; jamais celles d�
   const srv = http.createServer((q, r) => {
     seen.push(q.url); r.setHeader('content-type', 'application/json');
     const send = v => r.end(JSON.stringify(v)), sha = /commits\/([0-9a-f]{40})/.exec(q.url)?.[1];
-    if (q.url === '/repos/o/r') return send({ html_url: 'https://github.com/o/r', default_branch: 'main' });
+    if (q.url === '/repos/o/ancien') { r.statusCode = 301; r.setHeader('location', '/repositories/7'); return send({ message: 'Moved Permanently' }); }
+    if (q.url === '/repos/o/ailleurs') { r.statusCode = 301; r.setHeader('location', 'https://example.com/repositories/7'); return send({ message: 'Moved Permanently' }); }
+    if (q.url === '/repos/o/r' || q.url === '/repositories/7') return send({ full_name: 'o/r', html_url: 'https://github.com/o/r', default_branch: 'main' });
     if (q.url.startsWith('/repos/o/r/pulls?')) return send([pr(4, 'vps/pret', ready), pr(5, 'main', 'c'.repeat(40), { head: { ref: 'main', sha: 'c'.repeat(40), repo: { full_name: 'autre/r' } } }),
       pr(2, 'vps/a', 'a'.repeat(40), { state: 'closed', merged_at: now, merge_commit_sha: merged }), pr(1, 'vps/b', 'b'.repeat(40), { state: 'closed', merged_at: now, merge_commit_sha: live }), pr(3, 'vps/c', 'd'.repeat(40), { state: 'closed', merged_at: null })]);
     if (q.url.includes('/annotations')) return send([{ annotation_level: 'failure', title: 'téléphone', message: 'sleep is not defined' }]);
@@ -34,6 +36,10 @@ test('un sujet par proposition ou branche, à la bonne étape ; jamais celles d�
     assert.deepEqual(r.topics.map(x => [x.state, x.n, x.branch]), [['fix', 0, 'vps/rouge'], ['approve', 4, 'vps/pret'], ['testing', 0, 'vps/attente'], ['work', 0, 'vps/ici'], ['merged', 2, 'vps/a'], ['live', 1, 'vps/b']]);
     assert.deepEqual(r.topics[0].reasons, [{ title: 'téléphone', text: 'sleep is not defined' }]); assert.equal(r.topics[0].title, 'Sujet vps/rouge');
     assert.ok(!seen.some(u => u.includes('c'.repeat(40))), 'rien lu d’un autre compte'); assert.deepEqual([r.next.state, r.next.list.map(x => x.n), r.next.url.endsWith(merged)], ['testing', [2], true], 'prochaine version : ce qui attend, et ses tests'); assert.ok(seen.length <= 8, 'peu de lectures : ' + seen.length); assert.ok(wait);
+    // dossier resté à l'ancien nom du dépôt : même résultat, sous le nom actuel ; jamais vers un autre hôte
+    const old = await topicsOf({ git: async (...a) => git(...a), root, remote: { owner: 'o', repo: 'ancien' }, installed: live.slice(0, 12) });
+    assert.equal(old.repo, 'o/r'); assert.deepEqual(old.topics.map(x => x.branch), r.topics.map(x => x.branch));
+    await assert.rejects(topicsOf({ git: async (...a) => git(...a), root, remote: { owner: 'o', repo: 'ailleurs' }, installed: '' }), /Moved Permanently/);
     assert.equal(installedOf('/opt/kalyxo/versions/main-0123456789ab/lib'), '0123456789ab'); assert.equal(installedOf('/home/x/kalyxo/lib'), '');
   } finally { srv.close(); fs.rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); }
 });
