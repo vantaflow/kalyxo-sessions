@@ -188,7 +188,9 @@
     // téléphone : Entrée va à la ligne, le bouton envoie ; Ctrl+Alt+T revient au terminal (raccourcis de l'app coupés dans un champ)
     ta.addEventListener('keydown', e => { if (e.ctrlKey && e.altKey && e.code === 'KeyT') { e.preventDefault(); toggle(id, false); } else if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !document.body.classList.contains('phone')) { e.preventDefault(); void submit(c); } });
     ta.addEventListener('paste', e => { const f = [...(e.clipboardData?.files || [])]; if (f.length) { e.preventDefault(); void join(c, f); } });
-    chats.set(id, c); requestAnimationFrame(() => grow(ta));
+    chats.set(id, c);
+    let wide = 0; // largeur du champ : fenêtre élargie, téléphone tourné ; la hauteur, elle, est réglée par grow
+    new ResizeObserver(() => { if (ta.clientWidth !== wide) { wide = ta.clientWidth; requestAnimationFrame(() => grow(ta)); } }).observe(ta);
     return c;
   }
 
@@ -233,7 +235,6 @@
     if (id === active) bar();
     if (chats.has(id) || (id === active && isOn(id))) show(id);
   });
-  window.addEventListener('resize', () => { for (const c of chats.values()) grow(c.ta); }); // téléphone tourné, fenêtre élargie
   const visible = c => !document.hidden && c.box.offsetParent !== null;
   setInterval(() => { for (const c of chats.values()) if (visible(c)) tick(c); }, 500);
   setInterval(() => { for (const c of chats.values()) if (visible(c) && sessions.get(c.id)?.status === 'working') void refresh(c.id); }, 1500);
