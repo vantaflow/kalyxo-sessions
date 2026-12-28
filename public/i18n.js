@@ -903,7 +903,7 @@ const EN = {
   "Chantiers": "Chantiers",
   "Mes chantiers": "My chantiers", "‹ Précédents": "‹ Previous", "Suivants ›": "Next ›", "Rouvrir ces": "Reopen these", "Page précédente": "Previous page", "Page suivante": "Next page",
   "+ Nouveau chantier": "+ New chantier",
-  "Un développement à faire de A à Z ? Démarrer un chantier": "Something to build from start to finish? Start a chantier",
+  "Poser une question, corriger, analyser": "Ask a question, fix, analyse", "Un chantier": "A chantier", "Un développement complet, étape par étape": "A full development, step by step", "Sans modèle": "No template", "Derniers utilisés": "Recently used", "Autres": "Others", "Options": "Options", "Que doit faire Claude ? (facultatif)": "What should Claude do? (optional)", "mot de passe": "password", "plafond de quota": "quota limit", "arguments": "arguments",
   "Chantiers : démarrer ou suivre un développement": "Chantiers: start or follow a development",
   "Cadrer": "Scope",
   "Concevoir": "Design",
