@@ -1263,6 +1263,7 @@ small.ok { color: var(--ok); } small.warn, .ptWarn { color: var(--work); }
 .hostBar > button { font-size: 12px; padding: 3px 10px; }
 .ciBadge.off { color: var(--dim) !important; }
 .ciWhy, .prWait { flex: 1 1 100%; min-width: 0; order: 5; } .ciWhy summary { cursor: pointer; color: var(--dim); }
+.workIn li { border-left-color: var(--line) !important; } .workIn li ul { margin: 6px 0 0; } .workIn li li { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; } .workIn li li button { margin-left: auto; }
 .ciWhy ul { list-style: none; margin: 6px 0 0; padding: 0; } .ciWhy li { padding: 6px 10px; border-left: 3px solid #e06c75; margin-bottom: 6px; overflow-wrap: anywhere; } .ciWhy li span { display: block; color: var(--dim); }
 .prWait h6 { margin: 4px 0 6px; font-size: 11px; letter-spacing: .07em; text-transform: uppercase; color: var(--dim); }
 .hostBar .prWait a { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 10px; margin-bottom: 6px; } .prWait .ttl { flex: 1 1 160px; min-width: 0; overflow-wrap: anywhere; }

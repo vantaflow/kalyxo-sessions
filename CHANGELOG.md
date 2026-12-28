@@ -3,6 +3,8 @@
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; versions [SemVer](https://semver.org/lang/fr/).
 
 ## [Non publié]
+### Ajouté
+- Code pas encore envoyé à GitHub ou à Azure DevOps : il se retrouve chiffré sur tes autres ordinateurs, à la fin de chaque réponse de Claude. Il arrive à part, dans le panneau Modifications, avec « Reprendre ici ». Ton travail sur place n'est jamais touché, et la session sait qu'il existe. Les fichiers de secrets (.env, clés) ne partent pas. Réglages › Synchronisation pour l'éteindre.
 
 ## [3.150.0] — 2026-12-28
 ### Ajouté

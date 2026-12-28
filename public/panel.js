@@ -57,6 +57,7 @@
   async function loadChanges() {
     const id = active; if (!id) return;
     try { gitState = await api('GET', `/api/sessions/${id}/git`); } catch (e) { gitState = { error: e.message }; }
+    await loadWork(id);
     if (id !== active) return;
     // « pas un dépôt » : redemandé une fois 2 s plus tard (git un instant indisponible juste après l'ouverture d'une session)
     if (gitState && gitState.repo === false && !retried.has(id)) { retried.add(id); setTimeout(() => { if (active === id) loadChanges().catch(() => { }); }, 2000); }
@@ -74,6 +75,24 @@
     if (open && tab === 'changes' && !prForm) { if (gitView === 'files' || !gitState?.repo || !shownHere) renderChanges(); else renderGitHead(); }
   }
 
+  // code pas encore envoyé, arrivé d'un autre ordinateur (lib/worksync.js) : « Reprendre ici » en fait une branche, sans changer de branche
+  let work = { id: '', list: [] };
+  async function loadWork(id) {
+    let list = []; try { list = (await api('GET', `/api/sessions/${id}/work`)).list || []; } catch { /* version plus ancienne, ou session fermée */ }
+    if (id === active) work = { id, list };
+  }
+  function workHtml() {
+    if (work.id !== active || !work.list.length) return '';
+    const many = (n, one, more) => `${n} ${t(n > 1 ? more : one)}`;
+    const size = r => (r.kind === 'branche' ? many(r.n, 'commit', 'commits') : many(r.n, 'modification en cours', 'modifications en cours'));
+    const item = r => `<li><b>${esc(r.name)}</b> <small>${size(r)}</small> <button type="button" data-take="${esc(r.ref)}">${t('Reprendre ici')}</button></li>`;
+    const one = w => `<li><span>${esc(w.repo)} · ${t('depuis')} <b>${esc(w.machine)}</b></span><ul>${w.refs.map(item).join('')}</ul></li>`;
+    return `<details class="ciWhy workIn" open><summary>${t('Pas encore envoyé, sur tes autres ordinateurs')}</summary><ul>${work.list.map(one).join('')}</ul></details>`;
+  }
+  async function takeWork(ref) {
+    try { const r = await api('POST', `/api/sessions/${active}/work/take`, { ref }); branchState = null; toast(`${t('Branche créée')} : ${r.branch}`); if (gitView === 'branches') renderChanges(); } catch (e) { toast(t(e.message), true); }
+  }
+
   // en-tête : branche (clic : liste des branches), avance / retard, récupérer / tirer / pousser, onglets
   function gitHeadHtml(st) {
     const s = sessions.get(active);
@@ -89,6 +108,7 @@
       </div>
       <div class="gitTabs">${tabs.map(([k, l]) => `<button data-view="${k}" class="${gitView === k ? 'on' : ''}">${esc(l)}</button>`).join('')}</div>
       <div class="hostBar">${hostHtml()}</div>
+      ${workHtml()}
       ${s?.worktree ? `<div class="wtInfo">${t('Worktree dédié')} · ${t('base')} <b>${esc(s.worktree.base)}</b>
         <button data-act="merge">${t('Fusionner dans')} ${esc(s.worktree.base)}</button></div>` : ''}`;
   }
@@ -190,6 +210,7 @@
     for (const a of ['fetch', 'pull', 'push']) el.querySelector(`[data-act=${a}]`).onclick = () => gitSync(a);
     el.querySelectorAll('.gitTabs [data-view]').forEach(b => { b.onclick = () => setGitView(b.dataset.view); });
     el.querySelector('[data-act=merge]')?.addEventListener('click', merge);
+    el.querySelectorAll('[data-take]').forEach(b => { b.onclick = () => { b.disabled = true; takeWork(b.dataset.take).finally(() => { b.disabled = false; }); }; });
   }
   function renderGitHead() {
     const head = $('#tab-changes .gitTop'); if (!head || !gitState?.repo) return;
