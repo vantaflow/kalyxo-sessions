@@ -1638,6 +1638,19 @@ test('nouvelle session : un chantier se démarre dans la même fenêtre, dossier
   } finally { await win.unroute('**/api/sessions'); await win.evaluate(() => { document.querySelector('#formNew [name=idea]').value = ''; document.querySelector('#dlgNew').close(); }); }
 });
 
+test('piloter une autre machine : le serveur du compte est dans la liste, et rien n’apparaît sans lui', async () => {
+  let app = 'https://app.exemple.test';
+  await win.route('**/api/serverlink', r => r.fulfill({ contentType: 'application/json', body: JSON.stringify({ app, login: 'https://sync.exemple.test/serveur' }) }));
+  await win.route('**/api/remote/machines', r => r.fulfill({ contentType: 'application/json', body: '[]' }));
+  try {
+    await win.evaluate(() => window.csmFeatures.openPilot()); await win.waitForSelector('#pilotMenu:not([hidden]) .pilotAway');
+    assert.deepEqual(await win.evaluate(() => { const a = document.querySelector('.pilotAway'); return [a.href, a.target, a.textContent.startsWith('Mon serveur'), document.querySelector('#btnMachines').hidden]; }), ['https://sync.exemple.test/serveur', '_blank', true, false]);
+    await win.evaluate(() => { document.querySelector('#pilotMenu').hidden = true; }); app = '';
+    await win.evaluate(() => window.csmFeatures.openPilot());
+    assert.deepEqual(await win.evaluate(() => [document.querySelector('#pilotMenu').hidden, document.querySelector('#btnMachines').hidden]), [true, true]);
+  } finally { for (const u of ['**/api/serverlink', '**/api/remote/machines']) await win.unroute(u); await win.evaluate(() => { document.querySelector('#pilotMenu').hidden = true; }); }
+});
+
 test('réglages : mémoire page par page ; contact désactivé ou supprimé depuis sa carte', async () => {
   const card = i => ({ id: `fiche-${String(i).padStart(4, '0')}`, title: `Fiche ${i}`, state: 'Fait', next: '', project: 'p', machine: 'm', updated: 1e12 - i, obs: 1 }), sent = [];
   let paused = false;
@@ -1648,7 +1661,7 @@ test('réglages : mémoire page par page ; contact désactivé ou supprimé depu
   await win.route('**/api/salons/contacts/**', r => { sent.push(['CONTACT', '']); return r.fulfill({ contentType: 'application/json', body: '{}' }); });
   const shown = () => win.evaluate(() => [...document.querySelectorAll('#memList li')].filter(x => x.offsetParent).map(x => x.querySelector('b').textContent));
   try {
-    await win.evaluate(() => window.csmFeatures.openSettings('memory')); await win.waitForFunction(() => document.querySelectorAll('#memList li').length === 40);
+    await win.evaluate(() => { document.querySelector('#memSrc').value = 'ai'; document.querySelector('#memQ').value = ''; window.csmFeatures.openSettings('memory'); }); await win.waitForFunction(() => document.querySelectorAll('#memList li').length === 40);
     assert.deepEqual((await shown()).length, 15); assert.match(await win.textContent('#memPages span'), /^1 \/ 3 · 40/);
     await win.click('#memPages button:last-child'); assert.equal((await shown())[0], 'Fiche 15');
     await win.click('#memPages button:last-child'); assert.equal((await shown()).length, 10); assert.equal(await win.isDisabled('#memPages button:last-child'), true);

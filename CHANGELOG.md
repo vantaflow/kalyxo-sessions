@@ -11,6 +11,7 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; ve
 ### Modifié
 - « Nouvelle session » : un chantier se démarre dans la même fenêtre, sans changer d'écran.
 - « Nouvelle session » : la liste des modèles montre, sous chaque nom, à quoi il sert.
+- « Piloter une autre machine » : ton serveur est dans la liste. Depuis ton serveur, « Mes ordinateurs » ouvre ton Mac ou ton PC, avec ton code.
 - Collaborer, tes contacts : un interrupteur pour désactiver un contact sans le perdre, et un bouton pour le supprimer. Ils étaient cachés dans « ⋯ ».
 - Réglages, Mémoire : 15 fiches par page. La recherche porte toujours sur toutes les fiches.
 - Écran Chantiers : les cartes d'une même ligne ont la même taille, et leurs boutons aussi.

@@ -12,11 +12,20 @@
   const remote = !!window.csmRemote; // page affichée à distance (pilot-bar.js)
   const btn = $('#btnMachines'), menu = $('#pilotMenu');
   let list = [];
+  // ailleurs que par le relais : depuis un ordinateur, le Kalyxo en ligne du compte ; depuis ce Kalyxo en ligne, les ordinateurs, par Mon compte.
+  // Le serveur n'a donc jamais de clé pour piloter un ordinateur : c'est le navigateur qui l'ouvre, avec le code de l'utilisateur
+  const account = document.documentElement.dataset.compte;
+  let away = null;
+  async function findAway() {
+    if ('serveur' in document.documentElement.dataset) { away = account ? { url: `${account}#machines`, name: 'Mes ordinateurs', sub: 'dans Mon compte' } : null; return; }
+    try { const l = await api('GET', '/api/serverlink'); away = l.app ? { url: l.login, name: 'Mon serveur', sub: 'dans le navigateur' } : null; } catch { away = null; }
+  }
 
   async function refreshMachines() {
     if (remote || !btn) return;
     try { list = (await api('GET', '/api/remote/machines')).filter(m => m.remote); } catch { list = []; }
-    btn.hidden = !list.length;
+    await findAway();
+    btn.hidden = !list.length && !away;
   }
   async function pilot(dev) {
     menu.hidden = true;
@@ -24,8 +33,14 @@
   }
   F.openPilot = async () => {
     await refreshMachines();
-    if (!list.length) return toast(t('Aucune autre machine n’autorise le pilotage (Réglages › Synchronisation, sur la machine à piloter).'));
+    if (!list.length && !away) return toast(t('Aucune autre machine n’autorise le pilotage (Réglages › Synchronisation, sur la machine à piloter).'));
     menu.innerHTML = `<b>${t('Piloter une autre machine')}</b>` + list.map(m => `<button type="button" data-dev="${esc(m.dev)}">${esc(m.name)} <small>${esc(m.platform === 'win32' ? 'Windows' : m.platform === 'darwin' ? 'macOS' : m.platform || '')}</small></button>`).join('');
+    if (away) {
+      const a = document.createElement('a'), sub = document.createElement('small');
+      a.href = away.url; a.target = '_blank'; a.rel = 'noopener'; a.className = 'pilotAway'; sub.textContent = `${t(away.sub)} ↗`;
+      a.append(t(away.name), ' ', sub); a.onclick = () => { menu.hidden = true; };
+      menu.append(a);
+    }
     menu.querySelectorAll('[data-dev]').forEach(b => { b.onclick = () => pilot(b.dataset.dev); });
     menu.hidden = false;
   };
