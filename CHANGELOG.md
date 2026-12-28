@@ -5,6 +5,7 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; ve
 ## [Non publié]
 ### Modifié
 - « Nouvelle session », plus simple : un seul bouton pour choisir le modèle, avec tes derniers utilisés et une recherche. Le reste est dans « Options », avec un résumé de ce qui est réglé.
+- Kalyxo sur un serveur, « Mes fichiers » : 20 fichiers par page, avec les numéros de page en bas. La recherche porte toujours sur tous tes fichiers.
 - Écran Chantiers : toute la largeur sert. Les chantiers se rangent côte à côte, « Nouveau chantier » tient sur deux colonnes, et les boutons sont alignés, sur ordinateur comme sur téléphone. Ceux en cours passent devant, six par page.
 - « À rouvrir » : fermé au départ, un clic l'ouvre et ton choix est gardé. Trois sessions par page, sans barre de défilement ni bouton coupé.
 - Bandeau de connexion à Claude : plus de fond jaune. Il a la couleur de la barre du dessous, et seule l'icône change : orange avant la fin, rouge une fois expirée, anneau qui tourne pendant le renouvellement.
