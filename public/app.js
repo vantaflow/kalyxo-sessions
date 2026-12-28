@@ -528,7 +528,7 @@ function bigPaste(id, txt) {
 
 // ------------------------------------------------------------------ WebSocket
 function send(m) {
-  if (ws && ws.readyState === 1) { ws.send(JSON.stringify(m)); return; }
+  if (ws?.readyState === 1) { ws.send(JSON.stringify(m)); return; }
   if (m.t === 'input') heldType(held, m.id, m.d, Date.now());
 }
 // texte tapé pendant une coupure : gardé, puis remis dans la session au retour, sans l'envoyer (l'utilisateur relit et valide). Jamais une
@@ -536,7 +536,9 @@ function send(m) {
 const held = new Map(), HELD_MAX = 10000, HELD_MS = 5 * 60e3; // session → { text, at }
 function heldType(map, id, d, now) {
   let text = map.get(id)?.text || '';
-  const keys = d.replaceAll(/\x1b\[20[01]~/g, '').replaceAll(/\x1b(?:\[[0-9;<?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)?|O.|.)?/gs, '');
+// touches spéciales et réponses du terminal : elles commencent par Échap (ici \uE000 ; fin possible : \uE001)
+  const keys = d.replaceAll('\x1b', '\uE000').replaceAll('\x07', '\uE001')
+    .replaceAll(/\uE000\[[0-9;<?]*[ -/]*[@-~]/g, '').replaceAll(/\uE000\][^\uE000\uE001]*(?:\uE001|\uE000\\)?/g, '').replaceAll(/\uE000(?:O.|[^\uE000])?/gs, '').replaceAll('\uE001', '');
   for (const c of keys) {
     if (c === '\x7f' || c === '\b') text = [...text].slice(0, -1).join('');
     else if (c === '\x15' || c === '\x03') text = '';

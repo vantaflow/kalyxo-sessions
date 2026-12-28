@@ -4,11 +4,11 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const src = fs.readFileSync(path.join(__dirname, '..', 'public', 'app.js'), 'utf8').replaceAll('\r\n', '\n'), from = src.indexOf('const held = new Map()'), to = src.indexOf('function giveHeld');
-assert.ok(from > 0 && to > from);
 const { heldType, heldBack } = vm.runInNewContext(`${src.slice(from, to)}; ({ heldType, heldBack })`);
 const typed = (...keys) => { const m = new Map(); for (const k of keys) heldType(m, 'a', k, 1000); return m.get('a')?.text; };
 
 test('frappe : texte seul ; effacements suivis ; flèches, souris, collage et réponses du terminal retirés', () => {
+  assert.ok(from > 0 && to > from, 'code trouvé dans app.js');
   assert.equal(typed('b', 'o', 'n', 'x', '\x7f', 'j', 'é', '🙂', '\x7f', 'r'), 'bonjér');
   assert.equal(typed('ab', '\x1b[D', '\x1b[<0;12;3M', '\x1b[?1;2c', '\x1bOA', '\x1b[I', '\x1b]11;rgb:00/00/00\x07', '\x1b', 'c'), 'abc');
   assert.equal(typed('\x1b[200~ligne 1\nligne 2\x1b[201~'), 'ligne 1\nligne 2'); assert.equal(typed('salut\r', 'toi\r'), 'salut\ntoi\n');
