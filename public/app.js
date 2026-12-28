@@ -1992,6 +1992,7 @@ function globalShortcut(e) {
   const idx = list.findIndex(s => s.id === active);
   if (k === 'n') { openNew(); return true; }
   if (k === 'j') { window.csmFeatures.toggleBoard?.(); return true; } // tableau des sessions (public/board.js)
+  if (k === 'c') { window.csmFeatures.toggleChantiers?.(); return true; } // écran Chantiers (public/chantiers.js)
   if (k === 'h') { openHistory().catch(() => { }); return true; }
   if (k === 'r') { startRename(); return true; }
   // débat affiché dans la zone principale : pas d'action sur la session cachée derrière (Fermer, panneaux)

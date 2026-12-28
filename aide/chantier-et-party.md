@@ -8,7 +8,7 @@ Deux outils pour les gros sujets. La méthode **Chantier** mène un développeme
 
 ## Lancer un chantier
 
-1. Clique sur **+ Nouvelle**, puis sur **Démarrer un chantier**.
+1. Clique sur **+ Nouvelle**, puis sur **Un chantier**.
 2. Écris ton idée, ou ajoute tes documents.
 3. Choisis le dossier du projet, puis clique sur **Démarrer**.
 
@@ -18,7 +18,7 @@ Claude suit huit étapes : cadrer, concevoir, découper, réaliser, auditer, cor
 
 Une action qui efface quelque chose ou sort du projet demande quand même ton accord.
 
-Pour suivre l'avancement, ouvre la palette (Ctrl+K, ⌘+K sur Mac) et tape « chantiers ». L'écran montre les projets de tes sessions.
+Pour suivre l'avancement, clique sur l'icône de casque en haut de la liste, ou appuie sur Ctrl+Alt+C (⌃⌥C sur Mac). L'écran montre les projets de tes sessions.
 
 - **Reprendre un chantier arrêté** : clique sur **Reprendre**, ou tape `/chantier` dans sa session.
 - **Changer une décision** : ouvre **Choix pris pour toi**, puis clique sur **Changer**.

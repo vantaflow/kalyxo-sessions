@@ -63,8 +63,8 @@ La session tourne quand même chez toi. Une demande qui sort du projet s'affiche
 ## Arrêter
 
 - Une session : ✕ à côté de son nom, sur la fiche.
-- Un moment : **⋯ › Mettre en pause**.
-- Pour de bon : **⋯ › Retirer ce contact**.
+- Un moment : l’interrupteur, en haut à droite de sa carte.
+- Pour de bon : **Supprimer**.
 
 ## Si ça ne marche pas
 

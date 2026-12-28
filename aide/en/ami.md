@@ -63,8 +63,8 @@ The session still runs on your computer. A request that leaves the project is sh
 ## Stop
 
 - One session: ✕ next to its name, on the card.
-- For a while: **⋯ › Pause**.
-- For good: **⋯ › Remove this contact**.
+- For a while: the switch, at the top right of their card.
+- For good: **Delete**.
 
 ## If it does not work
 

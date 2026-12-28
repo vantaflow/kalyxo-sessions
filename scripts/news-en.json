@@ -1,4 +1,10 @@
 {
+  "3.150.0": [
+    "“Access to set up”: if the token is already in your Vault under another name, pick it. Nothing to paste again.",
+    "“New session”: a chantier starts in the same window, without changing screens.",
+    "“New session”: the list of templates shows, under each name, what it is for.",
+    "“Control another machine”: your server is in the list. From your server, “My computers” opens your Mac or your PC, with your code."
+  ],
   "3.149.0": [
     "A session on your server can open one on your computer, with a code from your phone every time.",
     "“New session”, simpler: you first choose “A session” or “A chantier”.",

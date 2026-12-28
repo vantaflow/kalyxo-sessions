@@ -26,6 +26,13 @@ Your office computer is working, and you are somewhere else? You can follow its 
 2. Choose the computer. Its Kalyxo window appears.
 3. To finish, click **Back to this machine**.
 
+## Between your server and your computers
+
+- **From a computer:** the same icon, then **My server**. It opens in the browser.
+- **From your server:** the same icon, then **My computers**. In My account, click **Ouvrir** (Open) next to the right computer. If that button is missing, choose **Créer l'accès web…** (Create web access).
+
+The computer must be on, with remote control allowed. Your server never receives the key to your computers.
+
 ## From a browser or a phone
 
 1. On the computer you want to control, type a **Web access password** (at least 12 characters).

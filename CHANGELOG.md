@@ -3,18 +3,26 @@
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; versions [SemVer](https://semver.org/lang/fr/).
 
 ## [Non publié]
+
+## [3.150.0] — 2026-12-28
 ### Ajouté
 - « Accès à configurer » : si le jeton est déjà dans ton Coffre sous un autre nom, choisis-le. Rien à recoller.
 
 ### Modifié
 - « Nouvelle session » : un chantier se démarre dans la même fenêtre, sans changer d'écran.
 - « Nouvelle session » : la liste des modèles montre, sous chaque nom, à quoi il sert.
+- « Piloter une autre machine » : ton serveur est dans la liste. Depuis ton serveur, « Mes ordinateurs » ouvre ton Mac ou ton PC, avec ton code.
+- Chantiers : une icône de casque en haut de la liste, et le raccourci Ctrl+Alt+C (⌃⌥C sur Mac), sur ordinateur comme sur ton serveur.
+- Collaborer, tes contacts : un interrupteur pour désactiver un contact sans le perdre, et un bouton pour le supprimer. Ils étaient cachés dans « ⋯ ».
+- Réglages, Mémoire : 15 fiches par page. La recherche porte toujours sur toutes les fiches.
 - Écran Chantiers : les cartes d'une même ligne ont la même taille, et leurs boutons aussi.
 
 ### Corrigé
 - Kalyxo sur un serveur : une proposition à approuver s'ouvre directement dans l'administration, plus dans Mon compte.
 - Mémoire commune : serveur de synchro changé en pleine synchronisation, plus aucune demande ne part au nouveau avant ton accord.
 - Connexion coupée pendant que tu écris à une session : ton texte est gardé, puis remis au retour. Tu le relis et tu valides, rien ne part tout seul.
+- Réglages, « Mémoire commune » : la case reste cochée dès que tu l'actives. Elle se décochait à l'écran, alors que c'était bien activé.
+- « Où en est-on » et le panneau Modifications : un dépôt renommé sur GitHub s'affiche de nouveau, au lieu de « Moved Permanently ».
 
 ## [3.149.0] — 2026-12-28
 ### Ajouté

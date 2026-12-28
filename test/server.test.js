@@ -2896,7 +2896,9 @@ test('mémoire centrale : consentement lié à l’hôte, nouvel hôte « à con
     await waitFor(async () => (await msView()).state === 'à confirmer', 15000, 'à confirmer');
     assert.equal((await centralOf()).active, false);
     // confirmé pour cet hôte (celui nommé par la boîte)
+    await api('POST', '/api/sync/now'); // un tour a noté « à confirmer » : c'est cet ancien état qui revenait
     await api('PUT', '/api/settings', { memoryServer: true, memoryServerHost: hostOf(one) });
+    assert.notEqual((await msView()).state, 'à confirmer', 'accord donné : la case reste cochée, sans attendre le tour de synchro');
     assert.equal((await api('GET', '/api/settings')).memoryServerHost, hostOf(one));
     await waitFor(async () => (await msView()).state === 'on' && (await centralOf()).active, 15000, 'active sur le premier hôte');
     await waitFor(() => M1.items.get('c6-fiche-0001'), 15000, 'envoyée au premier hôte');

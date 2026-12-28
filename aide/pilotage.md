@@ -26,6 +26,13 @@ La [synchro](synchro.md) doit être active. Fais ceci sur l'ordinateur à pilote
 2. Choisis l'ordinateur. Sa fenêtre Kalyxo s'affiche.
 3. Pour finir, clique sur **Revenir sur cette machine**.
 
+## Entre ton serveur et tes ordinateurs
+
+- **Depuis un ordinateur :** la même icône, puis **Mon serveur**. Il s'ouvre dans le navigateur.
+- **Depuis ton serveur :** la même icône, puis **Mes ordinateurs**. Dans Mon compte, clique sur **Ouvrir** à côté du bon ordinateur. S'il n'y a pas ce bouton, choisis **Créer l'accès web…**.
+
+L'ordinateur doit être allumé, avec le contrôle à distance autorisé. Ton serveur ne reçoit jamais la clé de tes ordinateurs.
+
 ## Depuis un navigateur ou un téléphone
 
 1. Sur l'ordinateur à piloter, tape un **Mot de passe d'accès web** (12 caractères au moins).

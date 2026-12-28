@@ -253,6 +253,8 @@
     requestAnimationFrame(() => { try { fitAll(true); } catch { /* aucun terminal */ } });
   }
   F.chantierCards = (list, id) => list.map(c => card(c, id));
+  F.toggleChantiers = () => (shown() ? hide() : show());
+  $('#btnChantiers').onclick = F.toggleChantiers;
   F.openChantiers = show; F.chantierHide = hide; F.chantierMessage = startMessage;
   $('#chNew').onclick = () => { if (mode !== 'new') startForm(); };
   $('#chList').onclick = () => {

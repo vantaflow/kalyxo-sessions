@@ -52,7 +52,7 @@
   // présence du contact lui-même, pas celle de notre connexion au serveur
   function presence(s) {
     if (s.peer.left) return t('a quitté : il ne reçoit plus rien');
-    if (s.paused) return t('en pause');
+    if (s.paused) return t('désactivé : vos sessions ne s’écrivent plus');
     if (!s.online) return t('connexion au serveur en cours…');
     if (s.peer.here) return t('en ligne');
     return s.peer.seenAt ? `${t('hors ligne, vu le')} ${when(s.peer.seenAt)}` : t('hors ligne');
@@ -142,18 +142,21 @@
       const state = presence(s);
       const theirs = (s.peer.sessions || []).map(x => `<span class="coChip">${esc(x.name)}</span>`).join('') || `<small class="hint">${t('aucune pour l\'instant')}</small>`;
       const mine = s.sessionIds.map(id => `<span class="coChip">${esc(sessName(id))}<button type="button" data-unshare="${esc(id)}" aria-label="${esc(t('Ne plus partager'))}">✕</button></span>`).join('') || `<small class="hint">${t('aucune : clic droit sur une session › Partager avec…')}</small>`;
-      return `<li class="coCard" data-id="${esc(s.id)}">
+      return `<li class="coCard${s.paused ? ' off' : ''}" data-id="${esc(s.id)}">
         <div class="coTop"><span class="svDot ${s.online && s.peer.here && !s.paused && !s.peer.left ? 'idle' : 'off'}"></span><b>${esc(s.peer.name)}</b>
           ${s.peer.verified ? `<span class="coBadge ok">${t('vérifié')}</span>` : `<button type="button" class="coBadge" data-a="verify" title="${esc(t('Après avoir comparé vos empreintes de vive voix'))}">${t('non vérifié')}</button>`}
           <small>${state}</small><span class="grow"></span>
-          <button type="button" data-a="send" ${s.peer.left ? 'disabled' : ''} title="${esc(t('Envoyer un fichier (100 Mo au plus) ; tu peux aussi le glisser sur cette fiche'))}">📎 ${t('Envoyer un fichier…')}</button>
-          <button type="button" data-a="view">${t('Échanges')}</button>
-          <button type="button" data-a="more" aria-label="${esc(t('Plus'))}">⋯</button></div>
+          <input type="checkbox" class="coOn" data-a="on" ${s.paused ? '' : 'checked'} aria-label="${esc(`${t('Contact activé')} : ${s.peer.name}`)}" title="${esc(t(s.paused ? 'Réactiver ce contact' : 'Désactiver ce contact, sans le supprimer'))}"></div>
         ${s.alert ? `<small class="warn">⚠ ${esc(s.alert)} <button type="button" data-a="ack">${t('OK')}</button></small>` : ''}
         ${s.blocked ? `<small class="warn">⚠ ${esc(t(s.blocked))}</small>` : ''}
         ${s.pending ? `<small class="warn">${s.pending} ${t('message(s) reçu(s) en attente : session verrouillée, occupée ou arrêtée. Ils lui seront remis dès que possible.')}</small>` : ''}
         <div class="coRow"><small>${t('Tu partages')}</small><div class="coChips">${mine}</div></div>
         <div class="coRow"><small>${t('Partagé avec toi')}</small><div class="coChips">${theirs}</div></div>
+        <div class="coActs">
+          <button type="button" data-a="send" ${s.peer.left || s.paused ? 'disabled' : ''} title="${esc(t('Envoyer un fichier (100 Mo au plus) ; tu peux aussi le glisser sur cette fiche'))}">📎 ${t('Envoyer un fichier…')}</button>
+          <button type="button" data-a="view">${t('Échanges')}</button>
+          <button type="button" data-a="remove" class="danger">${t('Supprimer')}</button>
+          <button type="button" data-a="more" aria-label="${esc(t('Plus'))}">⋯</button></div>
       </li>`;
     });
     const waiting = d.list.filter(isWaiting).map(s => `<li class="coCard wait" data-id="${esc(s.id)}"><div class="coTop"><b>${t('Code en attente')}</b>
@@ -185,18 +188,26 @@
         const r = e.target.getBoundingClientRect();
         showMenu([
           [s.reviewAll ? t('Me demander seulement le dangereux') : t('Me demander avant chaque message'), () => patch(id, { reviewAll: !s.reviewAll }).then(render)],
-          [s.paused ? t('Reprendre') : t('Mettre en pause'), () => patch(id, { paused: !s.paused }).then(render)],
-          '-',
-          [t('Retirer ce contact'), async () => {
-            if (!confirm(`${t('Retirer')} « ${s.peer.name} » ? ${t('Vos sessions ne pourront plus s’écrire.')}`)) return;
-            await api('DELETE', `/api/salons/contacts/${s.peer.fp}`).catch(() => { });
-            await api('DELETE', `/api/salons/${id}`).catch(err => alert(err.message)); render().catch(() => { });
-          }, { danger: true }],
         ], r.left, r.bottom);
       });
+      // désactivé : rien ne part ni n'arrive, le contact et l'historique restent ; supprimé : il faut échanger un nouveau code
+      act('[data-a=on]', e => { void switchContact(s, e.currentTarget.checked); });
+      act('[data-a=remove]', () => { void removeContact(s); });
     });
   }
 
+  const again = () => render().catch(() => { });
+  async function switchContact(s, on) {
+    try { await patch(s.id, { paused: !on }); toast(`${s.peer.name} : ${t(on ? 'contact activé' : 'contact désactivé')}`); } catch (e) { alert(e.message); }
+    void again();
+  }
+  async function removeContact(s) {
+    const why = t('Vos sessions ne pourront plus s’écrire. Pour recommencer, il faudra échanger un nouveau code.');
+    if (!confirm(`${t('Supprimer')} « ${s.peer.name} » ? ${why}`)) return;
+    await api('DELETE', `/api/salons/contacts/${s.peer.fp}`).catch(() => { });
+    try { await api('DELETE', `/api/salons/${s.id}`); } catch (e) { alert(e.message); }
+    void again();
+  }
   let pickFor = null;
   async function sendFiles(salon, files) {
     const s = D?.list.find(x => x.id === salon);
