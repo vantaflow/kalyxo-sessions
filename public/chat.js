@@ -41,7 +41,12 @@
   }
   const fileUrl = (id, p) => `/api/sessions/${id}/chat/image?file=${encodeURIComponent(p.split(/[\\/]/).pop())}`;
 
-  const UPLOAD = /"?([^\s"]*[\\/]csm-uploads[\\/][\w.-]+)"?/; // fichiers envoyés par Kalyxo (server.js, UPLOADS)
+  // fichiers envoyés par Kalyxo cités dans un texte (server.js, UPLOADS) : { text sans eux, files }
+  const bare = w => (w.startsWith('"') && w.endsWith('"') ? w.slice(1, -1) : w), isUpload = w => bare(w).split(/[\\/]/).at(-2) === 'csm-uploads';
+  function uploadsIn(text) {
+    const words = text.split(/(\s)/);
+    return { files: words.filter(isUpload).map(bare), text: words.filter(w => !isUpload(w)).join('').trim() };
+  }
 
   // ---------------------------------------------------------------- messages
   async function copy(b, text) {
@@ -54,8 +59,8 @@
     if (x.k === 'claude') {
       body.append(window.renderMarkdown(x.text, { tables: true }));
       for (const pre of body.querySelectorAll('pre')) { const w = el('div', 'cCode'); pre.replaceWith(w); w.append(pre, button(t('Copier'), 'cCopy', e => { void copy(e.currentTarget, pre.textContent); })); }
-    } else if (x.k === 'me' && !x.files && !x.images && UPLOAD.test(x.text)) { // fichier joint resté sous forme de chemin
-      x.files = []; body.textContent = x.text.replace(new RegExp(UPLOAD, 'g'), (all, p) => { x.files.push(joined(c, p)); return ''; }).trim();
+    } else if (x.k === 'me' && !x.files && !x.images && x.text.includes('csm-uploads')) { // fichier joint resté sous forme de chemin
+      const cited = uploadsIn(x.text); x.files = cited.files.map(p => joined(c, p)); body.textContent = cited.text;
     } else body.textContent = x.images ? x.text.replace(/\[Image #\d+\]\s?/g, '').trim() : x.text;
     const shots = (x.files || []).map(f => (f.url ? thumb(f.url, f.name) : el('span', 'cFile', '📄 ' + f.name)));
     for (let n = 0; n < (x.images || 0) && x.line !== undefined; n++) shots.push(thumb(picture(`/api/sessions/${c.id}/chat/image?conv=${encodeURIComponent(c.conv)}&line=${x.line}&n=${n}`), t('image jointe')));
@@ -137,7 +142,7 @@
     flush();
     const busy = sessions.get(c.id)?.status === 'working';
     for (const x of c.sent) {
-      const b = bubbleOf(x, c); b.classList.add('wait'); for (const old of b.querySelectorAll('.cNow')) old.remove(); out.push(b);
+      const b = bubbleOf(x, c); b.classList.add('wait'); b.querySelectorAll('.cNow').forEach(old => old.remove()); out.push(b);
       if (busy) b.querySelector('footer').prepend(el('span', 'cNow', t('En attente') + ' · '), button(t('Envoyer maintenant'), 'cNow', () => sendNow(c)));
     }
     const open = new Set([...c.list.querySelectorAll('.cTools[open]')].map(d => d.dataset.key));
@@ -263,7 +268,11 @@
     }
     c.ta.focus();
   }
-  F.chatFiles = (id, files) => { const c = chats.get(id); if (c) void join(c, files); return !!c; }; // menu « Joindre », dépôt sur la session (public/app.js)
+  F.chatFiles = (id, files) => {
+    const c = chats.get(id);
+    if (c) void join(c, files);
+    return !!c;
+  }; // menu « Joindre », dépôt sur la session (public/app.js)
   const CLIP = 'm21.4 11.1-9.2 9.2a6 6 0 0 1-8.5-8.5l9.2-9.2a4 4 0 0 1 5.7 5.7l-9.2 9.1a2 2 0 0 1-2.8-2.8l8.5-8.5';
   function clipIcon() {
     const NS = 'http://www.w3.org/2000/svg', s = document.createElementNS(NS, 'svg'), p = document.createElementNS(NS, 'path');
