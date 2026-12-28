@@ -1,80 +1,84 @@
 'use strict';
-// Refonte Atelier (3.31) : Nouvelle session (modèles en cartes, modèle Claude en boutons) et barre d'envoi
+// Refonte Atelier (3.31) : Nouvelle session (modèles dans une liste, modèle Claude en boutons, options repliées) et barre d'envoi
 // groupé de la vue partagée. Les champs d'origine restent (masqués) : mêmes valeurs, mêmes envois.
 (() => {
   const $ = s => document.querySelector(s);
   const F = window.csmFeatures;
   const f = $('#formNew');
 
-  // ---------------------------------------------------------------- modèles en cartes
-  function card(value, name, desc, badge) {
+  // ---------------------------------------------------------------- modèles : un bouton, qui ouvre la liste
+  // Fermé, il montre le modèle choisi. Ouvert : recherche, derniers utilisés, puis tous, rangés par provenance.
+  const pick = $('#tplPick'), panel = $('#tplPanel'), search = $('#tplSearch'), box = $('#tplCards');
+  const RECENT = 'csm.tplRecent', RECENT_MAX = 4;
+  const recent = () => { const l = LS.get(RECENT, []); return Array.isArray(l) ? l : []; };
+  function openPanel(on) {
+    panel.hidden = !on; pick.setAttribute('aria-expanded', String(on));
+    if (on) { search.value = ''; renderCards(); search.focus(); }
+  }
+  function card(value, name, desc) {
     const b = document.createElement('button');
     b.type = 'button'; b.className = 'tplCard'; b.setAttribute('role', 'radio'); b.dataset.v = value;
     const n = document.createElement('span'); n.className = 'tn'; n.textContent = name;
     const d = document.createElement('span'); d.className = 'td'; d.textContent = desc || '';
     b.append(n, d);
-    if (badge) { const g = document.createElement('span'); g.className = 'tb'; g.textContent = badge; b.append(g); }
-    b.onclick = () => { f.template.value = value; f.template.dispatchEvent(new Event('change')); syncCards(); };
+    b.onclick = () => { openPanel(false); pick.focus(); f.template.value = value; f.template.dispatchEvent(new Event('change')); };
     return b;
   }
   function syncCards() {
-    for (const c of $('#tplCards').children) {
+    for (const c of box.querySelectorAll('.tplCard')) {
       const on = c.dataset.v === f.template.value;
       c.classList.toggle('on', on); c.setAttribute('aria-checked', on ? 'true' : 'false');
     }
+    const cur = entries().find(e => e.v === f.template.value);
+    pick.querySelector('.tn').textContent = cur ? cur.name : t('Session vide');
+    pick.querySelector('.td').textContent = cur ? source(cur) : t('Sans modèle');
   }
-  // reconstruit les cartes à partir de la liste déroulante (options + groupes d'extensions). Beaucoup de
-  // modèles : filtres par provenance (mes modèles, chaque extension) et recherche, au lieu de faire défiler.
-  const LSk = 'csm.tplFilter';
-  let filter = (() => { try { return localStorage.getItem(LSk) || 'all'; } catch { return 'all'; } })(), query = '';
+  // modèles lus dans la liste déroulante (options + groupes d'extensions)
   function entries() {
     const out = [];
     for (const node of f.template.children) {
       if (node.tagName === 'OPTION' && node.value) {
         const x = (typeof templates !== 'undefined' ? templates : []).find(y => y.id === node.value);
-        out.push({ v: node.value, name: node.textContent, desc: x?.cwd ? x.cwd.split(/[\\/]/).filter(Boolean).pop() : '', group: 'mine' });
+        out.push({ v: node.value, name: node.textContent, desc: x?.cwd ? x.cwd.split(/[\\/]/).findLast(Boolean) : '', group: '' });
       } else if (node.tagName === 'OPTGROUP') {
-        for (const o of node.children) out.push({ v: o.value, name: o.textContent, desc: '', badge: node.label, group: node.label });
+        for (const o of node.children) out.push({ v: o.value, name: o.textContent, desc: '', group: node.label });
       }
     }
     return out;
   }
-  function chip(key, label, n) {
-    const b = document.createElement('button');
-    b.type = 'button'; b.className = 'tplChip'; b.setAttribute('role', 'tab');
-    b.setAttribute('aria-selected', filter === key ? 'true' : 'false'); b.classList.toggle('on', filter === key);
-    b.append(label); if (n != null) { const c = document.createElement('span'); c.className = 'n'; c.textContent = n; b.append(c); }
-    b.onclick = () => { filter = key; try { localStorage.setItem(LSk, key); } catch { } renderCards(); };
-    return b;
-  }
+  // provenance : tue quand elle répète le nom (une extension d'un seul modèle porte souvent le même)
+  const source = e => (e.group && e.group !== e.name ? e.group : e.desc);
+  const title = text => { const h = document.createElement('div'); h.className = 'tplGroup'; h.textContent = text; return h; };
   function renderCards() {
-    const box = $('#tplCards'); if (!box) return;
-    let bar = $('#tplFilters');
-    if (!bar) { bar = document.createElement('div'); bar.id = 'tplFilters'; bar.className = 'tplFilters'; bar.setAttribute('role', 'tablist'); box.before(bar); }
-    const all = entries();
-    const groups = [...new Set(all.map(e => e.group))];
-    if (filter !== 'all' && !groups.includes(filter)) filter = 'all';
-    // la sélection courante reste visible : on bascule sur son groupe si elle est cachée par le filtre
-    const cur = all.find(e => e.v === f.template.value);
-    if (cur && filter !== 'all' && cur.group !== filter) filter = cur.group;
-    const chips = groups.length > 1 ? [chip('all', t('Tous'), all.length), ...groups.map(g => chip(g, g === 'mine' ? t('Mes modèles') : g, all.filter(e => e.group === g).length))] : [];
-    if (all.length > 6) {
-      let s = $('#tplSearch');
-      if (!s) {
-        s = document.createElement('input'); s.id = 'tplSearch'; s.type = 'search'; s.placeholder = t('Chercher un modèle…');
-        s.setAttribute('aria-label', t('Chercher un modèle')); s.autocomplete = 'off';
-        s.oninput = () => { query = s.value.trim().toLowerCase(); renderCards(); s.focus(); };
-        s.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); box.querySelector('.tplCard:not(.blank)')?.click(); } };
-      }
-      chips.push(s);
+    const all = entries(), q = search.value.trim().toLowerCase(), rows = [];
+    const row = (e, inGroup) => card(e.v, e.name, inGroup ? e.desc : source(e));
+    if (q) {
+      const found = all.filter(e => `${e.name} ${e.desc} ${e.group}`.toLowerCase().includes(q));
+      rows.push(...found.map(e => row(e)));
+      if (!found.length) { const p = document.createElement('p'); p.className = 'hint'; p.textContent = t('Aucun modèle ne correspond.'); rows.push(p); }
+    } else {
+      rows.push(card('', t('Session vide'), t('Sans modèle')));
+      const last = all.length > 6 ? recent().map(v => all.find(e => e.v === v)).filter(Boolean).slice(0, RECENT_MAX) : [];
+      if (last.length) rows.push(title(t('Derniers utilisés')), ...last.map(e => row(e)));
+      const rest = all.filter(e => !last.includes(e)), of = g => rest.filter(e => e.group === g), names = [...new Set(rest.map(e => e.group))];
+      // « Autres » : extensions d'un seul modèle, sans un titre pour chacune
+      const big = names.filter(g => !g || of(g).length > 1), small = names.filter(g => !big.includes(g)).flatMap(of);
+      for (const g of big) rows.push(title(g || t('Mes modèles')), ...of(g).map(e => row(e, true)));
+      if (small.length) rows.push(...(big.length || last.length ? [title(t('Autres'))] : []), ...small.map(e => row(e)));
     }
-    bar.replaceChildren(...chips); bar.hidden = !chips.length;
-    const shown = all.filter(e => (filter === 'all' || e.group === filter) && (!query || `${e.name} ${e.desc} ${e.badge || ''}`.toLowerCase().includes(query)));
-    const blank = card('', t('Session vide'), t('Dossier et modèle seulement')); blank.classList.add('blank');
-    box.replaceChildren(blank, ...shown.map(e => card(e.v, e.name, e.desc, filter === 'all' ? e.badge : '')));
-    if (!shown.length && query) { const p = document.createElement('p'); p.className = 'hint'; p.textContent = t('Aucun modèle ne correspond.'); box.append(p); }
+    box.replaceChildren(...rows);
     syncCards();
   }
+  pick.onclick = () => openPanel(panel.hidden);
+  search.oninput = renderCards;
+  // Entrée : premier résultat, ou celui où l'on est ; flèches : dans la liste ; Échap : ferme la liste, pas la fenêtre
+  panel.onkeydown = e => {
+    const list = [...box.querySelectorAll('.tplCard')], at = list.indexOf(document.activeElement);
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); openPanel(false); pick.focus(); }
+    else if (e.key === 'Enter') { e.preventDefault(); (e.target === search ? search.value.trim() && list[0] : list[at])?.click?.(); }
+    else if (e.key === 'ArrowDown') { e.preventDefault(); list[Math.min(at + 1, list.length - 1)]?.focus(); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); if (at > 0) list[at - 1].focus(); else search.focus(); }
+  };
   F.renderTemplateCards = renderCards;
   new MutationObserver(renderCards).observe(f.template, { childList: true, subtree: true });
   f.template.addEventListener('change', syncCards);
@@ -92,11 +96,20 @@
   const dlg = $('#dlgNew');
   new MutationObserver(() => {
     if (!dlg.open) return;
-    query = ''; const s = $('#tplSearch'); if (s) s.value = '';
-    syncModel(); renderCards();
+    openPanel(false); $('#nsOpts').open = false;
+    syncModel(); renderCards(); syncOpts();
   }).observe(dlg, { attributes: true, attributeFilter: ['open'] });
-  f.addEventListener('input', () => { syncModel(); });
-  f.template.addEventListener('change', () => setTimeout(syncModel, 0));
+  // options repliées : le résumé dit ce qui est réglé, sans avoir à les ouvrir
+  function syncOpts() {
+    const label = s => s.selectedOptions[0]?.textContent || '', on = (name, text) => (f[name].checked ? t(text) : '');
+    const model = [...$('#modelSeg').children].find(b => b.dataset.v === f.model.value)?.textContent || f.model.value;
+    $('#nsOptsSum').textContent = [model, f.mode.value && label(f.mode), !$('#wtBox').hidden && on('worktree', 'worktree'), on('remote', 'app Claude'), on('lockpw', 'mot de passe'),
+      (f.qFive.value || f.qSeven.value) && t('plafond de quota'), f.extra.value.trim() && t('arguments')].filter(Boolean).join(' · ');
+  }
+  const soon = () => setTimeout(() => { syncModel(); syncOpts(); }, 0);
+  for (const ev of ['input', 'change', 'click']) f.addEventListener(ev, soon);
+  new MutationObserver(syncOpts).observe($('#wtBox'), { attributes: true, attributeFilter: ['hidden'] });
+  dlg.addEventListener('close', () => { const v = f.template.value; if (dlg.returnValue === 'ok' && v) LS.set(RECENT, [v, ...recent().filter(x => x !== v)].slice(0, 12)); });
 
   // ---------------------------------------------------------------- vue partagée : envoi groupé
   const bar = $('#splitBar');

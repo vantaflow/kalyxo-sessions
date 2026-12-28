@@ -1519,7 +1519,7 @@ document.addEventListener('contextmenu', e => {
 
 // Entrée dans un champ = bouton principal (sinon le navigateur valide le 1er bouton du formulaire : « Annuler »).
 document.addEventListener('keydown', e => {
-  if (e.key !== 'Enter' || e.shiftKey || e.isComposing || e.target.tagName !== 'INPUT') return;
+  if (e.key !== 'Enter' || e.shiftKey || e.isComposing || e.target.tagName !== 'INPUT' || e.target.type === 'search') return; // chercher n'est pas valider
   const form = e.target.closest('dialog form');
   const ok = form && form.querySelector('button.primary[value]');
   if (!ok) return;

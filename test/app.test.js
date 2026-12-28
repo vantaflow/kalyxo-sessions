@@ -1193,8 +1193,12 @@ test('extensions : modèle dans Nouvelle session, affichage dédié rempli par C
   // Nouvelle session depuis le modèle de l'extension
   await win.click('#btnNew');
   await win.waitForFunction(() => [...document.querySelectorAll('#formNew [name=template] optgroup option')].some(o => o.textContent === 'Revue e2e'));
-  // carte du modèle de l'extension (nouvelle fenêtre) : sélectionnée au clic
-  await win.click('#tplCards .tplCard:has-text("Revue e2e")');
+  // liste des modèles : fermée au départ, ouverte par le bouton ; Échap la ferme sans fermer la fenêtre
+  assert.equal(await win.isVisible('#tplPanel'), false); assert.equal(await win.textContent('#tplPick .tn'), 'Session vide');
+  await win.click('#tplPick'); await win.waitForSelector('#tplCards .tplCard:has-text("Revue e2e")'); await win.keyboard.press('Escape');
+  assert.deepEqual([await win.isVisible('#tplPanel'), await win.evaluate(() => document.querySelector('#dlgNew').open)], [false, true]);
+  await win.click('#tplPick'); await win.keyboard.type('revue e'); await win.keyboard.press('Enter'); // premier résultat
+  assert.equal(await win.isVisible('#tplPanel'), false, 'refermée après le choix'); assert.equal(await win.evaluate(() => document.querySelector('#dlgNew').open), true, 'fenêtre toujours ouverte'); assert.equal(await win.textContent('#tplPick .tn'), 'Revue e2e');
   assert.equal(await win.evaluate(() => document.querySelector('#formNew [name=template]').value), 'ext-e2e/rev');
   assert.equal(await win.evaluate(() => document.querySelector('#tplCards .tplCard.on .tn').textContent), 'Revue e2e');
   // champ du modèle : affiché avec son libellé, sa valeur remplace {input} dans le premier message
@@ -1345,10 +1349,11 @@ test('export / import : fichier relu, aperçu des sessions, import sans doublon'
 test('nouvelle session : plafond de quota choisi à la création, repris par un modèle', async () => {
   await win.click('#btnNew');
   await win.waitForSelector('#dlgNew[open]');
+  assert.equal(await win.isVisible('#formNew [name=qSeven]'), false, 'options repliées au départ'); await win.click('#nsOpts > summary');
   assert.equal(await win.inputValue('#formNew [name=qSeven]'), '', 'aucun plafond par défaut');
   assert.equal(await win.isDisabled('#formNew [name=qResume]'), true, 'reprise grisée sans seuil');
   await win.selectOption('#formNew [name=qSeven]', '95');
-  await win.check('#formNew [name=qResume]');
+  await win.check('#formNew [name=qResume]'); await win.waitForFunction(() => /plafond de quota/.test(document.querySelector('#nsOptsSum').textContent), null, { timeout: 5000 });
   await win.fill('#formNew [name=cwd]', WORK);
   await win.fill('#formNew [name=name]', 'avec-plafond');
   await win.click('#formNew button[value=ok]');
@@ -1608,6 +1613,22 @@ test('audit : textes de l’interface traduisibles', async () => {
   // nœuds texte entiers : la traduction au chargement les trouve
   const texts = await win.evaluate(() => [...document.querySelectorAll('#empty p span, #dlgQuotaStop h2 span:first-child')].map(n => n.textContent.trim()));
   assert.deepEqual(texts, ['nouvelle session', 'palette', 'historique', 'Plafond de quota']);
+});
+
+// 28/12 : session déverrouillée, puis connexion coupée (veille, mise à jour) : page vide, sans demander le mot de passe
+test('session verrouillée : mot de passe redemandé après une coupure de la connexion, jamais une page vide', async () => {
+  const id = await win.evaluate(async w => { const s = await api('POST', '/api/sessions', { cwd: w, name: 'verrou-coupure' }); sessions.set(s.id, s); ensureTerm(s.id); select(s.id); return s.id; }, WORK);
+  const lines = () => win.evaluate(i => { const b = terms.get(i)?.term.buffer.active; let n = 0; for (let y = 0; y < (b?.length || 0); y++) if (b.getLine(y)?.translateToString(true).trim()) n++; return n; }, id);
+  const full = () => win.waitForFunction(i => { const b = terms.get(i)?.term.buffer.active; for (let y = 0; y < (b?.length || 0); y++) if (b.getLine(y)?.translateToString(true).trim()) return true; return false; }, id, { timeout: 20000 });
+  const open = async () => { await win.fill('.lockov input', 'essai1'); await win.click('.lockov button'); await win.waitForSelector('.lockov', { state: 'detached', timeout: 15000 }); await full(); };
+  try {
+    await win.waitForFunction(i => sessions.get(i)?.status === 'idle', id, { timeout: 60000 });
+    await win.evaluate(async i => { sessions.set(i, await api('POST', `/api/sessions/${i}/lock`, { password: 'essai1' })); }, id);
+    await win.waitForSelector('.lockov', { timeout: 15000 }); await open();
+    await win.evaluate(() => ws.close());
+    await win.waitForSelector('.lockov', { timeout: 20000 }); assert.equal(await lines(), 0, 'contenu masqué');
+    await open();
+  } finally { await win.evaluate(i => api('DELETE', `/api/sessions/${i}`), id); }
 });
 
 test('nouvelle session : premier message visible, raccourci, indication du dépôt du dossier', async () => {

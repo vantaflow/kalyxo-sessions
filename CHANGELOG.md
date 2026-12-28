@@ -3,17 +3,24 @@
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; versions [SemVer](https://semver.org/lang/fr/).
 
 ## [Non publié]
+### Corrigé
+- Connexion coupée pendant que tu écris à une session : ton texte est gardé, puis remis au retour. Tu le relis et tu valides, rien ne part tout seul.
+
+## [3.149.0] — 2026-12-28
 ### Ajouté
 - Une session de ton serveur peut en ouvrir une sur ton ordinateur, avec un code de ton téléphone à chaque fois. Ton ordinateur vérifie ce code lui-même : un serveur piraté ne peut rien ouvrir seul. Un mail te montre l'ordinateur, le dossier et le message en entier, avec un mot à donner aussi : il lie ton accord à cette demande-là. Éteint au départ : à allumer sur l'ordinateur, Réglages › Sessions › Avancé, en lisant un QR code avec ton téléphone.
 
 ### Modifié
+- « Nouvelle session », plus simple : tu choisis d'abord « Une session » ou « Un chantier ». Un seul bouton pour le modèle, avec tes derniers utilisés et une recherche. Le reste est dans « Options », avec un résumé de ce qui est réglé.
+- Kalyxo sur un serveur, « Mes fichiers » : 20 fichiers par page, avec les numéros de page en bas. La recherche porte toujours sur tous tes fichiers.
 - Code par mail pour ouvrir une session : le mail montre le message, et prévient s'il est trop long pour être montré en entier.
 - Écran Chantiers : toute la largeur sert. Les chantiers se rangent côte à côte, « Nouveau chantier » tient sur deux colonnes, et les boutons sont alignés, sur ordinateur comme sur téléphone. Ceux en cours passent devant, six par page.
 - « À rouvrir » : fermé au départ, un clic l'ouvre et ton choix est gardé. Trois sessions par page, sans barre de défilement ni bouton coupé.
 - Bandeau de connexion à Claude : plus de fond jaune. Il a la couleur de la barre du dessous, et seule l'icône change : orange avant la fin, rouge une fois expirée, anneau qui tourne pendant le renouvellement.
 
 ### Corrigé
-- Connexion coupée pendant que tu écris à une session : ton texte est gardé, puis remis au retour. Tu le relis et tu valides, rien ne part tout seul.
+- Session verrouillée : après une veille de l'ordinateur ou une coupure, le mot de passe est redemandé. Avant, la page restait blanche.
+- « Accès à configurer » ne redemande plus un jeton déjà rangé dans le Coffre.
 - Une session fermée ne revient plus dans la liste, avec une page noire, quand un dernier message arrive en retard.
 
 ## [3.148.1] — 2026-12-27
