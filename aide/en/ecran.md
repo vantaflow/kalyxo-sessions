@@ -47,7 +47,7 @@ A new installation only shows the settings everyone needs. To see the others, op
 
 1. Open a session, then click the **Chat** icon, at the top right.
 2. Read your messages and Claude's answers. Its actions fit on one line: click it to see the details.
-3. Write at the bottom, then click **Send**. The paper clip attaches a file.
+3. Write at the bottom, then click **Send**. The paper clip, at the top, attaches a file.
 4. Click the icon again to go back to the terminal. It is the same conversation.
 
 If Claude asks a question or a permission, its buttons show above your message. While it works, you see the code change in a small terminal. The small cards are the memories kept by AI memory.

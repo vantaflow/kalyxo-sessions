@@ -209,7 +209,7 @@
     c.late = selecting(c);
     if (c.late) return;
     const results = new Map(c.items.filter(x => x.k === 'result').map(x => [x.id, x])), out = [];
-    let group = [];
+    let group = [], asked = 0; // asked : place de ta dernière demande
     const runs = []; // terminaux de la conversation : remplis à la fin, les deux derniers en direct
     function flush() {
       if (group.length) { runs.push({ at: out.length, list: group }); out.push(null); }
@@ -220,11 +220,11 @@
     for (const x of c.items) {
       if (x.at) pin(x.at);
       if (x.k === 'tool' && RECALL.test(x.name)) { flush(); out.push(recall(x)); } else if (x.k === 'tool') group.push(x);
-      else if (x.k !== 'result') { flush(); out.push(bubbleOf(x, c)); }
+      else if (x.k !== 'result') { flush(); if (x.k === 'me') asked = out.length; out.push(bubbleOf(x, c)); }
     }
     flush(); pin(Infinity);
     // pendant que Claude travaille : les deux derniers restent ouverts, le temps de voir ce qui a changé
-    const live = sessions.get(c.id)?.status === 'working' ? runs.slice(-2) : [];
+    const live = sessions.get(c.id)?.status === 'working' ? runs.filter(r => r.at > asked).slice(-2) : [];
     for (const r of runs) out[r.at] = tools(c, r.list, results, live.includes(r));
     const busy = sessions.get(c.id)?.status === 'working';
     for (const x of c.sent) {
@@ -358,23 +358,15 @@
     const c = chats.get(id);
     if (c) void join(c, files);
     return !!c;
-  }; // menu « Joindre », dépôt sur la session (public/app.js)
-  const CLIP = 'm21.4 11.1-9.2 9.2a6 6 0 0 1-8.5-8.5l9.2-9.2a4 4 0 0 1 5.7 5.7l-9.2 9.1a2 2 0 0 1-2.8-2.8l8.5-8.5';
-  function clipIcon() {
-    const NS = 'http://www.w3.org/2000/svg', s = document.createElementNS(NS, 'svg'), p = document.createElementNS(NS, 'path');
-    for (const [k, v] of Object.entries({ width: 17, height: 17, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' })) s.setAttribute(k, v);
-    p.setAttribute('d', CLIP); s.append(p); return s;
-  }
+  }; // trombone de la barre, menu « Joindre », dépôt sur la session (public/app.js)
   function build(id, host) {
-    const box = el('section', 'chatView'), topic = el('details', 'cTopic'), left = el('div', 'cQuota'), list = el('div', 'cList'), foot = el('div', 'cState'), tray = el('div', 'cTray'), form = el('form', 'cForm'), ta = el('textarea'), go = el('button', 'primary', t('Envoyer')), pick = el('input'), clip = button('', 'cClip', () => pick.click());
+    const box = el('section', 'chatView'), topic = el('details', 'cTopic'), left = el('div', 'cQuota'), list = el('div', 'cList'), foot = el('div', 'cState'), tray = el('div', 'cTray'), form = el('form', 'cForm'), ta = el('textarea'), go = el('button', 'primary', t('Envoyer'));
     box.setAttribute('aria-label', t('Chat')); list.tabIndex = 0; list.setAttribute('role', 'log'); list.setAttribute('aria-label', t('Messages'));
     ta.rows = 1; ta.placeholder = t('Écrire à Claude…'); ta.setAttribute('aria-label', t('Écrire à Claude…')); ta.value = drafts.get(id) || ''; go.type = 'submit';
-    pick.type = 'file'; pick.multiple = true; pick.hidden = true; clip.append(clipIcon()); clip.title = t('Joindre un fichier ou une image'); clip.setAttribute('aria-label', clip.title);
     const stop = button('■', 'cStop', () => send({ t: 'input', id, d: '\x1b' })); stop.hidden = true; stop.title = t('Arrêter Claude'); stop.setAttribute('aria-label', stop.title);
-    form.append(pick, clip, stop, ta, go); topic.hidden = true; box.append(topic, list, foot, tray, form, left); host.append(box);
+    form.append(stop, ta, go); topic.hidden = true; box.append(topic, list, foot, tray, form, left); host.append(box);
     const c = { id, box, topic, left, list, foot, tray, ta, go, stop, files: trays.get(id) || [], conv: '', from: 0, to: 0, more: false, items: [], sent: [], busy: false, state: '', seen: new Set(), opened: new Map() };
     form.onsubmit = e => { e.preventDefault(); void submit(c); };
-    pick.onchange = () => { void join(c, [...pick.files]); pick.value = ''; };
     ta.addEventListener('input', () => { drafts.set(id, ta.value); grow(ta); });
     // téléphone : Entrée va à la ligne, le bouton envoie ; Ctrl+Alt+T revient au terminal (raccourcis de l'app coupés dans un champ)
     ta.addEventListener('keydown', e => { if (e.ctrlKey && e.altKey && e.code === 'KeyT') { e.preventDefault(); toggle(id, false); } else if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !document.body.classList.contains('phone')) { e.preventDefault(); void submit(c); } });

@@ -13,6 +13,7 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; ve
 
 ### Modifié
 - « Affichage » (extensions et chantiers) et « Chat » sont deux icônes à droite, juste avant l'état de la session. Celle qui est allumée est colorée ; un clic dessus revient au terminal. Sur téléphone aussi.
+- Mode chat : un seul trombone, celui de la barre du haut. L'image apparaît au-dessus de ton message. « Arrêter » est à gauche du champ.
 - « Débattre de… » n'a plus de bouton dans la barre de la session : il est dans son menu ⋯. Le party mode s'ouvre toujours à gauche.
 
 ### Corrigé
