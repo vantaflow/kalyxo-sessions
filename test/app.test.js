@@ -1615,6 +1615,22 @@ test('audit : textes de l’interface traduisibles', async () => {
   assert.deepEqual(texts, ['nouvelle session', 'palette', 'historique', 'Plafond de quota']);
 });
 
+// 28/12 : session déverrouillée, puis connexion coupée (veille, mise à jour) : page vide, sans demander le mot de passe
+test('session verrouillée : mot de passe redemandé après une coupure de la connexion, jamais une page vide', async () => {
+  const id = await win.evaluate(async w => { const s = await api('POST', '/api/sessions', { cwd: w, name: 'verrou-coupure' }); sessions.set(s.id, s); ensureTerm(s.id); select(s.id); return s.id; }, WORK);
+  const lines = () => win.evaluate(i => { const b = terms.get(i)?.term.buffer.active; let n = 0; for (let y = 0; y < (b?.length || 0); y++) if (b.getLine(y)?.translateToString(true).trim()) n++; return n; }, id);
+  const full = () => win.waitForFunction(i => { const b = terms.get(i)?.term.buffer.active; for (let y = 0; y < (b?.length || 0); y++) if (b.getLine(y)?.translateToString(true).trim()) return true; return false; }, id, { timeout: 20000 });
+  const open = async () => { await win.fill('.lockov input', 'essai1'); await win.click('.lockov button'); await win.waitForSelector('.lockov', { state: 'detached', timeout: 15000 }); await full(); };
+  try {
+    await win.waitForFunction(i => sessions.get(i)?.status === 'idle', id, { timeout: 60000 });
+    await win.evaluate(async i => { sessions.set(i, await api('POST', `/api/sessions/${i}/lock`, { password: 'essai1' })); }, id);
+    await win.waitForSelector('.lockov', { timeout: 15000 }); await open();
+    await win.evaluate(() => ws.close());
+    await win.waitForSelector('.lockov', { timeout: 20000 }); assert.equal(await lines(), 0, 'contenu masqué');
+    await open();
+  } finally { await win.evaluate(i => api('DELETE', `/api/sessions/${i}`), id); }
+});
+
 test('nouvelle session : premier message visible, raccourci, indication du dépôt du dossier', async () => {
   const REPO = path.join(TMP, 'depot');
   fs.mkdirSync(REPO, { recursive: true });
