@@ -45,7 +45,7 @@ A new installation only shows the settings everyone needs. To see the others, op
 
 ## Read a session like a messaging app
 
-1. Open a session, then click **Chat**, next to its name.
+1. Open a session, then click **Chat**, just before its name.
 2. Read your messages and Claude's answers. Its actions fit on one line: click it to see the details.
 3. Write at the bottom, then click **Send**. The paper clip attaches a file.
 4. Click **Terminal** to go back. It is the same conversation.

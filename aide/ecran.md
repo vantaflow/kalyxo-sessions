@@ -45,7 +45,7 @@ Une nouvelle installation montre seulement les réglages utiles à tous. Pour vo
 
 ## Lire une session comme une messagerie
 
-1. Ouvre une session, puis clique sur **Chat**, à côté de son nom.
+1. Ouvre une session, puis clique sur **Chat**, juste avant son nom.
 2. Lis tes messages et les réponses de Claude. Ses actions tiennent sur une ligne : clique dessus pour voir le détail.
 3. Écris en bas, puis clique sur **Envoyer**. Le trombone joint un fichier.
 4. Clique sur **Terminal** pour revenir. C'est la même conversation.

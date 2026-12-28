@@ -4,7 +4,7 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; ve
 
 ## [Non publié]
 ### Modifié
-- Mode chat : le bouton est coloré quand il est allumé, un seul trombone à l'écran, et plus de barre de défilement dans le champ vide.
+- Mode chat : le bouton est tout à gauche, avant le nom de la session, et coloré quand il est allumé. Un seul trombone à l'écran, et plus de barre de défilement dans le champ vide.
 
 ## [3.151.0] — 2026-12-28
 ### Ajouté
