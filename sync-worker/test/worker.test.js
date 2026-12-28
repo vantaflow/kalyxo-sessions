@@ -94,7 +94,9 @@ function totpNow(secret = ADMIN_TOTP, t = Date.now()) {
 let lastStep = 0;
 async function freshTotp() {
   const cur = () => Math.floor(Date.now() / 30000);
-  lastStep = Math.max(lastStep + 1, cur() - 1);
+  // le pas précédent finit de valoir au changement de pas : trop près de la fin, on prend le pas en cours (échec 401 au hasard, 28/12)
+  const left = 30000 - Date.now() % 30000;
+  lastStep = Math.max(lastStep + 1, cur() - (left > 5000 ? 1 : 0));
   while (cur() + 1 < lastStep) await new Promise(r => setTimeout(r, 500));
   return totpNow(ADMIN_TOTP, lastStep * 30000);
 }
