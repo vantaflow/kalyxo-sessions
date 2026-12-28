@@ -3,8 +3,16 @@
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; versions [SemVer](https://semver.org/lang/fr/).
 
 ## [Non publié]
+
+## [3.151.1] — 2026-12-28
+### Ajouté
+- Mode chat : les images jointes se voient, avant l'envoi comme dans la conversation. Un clic les agrandit, « × » en retire une.
+- Mode chat : un texte commencé dans le terminal te suit dans le chat, et l'inverse, avec ses images.
+- Mode chat : sous un message en attente, « Envoyer maintenant » le donne à Claude tout de suite, sans attendre qu'il ait fini.
+
 ### Modifié
-- Mode chat : le bouton est tout à gauche, avant le nom de la session, et coloré quand il est allumé. Un seul trombone à l'écran, et plus de barre de défilement dans le champ vide.
+- Mode chat : les réponses de Claude sont aussi dans des bulles, d'une autre couleur que les tiennes, et la conversation prend toute la largeur.
+- Mode chat : le bouton est tout à gauche, avant le nom de la session, et coloré quand il est allumé. « Arrêter » est à côté du trombone, et il n'y a plus de barre de défilement dans le champ vide.
 
 ## [3.151.0] — 2026-12-28
 ### Ajouté

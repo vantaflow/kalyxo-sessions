@@ -303,7 +303,9 @@ void (async () => {
     for (let k = 0; k < d.length; k++) {
       if (d.startsWith(PASTE_ON, k)) { inPaste = true; k += PASTE_ON.length - 1; continue; }
       if (d.startsWith(PASTE_OFF, k)) { inPaste = false; k += PASTE_OFF.length - 1; continue; }
+      if (d.startsWith(`${ESC}[3~`, k)) { k += 3; continue; } // Suppr : curseur toujours à la fin ici
       const ch = d[k];
+      if (ch === '\x7f') { cur = cur.slice(0, -1); continue; }
       if ((ch === '\r' || ch === '\n') && !inPaste) {
         const line = cur.trim(); cur = '';
         if (line === '/exit') { void hook('SessionEnd').then(() => process.exit(0)); return; }

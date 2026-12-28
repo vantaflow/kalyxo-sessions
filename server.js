@@ -18,7 +18,7 @@ const { ROOT, PORT, IS_WIN, IS_MAC, DATA, LEGACY_DATA, which, resolveClaude, sta
 
 const HOST = '127.0.0.1';
 const { createSessionTokens } = require('./lib/sessiontokens');
-const { draftAfter } = require('./lib/draft');
+const { draftAfter, draftEdit, emptyDraft } = require('./lib/draft');
 const sandbox = require('./lib/sandbox'); // isolation des sessions partagées (chantier bac-a-sable)
 const VERSION = require('./package.json').version;
 const PROJECTS = path.join(os.homedir(), '.claude', 'projects');
@@ -1209,6 +1209,7 @@ function splitInput(d) {
 }
 function ptyInput(s, d) {
   s.inputAt = Date.now(); // saisie récente : pas de relance pour réglages qui couperait le message (on('idle') plus bas)
+  if (s.status !== 'attention') s.draft = draftEdit(s.draft || emptyDraft(), d); // réponse à une question de Claude : pas un brouillon
   s.draftLen = draftAfter(s.draftLen || 0, d); // texte tapé et pas encore envoyé : la file d'attente l'attend (lib/queue.js)
   if (!s.inQ?.length && d.length <= IN_CHUNK) { s.pty.write(d); return; }
   (s.inQ ||= []).push(...splitInput(d));
@@ -2238,7 +2239,7 @@ const ctx = {
   convs: convSearch, // Savoir (lib/hub)
   sessionsLost,
   ptyInput, sessionOut: appendOut, route, on, emit, json, readBody, sessions, publicView, persist, persistHooks, broadcast, broadcastLocal, createSession, killSession, spawnSession,
-  renameSession, history, transcriptPath, setStatus, pauseAndSave, restartSession, liveRename, lockedResume, splitArgs, DATA, ROOT, PORT, VERSION, IS_WIN, IS_MAC, TOKEN_FILE, CLAUDE_INSTALL, TOKEN, REMOTE_KEY,
+  renameSession, history, transcriptPath, UPLOADS, setStatus, pauseAndSave, restartSession, liveRename, lockedResume, splitArgs, DATA, ROOT, PORT, VERSION, IS_WIN, IS_MAC, TOKEN_FILE, CLAUDE_INSTALL, TOKEN, REMOTE_KEY,
 };
 // réglages de lancement changés sans passer par l'interface (RTK installé) : chaque session ouverte est relancée
 // dans sa conversation à la fin de son prochain tour

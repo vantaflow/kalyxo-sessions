@@ -1,4 +1,10 @@
 {
+  "3.151.1": [
+    "Chat mode: attached images are visible, before sending and in the conversation. Click to enlarge, “×” removes one.",
+    "Chat mode: text you started in the terminal follows you into the chat, and the other way round, with its images.",
+    "Chat mode: under a waiting message, “Send now” gives it to Claude right away, without waiting for it to finish.",
+    "Chat mode: Claude's answers are in bubbles too, in another color than yours, and the conversation uses the full width."
+  ],
   "3.151.0": [
     "Chat mode: the “Chat” button, next to the session name, shows the conversation like a messaging app, on computer, phone and server. “Terminal” goes back to the usual display.",
     "Code not pushed yet: it also reaches your other computers, encrypted, after each of Claude's answers. It arrives separately, with “Bring back here”. Your work there is never touched.",

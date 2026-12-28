@@ -1388,7 +1388,7 @@ const t2 = s => (typeof t === 'function' ? t(s) : s);
 
 // Colle les chemins comme le ferait un terminal après un glisser-déposer : Claude détecte les images et les attache.
 async function attachFiles(id, files) {
-  const tt = terms.get(id); if (!tt) return;
+  const tt = terms.get(id); if (!tt || window.csmFeatures?.chatFiles?.(id, files)) return; // mode chat : joints à son message
   toast(`${t('Envoi de')} ${files.length > 1 ? `${files.length} ${t('fichiers')}` : `« ${files[0].name || 'image'} »`}…`);
   try {
     const paths = [];

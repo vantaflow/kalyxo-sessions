@@ -5,26 +5,61 @@
   const F = window.csmFeatures || (window.csmFeatures = {}), btn = $('#btnChat');
   const KEEP = 400; // éléments gardés à l'écran ; les plus anciens se rechargent en remontant
   const chats = new Map(); // session → { box, list, foot, ta, conv, from, to, more, items, sent, busy }
-  const drafts = new Map();
+  const trays = new Map(); // session → fichiers joints pas encore envoyés
+  const drafts = { // texte commencé, gardé si la fenêtre se recharge
+    get: id => { try { return sessionStorage.getItem('csm.chatdraft.' + id) || ''; } catch { return ''; } },
+    set: (id, v) => { try { if (v) sessionStorage.setItem('csm.chatdraft.' + id, v); else sessionStorage.removeItem('csm.chatdraft.' + id); } catch { /* stockage refusé */ } },
+    delete: id => drafts.set(id, ''),
+  };
   const el = (tag, cls = '', text = '') => Object.assign(document.createElement(tag), { className: cls, textContent: text });
   const button = (label, cls, fn) => { const b = el('button', cls, label); b.type = 'button'; b.onclick = fn; return b; };
   const isOn = id => LS.get(`csm.chat.${id}`, false) === true;
   const usable = s => !!s && !s.locked && !s.onServer;
   const hour = at => (at ? new Date(at).toLocaleTimeString(LANG, { hour: '2-digit', minute: '2-digit' }) : '');
 
+  // ---------------------------------------------------------------- images
+  const pictures = new Map(); // adresse → promesse d'une image locale (URL blob) ; les 60 dernières
+  const isPicture = name => /\.(?:png|jpe?g|gif|webp)$/i.test(name);
+  async function fetchPicture(url) {
+    const r = await fetch(url, { headers: { 'X-CSM-Token': TOKEN, 'X-CSM-Unlock': window.csmUnlockHeader?.() || '', 'X-CSM-Master': window.csmMaster?.ticket || '' } });
+    if (!r.ok) throw new Error(String(r.status));
+    return URL.createObjectURL(await r.blob());
+  }
+  function picture(url) {
+    if (!pictures.has(url)) {
+      pictures.set(url, fetchPicture(url));
+      if (pictures.size > 60) { const [old, p] = pictures.entries().next().value; pictures.delete(old); p.then(u => URL.revokeObjectURL(u), () => { }); }
+    }
+    return pictures.get(url);
+  }
+  // vignette : agrandie d'un clic (même fenêtre que dans le terminal)
+  function thumb(src, name) {
+    const b = button('', 'cThumb', () => { if (b.dataset.url) viewAttachment({ url: b.dataset.url, name, sent: false }); }), img = el('img');
+    img.alt = name; b.title = name; b.append(img);
+    Promise.resolve(src).then(u => { img.src = u; b.dataset.url = u; }, () => { b.replaceChildren('🖼'); });
+    return b;
+  }
+  const fileUrl = (id, p) => `/api/sessions/${id}/chat/image?file=${encodeURIComponent(p.split(/[\\/]/).pop())}`;
+
+  const UPLOAD = /"?([^\s"]*[\\/]csm-uploads[\\/][\w.-]+)"?/; // fichiers envoyés par Kalyxo (server.js, UPLOADS)
+
   // ---------------------------------------------------------------- messages
   async function copy(b, text) {
     try { await navigator.clipboard.writeText(text); b.textContent = t('Copié'); } catch { b.textContent = t('Copie impossible'); }
     setTimeout(() => { b.textContent = t('Copier'); }, 1500);
   }
-  function bubble(x) {
+  function bubble(x, c) {
     const mine = x.k === 'me', box = el('article', `cMsg ${x.k}`), body = el('div', 'cBody'), foot = el('footer', '', hour(x.at));
     if (x.k === 'other') box.append(el('small', 'cWho', t('Message d’une autre session')));
     if (x.k === 'claude') {
       body.append(window.renderMarkdown(x.text, { tables: true }));
       for (const pre of body.querySelectorAll('pre')) { const w = el('div', 'cCode'); pre.replaceWith(w); w.append(pre, button(t('Copier'), 'cCopy', e => { void copy(e.currentTarget, pre.textContent); })); }
-    } else body.textContent = x.text;
-    if (x.images) body.append(el('small', 'cImg', `🖼 ${x.images} ${t(x.images > 1 ? 'images jointes' : 'image jointe')}`));
+    } else if (x.k === 'me' && !x.files && !x.images && UPLOAD.test(x.text)) { // fichier joint resté sous forme de chemin
+      x.files = []; body.textContent = x.text.replace(new RegExp(UPLOAD, 'g'), (all, p) => { x.files.push(joined(c, p)); return ''; }).trim();
+    } else body.textContent = x.images ? x.text.replace(/\[Image #\d+\]\s?/g, '').trim() : x.text;
+    const shots = (x.files || []).map(f => (f.url ? thumb(f.url, f.name) : el('span', 'cFile', '📄 ' + f.name)));
+    for (let n = 0; n < (x.images || 0) && x.line !== undefined; n++) shots.push(thumb(picture(`/api/sessions/${c.id}/chat/image?conv=${encodeURIComponent(c.conv)}&line=${x.line}&n=${n}`), t('image jointe')));
+    if (shots.length) { const row = el('div', 'cShots'); row.append(...shots); body.append(row); }
     if (!mine && x.text) foot.append(button(t('Copier'), 'cCopy', e => { void copy(e.currentTarget, x.text); }));
     box.append(body, foot);
     return box;
@@ -76,8 +111,8 @@
   }
   const NOTES = { compact: 'Conversation résumée par Claude pour faire de la place', stop: 'Interrompu' };
   const nodes = new WeakMap(); // message → bulle déjà faite : le Markdown n'est pas refait à chaque passage
-  function bubbleOf(x) {
-    const make = { note: () => el('p', 'cNote', t(NOTES[x.what])), think: () => thought(x) }[x.k] || (() => bubble(x));
+  function bubbleOf(x, c) {
+    const make = { note: () => el('p', 'cNote', t(NOTES[x.what])), think: () => thought(x) }[x.k] || (() => bubble(x, c));
     if (!nodes.has(x)) nodes.set(x, make());
     return nodes.get(x);
   }
@@ -97,10 +132,14 @@
     }
     for (const x of c.items) {
       if (x.k === 'tool') group.push(x);
-      else if (x.k !== 'result') { flush(); out.push(bubbleOf(x)); }
+      else if (x.k !== 'result') { flush(); out.push(bubbleOf(x, c)); }
     }
     flush();
-    for (const x of c.sent) { const b = bubbleOf(x); b.classList.add('wait'); out.push(b); }
+    const busy = sessions.get(c.id)?.status === 'working';
+    for (const x of c.sent) {
+      const b = bubbleOf(x, c); b.classList.add('wait'); for (const old of b.querySelectorAll('.cNow')) old.remove(); out.push(b);
+      if (busy) b.querySelector('footer').prepend(el('span', 'cNow', t('En attente') + ' · '), button(t('Envoyer maintenant'), 'cNow', () => sendNow(c)));
+    }
     const open = new Set([...c.list.querySelectorAll('.cTools[open]')].map(d => d.dataset.key));
     if (c.more) out.unshift(button(t('Messages plus anciens'), 'cMore', () => { void older(c); }));
     if (!out.length) out.push(el('p', 'cNote', t('La conversation s’affichera ici dès ton premier message.')));
@@ -113,8 +152,8 @@
   // ---------------------------------------------------------------- lecture
   // texte envoyé d'ici : montré tout de suite, remplacé dès qu'il est dans la conversation
   function settle(c, fresh) {
-    const flat = v => v.replace(/\s+/g, ' ').trim();
-    for (const x of fresh.filter(i => i.k === 'me')) { const i = c.sent.findIndex(y => flat(y.text) === flat(x.text)); if (i >= 0) c.sent.splice(i, 1); }
+    const flat = v => v.replace(/\[Image #\d+\]/g, ' ').replace(/\s+/g, ' ').trim();
+    for (const x of fresh.filter(i => i.k === 'me')) { const i = c.sent.findIndex(y => flat(y.full) === flat(x.text) || flat(y.text) === flat(x.text)); if (i >= 0) c.sent.splice(i, 1); }
     c.sent = c.sent.filter(x => Date.now() - x.at < 10 * 60e3);
   }
   async function refresh(id) {
@@ -146,6 +185,61 @@
   }
 
   // ---------------------------------------------------------------- écrire
+  // message arrivé pendant que Claude travaille : Claude Code le garde en attente. Son propre raccourci l'envoie tout de suite ; version plus
+  // ancienne : Échap, qui arrête le travail en cours et passe au message
+  function sendNow(c) {
+    const own = screenLines(c.id, 40).some(l => /ctrl\+x ctrl\+s/i.test(l));
+    send({ t: 'input', id: c.id, d: own ? '\x18\x13' : '\x1b' });
+    setTimeout(() => { void refresh(c.id); }, 1200);
+  }
+  function screenLines(id, max) {
+    const b = terms.get(id)?.term.buffer.active, out = [];
+    for (let y = (b?.length || 0) - 1; y >= 0 && out.length < max; y--) out.unshift(b.getLine(y)?.translateToString(true) || '');
+    return out;
+  }
+  // texte commencé, lu dans l'invite du terminal (« ❯ … » entre deux traits) ; '' : vide ou introuvable
+  function promptText(id) {
+    const L = screenLines(id, 60), rule = l => /^\s*─{10,}/.test(l), last = L.findLastIndex(rule), first = L.findLastIndex((l, i) => i < last && rule(l));
+    if (last < 0 || first < 0) return '';
+    // suggestion de Claude Code, en gris : pas un texte tapé
+    const b = terms.get(id).term.buffer.active, line = b.getLine(b.length - L.length + first + 1), at = Math.max(0, (line?.translateToString(true) || '').search(/[^\s❯>]/));
+    if (line?.getCell(at)?.isDim()) return '';
+    const text = L.slice(first + 1, last).join('\n').replace(/^\s*[❯>]\s?/, '');
+    return /^(?:Try "|Press up to edit)/.test(text) ? '' : tidyCopy(text, terms.get(id).term.cols).trim();
+  }
+  const paths = c => c.files.map(f => (/\s/.test(f.path) ? '"' + f.path + '"' : f.path));
+  function drawFiles(c) {
+    c.tray.hidden = !c.files.length;
+    c.tray.replaceChildren(...c.files.map(f => {
+      const box = el('span', 'cJoined'), off = button('×', 'cOff', () => { c.files.splice(c.files.indexOf(f), 1); drawFiles(c); });
+      off.title = t('Retirer'); off.setAttribute('aria-label', `${t('Retirer')} ${f.name}`);
+      box.append(f.url ? thumb(f.url, f.name) : el('span', 'cFile', '📄 ' + f.name), off); return box;
+    }));
+  }
+  const joined = (c, p, url) => ({ path: p, name: p.split(/[\\/]/).pop().replace(/^\d{14}-[0-9a-f]{6}-/, ''), url: url || (isPicture(p) ? picture(fileUrl(c.id, p)) : '') });
+  // téléphone : le terminal a sa propre zone de saisie (public/mobile.js)
+  const phoneBox = () => (document.body.classList.contains('mobile') ? $('#mobileInput textarea') : null);
+  // terminal → chat : le texte commencé là-bas arrive ici
+  async function takeDraft(c) {
+    const box = phoneBox();
+    if (box?.value) { c.ta.value = [c.ta.value.trimEnd(), box.value].filter(Boolean).join('\n'); box.value = ''; box.dispatchEvent(new Event('input')); drafts.set(c.id, c.ta.value); grow(c.ta); }
+    const s = sessions.get(c.id); if (!s?.alive || s.status === 'attention') return;
+    try {
+      const r = await api('POST', `/api/sessions/${c.id}/chat/draft`, { seen: promptText(c.id) });
+      if (r.left) toast(t('Un texte avec une image collée est commencé dans le terminal : il y reste.'));
+      if (r.text) c.ta.value = [c.ta.value.trimEnd(), r.text].filter(Boolean).join('\n');
+      for (const p of r.files || []) c.files.push(joined(c, p));
+      drafts.set(c.id, c.ta.value); drawFiles(c); grow(c.ta);
+    } catch { /* version plus ancienne du serveur : le texte reste dans le terminal */ }
+  }
+  // chat → terminal : pareil dans l'autre sens ; refusé : il reste ici, et revient avec le chat
+  async function giveDraft(c) {
+    const text = [c.ta.value.trimEnd(), ...paths(c)].filter(Boolean).join(' '), s = sessions.get(c.id);
+    const box = phoneBox();
+    if (text && box) { box.value = text; box.dispatchEvent(new Event('input')); drafts.delete(c.id); trays.delete(c.id); return; }
+    if (!text || !s?.alive || s.status === 'attention') return;
+    try { await api('POST', `/api/sessions/${c.id}/chat/draft`, { put: text + (c.files.length ? ' ' : '') }); drafts.delete(c.id); trays.delete(c.id); } catch (e) { toast(t(e.message), true); }
+  }
   // hauteur du texte, bordures comprises ; barre de défilement seulement au-delà du maximum
   function grow(ta) {
     ta.style.height = 'auto';
@@ -153,22 +247,23 @@
     ta.style.height = Math.min(want, 180) + 'px'; ta.style.overflowY = want > 180 ? 'auto' : 'hidden';
   }
   async function submit(c) {
-    const text = c.ta.value; if (!text.trim() || c.sending) return;
+    const own = c.ta.value.trim(), full = [own, ...paths(c)].filter(Boolean).join(' '); if (!full || c.sending) return;
     c.sending = true; c.go.disabled = true;
     try {
-      await api('POST', `/api/sessions/${c.id}/chat`, { text });
-      c.ta.value = ''; drafts.delete(c.id); grow(c.ta); c.sent.push({ k: 'me', text: text.trim(), at: Date.now() }); draw(c); toEnd(c);
+      await api('POST', `/api/sessions/${c.id}/chat`, { text: full });
+      c.ta.value = ''; drafts.delete(c.id); grow(c.ta); c.sent.push({ k: 'me', text: own, full, files: c.files, at: Date.now() }); c.files = []; trays.set(c.id, c.files); drawFiles(c); draw(c); toEnd(c);
     } catch (e) { toast(t(e.message), true); } finally { c.sending = false; c.go.disabled = false; } // refusé : le texte reste
   }
   async function join(c, files) {
     for (const f of files) {
       try { // l'un après l'autre : dans l'ordre choisi
-        const p = await uploadFile(f), v = c.ta.value, gap = v && !/\s$/.test(v) ? ' ' : '';
-        c.ta.value = v + gap + (/\s/.test(p) ? '"' + p + '"' : p) + ' ';
+        const p = await uploadFile(f);
+        c.files.push(joined(c, p, isImage(f) ? URL.createObjectURL(f) : '')); drawFiles(c);
       } catch (e) { toast(t(e.message), true); }
     }
-    drafts.set(c.id, c.ta.value); grow(c.ta); c.ta.focus();
+    c.ta.focus();
   }
+  F.chatFiles = (id, files) => { const c = chats.get(id); if (c) void join(c, files); return !!c; }; // menu « Joindre », dépôt sur la session (public/app.js)
   const CLIP = 'm21.4 11.1-9.2 9.2a6 6 0 0 1-8.5-8.5l9.2-9.2a4 4 0 0 1 5.7 5.7l-9.2 9.1a2 2 0 0 1-2.8-2.8l8.5-8.5';
   function clipIcon() {
     const NS = 'http://www.w3.org/2000/svg', s = document.createElementNS(NS, 'svg'), p = document.createElementNS(NS, 'path');
@@ -176,19 +271,22 @@
     p.setAttribute('d', CLIP); s.append(p); return s;
   }
   function build(id, host) {
-    const box = el('section', 'chatView'), list = el('div', 'cList'), foot = el('div', 'cState'), form = el('form', 'cForm'), ta = el('textarea'), go = el('button', 'primary', t('Envoyer')), pick = el('input'), clip = button('', 'cClip', () => pick.click());
+    const box = el('section', 'chatView'), list = el('div', 'cList'), foot = el('div', 'cState'), tray = el('div', 'cTray'), form = el('form', 'cForm'), ta = el('textarea'), go = el('button', 'primary', t('Envoyer')), pick = el('input'), clip = button('', 'cClip', () => pick.click());
     box.setAttribute('aria-label', t('Chat')); list.tabIndex = 0; list.setAttribute('role', 'log'); list.setAttribute('aria-label', t('Messages'));
     ta.rows = 1; ta.placeholder = t('Écrire à Claude…'); ta.setAttribute('aria-label', t('Écrire à Claude…')); ta.value = drafts.get(id) || ''; go.type = 'submit';
     pick.type = 'file'; pick.multiple = true; pick.hidden = true; clip.append(clipIcon()); clip.title = t('Joindre un fichier ou une image'); clip.setAttribute('aria-label', clip.title);
-    form.append(pick, clip, ta, go); box.append(list, foot, form); host.append(box);
-    const c = { id, box, list, foot, ta, go, conv: '', from: 0, to: 0, more: false, items: [], sent: [], busy: false, state: '' };
+    const stop = button('■', 'cStop', () => send({ t: 'input', id, d: '\x1b' })); stop.hidden = true; stop.title = t('Arrêter Claude'); stop.setAttribute('aria-label', stop.title);
+    form.append(pick, clip, stop, ta, go); box.append(list, foot, tray, form); host.append(box);
+    const c = { id, box, list, foot, tray, ta, go, stop, files: trays.get(id) || [], conv: '', from: 0, to: 0, more: false, items: [], sent: [], busy: false, state: '' };
     form.onsubmit = e => { e.preventDefault(); void submit(c); };
     pick.onchange = () => { void join(c, [...pick.files]); pick.value = ''; };
     ta.addEventListener('input', () => { drafts.set(id, ta.value); grow(ta); });
     // téléphone : Entrée va à la ligne, le bouton envoie ; Ctrl+Alt+T revient au terminal (raccourcis de l'app coupés dans un champ)
     ta.addEventListener('keydown', e => { if (e.ctrlKey && e.altKey && e.code === 'KeyT') { e.preventDefault(); toggle(id, false); } else if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !document.body.classList.contains('phone')) { e.preventDefault(); void submit(c); } });
-    ta.addEventListener('paste', e => { const f = [...(e.clipboardData?.files || [])]; if (f.length) { e.preventDefault(); void join(c, f); } });
-    chats.set(id, c);
+    ta.addEventListener('paste', e => { const f = [...(e.clipboardData?.files || [])]; if (f.length) { e.preventDefault(); e.stopPropagation(); void join(c, f); } });
+    box.addEventListener('dragover', e => { if (hasFiles(e.dataTransfer)) e.preventDefault(); });
+    box.addEventListener('drop', e => { if (hasFiles(e.dataTransfer)) { e.preventDefault(); e.stopPropagation(); void join(c, [...e.dataTransfer.files]); } });
+    trays.set(id, c.files); drawFiles(c); chats.set(id, c); void takeDraft(c);
     let wide = 0; // largeur du champ : fenêtre élargie, téléphone tourné ; la hauteur, elle, est réglée par grow
     new ResizeObserver(() => { if (ta.clientWidth !== wide) { wide = ta.clientWidth; requestAnimationFrame(() => grow(ta)); } }).observe(ta);
     return c;
@@ -201,9 +299,11 @@
     c.state = key;
     const end = atEnd(c), kids = [];
     if (s.status === 'attention') { kids.push(...[F.askCard?.(s.id)].filter(Boolean), button(t('Répondre dans le terminal'), 'ghost', () => toggle(s.id, false))); }
-    else if (s.status === 'working') kids.push(dots(), el('span', 'cWork', t('Claude travaille…')), button(t('Arrêter'), 'ghost', () => send({ t: 'input', id: s.id, d: '\x1b' })));
+    else if (s.status === 'working') kids.push(dots(), el('span', 'cWork', t('Claude travaille…')));
     else if (s.sleeping) kids.push(el('span', '', t('En veille : ton message la réveille.')));
     else if (!s.alive) kids.push(el('span', '', t('Session arrêtée.')));
+    c.stop.hidden = s.status !== 'working';
+    if (c.sent.length) draw(c); // « Envoyer maintenant » : seulement pendant que Claude travaille
     c.foot.hidden = !kids.length; c.foot.replaceChildren(...kids); tick(c);
     if (end) toEnd(c);
   }
@@ -223,6 +323,7 @@
     document.body.classList.toggle('chatOn', on);
   }
   function toggle(id, on = !isOn(id)) {
+    const c = chats.get(id); if (!on && c) void giveDraft(c);
     LS.set(`csm.chat.${id}`, on);
     show(id); bar();
     if (!on) terms.get(id)?.term.focus(); else if (!document.body.classList.contains('phone')) chats.get(id)?.ta.focus();

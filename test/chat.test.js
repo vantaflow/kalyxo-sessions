@@ -5,7 +5,8 @@ const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
 const { spawn } = require('node:child_process');
-const { itemsOf, read } = require('../lib/chat');
+const { itemsOf, read, imageAt, splitFiles } = require('../lib/chat');
+const { draftEdit, emptyDraft } = require('../lib/draft');
 
 const ROOT = path.join(__dirname, '..'), TMP = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'csm-chat-'))), HOME = path.join(TMP, 'home'), DATA = path.join(TMP, 'data'), REPO = path.join(HOME, 'Projets', 'site'), PORT = 23100 + Math.floor(Math.random() * 1500);
 const sleep = ms => new Promise(r => { setTimeout(r, ms); });
@@ -37,6 +38,26 @@ test('ce qui s’affiche : demandes, réponses et actions ; rien d’interne', (
   assert.deepEqual(k(user('[Request interrupted by user]')), [['note', 'stop']]); assert.deepEqual(itemsOf(null), []);
 });
 
+test('texte commencé suivi touche par touche ; douteux dès que Claude Code a pu le changer', () => {
+  const E = '\x1b', typed = (...keys) => { let d = emptyDraft(); for (const k of keys) d = draftEdit(d, k); return [d.text, d.sure]; };
+  assert.deepEqual(typed('bonjour', '\x7f\x7f', 'r'), ['bonjor', true]); assert.deepEqual(typed('abc', E + '[D', E + '[D', 'X'), ['aXbc', true]); assert.deepEqual(typed('é👍🏽', '\x7f'), ['é', true]);
+  assert.deepEqual(typed(`${E}[200~l1\r\nl2${E}[201~`, '!'), ['l1\nl2!', true]); assert.deepEqual(typed(`${E}[200~long`, `suite${E}[201~z`), ['longsuitez', true], 'collage en deux morceaux');
+  assert.deepEqual(typed('a\\', '\r', 'b'), ['a\nb', true]); assert.deepEqual(typed('a', E + '\r', 'b'), ['a\nb', true]); assert.deepEqual(typed('un\ndeux', '\x15'), ['un\n', true]);
+  assert.deepEqual(typed('envoyé', '\r'), ['', true]); assert.deepEqual(typed('x', '\x03'), ['', true]); assert.deepEqual(typed('x', E + '[<35;10;20M', E + '[I', E + ']11;rgb:1/1/1\x07', E), ['x', true], 'souris et réponses du terminal');
+  assert.deepEqual(typed('a', E + '[A'), ['a', false]); assert.deepEqual(typed('/mo', '\t'), ['/mo', false]); assert.deepEqual(typed('\x16'), ['', false]); assert.deepEqual(typed('a', E + '[A', '\r', 'b'), ['b', true], 'envoyé : de nouveau sûr');
+});
+
+test('images : retrouvée par sa ligne, format dangereux refusé ; fichiers joints séparés du texte', async () => {
+  const f = path.join(TMP, 'image.jsonl'), img = t => ({ type: 'image', source: { type: 'base64', media_type: t, data: Buffer.from('contenu').toString('base64') } });
+  fs.writeFileSync(f, [user('avant'), user([{ type: 'text', text: '[Image #1] là' }, img('image/png'), img('image/svg+xml')])].map(x => JSON.stringify(x) + '\n').join(''));
+  const x = (await read(f)).items[1]; assert.equal(x.images, 2);
+  const got = await imageAt(f, x.line, 0); assert.equal(got.type, 'image/png'); assert.equal(String(got.data), 'contenu');
+  for (const [at, n] of [[x.line, 1], [x.line, 7], [3, 0], [1e9, 0]]) assert.equal(await imageAt(f, at, n), null);
+  const up = path.join(TMP, 'csm-uploads'); fs.mkdirSync(up); const a = path.join(up, 'a.png'); fs.writeFileSync(a, 'x');
+  assert.deepEqual(splitFiles(`regarde ${a} vite`, up), { text: 'regarde vite', files: [a] }); assert.deepEqual(splitFiles(`"${a}"`, up).files, [a]);
+  for (const t of [`voir ${path.join(up, 'absent.png')}`, `voir ${path.join(up, '..', 'image.jsonl')}`, 'deux  espaces\n  gardés']) assert.deepEqual(splitFiles(t, up), { text: t, files: [] });
+});
+
 test('longue conversation : lue par la fin, puis en remontant, sans trou ni doublon ; suite et ligne à moitié écrite', async () => {
   const f = path.join(TMP, 'longue.jsonl'), pad = 'é'.repeat(9000), N = 700;
   fs.writeFileSync(f, Array.from({ length: N }, (_, i) => JSON.stringify(user(`message ${i} ${pad}`))).join('\n') + '\n' + JSON.stringify(claude([{ type: 'text', text: 'x'.repeat(2.5e6) }])) + '\n');
@@ -57,8 +78,14 @@ test('envoi et lecture d’une vraie session ; demande en attente, brouillon et 
   const first = await until(async () => { const r = (await get()).body; return r.items.some(x => x.k === 'claude') && r; }, 'réponse');
   assert.equal(first.items.find(x => x.k === 'me').text, 'Bonjour\nà toi'); await until(async () => (await S()).status === 'idle', 'tour fini');
   const now = (await get()).body; assert.deepEqual((await get(`?conv=${now.conv}&after=${now.to}`)).body.items, []); assert.ok((await get(`?conv=autre&after=${now.to}`)).body.items.length, 'autre conversation : relue');
+  // texte commencé : du terminal au chat, et retour ; pendant ce temps, rien ne part collé à lui
+  const draft = b => api('POST', `/api/sessions/${id}/chat/draft`, b);
+  assert.equal((await draft({ put: 'commencé' })).status, 200); assert.equal((await say('autre')).status, 409);
+  assert.deepEqual((await draft({})).body, { text: 'commencé', files: [] }); assert.deepEqual((await draft({})).body, { text: '', files: [] }, 'pris une seule fois');
+  assert.equal((await api('GET', `/api/sessions/${id}/chat/image?file=..%2F..%2Fetc%2Fpasswd`)).status, 404); assert.equal((await api('GET', `/api/sessions/${id}/chat/image?conv=${now.conv}&line=0&n=0`)).status, 404);
+  assert.equal((await say('après')).status, 200); await until(async () => (await get()).body.items.some(x => x.k === 'me' && x.text === 'après'), 'terminal vraiment vidé : le message part seul'); await until(async () => (await S()).status === 'idle', 'tour fini');
   assert.equal((await say('une demande')).status, 200); await until(async () => (await S()).status === 'attention', 'permission demandée');
   assert.equal((await say('1')).status, 409, 'le texte ne répond pas à la place de l’utilisateur');
   assert.equal((await api('POST', `/api/sessions/${id}/lock`, { password: 'correct-horse' })).status, 200);
-  assert.equal((await get()).status, 423); assert.equal((await say('x')).status, 423);
+  assert.equal((await draft({})).status, 423); assert.equal((await api('GET', `/api/sessions/${id}/chat/image?file=a.png`)).status, 423); assert.equal((await get()).status, 423); assert.equal((await say('x')).status, 423);
 });
