@@ -8,7 +8,7 @@ Two tools for big topics. The **Chantier** method runs a development from start 
 
 ## Start a chantier
 
-1. Click **+ New**, then **Start a chantier**.
+1. Click **+ New**, then **A chantier**.
 2. Write your idea, or add your documents.
 3. Choose the project folder, then click **Start**.
 
@@ -18,7 +18,7 @@ Claude follows eight steps: scope, design, split, build, audit, fix, check, deli
 
 An action that erases something or leaves the project still needs your agreement.
 
-To follow the progress, open the palette (Ctrl+K, ⌘+K on Mac) and type “chantiers”. The screen shows the projects of your sessions.
+To follow the progress, click the hard hat icon at the top of the list, or press Ctrl+Alt+C (⌃⌥C on Mac). The screen shows the projects of your sessions.
 
 - **Resume a stopped chantier**: click **Resume**, or type `/chantier` in its session.
 - **Change a decision**: open **Choices made for you**, then click **Change**.

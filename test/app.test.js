@@ -1638,6 +1638,17 @@ test('nouvelle session : un chantier se démarre dans la même fenêtre, dossier
   } finally { await win.unroute('**/api/sessions'); await win.evaluate(() => { document.querySelector('#formNew [name=idea]').value = ''; document.querySelector('#dlgNew').close(); }); }
 });
 
+test('chantiers : icône de la barre latérale et Ctrl+Alt+C ouvrent puis ferment l’écran ; barre jamais débordée', async () => {
+  const open = () => win.isVisible('#chantierView'), wide = () => win.evaluate(() => { const r = document.querySelector('.palRow'); return r.scrollWidth <= r.clientWidth; });
+  try {
+    await win.click('#btnChantiers'); assert.equal(await open(), true); assert.equal(await wide(), true);
+    if (process.env.CSM_SHOT) await win.screenshot({ path: process.env.CSM_SHOT + '-chantiers.png' });
+    await win.click('#btnChantiers'); assert.equal(await open(), false);
+    await win.evaluate(() => document.activeElement.blur()); await win.keyboard.press('Control+Alt+c'); assert.equal(await open(), true);
+    await win.evaluate(() => document.activeElement.blur()); await win.keyboard.press('Control+Alt+c'); assert.equal(await open(), false);
+  } finally { await win.evaluate(() => window.csmFeatures.chantierHide()); }
+});
+
 test('piloter une autre machine : le serveur du compte est dans la liste, et rien n’apparaît sans lui', async () => {
   let app = 'https://app.exemple.test';
   await win.route('**/api/serverlink', r => r.fulfill({ contentType: 'application/json', body: JSON.stringify({ app, login: 'https://sync.exemple.test/serveur' }) }));

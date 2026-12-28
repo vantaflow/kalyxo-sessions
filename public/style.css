@@ -852,8 +852,8 @@ body.mobile .memTop { top: -14px; margin-top: -14px; padding-top: 14px; }
 /* champ « Rechercher, agir… » et bouton Skills côte à côte, en haut de la barre latérale */
 .palRow { display: flex; gap: 6px; margin: 0 12px 6px; }
 .palRow .palHint { margin: 0; flex: 1; min-width: 0; }
-.palRow #btnSkills, .palRow #btnParty { flex: none; width: 36px; height: 36px; border-radius: 8px; background: var(--bg); border-color: var(--line); color: var(--dim); }
-.palRow #btnSkills:hover, .palRow #btnParty:hover { color: var(--fg); }
+.palRow :is(#btnSkills, #btnParty, #btnChantiers) { flex: none; width: 36px; height: 36px; border-radius: 8px; background: var(--bg); border-color: var(--line); color: var(--dim); }
+.palRow :is(#btnSkills, #btnParty, #btnChantiers):hover { color: var(--fg); }
 /* barre étroite (boutons Skills et Party à côté) : « Rechercher, agir… » sur une seule ligne, coupé par … */
 .palRow .palHint .lbl:not(kbd) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .palRow .palHint kbd { flex: none; }
