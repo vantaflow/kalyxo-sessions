@@ -41,7 +41,7 @@ test('même dépôt : https, ssh et identifiant donnent la même clé ; un dossi
 
 test('branche et modifications en cours : arrivées à part, rien de touché, secrets laissés', async () => {
   git(PC.dir, 'checkout', '-q', '-b', 'mode-chat'); write(PC.dir, 'chat.js', 'bulles\n'); git(PC.dir, 'add', '.'); git(PC.dir, 'commit', '-qm', 'Mode chat');
-  write(PC.dir, 'a.txt', 'deux\n'); write(PC.dir, 'neuf.txt', 'neuf\n'); write(PC.dir, '.env', 'CLE=1\n'); write(PC.dir, 'x/cle.pem', 'secret\n'); write(PC.dir, 'ignore.txt', 'non\n');
+  write(PC.dir, 'a.txt', 'deux\n'); write(PC.dir, 'neuf.txt', 'neuf\n'); write(PC.dir, '.env', 'CLE=1\n'); for (const f of ['credentials.json', '.npmrc', 'x/.netrc', 'secrets.yml', 'id_ecdsa', 'service-account-1.json', 'prod.tfvars']) write(PC.dir, f, 'secret\n'); write(PC.dir, 'x/cle.pem', 'secret\n'); write(PC.dir, 'ignore.txt', 'non\n');
   const before = [git(PC.dir, 'status', '--porcelain'), git(PC.dir, 'for-each-ref'), git(PC.dir, 'count-objects')];
   PC.idle(); await until(() => files().length === 2 && PC.state().sent && Object.keys(PC.state().sent).length, 'envoi');
   assert.deepEqual([git(PC.dir, 'status', '--porcelain'), git(PC.dir, 'for-each-ref'), git(PC.dir, 'count-objects')], before, 'dépôt d’origine intact');
@@ -71,9 +71,22 @@ test('session verrouillée ou réglage éteint : rien ne part, rien n’est mont
   MAC.s.lock = true; assert.equal(MAC.ctx.workNote(MAC.s), ''); assert.deepEqual((await MAC.call('GET', `/api/sessions/${MAC.s.id}/work`)).body.list, []); delete MAC.s.lock;
 });
 
+test('session verrouillée ou partagée dans le même dépôt : son dossier et sa branche restent ici, le reste part', async () => {
+  const side = path.join(path.dirname(PC.dir), 'site-prive'); git(PC.dir, 'worktree', 'add', '-q', '-b', 'prive', side); write(side, 'p.txt', 'privé\n'); git(side, 'add', '.'); git(side, 'commit', '-qm', 'Privé'); write(side, 'q.txt', 'en cours\n');
+  const told = () => JSON.parse(fs.readFileSync(path.join(box, files().find(n => n.endsWith('.json'))), 'utf8')).refs.map(r => r.name);
+  PC.ctx.sessions.set('autre', { id: 'autre', cwd: side, lock: { hash: 'x' } }); write(PC.dir, 'neuf.txt', 'neuf 2\n');
+  const at = () => fs.statSync(path.join(box, files()[0])).mtimeMs; let was = at(); PC.idle(); await until(() => at() !== was, 'envoi sans la session verrouillée'); assert.deepEqual([...new Set(told())], ['mode-chat']);
+  PC.ctx.sessions.get('autre').cwd = PC.dir; was = at(); write(PC.dir, 'neuf.txt', 'neuf 3\n'); PC.idle(); await sleep(1200); assert.equal(at(), was, 'dossier principal : rien ne part');
+  PC.ctx.sessions.delete('autre'); PC.idle(); await until(() => told().includes('prive'), 'verrou retiré');
+  git(PC.dir, 'worktree', 'remove', '--force', side); git(PC.dir, 'branch', '-q', '-D', 'prive'); PC.idle(); await until(() => !told().includes('prive'), 'retirée'); await MAC.ctx.workRead();
+  // un contact est invité dans ce dépôt : les copies reçues en sortent, puis reviennent
+  MAC.ctx.salonShared = s => s.id === MAC.s.id; await MAC.ctx.workRead(); assert.deepEqual(refs(MAC.dir), []); await MAC.ctx.workRead(); assert.deepEqual(refs(MAC.dir), []);
+  delete MAC.ctx.salonShared; await MAC.ctx.workRead(); assert.equal(refs(MAC.dir).length, 2);
+});
+
 test('annonce trafiquée : nom de branche dangereux et commit absent refusés', async () => {
   const f = path.join(box, files().find(n => n.endsWith('.json'))), good = fs.readFileSync(f, 'utf8'), d = JSON.parse(good), had = refs(MAC.dir);
-  for (const change of [x => { x.refs = [{ ...x.refs[0], name: '../../heads/main' }]; }, x => { x.refs[0].sha = 'f'.repeat(40); }, x => { x.refs = [{ ...x.refs[0], name: '--upload-pack=x' }]; }]) {
+  for (const change of [x => { x.refs = [{ ...x.refs[0], name: '../../heads/main' }]; }, x => { x.refs[0].sha = 'f'.repeat(40); }, x => { x.refs = [{ ...x.refs[0], name: '--upload-pack=x' }]; }, x => { x.refs = [{ ...x.refs[0], name: '-M' }]; }, x => { x.refs = [{ ...x.refs[0], name: 'a`b' }]; }]) {
     const c = structuredClone(d); change(c); fs.writeFileSync(f, JSON.stringify(c) + ' '.repeat(Math.floor(Math.random() * 90))); await MAC.ctx.workRead();
     assert.equal(git(MAC.dir, 'rev-parse', 'main'), git(MAC.dir, 'rev-parse', 'origin/main')); assert.ok(MAC.state().got[Object.keys(MAC.state().got)[0]].refs.every(r => r.name === 'mode-chat'));
   }

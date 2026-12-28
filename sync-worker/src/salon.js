@@ -28,7 +28,7 @@ const json = (body, status = 200) => new Response(JSON.stringify(body), { status
 export const SALON_ID = /^[0-9a-f]{32}$/;
 export const MEMBER = /^[0-9a-f]{16}$/;
 const HEX64 = /^[0-9a-f]{64}$/;
-const KEEP = 500, KEEP_MS = 30 * 86400e3, MSG_MAX = 128 * 1024, PER_HOUR = 300, SOCKETS = 8;
+const KEEP = 500, KEEP_MS = 30 * 86400e3, MSG_MAX = 128 * 1024, MSGS_MAX = 100 * 1024 * 1024, PER_HOUR = 300, SOCKETS = 8;
 const EPH_MAX = 4096, EPH_PER_HOUR = 1500;
 const CHUNK_MAX = 1024 * 1024 + 64, FILE_MAX = 100 * 1024 * 1024, FILES_MAX = 300 * 1024 * 1024, FILE_TTL = 24 * 3600e3; // fichiers (3.97)
 const FILE_ID = /^[0-9a-f]{32}$/;
@@ -209,6 +209,9 @@ export class Salon {
     }
     const recent = (await this.db.prepare('SELECT COUNT(*) AS n FROM csm_salon_msgs WHERE id = ? AND at > ?').bind(this.id, now - 3600e3).first()).n;
     if (recent >= PER_HOUR) return json({ error: `limite de ${PER_HOUR} messages par heure atteinte` }, 429);
+    // messages gardés de tous les salons d'un même compte : bornés comme ses fichiers, sinon ils rempliraient le serveur
+    const own = (await this.db.prepare('SELECT space FROM csm_salons WHERE id = ?').bind(this.id).first())?.space;
+    if (own && (await this.db.prepare('SELECT COALESCE(SUM(LENGTH(x.d)), 0) AS n FROM csm_salon_msgs x JOIN csm_salons c ON c.id = x.id WHERE c.space = ?').bind(own).first()).n + d.length > MSGS_MAX) return json({ error: 'trop de messages gardés dans les salons de leur créateur' }, 507);
     // numéro suivant calculé dans la même requête : deux envois simultanés ne prennent pas le même
     const seq = await this.inOrder(async () => {
       const row = await this.db.prepare('INSERT INTO csm_salon_msgs (id, seq, at, m, d) SELECT ?1, COALESCE(MAX(seq), 0) + 1, ?2, ?3, ?4 FROM csm_salon_msgs WHERE id = ?1 RETURNING seq').bind(this.id, now, m, d).first();

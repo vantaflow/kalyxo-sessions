@@ -621,7 +621,7 @@ function dropSharedSettings(id) {
 sessions.delete = function (id) { sessionTokens.drop(id); dropSharedSettings(id); return Map.prototype.delete.call(this, id); };
 
 // Champs ajoutés par les modules (lib/*) : mémorisés et envoyés à l'interface tels quels.
-const EXTRA_FIELDS = ['group', 'pinned', 'color', 'worktree', 'queue', 'quotaWait', 'alerts', 'remote', 'syncId', 'origin', 'syncCwd', 'type', 'paused', 'quotaStop', 'sleeping', 'noSleep', 'sonar', 'sonarState', 'usedAt', 'onServer', 'sendKey', 'returned', 'awayOn', 'wasShared', 'autoName', 'note'];
+const EXTRA_FIELDS = ['group', 'pinned', 'color', 'worktree', 'queue', 'quotaWait', 'alerts', 'remote', 'syncId', 'origin', 'syncCwd', 'type', 'paused', 'quotaStop', 'sleeping', 'noSleep', 'sonar', 'sonarState', 'usedAt', 'onServer', 'sendKey', 'returned', 'awayOn', 'wasShared', 'autoName', 'note', 'askTrust'];
 const extra = s => Object.fromEntries(EXTRA_FIELDS.filter(k => s[k] !== undefined).map(k => [k, s[k]]));
 
 // Appelés après chaque écriture de sessions.json (lib/sync : repère les changements à envoyer).
@@ -1089,7 +1089,7 @@ function soloLaunch(s, { resume, fork }) {
 // waitClaude : nouvel essai si l'exécutable est verrouillé par sa mise à jour (voir spawnSession)
 function ptySpawn(s, args, env, { waitClaude, restored }) {
   // dossier approuvé d'avance pour Claude Code (réglage trustFolders) : pas de question « trust this folder »
-  if (ctx.getSettings?.().trustFolders !== false) require('./lib/trust').trustFolder(s.cwd);
+  if (ctx.getSettings?.().trustFolders !== false && !s.askTrust) require('./lib/trust').trustFolder(s.cwd);
   let p;
   try {
     p = pty.spawn(claudeBin(), args, {
@@ -1623,7 +1623,7 @@ function remoteForbidden(method, rawPath, kind) {
   if (p === '/api/shutdown' || p.startsWith('/api/wipe') || p === '/api/sync/rotate' || p === '/api/sync/code' || p === '/api/sync/account-link' || p.startsWith('/api/sync/machines')) return 'local';
   if (p.startsWith('/api/remote') && !(method === 'GET' && p === '/api/remote/status')) return 'local';
   if (method !== 'GET' && (p.startsWith('/api/transfer') || p.startsWith('/api/extensions') || p.startsWith('/api/shop') || p.startsWith('/api/hub/folders') || p === '/api/skills' || p.startsWith('/api/auth/') || p.startsWith('/api/secrets')
-    || p === '/api/claude-sync/decide' || p === '/api/claude-sync/restore' || p === '/api/sync/plugins/decide' || /^\/api\/sessions\/\w+\/(open|lock)$/.test(p))) return 'local';
+    || p === '/api/claude-sync/decide' || p === '/api/claude-sync/restore' || p === '/api/sync/plugins/decide' || /^\/api\/sessions\/\w+\/(open|open-file|lock)$/.test(p) || p === '/api/groups/lock' || p.startsWith('/api/master/') || p === '/api/peers/open/answer')) return 'local';
   if (kind === 'web' && /^\/api\/vault\/[0-9a-f]{12}\/reveal$/.test(p)) return 'local';
   return '';
 }
@@ -1774,7 +1774,7 @@ const server = http.createServer(async (req, res) => {
     const sm = p.match(/^\/api\/sessions\/(\w+)(\/[\w-]+(?:\/[\w-]+)*)?$/);
     if (sm) { const ls = sessions.get(sm[1]); if (ls?.lock && !['/lock', '/unlock-remove'].includes(sm[2] || '')) return ls; }
     const hx = p.match(/^\/api\/history\/([\w-]+)\//);
-    if (hx) return ctx.lockedByConversation?.(hx[1]);
+    if (hx && !p.endsWith('/unlock')) return ctx.lockedByConversation?.(hx[1]);
     return null;
   })();
   if (lockOf && !ctx.canAccess?.(lockOf, req)) {
@@ -1892,7 +1892,7 @@ const server = http.createServer(async (req, res) => {
       const managed = new Set([...sessions.values()].map(s => s.claudeSessionId).filter(Boolean));
       return json(res, 200, history().slice(0, 400).map(h => {
         const lk = ctx.lockedByConversation?.(h.id);
-        return lk ? { ...h, managed: true, locked: true, title: `🔒 ${lk.name}`, lastPrompt: '' } : { ...h, managed: managed.has(h.id) };
+        return lk ? { ...h, managed: !lk.closed, locked: true, closed: !!lk.closed, title: `🔒 ${lk.name}`, lastPrompt: '' } : { ...h, managed: managed.has(h.id) };
       }));
     }
     if (p === '/api/external' && req.method === 'GET') return json(res, 200, externalSessions());
@@ -2113,8 +2113,7 @@ const convSearch = createConvSearch({ projectsDir: PROJECTS, dataDir: DATA });
 setTimeout(() => convSearch.update().catch(() => { }), 120000).unref();
 route('GET', /^\/api\/search-conv$/, async ({ res, url }) => {
   const { results, truncated } = await convSearch.search(url.searchParams.get('q') || '');
-  const locked = new Set([...sessions.values()].filter(s => s.lock && s.claudeSessionId).map(s => s.claudeSessionId));
-  const out = results.filter(r => !locked.has(r.conv)).map(r => {
+  const out = results.filter(r => !ctx.conversationLocked?.(r.conv)).map(r => {
     const s = [...sessions.values()].find(x => x.claudeSessionId === r.conv);
     return { ...r, session: s && !s.lock ? s.id : null };
   });

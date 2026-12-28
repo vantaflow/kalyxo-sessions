@@ -47,8 +47,8 @@ jobs:
       run:
         working-directory: sync-worker
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
       - run: npm ci --ignore-scripts --no-audit --no-fund
@@ -66,7 +66,7 @@ jobs:
       BRANCHE: ${{ github.ref_name }}
       DEPOT: ${{ github.repository }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
       # le résumé est fait ici, à partir du code : la session qui l'a écrit ne peut pas en cacher une partie
@@ -80,11 +80,14 @@ jobs:
             if [ "$avant" != "$apres" ]; then echo "⚠️ **Publie la version $apres sur tes ordinateurs.**"; echo; fi
             if ! git diff --quiet origin/main...HEAD -- package-lock.json; then echo "⚠️ Le fichier des paquets change."; echo; fi
             if ! git diff --quiet origin/main...HEAD -- sync-worker/src; then echo "⚠️ Touche la page où tu tapes ton code de synchro, ou le serveur de synchro."; echo; fi
-            echo '### Ce qui a été fait'
-            git log --reverse --format='- %s' origin/main..HEAD
-            echo; echo '### Fichiers changés'; echo '```'
+            if ! git diff --quiet origin/main...HEAD -- package.json electron scripts; then echo "⚠️ Touche ce qui est installé sur tes ordinateurs, ou la fabrication des versions."; echo; fi
+            if ! git diff --quiet origin/main...HEAD -- test sync-worker/test; then echo "⚠️ Change des tests : ce sont eux qui disent que tout est vert."; echo; fi
+            if ! git diff --quiet origin/main...HEAD -- docs/boutique; then echo "⚠️ Change des extensions de la boutique, que tu signes."; echo; fi
+            # fichiers d'abord, messages ensuite et sans balises : un message ne peut rien cacher de ce qui le précède
+            echo '### Fichiers changés'; echo '```'
             git diff --stat=100 origin/main...HEAD
-            echo '```'
+            echo '```'; echo; echo '### Ce qui a été fait'
+            git log --reverse --format='- %s' origin/main..HEAD | sed 's/&/\&amp;/g; s/</\&lt;/g; s/>/\&gt;/g; s/`/\&#96;/g'
           } > "$RUNNER_TEMP/resume.md"
           n=$(gh pr list -R "$DEPOT" --head "$BRANCHE" --base main --state open --json number -q '.[0].number')
           if [ -n "$n" ]; then gh pr edit "$n" -R "$DEPOT" --title "$titre" --body-file "$RUNNER_TEMP/resume.md"
@@ -102,7 +105,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       DEPOT: ${{ github.repository }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Lien de publication
         run: |
           v="v$(jq -r .version package.json)"

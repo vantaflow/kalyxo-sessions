@@ -413,11 +413,14 @@
   }
   const isRule = c => c.length > 0 && [...c].every(x => x === '-' || x === ':') && c.includes('-');
   const tableAt = (lines, i) => !!lines[i]?.includes('|') && !!lines[i + 1]?.includes('-') && cellsOf(lines[i + 1]).every(isRule) && cellsOf(lines[i + 1]).length === cellsOf(lines[i]).length;
+  const COLS_MAX = 64, CELLS_MAX = 5000;
   function readTable(lines, i, ctx, depth) {
     if (!ctx.tables || !tableAt(lines, i)) return null;
     const head = cellsOf(lines[i]), rows = [], row = (tag, cells) => mk('tr', head.map((_, n) => mk(tag, inline(cells[n] || '', ctx, depth))));
+    // chaque ligne est complétée à la largeur du titre : bornée, sinon un petit texte ferait des millions de cases
+    if (head.length > COLS_MAX) return null;
     let k = i + 2;
-    while (k < lines.length && !blank(lines[k]) && lines[k].includes('|')) rows.push(row('td', cellsOf(lines[k++])));
+    while (k < lines.length && !blank(lines[k]) && lines[k].includes('|') && rows.length * head.length < CELLS_MAX) rows.push(row('td', cellsOf(lines[k++])));
     const box = mk('div', [mk('table', [mk('thead', [row('th', head)]), mk('tbody', rows)])]);
     box.className = 'mdTable';
     return { node: box, next: k };

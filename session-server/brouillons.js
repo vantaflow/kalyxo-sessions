@@ -12,7 +12,8 @@ const GIT = process.platform === 'win32' ? 'git' : '/usr/bin/git'; // chemin com
 const BRANCH = /^vps\/[a-z0-9][a-z0-9-]{0,48}$/;
 const COMMITS_MAX = 100, FILES_MAX = 300, RESULTS_MAX = 50;
 // changés depuis l'ordinateur seulement : ce qui publie, ce qui garde l'entrée, et ces règles elles-mêmes
-const CLOSED = [/^\.github\//i, /^session-server\//i, /(^|\/)\.git(attributes|modules)$/i, /^test\/(porte|brouillons)\.test\.js$/i, /^electron\/update-key\.js$/i];
+const CLOSED = [/^\.github\//i, /^session-server\//i, /(^|\/)\.git(attributes|modules)$/i, /^test\/(porte|brouillons)\.test\.js$/i, /^electron\/(update-key|update-verify|updater)\.js$/i,
+  /^scripts\/sign-[\w-]+\.js$/i, /^lib\/extsign\.js$/i, /^docs\/boutique\/[^/]+\.csm\.json$/i, /^sync-worker\/(scripts\/|wrangler\.toml$)/i];
 
 // raw : « git diff --raw -z --no-renames » ; authors : une ligne « auteur committer » par commit. Rend la raison du refus, sinon ''
 // email : une adresse, ou plusieurs séparées par des virgules (adresse changée en cours de route)

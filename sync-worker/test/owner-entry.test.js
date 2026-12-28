@@ -90,6 +90,14 @@ test('tout se ferme : navigateurs déconnectés, ou code de synchro changé ; un
   ({ o, s } = await open()); assert.equal(await see(s.cookie), 200);
   x.env.OWNER_SPACE = sha(x.other); assert.equal(await see(s.cookie), 401, 'plus le compte du propriétaire'); assert.equal((await x.acc('', {}, { cookie: o.cookie, k: x.other })).body.need, 'code');
 });
+test('ordinateur coupé ou à effacer : l’administration ouverte dans son navigateur se ferme, ce navigateur est à confirmer', async t => {
+  for (const [path, body] of [['/account/device', { dev: 'aaaaaaaaaaaa', blocked: true }], ['/account/wipe', { dev: 'aaaaaaaaaaaa' }]]) {
+    const x = server(t), o = await x.acc('/open', { code: await x.code() }), s = await x.enter(ticketOf(o.body.url));
+    const see = async () => (await worker.fetch(new Request(ADMIN + '/admin/api/spaces', { headers: { cookie: s.cookie } }), x.env, {})).status; assert.equal(await see(), 200);
+    x.env.DB.raw.exec(`INSERT INTO csm_devices (space, dev, name, seen) VALUES ('${sha(x.key)}', 'aaaaaaaaaaaa', 'volé', 1)`);
+    const r = await x.send(HOST, path, body, { authorization: 'Bearer ' + x.key }); assert.equal(r.status, 200, JSON.stringify(r.body)); assert.equal(await see(), 401, path); assert.equal((await x.acc('', {}, { cookie: o.cookie })).body.need, 'code');
+  }
+});
 test('ADMIN_ENTRY=compte sans adresse liée : l’ancienne entrée reste ouverte, jamais les deux fermées', async t => {
   const x = server(t, { ADMIN_ENTRY: 'compte' }); x.env.DB.raw.exec('DELETE FROM csm_owner_mail');
   assert.equal((await x.send(ADMIN, '/admin/api/login', { code: '123456' })).status, 401);

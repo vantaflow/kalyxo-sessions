@@ -4,6 +4,7 @@
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
+const crypto = require('node:crypto');
 const { spawn } = require('node:child_process');
 const { itemsOf, read, imageAt, splitFiles } = require('../lib/chat');
 const { draftEdit, emptyDraft } = require('../lib/draft');
@@ -97,4 +98,36 @@ test('envoi et lecture d’une vraie session ; demande en attente, brouillon et 
   assert.equal((await say('1')).status, 409, 'le texte ne répond pas à la place de l’utilisateur');
   assert.equal((await api('POST', `/api/sessions/${id}/lock`, { password: 'correct-horse' })).status, 200);
   assert.equal((await draft({})).status, 423); assert.equal((await api('GET', `/api/sessions/${id}/chat/image?file=a.png`)).status, 423); assert.equal((await get()).status, 423); assert.equal((await say('x')).status, 423);
+});
+
+test('tableau : borné, un petit texte ne fait pas des millions de cases', () => {
+  let made = 0; const el = () => ({ append() { }, setAttribute() { }, classList: { add() { } } });
+  const document = { createTextNode: () => ({}), createElement: () => { made++; return el(); }, createDocumentFragment: el }, window = {};
+  require('node:vm').runInNewContext(fs.readFileSync(path.join(ROOT, 'public', 'mdview.js'), 'utf8'), { window, document, URL });
+  const table = (cols, rows) => ['|' + 'a|'.repeat(cols), '|' + '-|'.repeat(cols), ...Array(rows).fill('|')].join('\n'), cells = t => { made = 0; window.renderMarkdown(t, { tables: true }); return made; };
+  assert.ok(cells(table(3, 4)) >= 15, 'petit tableau'); assert.ok(cells(table(2000, 2000)) < 100); assert.ok(cells(table(64, 5000)) < 6000);
+});
+
+test('conversation d’avant (/clear) et session fermée : verrouillées aussi, rendues par le mot de passe', async () => {
+  const made = (await api('POST', '/api/sessions', { cwd: REPO, name: 'secrète' })).body, of = async () => (await api('GET', '/api/sessions')).body.find(x => x.id === made.id);
+  await until(async () => (await of())?.claudeSessionId, 'prête'); await api('POST', `/api/sessions/${made.id}/kill`); await until(async () => (await of()).status === 'exited', 'arrêtée');
+  const [old, next] = [crypto.randomUUID(), crypto.randomUUID()], dir = path.join(HOME, '.claude', 'projects', REPO.replace(/[^a-zA-Z0-9]/g, '-')), password = 'cheval-correct';
+  fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, old + '.jsonl'), JSON.stringify({ ...user('motcachexx à ne pas montrer'), sessionId: old, cwd: REPO }) + '\n');
+  for (const c of [old, next]) { await api('POST', '/api/hook', { csm: made.id, event: 'start', data: { session_id: c } }); await until(async () => (await of()).claudeSessionId === c, 'conversation'); }
+  const seen = async () => (await api('GET', '/api/history')).body.find(h => h.id === old), found = async () => (await api('GET', '/api/search-conv?q=motcachexx')).body.results.length;
+  assert.match(JSON.stringify(await seen()), /motcachexx/); await until(found, 'cherchable avant');
+  assert.equal((await api('POST', `/api/sessions/${made.id}/lock`, { password })).status, 200);
+  const shut = async why => {
+    assert.doesNotMatch(JSON.stringify(await seen()), /motcachexx/, why); assert.equal((await seen()).locked, true, why); assert.equal(await found(), 0, why);
+    assert.equal((await api('GET', `/api/history/${old}/export`)).status, 423, why); assert.equal((await api('POST', '/api/sessions', { cwd: REPO, resume: old })).status, 423, why);
+  };
+  await shut('après /clear'); assert.equal((await api('POST', `/api/history/${old}/unlock`, { password })).status, 404, 'encore ouverte : par la session');
+  // rien de nouveau ne lui est programmé sans son mot de passe
+  assert.equal((await api('PUT', '/api/schedules', [{ id: 'p1', name: 'x', target: 'session', session: made.id, text: 'écris', time: '09:00', days: [1], enabled: true }])).status, 423);
+  const ws = new (require('ws'))(`ws://127.0.0.1:${PORT}/ws?token=${fs.readFileSync(path.join(DATA, 'token'), 'utf8').trim()}`), ticket = await new Promise((r, no) => {
+    ws.on('error', no); ws.on('open', () => ws.send(JSON.stringify({ t: 'unlock', id: made.id, password }))); ws.on('message', d => { const m = JSON.parse(d); if (m.t === 'unlock-result') r(m.ticket); });
+  });
+  assert.equal((await api('DELETE', `/api/sessions/${made.id}`, undefined, { 'X-CSM-Unlock': `${made.id}:${ticket}` })).status, 200); ws.close();
+  await shut('session fermée'); assert.equal((await api('POST', `/api/history/${old}/unlock`, { password: 'faux' })).status, 403);
+  assert.equal((await api('POST', `/api/history/${old}/unlock`, { password })).status, 200); assert.match(JSON.stringify(await seen()), /motcachexx/); assert.ok(await found());
 });

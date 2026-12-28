@@ -59,7 +59,7 @@ test('discussion entre amis avec le vrai relais : rien de perdu, rien en double'
   for (const K of [A, B]) await K.api('PUT', '/api/settings', { syncServer: U });
   await A.api('PUT', '/api/settings', { syncCode: (await A.api('POST', '/api/sync/code', {})).code, syncMachine: 'essai' }); // l'invité, lui, n'a pas besoin de compte
   const inv = await A.api('POST', '/api/salons', { name: 'Contact', sessionIds: [A.sess] });
-  assert.match(inv.short, /^\w{4}-\w{4}$/, 'code court');
+  assert.match(inv.short, /^(\w{4}-){3}\w{4}$/, 'code court');
   await B.api('POST', '/api/salons/join', { code: inv.short, sessionIds: [B.sess] });
   await until(async () => (await A.salon()).peer?.joined, 15000, 'demande de contact');
   await A.api('POST', '/api/salons/contacts', { fp: (await B.api('GET', '/api/salons')).identity.fp });

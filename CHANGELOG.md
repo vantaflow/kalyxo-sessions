@@ -4,6 +4,26 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; ve
 
 ## [Non publié]
 
+## [3.153.0] — 2026-12-28
+Relecture de sécurité complète : l'application, la synchro et la publication.
+### Ajouté
+- « À approuver » montre les fichiers changés, lus chez GitHub. Les fichiers sensibles sont en tête, avec une case à cocher avant de mettre en ligne.
+- Une conversation dont la session verrouillée a été fermée reste protégée. Son mot de passe la rend, depuis l'Historique.
+
+### Modifié
+- Le code court d'un contact passe à 16 caractères : même le serveur, qui garde l'invitation chiffrée, ne peut plus essayer tous les codes. Un ancien code encore valable marche toujours ; pour lire un nouveau code, ton contact doit avoir cette version.
+- Un programme ou un script venu de ton serveur ne remplace plus celui de ton ordinateur : il arrive à côté, avec « (serveur) » dans son nom, et ton système te prévient avant de l'ouvrir.
+- Une session ouverte depuis un autre ordinateur, dans un dossier jamais utilisé ici, demande d'abord si le dossier est de confiance.
+- La mémoire venue du serveur est toujours marquée comme telle.
+
+### Corrigé
+- Session verrouillée : ses conversations d'avant (`/clear`) n'apparaissent plus dans l'Historique, la recherche ni les coûts, et on ne peut plus lui programmer une demande ni la partager sans son mot de passe.
+- Code pas encore envoyé : le dossier et la branche d'une session verrouillée ou partagée restent sur l'ordinateur, même si une autre session travaille dans le même dépôt. Rien de reçu n'est rangé dans un dépôt ouvert à un contact. Plus de fichiers secrets reconnus.
+- Couper ou effacer un ordinateur du propriétaire ferme aussi l'administration ouverte dans son navigateur.
+- Pilotage à distance : verrou d'un groupe, mot de passe maître et réponse aux demandes d'ouverture sont réservés à l'ordinateur lui-même.
+- Un tableau démesuré ne peut plus figer le mode chat. Les messages gardés des salons sont comptés. Une panne du serveur de synchro ne montre plus de détails internes.
+- Publication : une étiquette posée hors du code officiel n'est ni signée ni publiée, et ce qui signe une version ne se change que depuis l'ordinateur.
+
 ## [3.152.0] — 2026-12-28
 ### Ajouté
 - Mode chat : les questions de Claude ont de vrais boutons, avec le choix multiple et une réponse libre. Une demande d'autorisation montre la commande et les choix, sans recopier le terminal.

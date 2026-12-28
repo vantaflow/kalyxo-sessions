@@ -12,7 +12,7 @@ import worker from './worker-node.mjs';
 const REPO = 'moi/depot', { privateKey, publicKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 }), hex = () => crypto.randomBytes(20).toString('hex');
 const BODY = 'Tests verts.\n\n⚠️ **Publie la version 9.9.9 sur tes ordinateurs.**\n\n### Ce qui a été fait\n- Première chose\n- Seconde <b>chose</b>\n\n### Fichiers changés\n```\n- pas ça\n```\n';
 let id = 0;
-function github(t, { pulls = [], runs = {}, refs = [], refuse = 0, main = hex(), notes = {} } = {}) {
+function github(t, { pulls = [], runs = {}, refs = [], refuse = 0, main = hex(), notes = {}, files = ['lib/a.js'] } = {}) {
   const env = { APPROVE_REPO: REPO, APPROVE_APP_ID: String(++id), APPROVE_KEY: privateKey.export({ type: 'pkcs8', format: 'der' }).toString('base64') }, merged = [], real = globalThis.fetch;
   globalThis.fetch = async (u, o) => {
     const p = new URL(u).pathname, ok = v => new Response(JSON.stringify(v)), auth = o.headers.authorization.slice(7);
@@ -21,6 +21,7 @@ function github(t, { pulls = [], runs = {}, refs = [], refuse = 0, main = hex(),
     assert.equal(auth, 'jeton');
     if (p.endsWith('/merge')) { if (refuse) return new Response('{}', { status: refuse }); merged.push(JSON.parse(o.body)); return ok({ merged: true }); }
     if (/\/pulls\/\d+$/.test(p)) { const x = pulls.find(y => y.number === Number(p.split('/').pop())); return x ? ok(x) : new Response('{}', { status: 404 }); }
+    if (/\/pulls\/\d+\/files$/.test(p)) return files ? ok(new URL(u).searchParams.get('page') === '1' ? files.map(filename => ({ filename })) : []) : new Response('{}', { status: 500 });
     if (p.endsWith('/pulls')) return ok(pulls);
     if (p.includes('/matching-refs/')) return ok(refs);
     if (p.endsWith('/git/ref/heads/main')) return ok({ object: { sha: main } });
@@ -39,6 +40,13 @@ test('montrées : branches du serveur seulement, résumé tiré du code, brouill
   const r = await list(g.env); assert.deepEqual(r.pulls.map(p => p.n), [1]); assert.deepEqual(r.pulls[0].done, ['Première chose', 'Seconde <b>chose</b>']); assert.deepEqual(r.pulls[0].warn, ['Publie la version 9.9.9 sur tes ordinateurs.']); assert.equal(r.pulls[0].state, 'vert');
   assert.deepEqual(r.drafts, [{ name: 'telephone', sha: d, state: 'rouge' }]);
 });
+test('fichiers lus chez GitHub : sensibles d’abord, quoi que dise le texte ; liste inconnue : rien à approuver', async t => {
+  const lie = pull(1, { body: '### Ce qui a été fait\n' + Array.from({ length: 15 }, (_, i) => `- Aide ${i} &lt;details&gt;`).join('\n') }), files = ['docs/aide/x.html', 'electron/updater.js', 'package.json', 'sync-worker/src/index.js', 'test/a.test.js'];
+  const p = (await list(github(t, { pulls: [lie], files }).env)).pulls[0]; assert.deepEqual(p.files, { n: 5, risky: files.slice(1), others: files.slice(0, 1) }); assert.equal(p.done[0], 'Aide 0 <details>'); assert.equal(p.more, 3);
+  const none = (await list(github(t, { pulls: [lie], files: null }).env)).pulls[0]; assert.equal(none.files, null);
+  const a = ADMIN_PAGE.indexOf('function filesHtml('), b = ADMIN_PAGE.indexOf('function pullsDraw('), ctx = { esc: s => String(s).replace(/</g, '&lt;'), when: () => 'hier' }; vm.runInNewContext(ADMIN_PAGE.slice(a, b) + '\nthis.f = pullsHtml;', ctx);
+  const h = ctx.f({ pulls: [{ ...p, state: 'vert' }], drafts: [] }); assert.match(h, /sensibles.*electron\/updater\.js/); assert.match(h, /Et 3 autres/); assert.doesNotMatch(h, /data-pull="1" disabled/); assert.match(ctx.f({ pulls: [{ ...none, state: 'vert' }], drafts: [] }), /data-pull="1" disabled/);
+});
 test('fusionnée : le commit affiché, tests verts ; tout le reste est refusé', async t => {
   const a = pull(1), wait = pull(2), red = pull(3), fake = pull(4), fork = headed(5, { repo: { full_name: 'pirate/depot' } }), shut = pull(6, { state: 'closed' });
   const g = github(t, { pulls: [a, wait, red, fake, fork, shut], runs: { [a.head.sha]: GREEN, [wait.head.sha]: [run('tests', null)], [red.head.sha]: [...GREEN, run('tests', 'failure')], [fake.head.sha]: [run('proposition', 'success', 'autre-application')], [fork.head.sha]: GREEN, [shut.head.sha]: GREEN } });
@@ -50,7 +58,7 @@ test('refus de GitHub dit clairement ; réglages absents : fonction éteinte', a
   assert.equal(approveReady(g.env), true); for (const k of Object.keys(g.env)) assert.equal(approveReady({ ...g.env, [k]: '' }), false);
 });
 test('page : textes du dépôt échappés, bouton fermé tant que les tests ne sont pas verts', () => {
-  const a = ADMIN_PAGE.indexOf('function pullsHtml('), b = ADMIN_PAGE.indexOf('function pullsDraw('), ctx = { esc: s => String(s).replace(/</g, '&lt;'), when: () => 'hier' }; vm.runInNewContext(ADMIN_PAGE.slice(a, b) + '\nthis.f = pullsHtml;', ctx);
+  const a = ADMIN_PAGE.indexOf('function filesHtml('), b = ADMIN_PAGE.indexOf('function pullsDraw('), ctx = { esc: s => String(s).replace(/</g, '&lt;'), when: () => 'hier' }; vm.runInNewContext(ADMIN_PAGE.slice(a, b) + '\nthis.f = pullsHtml;', ctx);
   const h = ctx.f({ pulls: [{ n: 1, title: 'T', done: ['<img src=x>'], warn: [], state: 'en cours', at: 1 }], drafts: [] }); assert.doesNotMatch(h, /<img/); assert.match(h, /data-pull="1" disabled/);
   assert.match(ctx.f({ pulls: [], drafts: [] }), /Rien à approuver/);
 });

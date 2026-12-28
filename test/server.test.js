@@ -3162,7 +3162,7 @@ test('pilotage : une machine pilote tout CSM d’une autre, chiffré, routes ré
     // le code de synchro (clé de tout l'espace) n'est jamais lu à distance
     assert.equal((await viaProxy(px.port, 'GET', '/api/settings', undefined, cookie)).body.syncCode, '••••');
     assert.equal((await viaProxy(px.port, 'GET', '/api/sync', undefined, cookie)).body.code, '••••');
-    for (const u of ['/api/extensions', '/api/shop/install', '/api/hub/folders/add', '/api/hub/folders/check', '/api/transfer/import', '/api/auth/renew', '/api/claude-sync/decide', `/api/sessions/${A.id}/lock`, `/api/sessions/${A.id}/open`]) {
+    for (const u of ['/api/extensions', '/api/shop/install', '/api/hub/folders/add', '/api/hub/folders/check', '/api/transfer/import', '/api/auth/renew', '/api/claude-sync/decide', `/api/sessions/${A.id}/lock`, `/api/sessions/${A.id}/open`, `/api/sessions/${A.id}/open-file`, '/api/groups/lock', '/api/master/set', '/api/peers/open/answer']) {
       assert.equal((await viaProxy(px.port, 'POST', u, {}, cookie)).status, 403, 'réservé : ' + u);
     }
     assert.equal((await api('GET', '/api/settings')).remoteControl, true, 'toujours pilotable');
@@ -6997,7 +6997,7 @@ test('collaboration : code court, demande dangereuse retenue puis autorisée, en
     await api('PUT', '/api/salons/identity', { name: 'Alex' });
     await B.call('PUT', '/api/salons/identity', { name: 'Karim Benali' });
     const inv = await api('POST', '/api/salons', { name: 'Contact', sessionIds: [S.id] });
-    assert.match(inv.short, /^[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}$/, 'code court');
+    assert.match(inv.short, /^([0-9A-HJKMNP-TV-Z]{4}-){3}[0-9A-HJKMNP-TV-Z]{4}$/, 'code court');
     assert.match((await req('POST', '/api/salons/join', { code: inv.short })).text, /ton propre code/, 'son propre code : refusé, sans être consommé');
     const SB = (await B.call('POST', '/api/sessions', { cwd: WORK, name: 'front' })).body;
     const j = await B.call('POST', '/api/salons/join', { code: inv.short.toLowerCase().replace('-', ' '), sessionIds: [SB.id] });

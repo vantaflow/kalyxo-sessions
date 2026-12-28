@@ -380,15 +380,23 @@ function render() {
 
 /* ---- à approuver (src/approve.js) ---- */
 var pulls = null, pullsBusy = false;
+// fichiers changés, lus chez GitHub : les sensibles toujours visibles, les autres repliés
+function filesHtml(f) {
+  if (!f) return '<p class="muted" style="margin:0"><b>Fichiers changés : liste indisponible.</b> Réessaie dans un instant avant d’approuver.</p>';
+  var list = function (l) { return '<ul style="margin:4px 0 0;padding-left:20px;overflow-wrap:anywhere">' + l.map(function (x) { return '<li><code>' + esc(x) + '</code></li>'; }).join('') + '</ul>'; };
+  return (f.risky.length ? '<div><b>Fichiers sensibles à regarder</b>' + list(f.risky) + '</div>' : '')
+    + (f.others.length ? '<details><summary>' + (f.risky.length ? 'Autres fichiers' : 'Fichiers changés') + ' (' + (f.n - f.risky.length) + ')</summary>' + list(f.others) + '</details>' : '');
+}
 function pullsHtml(p) {
   var STATE = { vert: ['ok', 'Tests verts'], rouge: ['bad', 'Tests rouges'], 'en cours': ['warn', 'Tests en cours'] }, tag = function (s) { var t = STATE[s] || STATE['en cours']; return '<span class="tag ' + t[0] + '">' + t[1] + '</span>'; };
   var cards = p.pulls.map(function (x) {
     var first = x.done.length ? x.done[0] : x.title;
     return '<section class="box"><h2><span class="grow">' + esc(first) + '</span>' + tag(x.state) + '</h2><div class="pad stack">'
       + (x.done.length > 1 ? '<ul style="margin:0;padding-left:20px">' + x.done.slice(1).map(function (l) { return '<li>' + esc(l) + '</li>'; }).join('') + '</ul>' : '')
+      + (x.more ? '<p class="muted" style="margin:0">Et ' + x.more + ' autres changements, à lire sur GitHub.</p>' : '') + filesHtml(x.files)
       + x.warn.map(function (w) { return '<p class="muted" style="margin:0"><b>À savoir :</b> ' + esc(w) + '</p>'; }).join('')
       + '<p class="muted small" style="margin:0">Proposition n° ' + x.n + ' · ' + esc(when(x.at)) + '</p>'
-      + '<div class="duo" style="margin-top:0"><button class="btn" data-go="accueil">Pas maintenant</button><button class="btn pri" data-pull="' + x.n + '"' + (x.state === 'vert' ? '' : ' disabled') + '>Mettre en ligne</button></div></div></section>';
+      + '<div class="duo" style="margin-top:0"><button class="btn" data-go="accueil">Pas maintenant</button><button class="btn pri" data-pull="' + x.n + '"' + (x.state === 'vert' && x.files ? '' : ' disabled') + '>Mettre en ligne</button></div></div></section>';
   }).join('');
   var next = p.drafts.length ? '<section class="box"><h2><span class="grow">En préparation</span></h2><div>' + p.drafts.map(function (x) { return '<div class="dev"><div class="grow"><b>' + esc(x.name.replace(/-/g, ' ')) + '</b></div>' + tag(x.state) + '</div>'; }).join('') + '</div></section>' : '';
   return (cards || '<section class="box"><div class="empty">Rien à approuver pour l’instant.</div></section>') + next;
@@ -404,7 +412,8 @@ async function pullsLoad(quiet) {
 }
 async function pullMerge(n) {
   var x = pulls && pulls.pulls.find(function (p) { return p.n === n; }); if (!x) return;
-  if (!(await ask({ title: 'Mettre en ligne ?', text: esc(x.done[0] || x.title) + '<br><br>Le serveur l’installe dans environ 30 minutes, après un dernier passage des tests, quand aucune session ne travaille.', ok: 'Mettre en ligne' }))) return;
+  var risky = x.files ? x.files.risky : [], r = await ask({ title: 'Mettre en ligne ?', check: risky.length ? 'J’ai regardé les fichiers sensibles : ' + risky.slice(0, 3).join(', ') + (risky.length > 3 ? '… (' + risky.length + ')' : '') : '', text: esc(x.done[0] || x.title) + (x.done.length + x.more > 1 ? ' (et ' + (x.done.length + x.more - 1) + ' autres changements)' : '') + '<br><br>Le serveur l’installe dans environ 30 minutes, après un dernier passage des tests, quand aucune session ne travaille.', ok: 'Mettre en ligne' });
+  if (!r) return; if (risky.length && !r.check) { toast('Coche d’abord la case : ces fichiers sont sensibles', 'bad'); return; }
   try { await api('pull-merge', { n: x.n, sha: x.sha }); toast('Accepté : le serveur s’en occupe'); } catch (e) { if (e.message === 'session') return; toast(e.message, 'bad'); }
   await pullsLoad();
 }

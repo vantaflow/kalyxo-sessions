@@ -1908,6 +1908,13 @@ async function openHistory() {
   renderHistory();
 }
 async function resumeHistory(h) {
+  if (h.closed) { // session verrouillée puis fermée : son mot de passe rend la conversation
+    const r = await window.csmFeatures.askPassword({ title: h.title, needCurrent: true, confirmNew: false, hintField: false });
+    if (!r) return;
+    try { await api('POST', `/api/history/${h.id}/unlock`, { password: r.current }); } catch (e) { toast(e.message, true); return; }
+    historyCache = await api('GET', '/api/history'); renderHistory();
+    return;
+  }
   $('#dlgHistory').close();
   const existing = [...sessions.values()].find(s => s.claudeSessionId === h.id);
   if (existing) { select(existing.id); if (!existing.alive) api('POST', `/api/sessions/${existing.id}/restart`).catch(() => { }); return; }

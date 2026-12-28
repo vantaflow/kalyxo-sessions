@@ -22,7 +22,13 @@ const ENTRY = `import worker from './src/index.js';
 export * from './src/index.js';
 export default { ...worker, async fetch(req, env, ctx) {
   const url = new URL(req.url);
-  if (url.pathname !== '/__scheduled') return worker.fetch(req, env, ctx);
+  if (url.pathname !== '/__scheduled') {
+    // sans cela, Miniflare répond avec la pile d'appels (chemins du serveur, message du stockage)
+    try { return await worker.fetch(req, env, ctx); } catch (e) {
+      console.error('requête en erreur :', url.pathname, String(e?.message || e).slice(0, 300));
+      return Response.json({ error: 'erreur du serveur : réessaie dans un instant' }, { status: 500, headers: { 'cache-control': 'no-store' } });
+    }
+  }
   await worker.scheduled({ cron: url.searchParams.get('cron') || '', scheduledTime: Date.now() }, env, ctx);
   return new Response('Ran scheduled event');
 } };`;

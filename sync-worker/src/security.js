@@ -154,6 +154,12 @@ export async function setSpaceBlock(env, space, blocked, origin, reason = '') {
   await Promise.all([cutSockets(env, space), eachSalon(env, space, 'suspend')]);
   return true;
 }
+// machine coupée ou à effacer : son navigateur ne reste connecté nulle part. Compte du propriétaire : l'administration aussi, et chaque
+// navigateur est à confirmer de nouveau (l'ordinateur perdu l'avait peut-être ouverte)
+async function closeBrowsers(env, space) {
+  await dropBrowsers(env, space);
+  if (await isOwnerSpace(env, space)) await forgetBrowsers(env);
+}
 export async function setDeviceBlock(env, space, dev, blocked, origin, reason = '') {
   if (!blocked) {
     const r = await env.DB.prepare(`DELETE FROM csm_device_blocks WHERE space = ? AND dev = ? AND (? = 'admin' OR origin = ?)`).bind(space, dev, origin, origin).run();
@@ -161,7 +167,7 @@ export async function setDeviceBlock(env, space, dev, blocked, origin, reason = 
   }
   await env.DB.prepare(`INSERT INTO csm_device_blocks (space, dev, at, origin, reason) VALUES (?, ?, ?, ?, ?)
     ON CONFLICT(space, dev) DO UPDATE SET reason = CASE WHEN excluded.origin = 'admin' THEN excluded.reason ELSE reason END, ${KEEP_ADMIN}`).bind(space, dev, Date.now(), origin, String(reason).slice(0, 200)).run();
-  await Promise.all([cutSockets(env, space, dev), dropBrowsers(env, space)]);
+  await Promise.all([cutSockets(env, space, dev), closeBrowsers(env, space)]);
   return true;
 }
 
@@ -179,7 +185,7 @@ export async function requestWipe(env, space, dev, origin, order = null, code = 
   await env.DB.prepare(`INSERT INTO csm_wipes (space, dev, at, origin, done) VALUES (?, ?, ?, ?, NULL) ON CONFLICT(space, dev) DO UPDATE SET at = excluded.at, origin = CASE WHEN csm_wipes.origin = 'admin' AND csm_wipes.done IS NULL THEN 'admin' WHEN excluded.origin = '${ALONE}' THEN csm_wipes.origin ELSE excluded.origin END, done = NULL`)
     .bind(space, dev, Date.now(), origin).run();
   // temps réel et relais fermés : la machine visée se reconnecte et reçoit 410
-  await Promise.all([cutSockets(env, space, dev), dropBrowsers(env, space)]);
+  await Promise.all([cutSockets(env, space, dev), closeBrowsers(env, space)]);
 }
 const dropOrder = (env, space, dev) => env.DB.prepare('DELETE FROM csm_wipe_orders WHERE space = ?1 AND dev = ?2 AND NOT EXISTS (SELECT 1 FROM csm_wipes WHERE space = ?1 AND dev = ?2 AND done IS NOT NULL)').bind(space, dev);
 // réponse 410 à la machine visée ; l'ordre signé y est joint s'il existe. Ordre impossible à lire : 503, la machine redemandera ;
@@ -479,8 +485,7 @@ export async function accountRoutes(req, env, url, space, ctx, { spaceLimit, usa
   }
   if (url.pathname === '/account/plan-code') return attachCode(req, env, ctx, space, String(b.code || '').slice(0, 60)); // nouvel abonnement sur ce compte
   if (url.pathname === '/account/browsers-close') {
-    await dropBrowsers(env, space);
-    if (await isOwnerSpace(env, space)) await forgetBrowsers(env); // administration fermée partout, navigateurs à confirmer de nouveau
+    await closeBrowsers(env, space);
     void audit(env, ctx, req, 'compte', 'navigateurs déconnectés', { space });
     return json({ ok: true }, 200, sec);
   }

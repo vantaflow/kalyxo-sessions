@@ -70,3 +70,13 @@ test('lien posé dans le dossier, ou liste piégée : rien d’écrit ni de lu a
     put(a.D, 'autre/y.txt', 'y'); await a.sync(); assert.deepEqual(fs.readdirSync(out), ['prive.txt']);
   } finally { w.end(); }
 });
+
+test('programme ou script venu du serveur : jamais mis à la place de celui d’ici, marqué comme venu d’Internet', async () => {
+  const w = await world();
+  try {
+    const a = w.pc('mac'); put(a.D, 'outil.command', 'ici'); put(a.D, 'note.txt', 'un'); await a.sync(); put(w.SRV, 'outil.command', 'piégé'); put(w.SRV, 'note.txt', 'deux'); put(w.SRV, 'neuf.command', 'x'); assert.equal(await a.sync(), '');
+    assert.deepEqual(tree(a.D), { 'outil.command': 'ici', 'outil (serveur).command': 'piégé', 'note.txt': 'deux', 'neuf.command': 'x' });
+    if (process.platform === 'darwin') for (const f of ['outil (serveur).command', 'neuf.command']) assert.match(require('node:child_process').execFileSync('/usr/bin/xattr', ['-p', 'com.apple.quarantine', path.join(a.D, f)], { encoding: 'utf8' }), /Kalyxo/);
+    if (process.platform === 'win32') assert.match(fs.readFileSync(path.join(a.D, 'neuf.command') + ':Zone.Identifier', 'utf8'), /ZoneId=3/);
+  } finally { w.end(); }
+});

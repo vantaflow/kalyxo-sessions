@@ -2,7 +2,8 @@
 // par le propriétaire. Une application GitHub à part fusionne ; sa clé reste ici. Réglages : APPROVE_REPO, APPROVE_APP_ID, APPROVE_KEY
 // (PKCS8 DER en base64). Navigateur confirmé exigé (src/owner-entry.js). Tout est revérifié au moment de fusionner : branche « vps/… » du
 // même dépôt, vers main, commit exactement affiché, tests verts.
-// → list(env) : { pulls: [{ n, title, sha, at, done, warn, files, state }], drafts: [{ name, state }] } ; merge(env, n, sha) : { ok } ou { error }
+// Les fichiers changés viennent de GitHub, jamais du texte de la proposition : c'est ce que le propriétaire regarde avant d'approuver.
+// → list(env) : { pulls: [{ n, title, sha, at, done, more, warn, files: { n, risky, others } ou null, state }], drafts: [{ name, state }] } ; merge(env, n, sha) : { ok } ou { error }
 import { plain } from './limits.js';
 
 const API = 'https://api.github.com', BRANCH = /^vps\/[a-z0-9][a-z0-9-]{0,48}$/, SHA = /^[0-9a-f]{40}$/, MAX = 10;
@@ -37,16 +38,32 @@ async function tests(token, repo, sha) {
   return runs.some(r => r.name === 'proposition' && r.conclusion === 'success') ? 'vert' : 'en cours';
 }
 const mine = (p, repo) => p?.state === 'open' && !p.draft && p.base?.ref === 'main' && p.head?.repo?.full_name === repo && p.base?.repo?.full_name === repo && BRANCH.test(p.head?.ref || '') && SHA.test(p.head?.sha || '');
+// fichiers qui comptent double : installés sur les ordinateurs, publiés, signés, ou qui jugent la proposition elle-même
+const RISKY = [/^\.github\//i, /^electron\//i, /^(sync-worker\/)?package(-lock)?\.json$/i, /^scripts\//i, /^test\//i, /^sync-worker\//i, /^session-server\//i, /^docs\/boutique\//i, /^lib\/(ext|update|remote|vault|phonecode|serverlink|sandbox)/i, /(^|\/)\.(claude|git)/i];
+const FILES_MAX = 300, SHOWN = 60, DONE_MAX = 12;
+async function filesOf(token, repo, n) {
+  const all = [];
+  try {
+    for (let page = 1; page <= FILES_MAX / 100; page++) {
+      const part = await gh(token, 'GET', `/repos/${repo}/pulls/${n}/files?per_page=100&page=${page}`);
+      all.push(...part.map(f => String(f.filename || '').slice(0, 200))); if (part.length < 100) break;
+    }
+  } catch { return null; } // liste inconnue : la page n'offre pas d'approuver
+  const risky = all.filter(f => RISKY.some(r => r.test(f)));
+  return { n: all.length, risky: risky.slice(0, SHOWN), others: all.filter(f => !risky.includes(f)).slice(0, SHOWN) };
+}
+const clear = s => s.replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&#96;', '`').replaceAll('&amp;', '&'); // échappés pour GitHub ; la page les échappe à son tour
 // résumé écrit par .github/workflows/brouillon.yml à partir du code
 function summary(body) {
   const text = String(body || ''), part = (text.split('### Ce qui a été fait')[1] || '').split('\n### ')[0];
-  return { done: part.split('\n').filter(l => l.startsWith('- ')).map(l => l.slice(2, 202)).slice(0, 12), warn: text.split('\n').filter(l => l.startsWith('⚠️')).map(l => l.replace(/[*\u26A0]/g, '').replaceAll('\uFE0F', '').trim().slice(0, 200)).slice(0, 5) };
+  const done = part.split('\n').filter(l => l.startsWith('- ')).map(l => clear(l.slice(2)).slice(0, 200));
+  return { done: done.slice(0, DONE_MAX), more: Math.max(0, done.length - DONE_MAX), warn: text.split('\n').filter(l => l.startsWith('⚠️')).map(l => l.replace(/[*\u26A0]/g, '').replaceAll('\uFE0F', '').trim().slice(0, 200)).slice(0, 5) };
 }
 export async function list(env) {
   const repo = env.APPROVE_REPO, token = await access(env);
   const [all, refs] = await Promise.all([gh(token, 'GET', `/repos/${repo}/pulls?state=open&base=main&per_page=50`), gh(token, 'GET', `/repos/${repo}/git/matching-refs/heads/vps/`)]);
   const open = all.filter(p => mine(p, repo)).slice(0, MAX), has = new Set(open.map(p => p.head.ref));
-  const pulls = await Promise.all(open.map(async p => ({ n: p.number, title: String(p.title || '').slice(0, 160), sha: p.head.sha, at: Date.parse(p.created_at) || 0, ...summary(p.body), branch: p.head.ref, state: await tests(token, repo, p.head.sha) })));
+  const pulls = await Promise.all(open.map(async p => ({ n: p.number, title: String(p.title || '').slice(0, 160), sha: p.head.sha, at: Date.parse(p.created_at) || 0, ...summary(p.body), files: await filesOf(token, repo, p.number), branch: p.head.ref, state: await tests(token, repo, p.head.sha) })));
   const drafts = await Promise.all(refs.map(r => ({ name: r.ref.slice('refs/heads/'.length), sha: r.object?.sha })).filter(r => BRANCH.test(r.name) && !has.has(r.name)).slice(0, MAX).map(async r => ({ name: r.name.slice(4), sha: r.sha, state: await tests(token, repo, r.sha) })));
   return { pulls, drafts };
 }

@@ -46,6 +46,6 @@ test('titre corrigé ici : gardé quand la fiche avance sur le serveur', () => {
 });
 test('fiche reçue : champs connus seulement, marquée comme venue du serveur', () => {
   const e = take({ ...card('srv-aaa-p1', 5), of: 'srv-aaa', project: '~/projets/x', intrus: 'x', fromServer: false }, null);
-  assert.deepEqual(e, { v: 1, id: 'srv-aaa-p1', updated: 5, of: 'srv-aaa', summary: { title: 'T' }, project: '~/projets/x', obs: [], fromServer: true });
+  assert.deepEqual(e, { v: 1, id: 'srv-aaa-p1', updated: 5, of: 'srv-aaa', summary: { title: 'T' }, project: '~/projets/x', obs: [], machine: 'serveur', fromServer: true }); assert.equal(take({ ...card('srv-aaa', 5), machine: 'MacBook' }, null).machine, 'serveur', 'origine vraie');
   assert.equal(take({ ...card('srv-aaa', 5), of: 'mac-autre' }, null).of, undefined, 'rattachée à sa propre conversation seulement');
 });

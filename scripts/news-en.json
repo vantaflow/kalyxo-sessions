@@ -1,4 +1,10 @@
 {
+  "3.153.0": [
+    "“To approve” shows the changed files, read from GitHub.",
+    "A conversation whose locked session was closed stays protected.",
+    "A contact's short code is now 16 characters: even the server, which keeps the encrypted invitation, can no longer try every code.",
+    "A program or script coming from your server no longer replaces the one on your computer: it arrives next to it, with “(serveur)” in its name, and your system warns you before opening it."
+  ],
   "3.152.0": [
     "Chat mode: Claude's questions have real buttons, with multiple choice and a free answer.",
     "Chat mode: code changes before your eyes, in a small terminal as wide as the messages.",
@@ -33,12 +39,6 @@
     "When a session opens another one, you can choose its type, for example a pull request review.",
     "“Reopen”, at the top of the list: the sleeping sessions you used most over the last 14 days. One click reopens one, or all of them one after the other.",
     "Session working on a chantier: “View” and “Terminal” tabs, as for a pull request review. The view shows the current step, the documents and the choices made for you."
-  ],
-  "3.147.0": [
-    "Update or restart of Kalyxo: a session cut off in the middle of its work resumes by itself, with its background tasks and scheduled reminders.",
-    "A session can open another one on the same machine, when you ask for it. On a computer, Kalyxo asks you on screen first.",
-    "Chantiers: a two-line idea is enough. Claude writes the requirements, the feature list and the screens, then uses them to develop.",
-    "Azure DevOps: “Anomalies” button in the Changes panel. “Résoudre” starts a session that fixes the bug in its own branch. Nothing is sent without you."
   ],
   "3.147.0": [
     "Session board: “Where things stand” shows each topic and its step: running, being tested, to fix (with the reason), to approve, live.",
