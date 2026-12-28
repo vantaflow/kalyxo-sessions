@@ -15,6 +15,9 @@ async function until(fn, what) { const end = Date.now() + 25000; let v; while (D
 const api = async (method, p, body, more = {}) => { const r = await fetch(`http://127.0.0.1:${PORT}${p}`, { method, headers: { 'X-CSM-Token': fs.readFileSync(path.join(DATA, 'token'), 'utf8').trim(), 'Content-Type': 'application/json', ...more }, body: body && JSON.stringify(body) }); return { status: r.status, body: await r.json().catch(() => null) }; };
 const user = (content, more = {}) => ({ type: 'user', timestamp: '2026-12-28T10:00:00Z', message: { role: 'user', content }, ...more });
 const claude = content => ({ type: 'assistant', timestamp: '2026-12-28T10:00:01Z', message: { role: 'assistant', content } });
+// une fenêtre : touches du terminal, sans l'Entrée qu'un message envoie après coup (sous Windows elle répondait à la demande suivante)
+const wsOpen = () => new Promise((r, no) => { const ws = new (require('ws'))(`ws://127.0.0.1:${PORT}/ws?token=${fs.readFileSync(path.join(DATA, 'token'), 'utf8').trim()}`); ws.on('error', no); ws.on('open', () => r(ws)); });
+const key = async (id, d) => { const ws = await wsOpen(); ws.send(JSON.stringify({ t: 'input', id, d })); await sleep(100); ws.close(); };
 let server;
 before(async () => {
   for (const d of [REPO, DATA]) fs.mkdirSync(d, { recursive: true });
@@ -92,7 +95,7 @@ test('envoi et lecture d’une vraie session ; demande en attente, brouillon et 
   // question à choix : donnée au chat avec ses options, retirée une fois répondue
   assert.equal((await say('pose-une-question')).status, 200); await until(async () => (await S()).status === 'attention', 'question posée');
   const { ask } = (await get()).body; assert.deepEqual(ask.questions.map(q => [q.question, q.multi, q.options.map(o => o.label)]), [['Quelle couleur ?', false, ['Rouge', 'Bleu']], ['Quels fruits ?', true, ['Pomme', 'Kiwi']]]);
-  assert.equal((await say('x')).status, 409); await api('POST', `/api/sessions/${id}/prompt`, { text: '' }); await until(async () => (await S()).status === 'idle' && (await get()).body.ask === null, 'question finie');
+  assert.equal((await say('x')).status, 409); await key(id, '1'); await until(async () => (await S()).status === 'idle' && (await get()).body.ask === null, 'question finie');
   assert.deepEqual((await api('GET', `/api/sessions/${id}/chat/memory`)).body, { topic: null, obs: [] });
   assert.equal((await say('une demande')).status, 200); await until(async () => (await S()).status === 'attention', 'permission demandée');
   assert.equal((await say('1')).status, 409, 'le texte ne répond pas à la place de l’utilisateur');
@@ -124,8 +127,8 @@ test('conversation d’avant (/clear) et session fermée : verrouillées aussi, 
   await shut('après /clear'); assert.equal((await api('POST', `/api/history/${old}/unlock`, { password })).status, 404, 'encore ouverte : par la session');
   // rien de nouveau ne lui est programmé sans son mot de passe
   assert.equal((await api('PUT', '/api/schedules', [{ id: 'p1', name: 'x', target: 'session', session: made.id, text: 'écris', time: '09:00', days: [1], enabled: true }])).status, 423);
-  const ws = new (require('ws'))(`ws://127.0.0.1:${PORT}/ws?token=${fs.readFileSync(path.join(DATA, 'token'), 'utf8').trim()}`), ticket = await new Promise((r, no) => {
-    ws.on('error', no); ws.on('open', () => ws.send(JSON.stringify({ t: 'unlock', id: made.id, password }))); ws.on('message', d => { const m = JSON.parse(d); if (m.t === 'unlock-result') r(m.ticket); });
+  const ws = await wsOpen(), ticket = await new Promise(r => {
+    ws.on('message', d => { const m = JSON.parse(d); if (m.t === 'unlock-result') r(m.ticket); }); ws.send(JSON.stringify({ t: 'unlock', id: made.id, password }));
   });
   assert.equal((await api('DELETE', `/api/sessions/${made.id}`, undefined, { 'X-CSM-Unlock': `${made.id}:${ticket}` })).status, 200); ws.close();
   await shut('session fermée'); assert.equal((await api('POST', `/api/history/${old}/unlock`, { password: 'faux' })).status, 403);
