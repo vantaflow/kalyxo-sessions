@@ -11,7 +11,7 @@
     return e;
   }
   function line(x) {
-    const account = document.documentElement.dataset.compte, url = x.state === 'approve' && x.here && account && x.branch?.startsWith('vps/') ? account : x.url;
+    const url = (x.state === 'approve' && x.here && window.csmFeatures.approveUrl?.(x.branch || '')) || x.url;
     const name = x.n ? `${x.title} #${x.n}` : x.title, small = [x.text, x.next && `${t('Ensuite')} : ${x.next}`].filter(Boolean);
     let head = el('b', '', name);
     if (x.session) { head = el('button', 'moGo', name); head.type = 'button'; head.onclick = () => { dlg.close(); select(x.session); }; }

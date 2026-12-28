@@ -125,10 +125,18 @@
   // GitHub : pourquoi les tests échouent, et les propositions du dépôt qui attendent une décision
   const whyItem = r => `<li><b>${esc(r.title)}</b><span>${esc(r.text)}</span></li>`;
   const whyHtml = list => (list?.length ? `<details class="ciWhy" open><summary>${t('Pourquoi')} (${list.length})</summary><ul>${list.map(whyItem).join('')}</ul></details>` : '');
+  // Kalyxo hébergé : une proposition s'approuve dans l'administration, à « À approuver » (elle y renvoie seule vers Mon compte si le navigateur n'est pas
+  // encore entré). Mon compte sans adresse « compte. » : il fait suivre
+  function approveUrl(branch) {
+    const account = document.documentElement.dataset.compte;
+    if (!account || !branch.startsWith('vps/')) return '';
+    const u = new URL(account);
+    return u.hostname.startsWith('compte.') ? `${u.protocol}//admin.${u.host.slice('compte.'.length)}/#approuver` : `${account}?vers=approuver`;
+  }
+  F.approveUrl = approveUrl;
   function openItem(p) {
     const c = CI[p.ci], draft = p.draft ? ` <small>${t('brouillon')}</small>` : '', badge = c ? ` <span class="ciBadge ${c[0]}">● ${t(c[1])}</span>` : '';
-    const account = p.branch.startsWith('vps/') && document.documentElement.dataset.compte; // Kalyxo hébergé : s'approuve dans Mon compte
-    return `<a href="${esc(account || p.url)}" target="_blank" rel="noopener" title="${esc(p.branch)}"><b>#${p.id}</b> <span class="ttl">${esc(p.title)}</span>${draft}${badge} ↗</a>`;
+    return `<a href="${esc(approveUrl(p.branch) || p.url)}" target="_blank" rel="noopener" title="${esc(p.branch)}"><b>#${p.id}</b> <span class="ttl">${esc(p.title)}</span>${draft}${badge} ↗</a>`;
   }
   const openHtml = list => (list?.length ? `<div class="prWait"><h6>${t('À approuver')}</h6>${list.map(openItem).join('')}</div>` : '');
   // anomalies d'Azure Boards (lib/azurebugs.js) : null (fermée) ou { id, all, list, error }
