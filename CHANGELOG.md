@@ -15,6 +15,7 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; ve
 - Bandeau de connexion à Claude : plus de fond jaune. Il a la couleur de la barre du dessous, et seule l'icône change : orange avant la fin, rouge une fois expirée, anneau qui tourne pendant le renouvellement.
 
 ### Corrigé
+- Session verrouillée : l'écran du mot de passe n'utilise plus d'effet de flou, qui dépend de la carte graphique.
 - « Accès à configurer » ne redemande plus un jeton déjà rangé dans le Coffre.
 - Une session fermée ne revient plus dans la liste, avec une page noire, quand un dernier message arrive en retard.
 
