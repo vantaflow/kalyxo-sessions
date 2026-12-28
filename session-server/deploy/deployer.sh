@@ -9,3 +9,18 @@ chown -R root:root "$D"; chmod -R go-w,a+rX "$D"
 install -m 644 "$D/session-server/porte.js" "$D/session-server/page.js" /opt/kalyxo-porte/
 ln -sfn "versions/$2" /opt/kalyxo/courant
 systemctl restart kalyxo kalyxo-porte; sleep 4; systemctl is-active kalyxo kalyxo-porte
+# ménage, seulement une fois les services repartis (set -e) : version en service et précédente gardées, plus toute version encore utilisée
+V=/opt/kalyxo/versions; NEW=$(readlink -f "$D")
+case "$OLD" in "$V"/?*) ;; *) echo "version précédente inconnue : aucun ménage" >&2; exit 0;; esac
+utilisee() { # un programme lancé depuis ce dossier tourne encore
+  for p in /proc/[0-9]*; do
+    case "$(readlink "$p/cwd" 2>/dev/null || true)/" in "$1"/*) return 0;; esac
+    if tr '\0' '\n' <"$p/cmdline" 2>/dev/null | grep -qF -- "$1/"; then return 0; fi
+  done
+  return 1
+}
+for d in "$V"/*; do
+  [ -d "$d" ] && [ ! -L "$d" ] && [ "$d" != "$NEW" ] && [ "$d" != "$OLD" ] || continue
+  if utilisee "$d"; then echo "gardée, encore utilisée : $d"; continue; fi
+  rm -rf -- "${d:?}"; echo "supprimée : $d"
+done
