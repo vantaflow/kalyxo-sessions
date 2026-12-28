@@ -31,7 +31,7 @@ test('ce qui s’affiche : demandes, réponses et actions ; rien d’interne', (
   for (const t of ['<system-reminder>x</system-reminder>', '<task-notification>x', '<local-command-stdout>x', '[SYSTEM NOTIFICATION - NOT USER INPUT]']) assert.deepEqual(k(user(t)), [], t);
   assert.deepEqual(k(user('consigne', { isMeta: true })), []); assert.deepEqual(k({ ...claude([{ type: 'text', text: 'sous-agent' }]), isSidechain: true }), []);
   assert.deepEqual(k(user('salut', { origin: { kind: 'peer' } })), [['other', 'salut']]);
-  assert.deepEqual(k(claude([{ type: 'thinking', thinking: 'caché' }, { type: 'text', text: 'Fait' }, { type: 'tool_use', id: 't', name: 'Bash', input: { command: 'ls' } }])), [['claude', 'Fait'], ['tool', 'Bash']]);
+  assert.deepEqual(k(claude([{ type: 'thinking', thinking: '' }, { type: 'thinking', thinking: 'Je vérifie' }, { type: 'text', text: 'Fait' }, { type: 'tool_use', id: 't', name: 'Bash', input: { command: 'ls' } }])), [['think', 'Je vérifie'], ['claude', 'Fait'], ['tool', 'Bash']]);
   assert.deepEqual(itemsOf(user([{ type: 'tool_result', tool_use_id: 't', is_error: true, content: [{ type: 'text', text: 'raté' }] }])), [{ k: 'result', id: 't', ok: false, text: 'raté' }]);
   assert.deepEqual(k({ type: 'attachment', attachment: { type: 'queued_command', prompt: 'et ça ?' } }), [['me', 'et ça ?']]);
   assert.deepEqual(k(user('[Request interrupted by user]')), [['note', 'stop']]); assert.deepEqual(itemsOf(null), []);

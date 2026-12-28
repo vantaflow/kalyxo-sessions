@@ -6,7 +6,7 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; ve
 
 ## [3.151.0] — 2026-12-28
 ### Ajouté
-- Mode chat : le bouton « Chat », à côté du nom de la session, montre la conversation comme une messagerie, sur ordinateur, téléphone et serveur. Réponses faciles à lire, actions de Claude repliées, demandes d'autorisation avec leurs boutons. « Terminal » revient à l'affichage habituel. Raccourci : Ctrl+Alt+T (⌃⌥T sur Mac).
+- Mode chat : le bouton « Chat », à côté du nom de la session, montre la conversation comme une messagerie, sur ordinateur, téléphone et serveur. Réponses faciles à lire, actions de Claude repliées, demandes d'autorisation avec leurs boutons. La phrase d'attente du terminal et les pensées de Claude s'y voient aussi. « Terminal » revient à l'affichage habituel. Raccourci : Ctrl+Alt+T (⌃⌥T sur Mac).
 - Code pas encore envoyé à GitHub ou à Azure DevOps : il se retrouve chiffré sur tes autres ordinateurs, à la fin de chaque réponse de Claude. Il arrive à part, dans le panneau Modifications, avec « Reprendre ici ». Ton travail sur place n'est jamais touché, et la session sait qu'il existe. Les fichiers de secrets (.env, clés) ne partent pas. Réglages › Synchronisation pour l'éteindre.
 
 ## [3.150.0] — 2026-12-28

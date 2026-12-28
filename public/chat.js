@@ -45,10 +45,35 @@
     });
     return box;
   }
+  // pensée écrite par Claude : en retrait, dépliable si elle est longue
+  function thought(x) {
+    const long = x.text.length > 260, box = el(long ? 'details' : 'p', 'cThink');
+    if (!long) { box.textContent = x.text; return box; }
+    box.append(el('summary', '', x.text.slice(0, 160).trimEnd() + '…'), el('div', '', x.text));
+    return box;
+  }
+  // phrase d'attente de Claude Code, la même que dans le terminal (« ✻ La mazal… (12s · …) ») ; '' : pas à l'écran
+  const STARS = '✻✽✶✳✢·✦*';
+  function saying(id) {
+    const b = terms.get(id)?.term.buffer.active; if (!b) return '';
+    for (let y = b.length - 1, n = 0; y >= 0 && n < 30; y--, n++) {
+      const l = b.getLine(y)?.translateToString(true).trim() || '', end = l.indexOf('…');
+      if (!STARS.includes(l[0] || ' ') || end < 3 || end > 120) continue;
+      const time = /\((?:[^()]*?· )?((?:\d+h ?)?(?:\d+m ?)?\d+s)\b/.exec(l.slice(end, end + 120))?.[1];
+      return l.slice(1, end + 1).trim() + (time ? ` (${time})` : '');
+    }
+    return '';
+  }
+  function tick(c) {
+    const w = c.foot.querySelector('.cWork'); if (!w) return;
+    const now = saying(c.id) || w.dataset.last || t('Claude travaille…'); // entre deux affichages : la dernière reste
+    w.dataset.last = now; if (w.textContent !== now) w.textContent = now;
+  }
   const NOTES = { compact: 'Conversation résumée par Claude pour faire de la place', stop: 'Interrompu' };
   const nodes = new WeakMap(); // message → bulle déjà faite : le Markdown n'est pas refait à chaque passage
   function bubbleOf(x) {
-    if (!nodes.has(x)) nodes.set(x, bubble(x));
+    const make = { note: () => el('p', 'cNote', t(NOTES[x.what])), think: () => thought(x) }[x.k] || (() => bubble(x));
+    if (!nodes.has(x)) nodes.set(x, make());
     return nodes.get(x);
   }
   // texte en cours de sélection dans la liste : rien n'est redessiné dessous, repris au passage suivant
@@ -64,7 +89,7 @@
     const flush = () => { if (group.length) out.push(tools(group, results)); group = []; };
     for (const x of c.items) {
       if (x.k === 'tool') group.push(x);
-      else if (x.k !== 'result') { flush(); out.push(x.k === 'note' ? el('p', 'cNote', t(NOTES[x.what])) : bubbleOf(x)); }
+      else if (x.k !== 'result') { flush(); out.push(bubbleOf(x)); }
     }
     flush();
     for (const x of c.sent) { const b = bubbleOf(x); b.classList.add('wait'); out.push(b); }
@@ -161,7 +186,7 @@
     else if (s.status === 'working') kids.push(el('span', 'cWork', t('Claude travaille…')), button(t('Arrêter'), 'ghost', () => send({ t: 'input', id: s.id, d: '\x1b' })));
     else if (s.sleeping) kids.push(el('span', '', t('En veille : ton message la réveille.')));
     else if (!s.alive) kids.push(el('span', '', t('Session arrêtée.')));
-    c.foot.hidden = !kids.length; c.foot.replaceChildren(...kids);
+    c.foot.hidden = !kids.length; c.foot.replaceChildren(...kids); tick(c);
     if (end) toEnd(c);
   }
   // terminal remplacé (session relancée) : la vue est remise dans le nouveau
@@ -189,6 +214,7 @@
   window.addEventListener('csm:active', () => { bar(); if (active) show(active); });
   window.addEventListener('csm:session', e => { const id = e.detail?.s?.id; if (id === active) bar(); if (chats.has(id) || (id === active && isOn(id))) show(id); });
   const visible = c => !document.hidden && c.box.offsetParent !== null;
+  setInterval(() => { for (const c of chats.values()) if (visible(c)) tick(c); }, 500);
   setInterval(() => { for (const c of chats.values()) if (visible(c) && sessions.get(c.id)?.status === 'working') void refresh(c.id); }, 1500);
   setInterval(() => { for (const c of [...chats.values()]) { if (!sessions.has(c.id)) { chats.delete(c.id); drafts.delete(c.id); } else if (visible(c)) show(c.id); } }, 6000);
 })();
