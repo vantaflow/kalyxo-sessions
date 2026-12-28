@@ -191,15 +191,23 @@
         ], r.left, r.bottom);
       });
       // désactivé : rien ne part ni n'arrive, le contact et l'historique restent ; supprimé : il faut échanger un nouveau code
-      act('[data-a=on]', e => { const on = e.currentTarget.checked; patch(id, { paused: !on }).then(() => toast(`${s.peer.name} : ${t(on ? 'contact activé' : 'contact désactivé')}`), err => alert(err.message)).finally(() => render().catch(() => { })); });
-      act('[data-a=remove]', async () => {
-        if (!confirm(`${t('Supprimer')} « ${s.peer.name} » ? ${t('Vos sessions ne pourront plus s’écrire. Pour recommencer, il faudra échanger un nouveau code.')}`)) return;
-        await api('DELETE', `/api/salons/contacts/${s.peer.fp}`).catch(() => { });
-        await api('DELETE', `/api/salons/${id}`).catch(err => alert(err.message)); render().catch(() => { });
-      });
+      act('[data-a=on]', e => { void switchContact(s, e.currentTarget.checked); });
+      act('[data-a=remove]', () => { void removeContact(s); });
     });
   }
 
+  const again = () => render().catch(() => { });
+  async function switchContact(s, on) {
+    try { await patch(s.id, { paused: !on }); toast(`${s.peer.name} : ${t(on ? 'contact activé' : 'contact désactivé')}`); } catch (e) { alert(e.message); }
+    void again();
+  }
+  async function removeContact(s) {
+    const why = t('Vos sessions ne pourront plus s’écrire. Pour recommencer, il faudra échanger un nouveau code.');
+    if (!confirm(`${t('Supprimer')} « ${s.peer.name} » ? ${why}`)) return;
+    await api('DELETE', `/api/salons/contacts/${s.peer.fp}`).catch(() => { });
+    try { await api('DELETE', `/api/salons/${s.id}`); } catch (e) { alert(e.message); }
+    void again();
+  }
   let pickFor = null;
   async function sendFiles(salon, files) {
     const s = D?.list.find(x => x.id === salon);
