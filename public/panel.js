@@ -86,7 +86,7 @@
     const many = (n, one, more) => `${n} ${t(n > 1 ? more : one)}`;
     const size = r => (r.kind === 'branche' ? many(r.n, 'commit', 'commits') : many(r.n, 'modification en cours', 'modifications en cours'));
     const item = r => `<li><b>${esc(r.name)}</b> <small>${size(r)}</small> <button type="button" data-take="${esc(r.ref)}">${t('Reprendre ici')}</button></li>`;
-    const one = w => `<li><span>${esc(w.repo)} · ${t('depuis')} <b>${esc(w.machine)}</b></span><ul>${w.refs.map(item).join('')}</ul></li>`;
+    const one = w => `<li><span>${esc(w.repo)} · ${t('venu de')} <b>${esc(w.machine)}</b></span><ul>${w.refs.map(item).join('')}</ul></li>`;
     return `<details class="ciWhy workIn" open><summary>${t('Pas encore envoyé, sur tes autres ordinateurs')}</summary><ul>${work.list.map(one).join('')}</ul></details>`;
   }
   async function takeWork(ref) {
@@ -210,7 +210,7 @@
     for (const a of ['fetch', 'pull', 'push']) el.querySelector(`[data-act=${a}]`).onclick = () => gitSync(a);
     el.querySelectorAll('.gitTabs [data-view]').forEach(b => { b.onclick = () => setGitView(b.dataset.view); });
     el.querySelector('[data-act=merge]')?.addEventListener('click', merge);
-    el.querySelectorAll('[data-take]').forEach(b => { b.onclick = () => { b.disabled = true; takeWork(b.dataset.take).finally(() => { b.disabled = false; }); }; });
+    el.querySelectorAll('[data-take]').forEach(b => { b.onclick = () => { b.disabled = true; void takeWork(b.dataset.take).finally(() => { b.disabled = false; }); }; });
   }
   function renderGitHead() {
     const head = $('#tab-changes .gitTop'); if (!head || !gitState?.repo) return;
