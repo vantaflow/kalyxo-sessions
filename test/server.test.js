@@ -4194,6 +4194,26 @@ test('extensions : jeton déjà dans le coffre → pas redemandé (PAT Azure Dev
   } finally { for (const id of made) await api('DELETE', `/api/vault/${id}`); await api('DELETE', '/api/extensions/outil-coffre'); }
 });
 
+// 28/12 : sur un serveur, le jeton existait dans le coffre sous un autre nom ; il était redemandé à chaque ouverture
+test('extensions : jeton rangé dans le coffre sous un autre nom → choisi une fois, donné aux sessions, sans être recopié', async () => {
+  const ext = { csm: 1, id: 'outil-lien', name: 'Outil lien', secrets: [{ id: 'pat', name: 'PAT', env: 'AZURE_DEVOPS_PAT', alsoEnv: ['AZURE_DEVOPS_EXT_PAT'] }] };
+  const row = async () => (await api('GET', '/api/secrets')).find(x => x.ext === 'outil-lien'), made = [];
+  const run = async name => { const s = await api('POST', '/api/sessions', { cwd: WORK, name }); made.push(s.id); await idle(s.id); return (await envOf(s.id)).AZURE_DEVOPS_PAT; };
+  await api('POST', '/api/extensions', { content: JSON.stringify(ext) });
+  const v = await api('POST', '/api/vault', { name: 'JETON_LECTURE', kind: 'secret', value: 'lecture-seule-123', targets: { env: 'JETON_LECTURE' } });
+  try {
+    let x = await row();
+    assert.equal(x.present, false); assert.ok(x.choices.some(c => c.id === v.id && c.name === 'JETON_LECTURE'));
+    assert.equal((await req('POST', '/api/secrets/outil-lien/pat/use', { secret: 'inconnu' })).status, 400);
+    assert.equal(await run('avant-lien'), undefined);
+    assert.equal((await api('POST', '/api/secrets/outil-lien/pat/use', { secret: v.id })).present, true);
+    x = await row(); assert.equal(x.present, true); assert.ok(!JSON.stringify(x).includes('lecture-seule-123'), 'valeur jamais renvoyée');
+    assert.equal(await run('avec-lien'), 'lecture-seule-123');
+    await api('DELETE', `/api/vault/${v.id}`);
+    assert.equal((await row()).present, false, 'secret retiré du coffre : redemandé');
+  } finally { for (const id of made) await api('DELETE', `/api/sessions/${id}`); await req('DELETE', `/api/vault/${v.id}`); await api('DELETE', '/api/extensions/outil-lien'); }
+});
+
 test('extensions : fournies par un plugin Claude Code (dossier csm/), non supprimables', async () => {
   const plug = path.join(HOME, 'plugin-prive');
   fs.mkdirSync(path.join(plug, 'csm'), { recursive: true });

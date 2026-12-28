@@ -33,38 +33,40 @@
     pick.querySelector('.tn').textContent = cur ? cur.name : t('Session vide');
     pick.querySelector('.td').textContent = cur ? source(cur) : t('Sans modèle');
   }
+  // à quoi sert un modèle : sa description, sinon le début de son premier message, sinon son dossier
+  const about = x => x?.description || (x?.prompt || '').trim().split('\n')[0].slice(0, 120) || (x?.cwd || '').split(/[\\/]/).findLast(Boolean) || '';
   // modèles lus dans la liste déroulante (options + groupes d'extensions)
   function entries() {
     const out = [];
     for (const node of f.template.children) {
       if (node.tagName === 'OPTION' && node.value) {
         const x = (typeof templates !== 'undefined' ? templates : []).find(y => y.id === node.value);
-        out.push({ v: node.value, name: node.textContent, desc: x?.cwd ? x.cwd.split(/[\\/]/).findLast(Boolean) : '', group: '' });
+        out.push({ v: node.value, name: node.textContent, desc: about(x), group: '' });
       } else if (node.tagName === 'OPTGROUP') {
-        for (const o of node.children) out.push({ v: o.value, name: o.textContent, desc: '', group: node.label });
+        for (const o of node.children) out.push({ v: o.value, name: o.textContent, desc: about(extTemplates.find(y => y.id === o.value)), group: node.label });
       }
     }
     return out;
   }
-  // provenance : tue quand elle répète le nom (une extension d'un seul modèle porte souvent le même)
-  const source = e => (e.group && e.group !== e.name ? e.group : e.desc);
+  // sans description : la provenance, tue quand elle répète le nom (une extension d'un seul modèle porte souvent le même)
+  const source = e => e.desc || (e.group === e.name ? '' : e.group);
   const title = text => { const h = document.createElement('div'); h.className = 'tplGroup'; h.textContent = text; return h; };
   function renderCards() {
     const all = entries(), q = search.value.trim().toLowerCase(), rows = [];
-    const row = (e, inGroup) => card(e.v, e.name, inGroup ? e.desc : source(e));
+    const row = e => card(e.v, e.name, source(e));
     if (q) {
       const found = all.filter(e => `${e.name} ${e.desc} ${e.group}`.toLowerCase().includes(q));
-      rows.push(...found.map(e => row(e)));
+      rows.push(...found.map(row));
       if (!found.length) { const p = document.createElement('p'); p.className = 'hint'; p.textContent = t('Aucun modèle ne correspond.'); rows.push(p); }
     } else {
-      rows.push(card('', t('Session vide'), t('Sans modèle')));
+      rows.push(card('', t('Session vide'), t('Partir de zéro, sans modèle')));
       const last = all.length > 6 ? recent().map(v => all.find(e => e.v === v)).filter(Boolean).slice(0, RECENT_MAX) : [];
-      if (last.length) rows.push(title(t('Derniers utilisés')), ...last.map(e => row(e)));
+      if (last.length) rows.push(title(t('Derniers utilisés')), ...last.map(row));
       const rest = all.filter(e => !last.includes(e)), of = g => rest.filter(e => e.group === g), names = [...new Set(rest.map(e => e.group))];
       // « Autres » : extensions d'un seul modèle, sans un titre pour chacune
       const big = names.filter(g => !g || of(g).length > 1), small = names.filter(g => !big.includes(g)).flatMap(of);
-      for (const g of big) rows.push(title(g || t('Mes modèles')), ...of(g).map(e => row(e, true)));
-      if (small.length) rows.push(...(big.length || last.length ? [title(t('Autres'))] : []), ...small.map(e => row(e)));
+      for (const g of big) rows.push(title(g || t('Mes modèles')), ...of(g).map(row));
+      if (small.length) rows.push(...(big.length || last.length ? [title(t('Autres'))] : []), ...small.map(row));
     }
     box.replaceChildren(...rows);
     syncCards();
