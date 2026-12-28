@@ -4,6 +4,7 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; ve
 
 ## [Non publié]
 ### Modifié
+- Kalyxo sur un serveur, « Mes fichiers » : 20 fichiers par page, avec les numéros de page en bas. La recherche porte toujours sur tous tes fichiers.
 - Écran Chantiers : toute la largeur sert. Les chantiers se rangent côte à côte, « Nouveau chantier » tient sur deux colonnes, et les boutons sont alignés, sur ordinateur comme sur téléphone. Ceux en cours passent devant, six par page.
 - « À rouvrir » : fermé au départ, un clic l'ouvre et ton choix est gardé. Trois sessions par page, sans barre de défilement ni bouton coupé.
 

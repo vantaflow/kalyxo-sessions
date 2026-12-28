@@ -39,6 +39,24 @@ test('dans Mon compte : page sans en-tête, hauteur annoncée à cette seule adr
   assert.deepEqual(run(true), { sent: [[{ t: 'kalyxo-fichiers', h: 322 }, 'https://sync.exemple.test']], classes: ['cadre'] });
   assert.deepEqual(run(false), { sent: [], classes: [] });
 });
+test('liste longue : 20 fichiers par page, recherche sur tous, page gardée au rafraîchissement', async () => {
+  const el = tag => ({ tag, kids: [], attrs: {}, on: {}, dataset: {}, value: '', append(k) { this.kids.push(k); }, replaceChildren(...k) { this.kids = k; }, setAttribute(k, v) { this.attrs[k] = v; }, addEventListener(k, f) { this.on[k] = f; }, scrollIntoView() { } });
+  const ids = { q: el('input'), list: el('div') }, many = n => Array.from({ length: n }, (_, i) => ({ path: `dossier/f${i + 1}.txt`, name: `f${i + 1}.txt`, folder: 'dossier', size: 10, at: 1e6 - i, url: '/x' }));
+  let files = many(45), tick;
+  const ctx = { document: { hidden: false, getElementById: id => ids[id], createElement: el, querySelector: () => null }, fetch: async () => ({ ok: true, json: async () => files.map(f => ({ ...f })) }), setInterval: f => { tick = f; }, setTimeout };
+  ctx.window = ctx; ctx.parent = ctx;
+  vm.runInNewContext(load().SCRIPT, ctx);
+  const wait = () => new Promise(r => { setTimeout(r, 5); }); await wait();
+  const names = () => ids.list.kids.filter(k => k.className === 'f').map(k => k.kids[0].kids[0].textContent), nav = () => ids.list.kids.find(k => k.className === 'pager');
+  const text = () => nav().kids.map(k => k.textContent).join(' '), press = label => nav().kids.find(k => k.textContent === label && k.onclick).onclick();
+  assert.equal(names().length, 20); assert.equal(text(), '1 à 20 sur 45 ‹ 1 2 3 ›'); assert.equal(ids.list.kids[0].textContent, 'dossier');
+  press('›'); assert.deepEqual([names()[0], names().length], ['f21.txt', 20]); assert.equal(ids.list.kids[0].textContent, 'dossier', 'nom du dossier repris en haut de chaque page');
+  press('3'); assert.deepEqual([names()[0], names().length], ['f41.txt', 5]); assert.equal(nav().kids.at(-1).disabled, true);
+  tick(); await wait(); assert.equal(names()[0], 'f41.txt', 'page gardée');
+  files = many(40); tick(); await wait(); assert.deepEqual([names()[0], text()], ['f21.txt', '21 à 40 sur 40 ‹ 1 2 ›'], 'page disparue : la précédente');
+  ids.q.value = 'f3'; ids.q.on.input(); assert.equal(names().length, 11, 'f3, f30 à f39 : cherché dans toutes les pages'); assert.equal(nav(), undefined, 'une seule page : pas de boutons');
+  ids.q.value = ''; ids.q.on.input(); files = many(400); tick(); await wait(); press('20'); press('‹'); press('‹'); assert.equal(text(), '341 à 360 sur 400 ‹ 1 … 17 18 19 20 ›');
+});
 test('fichier demandé : trouvé dans le dossier seulement, jamais dehors, ni la corbeille, ni un lien', t => {
   const D = load(), top = fs.mkdtempSync(path.join(os.tmpdir(), 'fichiers-')), root = path.join(top, 'fichiers'); t.after(() => fs.rmSync(top, { recursive: true, force: true }));
   fs.mkdirSync(path.join(root, 'Été 1'), { recursive: true }); fs.mkdirSync(path.join(root, '.corbeille')); for (const f of ['../secret', 'a.txt', 'Été 1/b.txt', '.corbeille/c']) fs.writeFileSync(path.join(root, f), 'x');
