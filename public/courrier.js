@@ -19,7 +19,7 @@
     row.append(no, yes);
     dlg.addEventListener('cancel', () => { setTimeout(look, 10 * 60e3); }); // fermée avec Échap : elle revient dans dix minutes
     dlg.append(title, el('p', `« ${l.from} » ${t('écrit à la session')} « ${l.name} » · ${new Date(l.at).toLocaleString()}`),
-      el('p', '⚠ ' + t('Cette session peut agir sans te demander d’autorisation : lis le message avant de le lui donner.'), 'err'), el('blockquote', l.text), row);
+      el('p', '⚠ ' + t(l.doubt ? 'Elle l’a peut-être déjà reçu : Kalyxo ou Claude s’est arrêté juste après. Regarde sa conversation avant de le redonner.' : 'Cette session peut agir sans te demander d’autorisation : lis le message avant de le lui donner.'), 'err'), el('blockquote', l.text), row);
     document.body.append(dlg); dlg.showModal(); title.focus();
   }
   function show(list) {
@@ -27,6 +27,31 @@
     if (list[0] && !dlg?.open) ask(list[0]);
   }
   function look() { api('GET', '/api/courrier').then(show).catch(() => { }); }
+  // messages pas encore reçus : sur le Kalyxo en ligne, ceux qui attendent un ordinateur ; sur l'ordinateur, ceux qui attendent leur session
+  const STATE = { computer: 'Attend l’ordinateur', sent: 'En route', typed: 'En cours d’envoi', session: 'Attend que la session soit ouverte ici, sans mot de passe ni partage', soon: 'Part dès que la session est au repos', ask: 'Attend ta réponse' };
+  async function removeLetter(l, list) {
+    try { await api('POST', '/api/courrier/remove', { id: l.id }); } catch (e) { toast(t(e.message), true); }
+    await fillBox(list).catch(() => { }); // hors ligne : la liste reste telle quelle
+  }
+  function letterRow(l, list) {
+    const li = el('li'), off = el('button', t('Retirer')), where = l.where ? ` · ${l.where}` : '';
+    off.type = 'button'; off.setAttribute('aria-label', `${t('Retirer')} « ${l.to} »`);
+    off.onclick = () => { off.disabled = true; void removeLetter(l, list); };
+    li.append(el('b', `« ${l.from} » → « ${l.to} »`), el('small', `${t(STATE[l.state] || l.state)}${where} · ${new Date(l.at).toLocaleString()}`, 'hint'), el('p', l.text || t('Session verrouillée')), off);
+    return li;
+  }
+  async function fillBox(list) {
+    const rows = (await api('GET', '/api/courrier/box')).map(l => letterRow(l, list));
+    list.replaceChildren(...(rows.length ? rows : [el('li', t('Aucun message en attente.'))]));
+  }
+  window.csmFeatures.openMailbox = async () => {
+    const box = el('dialog', '', 'openAsk mailBox'), list = el('ul'), row = el('div', '', 'row'), shut = el('button', t('Fermer'));
+    try { await fillBox(list); } catch (e) { toast(t(e.message), true); return; }
+    shut.onclick = () => box.close(); box.onclose = () => box.remove(); row.append(shut);
+    box.append(el('h3', t('Messages entre sessions en attente')), el('p', t('Un message reste gardé jusqu’à ce que la session le reçoive, ou que tu le retires.'), 'hint'), list, row);
+    document.body.append(box); box.showModal(); shut.focus(); // jamais « Retirer » d'une simple touche Entrée
+  };
+  const open = document.querySelector('#mailBoxBtn'); if (open) open.onclick = () => { void window.csmFeatures.openMailbox(); };
   window.addEventListener('csm:ws', e => { if (e.detail?.t === 'mail') show(e.detail.list); });
   if (document.documentElement.dataset.serveur === undefined) setTimeout(look, 2000);
 })();

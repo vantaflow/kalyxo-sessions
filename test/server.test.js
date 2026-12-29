@@ -3162,7 +3162,7 @@ test('pilotage : une machine pilote tout CSM d’une autre, chiffré, routes ré
     // le code de synchro (clé de tout l'espace) n'est jamais lu à distance
     assert.equal((await viaProxy(px.port, 'GET', '/api/settings', undefined, cookie)).body.syncCode, '••••');
     assert.equal((await viaProxy(px.port, 'GET', '/api/sync', undefined, cookie)).body.code, '••••');
-    for (const u of ['/api/extensions', '/api/shop/install', '/api/hub/folders/add', '/api/hub/folders/check', '/api/transfer/import', '/api/auth/renew', '/api/claude-sync/decide', `/api/sessions/${A.id}/lock`, `/api/sessions/${A.id}/open`, `/api/sessions/${A.id}/open-file`, '/api/groups/lock', '/api/master/set', '/api/peers/open/answer', '/api/courrier/answer']) {
+    for (const u of ['/api/extensions', '/api/shop/install', '/api/hub/folders/add', '/api/hub/folders/check', '/api/transfer/import', '/api/auth/renew', '/api/claude-sync/decide', `/api/sessions/${A.id}/lock`, `/api/sessions/${A.id}/open`, `/api/sessions/${A.id}/open-file`, '/api/groups/lock', '/api/master/set', '/api/peers/open/answer', '/api/courrier/answer', '/api/courrier/remove']) {
       assert.equal((await viaProxy(px.port, 'POST', u, {}, cookie)).status, 403, 'réservé : ' + u);
     }
     assert.equal((await api('GET', '/api/settings')).remoteControl, true, 'toujours pilotable');
@@ -6653,7 +6653,7 @@ test('courrier : une session du Kalyxo en ligne écrit à une session d’un ord
     const none = await wake({ session: 'Bureau', message: 'x' }); assert.equal(none.status, 404); assert.match(none.body.error, /machine « ordinateurs »/);
     const r = await wake({ session: 'Bureau', machine: 'ordinateurs', message: 'relis la branche' }); assert.equal(r.status, 200, r.text); assert.match(r.body.text, /Message gardé pour « Bureau »/);
     assert.equal((await wake({ machine: 'ordinateurs', message: 'x' })).status, 400, 'session à nommer');
-    for (const [m, u] of [['GET', '/api/server/mail'], ['POST', '/api/server/mail/take'], ['GET', '/api/courrier']]) assert.equal((await req(m, u, m === 'POST' ? {} : undefined, h)).status, 401, u);
+    for (const [m, u] of [['GET', '/api/server/mail'], ['POST', '/api/server/mail/take'], ['GET', '/api/courrier/box'], ['POST', '/api/courrier/remove'], ['GET', '/api/courrier']]) assert.equal((await req(m, u, m === 'POST' ? {} : undefined, h)).status, 401, u);
     const { list } = await api('GET', '/api/server/mail?machine=mac'); assert.deepEqual(list.map(x => [x.to, x.text]), [['Bureau', undefined]]);
     const bad = await wake({ session: 'Bureau', machine: 'inconnue', message: 'x' }); assert.equal(bad.status, 404); assert.match(bad.body.error, /Connus : mac/);
     const l = await api('POST', '/api/server/mail/take', { id: list[0].id, machine: 'mac' }); assert.deepEqual([l.from, l.text], ['en-ligne', 'relis la branche']);

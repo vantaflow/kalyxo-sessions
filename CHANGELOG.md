@@ -6,6 +6,19 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; ve
 ### Corrigé
 - Synchro : une session utilisée sur un autre ordinateur revient ici, même si son doublon d'ici a été supprimé.
 
+## [3.156.0] — 2026-12-29
+### Ajouté
+- Mode chat : sous ton message, le modèle, ce que Claude peut faire sans demander, ses commandes en fond, le contexte utilisé et le temps avant le retour de tes limites, comme dans le terminal.
+- Mode chat : change de modèle ou d'autorisation d'un clic, sans quitter la conversation. Aussi dans le menu de la session (« Modèle… »).
+
+### Modifié
+- Courrier entre sessions : plus de limite de 14 jours, un message reste gardé jusqu'à ce que la session le reçoive. Ctrl+K, puis « Messages entre sessions en attente » : tu vois ceux qui attendent, et tu peux les retirer.
+
+### Corrigé
+- Mode chat : le message d'une autre session s'affiche avec son nom et son texte, sans les balises techniques. Reçu pendant que la session était au repos, il n'apparaissait pas du tout.
+- Mode chat, grande fenêtre : un menu ou une question de Claude est vu même quand la session vient de commencer.
+- Courrier entre sessions : un message ne se perd plus si Kalyxo ou Claude s'arrête juste après l'avoir tapé. Il reste gardé jusqu'à ce que Claude dise l'avoir reçu ; dans le doute, Kalyxo te demande s'il faut le redonner.
+
 ## [3.155.1] — 2026-12-29
 ### Sécurité
 - Message d'un contact : de nouveau reconnu, avec toutes ses demandes d'autorisation. Une version récente de Claude Code entoure ces messages d'une balise, et Kalyxo ne les reconnaissait plus.

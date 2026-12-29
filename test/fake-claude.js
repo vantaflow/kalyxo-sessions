@@ -165,13 +165,15 @@ const out = s => process.stdout.write(s);
 let turn = 0;
 const queued = []; // comme Claude Code : un message tapé pendant un tour part au tour suivant
 let pending = null; // 'busy' : long tour qui finit seul ; 'long' : réponse en cours (Ctrl+C l'interrompt) ; 'ask' : attend une permission (Entrée répond)
-async function prompt(text) {
+// texte collé : entouré d'une balise pour les hooks, comme Claude Code 2.1.358
+const wrapped = text => `\n\n<pasted_content id="fa4e">\n${text}\n</pasted_content id="fa4e">\n`;
+async function prompt(text, said = text) {
   // mots déclencheurs du faux claude : pas dans la consigne que CSM ajoute après un message d'un contact (« — Ce message… »)
   const k = String(text).split('\n\n— ')[0];
   if (/travail-long/.test(k)) pending = 'busy'; // occupé dès le début du tour, comme Claude Code : un message reçu pendant les premiers hooks attend
   turn++;
   log({ type: 'user', message: { role: 'user', content: text }, uuid: crypto.randomUUID() });
-  refused = ''; await hook('UserPromptSubmit', { prompt: text });
+  refused = ''; await hook('UserPromptSubmit', { prompt: said });
   if (refused) { out(`\r\nREFUSÉ:${refused}\r\n❯ `); return; }
   await hook('PreToolUse', { tool_name: 'Read' });
   // comme Claude Code : Ctrl+C n'appelle aucun hook, seule une ligne est ajoutée au transcript
@@ -305,7 +307,7 @@ void (async () => {
   out(`AFFICHAGE:${process.env.CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN === '1' ? 'classique' : 'plein-ecran'}\r\n`);
   out(`SIGNATURE:${settings.attribution ? JSON.stringify(settings.attribution) + '|' + settings.includeCoAuthoredBy : 'claude'}\r\n`);
   out(`FAUX CLAUDE prêt${resume ? '(reprise ' + resume.slice(0, 8) + ')' : ''} — session ${sessionId}\r\n❯ `);
-  let buf = '', cur = '', inPaste = false, tail = '';
+  let buf = '', cur = '', inPaste = false, byPaste = false, tail = '';
   const ESC = String.fromCharCode(27); // Échap, sans caractère de contrôle dans les expressions régulières
   const askKey = new RegExp(`[\\r\\n12${ESC}]`), askChoice = new RegExp(`[12${ESC}]`);
   const PASTE_ON = `${ESC}[200~`, PASTE_OFF = `${ESC}[201~`;
@@ -335,17 +337,17 @@ void (async () => {
     }
     buf = '';
     for (let k = 0; k < d.length; k++) {
-      if (d.startsWith(PASTE_ON, k)) { inPaste = true; k += PASTE_ON.length - 1; continue; }
+      if (d.startsWith(PASTE_ON, k)) { inPaste = byPaste = true; k += PASTE_ON.length - 1; continue; }
       if (d.startsWith(PASTE_OFF, k)) { inPaste = false; k += PASTE_OFF.length - 1; continue; }
       if (d.startsWith(`${ESC}[3~`, k)) { k += 3; continue; } // Suppr : curseur toujours à la fin ici
       const ch = d[k];
       if (ch === '\x7f') { cur = cur.slice(0, -1); continue; }
       if ((ch === '\r' || ch === '\n') && !inPaste) {
-        const line = cur.trim(); cur = '';
+        const line = cur.trim(), whole = byPaste; cur = ''; byPaste = false;
         if (line === '/exit') { void hook('SessionEnd').then(() => process.exit(0)); return; }
         if (line.startsWith('/rename ')) { log({ type: 'agent-name', agentName: line.slice(8) }); out(`\r\nRENOMMÉE:${line.slice(8)}\r\n❯ `); continue; }
         if (line && pending === 'busy') queued.push(line);
-        else if (line) void prompt(line);
+        else if (line) void prompt(line, whole ? wrapped(line) : line);
       } else cur += ch === '\r' ? '\n' : ch;
     }
   });

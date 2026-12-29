@@ -68,10 +68,16 @@
     try { await navigator.clipboard.writeText(text); b.textContent = t('Copié'); } catch { b.textContent = t('Copie impossible'); }
     setTimeout(() => { b.textContent = t('Copier'); }, 1500);
   }
+  function senderOf(x) {
+    if (!x.from) return t('Message d’une autre session');
+    if (x.from === 'Kalyxo') return t('Message de Kalyxo');
+    const place = x.machine ? ` (${x.machine})` : '';
+    return `${t('Message de la session')} « ${x.from} »${place}`;
+  }
   function bubble(x, c) {
     const mine = x.k === 'me', box = el('article', `cMsg ${x.k}`), body = el('div', 'cBody'), foot = el('footer', '', hour(x.at));
-    if (x.k === 'other') box.append(el('small', 'cWho', t('Message d’une autre session')));
-    if (x.k === 'claude') {
+    if (x.k === 'other') box.append(el('small', 'cWho', senderOf(x)));
+    if (x.k === 'claude' || x.from) { // une session écrit comme Claude, en Markdown
       body.append(window.renderMarkdown(x.text, { tables: true }));
       for (const pre of body.querySelectorAll('pre')) { const w = el('div', 'cCode'); pre.replaceWith(w); w.append(pre, button(t('Copier'), 'cCopy', e => { void copy(e.currentTarget, pre.textContent); })); }
     } else if (x.k === 'me' && !x.files && !x.images && x.text.includes('csm-uploads')) { // fichier joint resté sous forme de chemin
@@ -189,16 +195,58 @@
     c.memKey = key; c.memory = m;
     c.decks = decksOf(c.memory.obs); drawTopic(c); if (c.items.length) { const end = atEnd(c); draw(c); if (end) toEnd(c); }
   }
-  // ---------------------------------------------------------------- limites Claude : ce qui reste, et quand elles repartent
+  // ---------------------------------------------------------------- barre du bas : ce que le terminal dit sous son invite (modèle, mode, commandes
+  // en fond, contexte), et les limites Claude
   let quota = null;
+  const FOOT = [[/bypass permissions on/i, 'bypassPermissions'], [/auto mode on/i, 'auto'], [/accept edits on/i, 'acceptEdits'], [/plan mode on/i, 'plan'], [/\? for shortcuts/i, '']];
+  F.modeOnScreen = id => { const foot = screenLines(id, 40).filter(l => l.trim()).slice(-4).join('\n'); return FOOT.find(([re]) => re.test(foot))?.[1]; };
+  const MODE = { '': 'Demande avant d’agir', acceptEdits: 'Modifie sans demander', plan: 'Plan', auto: 'Automatique', bypassPermissions: '⚠ Sans demander' };
+  // « 17 min », « 2 h 09 », « 2 j 7 h »
+  function until(at) {
+    const min = Math.max(1, Math.round((at - Date.now()) / 60e3)), h = Math.floor(min / 60), d = Math.floor(h / 24);
+    if (d) return `${d} ${t('j')} ${h % 24} h`;
+    return h ? `${h} h ${String(min % 60).padStart(2, '0')}` : `${min} min`;
+  }
+  const modelShown = s => s.live?.model || modelArg(s).replace(/^claude-/, '').replace(/^./, x => x.toUpperCase()) || t('Modèle par défaut');
+  function infoOf(s) {
+    const out = [['model', modelShown(s)], ['mode', t(MODE[modeShown(s)])]], n = s.alive ? s.bgShells || 0 : 0;
+    if (n) out.push(['bg', `${n} ${t('en fond')}`]);
+    if (s.live?.ctx !== undefined) out.push(['ctx', `${t('contexte')} ${s.live.ctx} %`]);
+    return out;
+  }
+  function limitsOf() {
+    const one = (name, q, opts) => ({ name, left: Math.max(0, Math.round(100 - q.pct)), back: q.resetAt > Date.now() ? `${t('repart')} ${new Date(q.resetAt).toLocaleString(LANG, opts)} (${until(q.resetAt)})` : '' });
+    const time = { hour: '2-digit', minute: '2-digit' };
+    return [quota?.five && one('5 h', quota.five, time), quota?.seven && one('7 j', quota.seven, { weekday: 'short', ...time })].filter(Boolean);
+  }
+  // menu ouvert juste au-dessus de son bouton
+  function pickFrom(b, items) {
+    const r = b.getBoundingClientRect(), menu = $('#ctx');
+    showMenu(items, r.left, 8);
+    menu.style.top = `${Math.max(8, r.top - menu.getBoundingClientRect().height - 6)}px`;
+  }
+  const CHIPS = {
+    model: (c, text) => { const b = button(text + ' ▾', 'cChip', e => pickFrom(e.currentTarget, modelItems(c.id))); b.title = t('Changer de modèle'); return b; },
+    mode: (c, text) => { const b = button(text + ' ▾', 'cChip', e => pickFrom(e.currentTarget, modeItems(c.id))); b.title = t('Ce que Claude peut faire sans demander'); return b; },
+    bg: (c, text) => { const b = button(text, 'cChip', () => toggle(c.id, false)); b.title = `${t('Commandes lancées par Claude qui tournent encore')} : ${t('Voir dans le terminal')}`; return b; },
+    ctx: (c, text) => { const x = el('span', 'cCtx', text); x.title = t('Part de la mémoire de travail de Claude déjà utilisée dans cette conversation'); return x; },
+  };
+  function limitBox(q) {
+    const box = el('span', 'cLeft'), bar = el('i'); bar.style.setProperty('--left', q.left + '%'); if (q.left <= 20) box.classList.add('low');
+    box.append(el('b', '', t(q.name)), bar, `${t('reste')} ${q.left} %`, el('small', '', q.back));
+    return box;
+  }
   function drawQuota(c) {
-    const one = (name, q, opts) => {
-      const box = el('span', 'cLeft'), bar = el('i'), left = Math.max(0, Math.round(100 - q.pct)); bar.style.setProperty('--left', left + '%'); if (left <= 20) box.classList.add('low');
-      box.append(el('b', '', t(name)), bar, `${t('reste')} ${left} %`, el('small', '', q.resetAt > Date.now() ? `${t('repart')} ${new Date(q.resetAt).toLocaleString(LANG, opts)}` : ''));
-      return box;
+    const s = sessions.get(c.id); if (!s) return;
+    const info = infoOf(s), limits = limitsOf(), key = JSON.stringify([info, limits, !!s.locked]);
+    if (c.barKey === key) return;
+    c.barKey = key;
+    const chip = ([k, text]) => {
+      const x = CHIPS[k](c, text);
+      if (s.locked && k !== 'bg') x.disabled = true; // à mot de passe : modèle et mode se lisent, sans se changer
+      return x;
     };
-    const time = { hour: '2-digit', minute: '2-digit' }, list = [quota?.five && one('5 h', quota.five, time), quota?.seven && one('7 j', quota.seven, { weekday: 'short', ...time })].filter(Boolean);
-    c.left.hidden = !list.length; c.left.replaceChildren(...list);
+    c.left.replaceChildren(...info.map(chip), ...limits.map(limitBox));
   }
   async function loadQuota() {
     if (!chats.size) return;
@@ -345,9 +393,15 @@
     send({ t: 'input', id: c.id, d: own ? '\x18\x13' : '\x1b' });
     setTimeout(() => { void refresh(c.id); }, 1200);
   }
+  // dernière ligne écrite du terminal : dans une grande fenêtre, une session neuve n'écrit qu'en haut
+  function lastRow(b) {
+    let y = (b?.length || 0) - 1;
+    while (y >= 0 && !b.getLine(y)?.translateToString(true).trim()) y--;
+    return y;
+  }
   function screenLines(id, max) {
     const b = terms.get(id)?.term.buffer.active, out = [];
-    for (let y = (b?.length || 0) - 1; y >= 0 && out.length < max; y--) out.unshift(b.getLine(y)?.translateToString(true) || '');
+    for (let y = lastRow(b); y >= 0 && out.length < max; y--) out.unshift(b.getLine(y)?.translateToString(true) || '');
     return out;
   }
   // texte commencé, lu dans l'invite du terminal (« ❯ … » entre deux traits) ; '' : vide ou introuvable
@@ -355,7 +409,7 @@
     const L = screenLines(id, 60), rule = l => /^\s*─{10,}/.test(l), last = L.findLastIndex(rule), first = L.findLastIndex((l, i) => i < last && rule(l));
     if (last < 0 || first < 0) return '';
     // suggestion de Claude Code, en gris : pas un texte tapé
-    const b = terms.get(id).term.buffer.active, line = b.getLine(b.length - L.length + first + 1), at = Math.max(0, (line?.translateToString(true) || '').search(/[^\s❯>]/));
+    const b = terms.get(id).term.buffer.active, line = b.getLine(lastRow(b) + 1 - L.length + first + 1), at = Math.max(0, (line?.translateToString(true) || '').search(/[^\s❯>]/));
     if (line?.getCell(at)?.isDim()) return '';
     const text = L.slice(first + 1, last).join('\n').replace(/^\s*[❯>]\s?/, '');
     return /^(?:Try "|Press up to edit)/.test(text) ? '' : tidyCopy(text, terms.get(id).term.cols).trim();
@@ -595,6 +649,7 @@
 
   // ---------------------------------------------------------------- état : travaille, attend une réponse, en veille
   function state(c, s) {
+    drawQuota(c);
     const menu = !!s.alive && s.status === 'idle' && menuUp(c.id), slow = s.status === 'starting' && Date.now() - (s.statusSince || 0) > 12e3; // connexion à Claude demandée dans le terminal…
     const what = s.status === 'attention' ? askedTool(c, shownAbove(c.id))?.id || '' : ''; // l'action demandée arrive parfois après la question
     const key = `${what} ${menu} ${slow} ${c.ask?.at || ''} ${s.status} ${s.statusSince} ${s.message} ${!!s.alive} ${!!s.sleeping} ${s.liveOn || ''}`;

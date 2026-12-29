@@ -56,15 +56,21 @@ function quotaOf(p) {
   const w7 = p.rate_limits?.seven_day, p7 = num(w7, 'used_percentage', 'usedPercentage', 'utilization'), r7 = resetAt(w7);
   return { pct, resetAt: r ? r.getTime() : 0, ...(p7 !== undefined ? { seven: { pct: p7, resetAt: r7 ? r7.getTime() : 0 } } : {}) };
 }
+// modèle et contexte du moment, pour la barre du mode chat (public/chat.js)
+function liveOf(p) {
+  const model = p.model?.display_name || p.model?.id, ctx = num(p.context_window, 'used_percentage', 'usedPercentage');
+  return { ...(model ? { model: String(model).slice(0, 60) } : {}), ...(ctx === undefined ? {} : { ctx: Math.round(ctx) }) };
+}
 function report(p, cb) {
   const { CSM_ID, CSM_PORT } = process.env, at = process.argv.indexOf('--csm-hook'); // session partagée : jeton de hook
   const CSM_TOKEN = (at > 0 && process.argv[at + 1]) || process.env.CSM_TOKEN;
-  const q = CSM_ID && CSM_PORT && quotaOf(p);
-  if (!q) return cb();
+  const live = liveOf(p), q = { ...quotaOf(p), ...live }, said = JSON.stringify(live);
+  if (!CSM_ID || !CSM_PORT || !Object.keys(q).length) return cb();
   const mark = require('path').join(require('os').tmpdir(), `csm-quota-${CSM_PORT}-${CSM_ID}`);
-  try { if (Date.now() - require('fs').statSync(mark).mtimeMs < 10e3) return cb(); } catch { }
+  // au plus une fois toutes les 10 s, sauf si le modèle ou le contexte vient de changer
+  try { const fs = require('node:fs'); if (Date.now() - fs.statSync(mark).mtimeMs < 10e3 && fs.readFileSync(mark, 'utf8') === said) return cb(); } catch { }
   // jamais à travers un lien (B5) : le nom est prévisible, dans le dossier temporaire
-  try { const fs = require('node:fs'), c = fs.constants; fs.closeSync(fs.openSync(mark, c.O_WRONLY | c.O_CREAT | c.O_TRUNC | (c.O_NOFOLLOW || 0), 0o600)); } catch { }
+  try { const fs = require('node:fs'), c = fs.constants, fd = fs.openSync(mark, c.O_WRONLY | c.O_CREAT | c.O_TRUNC | (c.O_NOFOLLOW || 0), 0o600); fs.writeSync(fd, said); fs.closeSync(fd); } catch { }
   const body = JSON.stringify({ csm: CSM_ID, event: 'quota', data: q });
   const req = require('http').request({
     host: '127.0.0.1', port: Number(CSM_PORT), path: '/api/hook', method: 'POST', timeout: 1500,
@@ -117,4 +123,4 @@ if (require.main === module) {
   setTimeout(done, 3000);
 }
 
-module.exports = { render, fmtReset, resetAt, quotaOf };
+module.exports = { render, fmtReset, resetAt, quotaOf, liveOf };

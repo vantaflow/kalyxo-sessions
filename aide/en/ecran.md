@@ -52,7 +52,9 @@ A new installation only shows the settings everyone needs. To see the others, op
 
 Do you prefer the terminal? Open **Settings**, then **General**. At **A session opens in**, choose **Terminal**.
 
-If Claude asks a question or a permission, its buttons show above your message. While it works, you see the code change in a small terminal. The small cards are the memories kept by AI memory. Some commands, like `/model`, open a menu in the terminal: a button takes you there.
+If Claude asks a question or a permission, its buttons show above your message. While it works, you see the code change in a small terminal. Below your message, you see the model, what Claude can do without asking, its background commands and what is left of your limits. Click the model or the permission to change it: Claude resumes the same conversation, right away or at the end of its answer.
+
+The small cards are the memories kept by AI memory. Some commands, like `/model`, open a menu in the terminal: a button takes you there.
 
 ## See all your sessions on a board
 
