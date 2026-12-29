@@ -1088,8 +1088,7 @@ body.winTitle #side header :is(button, input, select, a) { -webkit-app-region: n
 body.winTitle .srvDown, body.winTitle .authBanner { padding-right: 150px; }
 /* les boutons de la fenêtre Windows (titleBarOverlay) passent au-dessus de tout : les fenêtres de dialogue restent dessous */
 body.winTitle dialog[open]:not(.palette) { top: calc(var(--barH, 58px) + 8px); max-height: calc(100vh - var(--barH, 58px) - 24px); }
-/* le voile ne couvre pas la barre : elle garde la couleur des boutons de Windows, qu'on ne peut pas assombrir */
-body.winTitle dialog::backdrop { top: var(--barH, 58px); }
+/* le voile couvre toute la page, barre comprise ; les boutons de Windows prennent la même teinte (public/app.js, setTitleBar) */
 body.winTitle dialog.settings { height: min(760px, calc(100vh - var(--barH, 58px) - 24px)); }
 /* ---- party mode (public/party.js) : même allure que la vue d'un salon */
 /* zone principale, à la place du terminal (spec 8.1) : barre de session, panneaux et barre d'envoi masqués */

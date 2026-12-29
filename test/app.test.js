@@ -1733,6 +1733,14 @@ test('mode chat : en bas à l’ouverture et au retour, sauf si on est remonté 
   } finally { await win.evaluate(async ids => { for (const i of ids) await api('DELETE', `/api/sessions/${i}`); const e = [...sessions.values()].find(s => s.name === 'e2e'); if (e) select(e.id); }, [a, b]); }
 });
 
+// 29/12, Windows : fenêtre ouverte, la barre du haut restait blanche à côté de boutons Windows assombris
+test('fenêtre ouverte : toute la page s’assombrit, barre du haut comprise', async () => {
+  const shade = async () => { const png = (await win.screenshot({ clip: { x: 0, y: 0, width: 1000, height: 40 } })).toString('base64');
+    return win.evaluate(async b => { const i = new Image(); i.src = 'data:image/png;base64,' + b; await i.decode(); const c = document.createElement('canvas'); c.width = i.width; c.height = i.height; const x = c.getContext('2d'); x.drawImage(i, 0, 0); return [6, i.width - 6].map(px => x.getImageData(px, 6, 1, 1).data[0]); }, png); };
+  const before = await shade();
+  try { await win.evaluate(() => document.querySelector('#dlgRename').showModal()); await win.waitForTimeout(400); const after = await shade(); for (const n of [0, 1]) assert.ok(after[n] < before[n] * 0.9, `assombri : ${before} → ${after}`); } finally { await win.evaluate(() => document.querySelector('#dlgRename').close()); }
+});
+
 // 28/12 : session déverrouillée, puis connexion coupée (veille, mise à jour) : page vide, sans demander le mot de passe
 test('session verrouillée : mot de passe redemandé après une coupure de la connexion, jamais une page vide', async () => {
   const id = await win.evaluate(async w => { const s = await api('POST', '/api/sessions', { cwd: w, name: 'verrou-coupure' }); sessions.set(s.id, s); ensureTerm(s.id); select(s.id); return s.id; }, WORK);
