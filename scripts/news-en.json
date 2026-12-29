@@ -3,7 +3,7 @@
     "Chat mode: below your message, the model, what Claude can do without asking, its background commands, the context used and the time before your limits come back, as in the terminal.",
     "Chat mode: change the model or the permission with one click, without leaving the conversation.",
     "Messages between sessions: no more 14-day limit, a message is kept until the session receives it.",
-    "Chat mode: a message from another session shows its name and its text, without the technical tags."
+    "Sync: a session used on another computer comes back here, even if its duplicate here was deleted."
   ],
   "3.155.1": [
     "Message from a contact: recognised again, with all its permission requests.",
