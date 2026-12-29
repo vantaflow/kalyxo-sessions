@@ -235,7 +235,12 @@
     const info = infoOf(s), limits = limitsOf(), key = JSON.stringify([info, limits, !!s.locked]);
     if (c.barKey === key) return;
     c.barKey = key;
-    c.left.replaceChildren(...info.map(([k, text]) => { const x = CHIPS[k](c, text); if (s.locked && k !== 'bg') x.disabled = true; return x; }), ...limits.map(limitBox)); // à mot de passe : modèle et mode se lisent, sans se changer
+    const chip = ([k, text]) => {
+      const x = CHIPS[k](c, text);
+      if (s.locked && k !== 'bg') x.disabled = true; // à mot de passe : modèle et mode se lisent, sans se changer
+      return x;
+    };
+    c.left.replaceChildren(...info.map(chip), ...limits.map(limitBox));
   }
   async function loadQuota() {
     if (!chats.size) return;
