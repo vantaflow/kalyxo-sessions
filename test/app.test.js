@@ -1800,6 +1800,36 @@ test('mode chat : souvenirs ouverts puis refermés, la discussion reste où elle
   } finally { await win.unroute(url); await win.evaluate(i => api('DELETE', `/api/sessions/${i}`), id); }
 });
 
+// 29/12 : trois tests tombaient au hasard sur le Mac de GitHub ; chacun cachait un vrai défaut quand la machine est lente
+test('mode chat : la discussion qui change pendant un clic ne fait pas perdre ce clic', async () => {
+  const id = await win.evaluate(async w => { const s = await api('POST', '/api/sessions', { cwd: w, name: 'clic-lent' }); sessions.set(s.id, s); ensureTerm(s.id); select(s.id); return s.id; }, WORK), url = `**/api/sessions/${id}/chat/memory*`;
+  const said = v => win.waitForFunction(([i, v]) => terms.get(i).el.querySelector('.cList')?.innerText.includes('echo: ' + v), [id, v], { timeout: 40000 }), has = v => win.evaluate(([i, v]) => terms.get(i).el.querySelector('.cList').innerText.includes('echo: ' + v), [id, v]);
+  await win.route(url, r => r.fulfill({ json: { topic: null, obs: [{ id: 'o1', at: Date.now(), type: 'fix', title: 'Souvenir', body: 'texte' }] } }));
+  try {
+    await win.waitForFunction(i => sessions.get(i)?.status === 'idle', id, { timeout: 60000 }); await win.evaluate(i => { if (!window.csmFeatures.chatOn(i)) window.csmFeatures.toggleChat(); }, id);
+    await win.evaluate(i => api('POST', `/api/sessions/${i}/chat`, { text: 'premier' }), id); await said('premier'); await win.evaluate(() => { window.csmFeatures.toggleChat(); window.csmFeatures.toggleChat(); });
+    await win.waitForFunction(i => terms.get(i).el.querySelector('.cMem'), id, { timeout: 10000 }); await win.waitForTimeout(500);
+    const at = await win.evaluate(i => { const r = terms.get(i).el.querySelector('.cMem summary').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }, id);
+    await win.mouse.move(...at); await win.mouse.down();
+    await win.evaluate(i => api('POST', `/api/sessions/${i}/chat`, { text: 'pendant' }), id); await win.waitForFunction(async i => (await api('GET', `/api/sessions/${i}/chat`)).items.some(x => x.text === 'echo: pendant'), id, { timeout: 40000, polling: 300 }); await win.waitForTimeout(1500);
+    assert.equal(await has('pendant'), false, 'pas redessinée sous le doigt'); await win.mouse.up();
+    await said('pendant'); assert.equal(await win.evaluate(i => terms.get(i).el.querySelector('.cMem').open, id), true, 'clic pris');
+  } finally { await win.mouse.up().catch(() => { }); await win.unroute(url); await win.evaluate(i => api('DELETE', `/api/sessions/${i}`), id); }
+});
+test('savoir et aperçu : ce que tu fais pendant un chargement lent n’est pas défait', async () => {
+  const slow = async r => { await new Promise(z => setTimeout(z, 900)); await r.continue(); }, pages = r => r.fulfill({ json: { auto: false, running: '', error: '', memory: true, topics: [] } });
+  const sid = await win.evaluate(async cwd => (await api('POST', '/api/sessions', { cwd, name: 'lent' })).id, WORK), list = `**/api/sessions/${sid}/preview`;
+  await win.route('**/api/hub/pages', pages);
+  try {
+    await win.evaluate(() => { const q = document.querySelector('#hubQ'); if (q) q.value = ''; window.csmFeatures.openHub(); }); await win.waitForSelector('#hubTabPages'); await win.waitForTimeout(800);
+    await win.route('**/api/hub', slow); await win.evaluate(() => { window.csmFeatures.openHub(); }); await win.click('#hubTabPages'); await win.waitForSelector('#hubPages'); await win.waitForTimeout(1600);
+    assert.ok(await win.$('#hubPages'), 'resté sur Pages'); await win.evaluate(() => window.csmFeatures.hubHide());
+    await win.waitForFunction(id => sessions.has(id), sid); await panelReady(sid, 'preview', '#tab-preview #pvUrl:not([hidden])'); await win.waitForTimeout(1200);
+    await win.route(list, slow); await win.evaluate(() => window.csmFeatures.showPanel('preview')); await win.fill('#tab-preview #pvUrl', 'http://localhost:5173/tape'); await win.waitForTimeout(1600);
+    assert.equal(await win.inputValue('#tab-preview #pvUrl'), 'http://localhost:5173/tape', 'adresse gardée');
+  } finally { for (const u of ['**/api/hub', '**/api/hub/pages', list]) await win.unroute(u); await win.evaluate(id => { window.csmFeatures.hubHide(); return api('DELETE', `/api/sessions/${id}`); }, sid).catch(() => { }); }
+});
+
 // 29/12 : une session à mot de passe n'avait jamais de mode chat, même déverrouillée
 test('mode chat : session à mot de passe, une fois déverrouillée ; verrouillée, plus rien à l’écran ni en mémoire, texte commencé rendu ensuite', async () => {
   const id = await win.evaluate(async w => { const s = await api('POST', '/api/sessions', { cwd: w, name: 'chat-verrou' }); sessions.set(s.id, s); ensureTerm(s.id); select(s.id); return s.id; }, WORK);

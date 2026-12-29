@@ -3,6 +3,10 @@
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; versions [SemVer](https://semver.org/lang/fr/).
 
 ## [Non publié]
+### Corrigé
+- Mode chat : un clic n'est plus perdu quand la discussion change au même moment.
+- Savoir : « Pages », ouvert pendant le chargement de l'écran, reste ouvert.
+- Aperçu : l'adresse que tu tapes n'est plus effacée quand la liste des serveurs se met à jour.
 
 ## [3.156.0] — 2026-12-29
 ### Ajouté

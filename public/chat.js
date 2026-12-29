@@ -193,7 +193,7 @@
     const m = await api('GET', `/api/sessions/${c.id}/chat/memory`).catch(() => null), key = m && JSON.stringify([m.topic, m.obs.length]);
     if (!m || key === c.memKey) return; // mémoire IA éteinte, serveur plus ancien, ou rien de nouveau
     c.memKey = key; c.memory = m;
-    c.decks = decksOf(c.memory.obs); drawTopic(c); if (c.items.length) { const end = atEnd(c); draw(c); if (end) toEnd(c); }
+    c.decks = decksOf(c.memory.obs); drawTopic(c); if (c.items.length) redraw(c);
   }
   // ---------------------------------------------------------------- barre du bas : ce que le terminal dit sous son invite (modèle, mode, commandes
   // en fond, contexte), et les limites Claude
@@ -318,7 +318,7 @@
   // en bas tant que tu n'es pas remonté toi-même : retenu, car changer de session (terminal déplacé dans la page) ou charger une image remet la
   // liste en haut ou l'allonge sans que tu y sois pour rien
   const atEnd = c => c.pin;
-  const toEnd = c => { c.pin = true; c.list.scrollTop = c.list.scrollHeight; };
+  const toEnd = c => { c.pin = true; if (!c.press) c.list.scrollTop = c.list.scrollHeight; };
   // ouvert ou refermé par toi pour lire : la discussion reste là, et ne suit de nouveau la fin que si elle est encore à l'écran
   function stayOnOpen(c, box, sum) {
     let mine = false;
@@ -329,11 +329,26 @@
     };
   }
   const NEAR = 80; // assez près de la fin pour la suivre
+  // bouton de la souris (ou doigt) posé sur la discussion : la redessiner là ferait perdre le clic. Dessinée au relâché
+  function redraw(c, end = atEnd(c)) {
+    if (c.press) { c.missed = true; return; }
+    draw(c); if (end) toEnd(c);
+  }
+  function holdWhilePressed(c) {
+    const free = () => {
+      removeEventListener('pointerup', free, true); removeEventListener('pointercancel', free, true); removeEventListener('blur', free);
+      c.freeing = setTimeout(() => { // après le clic lui-même, et ce qu'il ouvre
+        const missed = c.missed; c.press = c.missed = false;
+        if (missed) redraw(c); else if (c.pin) toEnd(c);
+      }, 60);
+    };
+    c.list.addEventListener('pointerdown', () => { clearTimeout(c.freeing); c.press = true; addEventListener('pointerup', free, true); addEventListener('pointercancel', free, true); addEventListener('blur', free); });
+  }
   const stay = c => { c.put(); for (const p of c.tails.values()) p.put?.(); };
   // liste ou petit terminal suivi jusqu'en bas. p : { pin, top, touched } ; seul un geste de l'utilisateur (molette, doigt, souris, clavier, puis le
   // défilement qui s'enchaîne) change sa place ; le reste (déplacé dans la page, redessiné, allongé) la remet où elle était
   function follow(L, p, seen, near) {
-    p.put = () => { if (p.pin) L.scrollTop = L.scrollHeight; else if (!L.scrollTop && p.top) L.scrollTop = p.top; }; // place perdue seulement : écrire pendant l'élan du doigt l'arrêterait (iPhone)
+    p.put = () => { if (p.press) return; if (p.pin) L.scrollTop = L.scrollHeight; else if (!L.scrollTop && p.top) L.scrollTop = p.top; }; // place perdue seulement : écrire pendant l'élan du doigt l'arrêterait (iPhone)
     for (const e of ['wheel', 'touchmove', 'pointerdown', 'keydown']) L.addEventListener(e, () => { p.touched = Date.now(); }, { passive: true });
     L.addEventListener('scroll', () => {
       if (!L.clientHeight || !seen()) return; // cachée, ou rangée hors de l'écran
@@ -347,6 +362,7 @@
   }
   function followScroll(c) {
     follow(c.list, c, () => visibleIds().includes(c.id), NEAR);
+    holdWhilePressed(c);
     c.list.addEventListener('load', () => { if (c.pin) toEnd(c); }, true); // image arrivée après le texte
   }
 
@@ -371,7 +387,7 @@
       if (end && c.items.length > KEEP * 2) { // longue conversation laissée ouverte : relue depuis la fin
         c.conv = ''; c.busy = false; await refresh(id); return;
       }
-      draw(c); if (end) toEnd(c);
+      redraw(c, end);
     } catch (e) { if (!c.items.length) c.list.replaceChildren(el('p', 'cNote', t(e.message))); } finally { c.busy = false; }
   }
   async function older(c) {
@@ -666,7 +682,7 @@
     else if (s.status === 'starting') kids.push(dots(), el('span', '', t(s.message || 'Claude démarre…')), ...(slow ? [seeTerminal(c)] : []));
     else if (menu) kids.push(menuCard(c));
     c.stop.hidden = s.status !== 'working';
-    if (c.items.length) draw(c); // terminal en direct, et « Envoyer maintenant » : seulement pendant que Claude travaille
+    if (c.items.length) redraw(c, false); // terminal en direct, et « Envoyer maintenant » : seulement pendant que Claude travaille
     c.foot.hidden = !kids.length; c.foot.replaceChildren(...kids); tick(c);
     if (end) toEnd(c);
   }

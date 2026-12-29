@@ -183,8 +183,9 @@
   function show() {
     F.partyHide?.(); F.boardHide?.(); F.chantierHide?.();
     view.hidden = false; document.body.classList.add('hubOn');
+    const was = body.firstElementChild; // pendant le chargement, tu as pu ouvrir Pages ou l'assistant, ou commencer une recherche : ne pas revenir dessus
     if ($('#hubQ')?.value) $('#hubQ').focus(); // recherche en cours gardée
-    else load().then(render).catch(e => { body.replaceChildren(el('p', { class: 'err', text: t(e.message) })); });
+    else load().then(() => { if (body.firstElementChild === was && !$('#hubQ')?.value) render(); }).catch(e => { body.replaceChildren(el('p', { class: 'err', text: t(e.message) })); });
     clearInterval(timer); timer = setInterval(() => { tick().catch(() => { }); }, 3000);
   }
   function hide() {
