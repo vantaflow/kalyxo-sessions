@@ -10,14 +10,15 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
+import { freePort } from './ports.mjs';
 
 const DIR = path.dirname(fileURLToPath(new URL('.', import.meta.url)));
 const W = path.join(DIR, 'node_modules', 'wrangler', 'bin', 'wrangler.js');
-const PORT = 9300 + Math.floor(Math.random() * 400);
+const PORT = await freePort();
 const U = `http://127.0.0.1:${PORT}`;
 const SPACE = 'ab'.repeat(32); // espace factice (hex 64)
 const STATE = fs.mkdtempSync(path.join(os.tmpdir(), 'csm-probe-'));
-const MEM_PORT = 9700 + Math.floor(Math.random() * 90), MEM = `http://127.0.0.1:${MEM_PORT}`;
+const MEM_PORT = await freePort(), MEM = `http://127.0.0.1:${MEM_PORT}`;
 const MARK = 'marqueur-secret-essai';
 const SECRET = 'secret-factice-essai-memoire-0123456789abcdef'; // jamais un vrai secret
 const sign = createRequire(import.meta.url)('../../memory-server/lib/sign.js');
