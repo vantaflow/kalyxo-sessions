@@ -647,6 +647,8 @@
             <p class="hint" id="peerOpenServerHint">Éteint au départ. Chaque ouverture demande le mot du mail et un code de ton téléphone, vérifié ici : lis bien le mail avant de les donner. Un serveur piraté ne peut rien ouvrir seul. Il pourrait encore changer une demande au moment où tu donnes un code, une seule fois par code ; la session te demande ensuite l'autorisation avant d'agir.</p>
             <p class="hint">Depuis le serveur, tu reçois un code par mail à chaque fois. Sur un ordinateur, Kalyxo te pose la question à l'écran. Cela évite une ouverture non voulue, mais ne protège pas d'une session vraiment piégée, qui a les mêmes droits que Kalyxo sur la machine.</p>
             <label data-sub="1" class="check"><input type="checkbox" data-set="peerMachines"> <span>Aussi avec les sessions de mes autres machines</span></label>
+            <label data-sub="1" class="check"><input type="checkbox" data-set="serverMail"> <span>Recevoir les messages laissés par mon Kalyxo en ligne</span></label>
+            <p class="hint" id="serverMailHint">Une session en ligne peut écrire à une session d'ici, même quand cet ordinateur est éteint. Le message arrive à l'ouverture de Kalyxo : la session le lit, prépare, puis te demande avant de modifier. Si elle travaille sans te demander d'autorisation, Kalyxo te montre d'abord le message.</p>
             <label data-sub="1" class="check"><input type="checkbox" data-set="peerUserInput"> <span>Recevoir mes demandes tapées sur mes autres machines (<code>&gt;&gt;MACHINE texte</code> dans la palette) : la session les traite comme si je les tapais ici</span></label>
             <p class="hint">Avec la synchronisation, une session peut écrire à une session d'une autre machine, ou la réveiller, pour lui demander ce que seule cette machine peut faire (une clé, un accès, son réseau). Les messages passent par le relais chiffré du pilotage à distance, limité à ces messages : la machine n'est pas pilotable pour autant. Réglable seulement sur la machine elle-même.</p>
             <label class="check"><input type="checkbox" data-set="csmContext"> <span><b>Dire à chaque session qu'elle tourne dans Kalyxo</b>, avec ses règles : autres sessions en parallèle, ne jamais arrêter Kalyxo, veille et reprise, mémoire, coffre, commits sans signature, analyse Sonar… Donné à Claude au démarrage, à la reprise et après un compactage.</span></label>
@@ -1198,6 +1200,7 @@
 <script src="party.js"></script>
 <script src="board.js"></script>
 <script src="openask.js"></script>
+<script src="courrier.js"></script>
 <script src="morning.js"></script>
 <script src="frequent.js"></script>
 <script src="chantiers.js"></script>

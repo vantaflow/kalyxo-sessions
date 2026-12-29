@@ -1107,7 +1107,7 @@ function ptySpawn(s, args, env, { waitClaude, restored }) {
     return;
   }
   if (s.paused || s.sleeping) { delete s.paused; delete s.sleeping; persist(); } // reprise : plus en pause ni en veille (lib/sleep.js)
-  s.pty = p;
+  s.pty = p; s.draft = null; s.draftLen = 0; // invite neuve : rien de commencé dedans
   if (s.wantRun !== true) { s.wantRun = true; persist(); }
   if (!restored) ctx.touchSession?.(s); // lib/lastuse.js : relancée par le démarrage de l'app = pas une utilisation
   s.spawnAt = Date.now(); s.spawnPos = bufEnd(s); // repères de ce lancement (lib/startwatch.js)
@@ -1620,7 +1620,7 @@ const SECURITY_HEADERS = {
 function remoteForbidden(method, rawPath, kind) {
   let p; try { p = trimEndChars(decodeURIComponent(rawPath).toLowerCase().replace(/\/{2,}/g, '/'), '/'); } catch { return 'path'; }
   if (p === '/api/pick-folder') return 'folder';
-  if (p === '/api/shutdown' || p.startsWith('/api/wipe') || p === '/api/sync/rotate' || p === '/api/sync/code' || p === '/api/sync/account-link' || p.startsWith('/api/sync/machines')) return 'local';
+  if (p === '/api/shutdown' || p.startsWith('/api/courrier') || p.startsWith('/api/wipe') || p === '/api/sync/rotate' || p === '/api/sync/code' || p === '/api/sync/account-link' || p.startsWith('/api/sync/machines')) return 'local';
   if (p.startsWith('/api/remote') && !(method === 'GET' && p === '/api/remote/status')) return 'local';
   if (method !== 'GET' && (p.startsWith('/api/transfer') || p.startsWith('/api/extensions') || p.startsWith('/api/shop') || p.startsWith('/api/hub/folders') || p === '/api/skills' || p.startsWith('/api/auth/') || p.startsWith('/api/secrets')
     || p === '/api/claude-sync/decide' || p === '/api/claude-sync/restore' || p === '/api/sync/plugins/decide' || /^\/api\/sessions\/\w+\/(open|open-file|lock)$/.test(p) || p === '/api/groups/lock' || p.startsWith('/api/master/') || p === '/api/peers/open/answer')) return 'local';
@@ -1811,6 +1811,9 @@ const server = http.createServer(async (req, res) => {
         if (!s.hookOnly || !CONTINUES.test(data.prompt)) s.turnContact = data.prompt.startsWith(FROM_CONTACT);
         s.collabTurn = !!s.turnContact;
       }
+      // lettre du Kalyxo en ligne : Claude Code dit ici le mode exact et attend la réponse ; elle est refusée avant d'être lue si la session peut
+      // agir sans demander, et montrée à l'écran (lib/courrier.js)
+      if (event === 'working' && typeof data?.prompt === 'string') { const refuse = ctx.mailRefused?.(s, data); if (refuse) return json(res, 200, { refuse }); }
       // demande envoyée : copie des fichiers du dépôt avant que Claude commence (« Revenir avant cette demande »,
       // lib/checkpoints.js) ; Claude Code attend la réponse du hook, la copie est donc faite avant ses modifications
       if (event === 'working' && typeof data?.prompt === 'string' && s.pty) { if (!collabOf(s) && !s.hookOnly) await ctx.checkpointTake?.(s, data.prompt); } // partagée : aucun git de Kalyxo sur ses fichiers en plein travail (H2)
@@ -2267,7 +2270,7 @@ Object.defineProperty(ctx, 'CLAUDE', { get: claudeBin, enumerable: true }); // c
 ctx.claudePath = () => claudeBin(); ctx.sysNode = () => stablePath(which(IS_WIN ? 'node.exe' : 'node')) || ''; // exclusions Defender (lib/windefender.js)
 // effacement interrompu (lib/wipemark.js) : connu avant tout module, rien n'est synchronisé, relancé ni écrit
 if (require('./lib/wipemark').read(DATA)) ctx.isWiping = () => true;
-for (const mod of ['csmcontext', 'lock', 'master', 'git', 'checkpoints', 'settings', 'auth', 'extensions', 'secrets', 'usage', 'tools', 'skills', 'queue', 'quotastop', 'remote', 'memory', 'memai', 'vault', 'githost', 'azurebugs', 'topics', 'serverstate', 'morning', 'frequent', 'sync', 'remote/host', 'remote/pilot', 'schedule', 'bgwork', 'transfer', 'rtk', 'devtools', 'conflicts', 'projectcard', 'tests', 'preview', 'shots', 'board', 'tokenopt-remove', 'sleep', 'startwatch', 'sonar', 'mailcode', 'peers', 'salons', 'wipe', 'windefender', 'party', 'netwait', 'claudeclean', 'engineering', 'handover', 'lastuse', 'chantiers', 'sessionfolder', 'hub/index', 'serverfolders', 'serverwork', 'serverlink', 'serversync', 'worksync', 'chat']) {
+for (const mod of ['csmcontext', 'lock', 'master', 'git', 'checkpoints', 'settings', 'auth', 'extensions', 'secrets', 'usage', 'tools', 'skills', 'queue', 'quotastop', 'remote', 'memory', 'memai', 'vault', 'githost', 'azurebugs', 'topics', 'serverstate', 'morning', 'frequent', 'sync', 'remote/host', 'remote/pilot', 'schedule', 'bgwork', 'transfer', 'rtk', 'devtools', 'conflicts', 'projectcard', 'tests', 'preview', 'shots', 'board', 'tokenopt-remove', 'sleep', 'startwatch', 'sonar', 'mailcode', 'peers', 'salons', 'wipe', 'windefender', 'party', 'netwait', 'claudeclean', 'engineering', 'handover', 'lastuse', 'chantiers', 'sessionfolder', 'hub/index', 'serverfolders', 'serverwork', 'serverlink', 'serversync', 'courrier', 'worksync', 'chat']) {
   const t = Date.now();
   try { require(`./lib/${mod}`)(ctx); } catch (e) { console.error(`module ${mod} :`, e); }
   // démarrage lent (Windows : serveur figé 16 s) : le module coupable est nommé dans server.log
