@@ -68,10 +68,15 @@
     try { await navigator.clipboard.writeText(text); b.textContent = t('Copié'); } catch { b.textContent = t('Copie impossible'); }
     setTimeout(() => { b.textContent = t('Copier'); }, 1500);
   }
+  function senderOf(x) {
+    if (!x.from) return t('Message d’une autre session');
+    if (x.from === 'Kalyxo') return t('Message de Kalyxo');
+    return `${t('Message de la session')} « ${x.from} »${x.machine ? ` (${x.machine})` : ''}`;
+  }
   function bubble(x, c) {
     const mine = x.k === 'me', box = el('article', `cMsg ${x.k}`), body = el('div', 'cBody'), foot = el('footer', '', hour(x.at));
-    if (x.k === 'other') box.append(el('small', 'cWho', t('Message d’une autre session')));
-    if (x.k === 'claude') {
+    if (x.k === 'other') box.append(el('small', 'cWho', senderOf(x)));
+    if (x.k === 'claude' || x.from) { // une session écrit comme Claude, en Markdown
       body.append(window.renderMarkdown(x.text, { tables: true }));
       for (const pre of body.querySelectorAll('pre')) { const w = el('div', 'cCode'); pre.replaceWith(w); w.append(pre, button(t('Copier'), 'cCopy', e => { void copy(e.currentTarget, pre.textContent); })); }
     } else if (x.k === 'me' && !x.files && !x.images && x.text.includes('csm-uploads')) { // fichier joint resté sous forme de chemin

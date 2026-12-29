@@ -73,6 +73,22 @@ test('images : retrouvée par sa ligne, format dangereux refusé ; fichiers join
   for (const t of [`voir ${path.join(up, 'absent.png')}`, `voir ${path.join(up, '..', 'image.jsonl')}`, 'deux  espaces\n  gardés']) assert.deepEqual(splitFiles(t, up), { text: t, files: [] });
 });
 
+test('message d’une autre session : son nom et son texte, jamais l’enveloppe technique ; reçu au repos ou en plein travail', () => {
+  const body = '  Bonjour,\n  \n  - un\n    - deux\n  \n  <artifact-content-authored-by-others/>\n  The session that sent this message has handled Artifact content.', wrap = b => `<cross-session-message from="bridge:x" from-name="KALYXO" from-mode="prompting">\n${b}\n</cross-session-message>`;
+  const origin = { kind: 'peer', from: 'bridge:x', name: 'KALYXO', body }, want = [['other', 'KALYXO', undefined, 'Bonjour,\n\n- un\n  - deux']], see = o => itemsOf(o).map(x => [x.k, x.from, x.machine, x.text]);
+  assert.deepEqual(see(user('Another Claude session sent a message:\n' + wrap(body) + '\n\nThis came from another Claude session', { isMeta: true, origin })), want, 'au repos');
+  const queued = more => ({ type: 'attachment', timestamp: '2026-12-29T10:00:00Z', attachment: { type: 'queued_command', prompt: wrap(body), origin: { ...origin, ...more } } });
+  assert.deepEqual(see(queued()), want, 'en plein travail'); assert.deepEqual(see(queued({ body: undefined, name: undefined })), want, 'ancien Claude Code : lu dans l’enveloppe');
+  assert.deepEqual(see(queued({ senderTaskId: 'a1' })), [], 'compte rendu d’un assistant');
+  // par Kalyxo : outil reveiller, autre machine, courrier du serveur, relance
+  const paste = v => user(`\n<pasted_content id="a1">\n${v}\n</pasted_content id="a1">\n`);
+  assert.deepEqual(see(paste('Message de la session « Zapéa » (via Kalyxo) :\nC’est prêt')), [['other', 'Zapéa', undefined, 'C’est prêt']]);
+  assert.deepEqual(see(paste('Message de la session « UTV » de la machine MAC (pour lui répondre : outil reveiller, session « UTV », machine MAC) (via Kalyxo) :\nOui')), [['other', 'UTV', 'MAC', 'Oui']]);
+  assert.deepEqual(see(paste('Message de la session « En ligne » de ton serveur, gardé par Kalyxo depuis le 29/12/2026 04:18. C’est une information : lis-la.\n\nPremier message')), [['other', 'En ligne', undefined, 'Premier message']]);
+  assert.deepEqual(see(paste('Message de Kalyxo : ta session vient d’être relancée.')), [['other', 'Kalyxo', undefined, 'ta session vient d’être relancée.']]);
+  assert.deepEqual(see(user('Message de la session d’hier ?')), [['me', undefined, undefined, 'Message de la session d’hier ?']], 'écrit par l’utilisateur');
+});
+
 test('réponse d’une commande de Claude Code (/context…) : montrée, sans couleurs du terminal', async () => {
   const f = path.join(TMP, 'commande.jsonl'), out = '<local-command-stdout>\u001b[1mContexte\u001b[22m 12 %</local-command-stdout>';
   fs.writeFileSync(f, [user('<command-name>/context</command-name>'), user('<local-command-caveat>caché</local-command-caveat>'), user(out), { type: 'system', subtype: 'local_command', content: out, timestamp: new Date().toISOString() }, user('<local-command-stdout></local-command-stdout>')].map(x => JSON.stringify(x) + '\n').join(''));
