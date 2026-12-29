@@ -12,7 +12,7 @@ const PORT = 19900 + Math.floor(Math.random() * 90);
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'csm-shots-'));
 const HOME = path.join(TMP, 'home'), DATA = path.join(TMP, 'data'), WORK = path.join(TMP, 'projet');
 for (const d of [HOME, DATA, WORK, OUT]) fs.mkdirSync(d, { recursive: true });
-fs.writeFileSync(path.join(DATA, 'settings.json'), JSON.stringify({ onboarded: true, lang: 'fr', autoUpdate: false, theme: 'dark', groupList: 'Travail\nPerso' }));
+fs.writeFileSync(path.join(DATA, 'settings.json'), JSON.stringify({ onboarded: true, lang: 'fr', autoUpdate: false, startView: 'term', theme: 'dark', groupList: 'Travail\nPerso' }));
 const env = {
   ...process.env, CSM_PORT: String(PORT), CSM_DATA: DATA, HOME, USERPROFILE: HOME,
   CSM_HIDE_WINDOW: '1', CSM_CLAUDE: process.execPath, CSM_CLAUDE_ARGS: `"${path.join(__dirname, 'fake-claude.js')}"`,

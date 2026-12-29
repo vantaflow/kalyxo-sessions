@@ -291,7 +291,7 @@
     else if (e.key === 'Enter') { e.preventDefault(); run(sel, e.ctrlKey || e.metaKey); }
   };
   $('#dlgPalette').addEventListener('click', e => { if (e.target === $('#dlgPalette')) $('#dlgPalette').close(); });
-  $('#dlgPalette').addEventListener('close', () => terms.get(active)?.term.focus());
+  $('#dlgPalette').addEventListener('close', () => focusOn(active));
   $('#btnPalette').onclick = () => F.openPalette();
   $('#palKbd').textContent = IS_MAC ? '⌘K' : 'Ctrl+K';
 
@@ -386,7 +386,8 @@
     if (!id) return;
     const tt = terms.get(id); if (!tt) return;
     select(id);
-    tt.term.paste(fill(p.text, id));
+    const text = fill(p.text, id); if (F.chatInsert?.(id, text)) return;
+    tt.term.paste(text);
     tt.term.focus();
   }
 

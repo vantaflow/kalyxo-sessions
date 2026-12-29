@@ -6,7 +6,12 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; ve
 ### Ajouté
 - Une session de ton Kalyxo en ligne peut écrire à une session d'un de tes ordinateurs, même éteint. Le message est gardé 14 jours, puis donné tout seul à l'ouverture de Kalyxo : la session le lit, prépare, et te demande avant de modifier. Si elle travaille sans te demander d'autorisation, Kalyxo te montre d'abord le message, à donner ou à jeter. Réglages › Sessions › Avancé pour l'éteindre.
 
+### Modifié
+- Une session s'ouvre maintenant en discussion (mode chat). Pour ouvrir le terminal d'office : Réglages › Général › « Une session s'ouvre en ». Le bouton en haut passe toujours de l'un à l'autre, et Kalyxo retient ton choix pour la session.
+- Mode chat : les raccourcis de Kalyxo y marchent, un skill ou un prompt choisi s'ajoute à ton message, et une session arrêtée se reprend d'un bouton. Un menu ouvert par Claude dans le terminal (`/model`, connexion…) est signalé, et la réponse d'une commande comme `/context` s'affiche.
+
 ### Corrigé
+- Mode chat en écran partagé : une ligne du terminal ne dépasse plus au-dessus de la conversation, et chaque panneau a la sienne.
 - L'explication du réglage « Mon serveur peut ouvrir une session ici » ne s'affichait pas.
 
 ## [3.153.0] — 2026-12-28

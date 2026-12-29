@@ -15,7 +15,7 @@ const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'csm-app-'));
 const HOME = path.join(TMP, 'home'), DATA = path.join(TMP, 'data'), WORK = path.join(TMP, 'projet');
 for (const d of [HOME, DATA, WORK]) fs.mkdirSync(d, { recursive: true });
 fs.writeFileSync(path.join(TMP, 'materiel.txt'), 'NUMERODETEST\n11112222-3333-4444-5555-666677778888\n');
-fs.writeFileSync(path.join(DATA, 'settings.json'), JSON.stringify({ onboarded: true, lang: 'fr', autoUpdate: false }));
+fs.writeFileSync(path.join(DATA, 'settings.json'), JSON.stringify({ onboarded: true, lang: 'fr', autoUpdate: false, startView: 'term' })); // ces tests lisent et tapent dans le terminal ; le chat d'office a le sien
 
 const env = {
   ...process.env, CSM_PORT: String(PORT), CSM_DATA: DATA, CSM_SECRETS_FILE_ONLY: '1', CSM_HARDWARE_FILE: path.join(TMP, 'materiel.txt'), CSM_EXT_ALLOW_LOCAL: '1', CSM_SHOP_URL: `http://127.0.0.1:${PORT + 7}/`, CSM_SLEEP_PRESSURE: '0', CSM_SLEEP_RESTORE: '0', HOME, USERPROFILE: HOME,
@@ -2612,6 +2612,37 @@ test('bulle de mise à jour : « Plus tard » la ferme', async () => {
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.send('csm:update-state', { status: 'ready', version: '99.0.1' }));
   await win.waitForSelector('#updateBar:not([hidden])');
   await win.click('#btnUpdateLater');
+});
+
+test('une session s’ouvre en discussion : saisie, raccourci, skill, menu du terminal ; réglage pour le terminal, choix d’une session gardé', async () => {
+  const chat = on => win.waitForFunction(v => [...document.querySelectorAll('.chatView')].some(x => x.offsetParent) === v, on, { timeout: 15000 });
+  const at = sel => win.waitForFunction(s => !!document.activeElement?.closest(s), sel, { timeout: 5000 }), was = await win.evaluate(() => active);
+  const make = name => win.evaluate(async ([cwd, n]) => { const s = await api('POST', '/api/sessions', { cwd, name: n }); sessions.set(s.id, s); ensureTerm(s.id); select(s.id); return s.id; }, [WORK, name]);
+  const ids = [];
+  try {
+    await win.evaluate(() => { for (const d of document.querySelectorAll('dialog[open]')) d.close('cancel'); return saveSettings({ startView: 'chat' }); });
+    ids.push(await make('En discussion')); await chat(true); await at('.cForm');
+    await win.waitForFunction(id => sessions.get(id)?.status === 'idle', ids[0], { timeout: 20000 });
+    await win.keyboard.type('bonjour du chat'); await win.keyboard.press('Enter');
+    await win.waitForFunction(() => [...document.querySelectorAll('.cMsg')].some(x => x.offsetParent && x.innerText.includes('echo: bonjour du chat')), null, { timeout: 20000 });
+    await win.keyboard.press('Control+Alt+t'); await chat(false); await at('.xterm');
+    await win.keyboard.press('Control+Alt+t'); await chat(true); await at('.cForm');
+    await win.evaluate(() => window.csmFeatures.useSkill('/essai')); assert.equal(await win.evaluate(() => document.activeElement.value), '/essai ');
+    await win.evaluate(() => { const x = document.activeElement; x.value = ''; x.dispatchEvent(new Event('input')); });
+    await win.waitForFunction(id => sessions.get(id)?.status === 'idle', ids[0], { timeout: 20000 });
+    await win.evaluate(id => terms.get(id).term.write('\r\n ❯ 1. Un\r\n   2. Deux\r\n\r\n Enter to confirm · Esc to exit\r\n'), ids[0]);
+    await win.waitForFunction(() => [...document.querySelectorAll('.cState .cAsk')].some(x => x.offsetParent && x.innerText.includes('a ouvert un menu')), null, { timeout: 10000 });
+    // réglage changé : les sessions suivent, sauf celle où l'autre affichage a été choisi
+    await win.evaluate(() => saveSettings({ startView: 'term' })); await chat(false);
+    await win.evaluate(() => window.csmFeatures.toggleChat()); await chat(true);
+    ids.push(await make('Au terminal')); await chat(false); await win.evaluate(id => select(id), ids[0]); await chat(true);
+  } finally {
+    await win.evaluate(async ([list, back]) => {
+      await saveSettings({ startView: 'term' });
+      for (const id of list) { localStorage.removeItem('csm.chat.' + id); await api('DELETE', `/api/sessions/${id}`); }
+      if (back && sessions.has(back)) select(back);
+    }, [ids, was]);
+  }
 });
 
 // presque en dernier : force l'affichage des parties cachées

@@ -681,7 +681,7 @@ ${c.h.slice(0, 10)}">
         const p = list[+li.dataset.i];
         li.querySelector('.ptext').onclick = () => li.classList.toggle('open');
         li.querySelector('[data-a=copy]').onclick = () => clip.copy(p.text).then(() => toast(t('Copié')));
-        li.querySelector('[data-a=use]').onclick = () => { const tt = terms.get(active); if (tt) { tt.term.paste(p.text); tt.term.focus(); } };
+        li.querySelector('[data-a=use]').onclick = () => { const tt = terms.get(active); if (tt && !F.chatInsert?.(active, p.text)) { tt.term.paste(p.text); tt.term.focus(); } };
         li.querySelector('[data-a=back]')?.addEventListener('click', () => { goBack(id, cpOf(p)).catch(e => toast(e.message, true)); });
       });
     };

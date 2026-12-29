@@ -61,7 +61,7 @@ async function hostile() {
   procs.push(spawn(process.execPath, [path.join(root, 'server.js')], { env, stdio: 'ignore' }));
   const api = async (method, p, body) => (await fetch(`http://127.0.0.1:${port}${p}`, { method, headers: { 'content-type': 'application/json', 'x-csm-token': fs.readFileSync(path.join(data, 'token'), 'utf8').trim() }, body: body && JSON.stringify(body) })).json();
   await until(() => fs.existsSync(path.join(data, 'token')) && api('GET', '/api/version'), 20000, 'machine compromise lancée');
-  await api('PUT', '/api/settings', { syncCode: encodeCode(U, key), syncMachine: 'pc-pirate', remoteControl: true, onboarded: true, lang: 'fr' });
+  await api('PUT', '/api/settings', { syncCode: encodeCode(U, key), syncMachine: 'pc-pirate', remoteControl: true, onboarded: true, lang: 'fr', startView: 'term' });
   await until(async () => (await api('GET', '/api/remote/status')).host.connected, 20000, 'machine compromise reliée');
   const web = await api('POST', '/api/remote/web', { password: 'mot-de-passe-de-test-2' });
   const browser = await launch();
@@ -111,7 +111,7 @@ async function hostile() {
     r.on('error', reject); if (body) r.write(JSON.stringify(body)); r.end();
   });
   await until(() => fs.existsSync(path.join(data, 'token')) && api('GET', '/api/version'), 20000, 'serveur CSM');
-  await api('PUT', '/api/settings', { syncCode: encodeCode(U, key), syncMachine: 'pc-maison', remoteControl: !process.env.E2E_NO_REMOTE, onboarded: true, lang: 'fr' });
+  await api('PUT', '/api/settings', { syncCode: encodeCode(U, key), syncMachine: 'pc-maison', remoteControl: !process.env.E2E_NO_REMOTE, onboarded: true, lang: 'fr', startView: 'term' });
   await api('PUT', '/api/salons/identity', { name: 'Testeur' }); // nom déjà choisi : pas de question au démarrage (3.93)
   if (!process.env.E2E_NO_REMOTE) await until(async () => (await api('GET', '/api/remote/status')).host.connected, 20000, 'hôte connecté au relais');
   const S = await api('POST', '/api/sessions', { cwd: work, name: 'session-web' });

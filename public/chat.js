@@ -1,5 +1,5 @@
 'use strict';
-// Mode chat : bouton « Chat » de la barre, la même conversation que le terminal en bulles (lib/chat.js). Le terminal continue derrière.
+// Mode chat : affichage de départ d'une session (réglage startView, sinon le terminal) et bouton « Chat » de la barre, la même conversation que le terminal en bulles (lib/chat.js). Le terminal continue derrière.
 // Texte de Claude rendu élément par élément (mdview.js) : jamais d'innerHTML avec un texte venu de la conversation.
 (() => {
   const F = window.csmFeatures || (window.csmFeatures = {}), btn = $('#btnChat');
@@ -13,7 +13,11 @@
   };
   const el = (tag, cls = '', text = '') => Object.assign(document.createElement(tag), { className: cls, textContent: text });
   const button = (label, cls, fn) => { const b = el('button', cls, label); b.type = 'button'; b.onclick = fn; return b; };
-  const isOn = id => LS.get(`csm.chat.${id}`, false) === true;
+  // choix fait pour cette session, sinon le réglage ; un affichage d'extension ou de chantier déjà ouvert passe d'abord. Réglages pas encore lus : terminal
+  const own = id => LS.get(`csm.chat.${id}`, null), chosen = id => own(id) ?? SETTINGS.startView === 'chat';
+  const usual = id => SETTINGS.startView === 'chat' && !F.viewShown?.(id), isOn = id => own(id) ?? usual(id);
+  // retenu seulement s'il diffère de l'affichage de départ : sinon la session suit le réglage, même changé plus tard
+  const choose = (id, on) => LS.set(`csm.chat.${id}`, on === usual(id) ? null : on);
   const usable = s => !!s && !s.locked && !s.onServer;
   const hour = at => (at ? new Date(at).toLocaleTimeString(LANG, { hour: '2-digit', minute: '2-digit' }) : '');
 
@@ -194,9 +198,11 @@
     box.append(body, foot); return box;
   }
   const NOTES = { compact: 'Conversation résumée par Claude pour faire de la place', stop: 'Interrompu' };
+  // réponse d'une commande de Claude Code, telle quelle
+  const output = x => el('pre', 'cOut', x.text);
   const nodes = new WeakMap(); // message → bulle déjà faite : le Markdown n'est pas refait à chaque passage
   function bubbleOf(x, c) {
-    const make = { note: () => el('p', 'cNote', t(NOTES[x.what])), think: () => thought(x), answers: () => answered(x) }[x.k] || (() => bubble(x, c));
+    const make = { note: () => el('p', 'cNote', t(NOTES[x.what])), think: () => thought(x), answers: () => answered(x), out: () => output(x) }[x.k] || (() => bubble(x, c));
     if (!nodes.has(x)) nodes.set(x, make());
     return nodes.get(x);
   }
@@ -217,7 +223,10 @@
     }
     const first = c.items.find(x => x.at)?.at || 0, decks = (c.decks || []).filter(d => !c.more || d.at >= first);
     const pin = until => { while (decks.length && decks[0].at <= until) { flush(); out.push(deck(decks.shift().list)); } };
+    let said = ''; // Claude Code écrit parfois la même réponse deux fois
     for (const x of c.items) {
+      if (x.k === 'out' && x.text === said) continue;
+      said = x.k === 'out' ? x.text : '';
       if (x.at) pin(x.at);
       if (x.k === 'tool' && RECALL.test(x.name)) { flush(); out.push(recall(x)); } else if (x.k === 'tool') group.push(x);
       else if (x.k !== 'result') {
@@ -315,12 +324,12 @@
   // téléphone : le terminal a sa propre zone de saisie (public/mobile.js)
   const phoneBox = () => (document.body.classList.contains('mobile') ? $('#mobileInput textarea') : null);
   // terminal → chat : le texte commencé là-bas arrive ici
-  async function takeDraft(c) {
-    const box = phoneBox();
+  async function takeDraft(c, asked) {
+    const box = asked && phoneBox();
     if (box?.value) { c.ta.value = [c.ta.value.trimEnd(), box.value].filter(Boolean).join('\n'); box.value = ''; box.dispatchEvent(new Event('input')); drafts.set(c.id, c.ta.value); grow(c.ta); }
     const s = sessions.get(c.id); if (!s?.alive || s.status === 'attention') return;
     try {
-      const r = await api('POST', `/api/sessions/${c.id}/chat/draft`, { seen: promptText(c.id) });
+      const r = await api('POST', `/api/sessions/${c.id}/chat/draft`, { seen: promptText(c.id), auto: !asked });
       if (r.left) toast(t('Un texte avec une image collée est commencé dans le terminal : il y reste.'));
       if (r.text) c.ta.value = [c.ta.value.trimEnd(), r.text].filter(Boolean).join('\n');
       for (const p of r.files || []) c.files.push(joined(c, p));
@@ -363,7 +372,7 @@
     if (c) void join(c, files);
     return !!c;
   }; // trombone de la barre, menu « Joindre », dépôt sur la session (public/app.js)
-  function build(id, host) {
+  function build(id, host, asked) {
     const box = el('section', 'chatView'), topic = el('details', 'cTopic'), left = el('div', 'cQuota'), list = el('div', 'cList'), foot = el('div', 'cState'), tray = el('div', 'cTray'), form = el('form', 'cForm'), ta = el('textarea'), go = el('button', 'primary', t('Envoyer'));
     box.setAttribute('aria-label', t('Chat')); list.tabIndex = 0; list.setAttribute('role', 'log'); list.setAttribute('aria-label', t('Messages'));
     ta.rows = 1; ta.placeholder = t('Écrire à Claude…'); ta.setAttribute('aria-label', t('Écrire à Claude…')); ta.value = drafts.get(id) || ''; go.type = 'submit';
@@ -373,11 +382,11 @@
     form.onsubmit = e => { e.preventDefault(); void submit(c); };
     ta.addEventListener('input', () => { drafts.set(id, ta.value); grow(ta); });
     // téléphone : Entrée va à la ligne, le bouton envoie ; Ctrl+Alt+T revient au terminal (raccourcis de l'app coupés dans un champ)
-    ta.addEventListener('keydown', e => { if (e.ctrlKey && e.altKey && e.code === 'KeyT') { e.preventDefault(); toggle(id, false); } else if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !document.body.classList.contains('phone')) { e.preventDefault(); void submit(c); } });
+    ta.addEventListener('keydown', e => { if (e.ctrlKey && e.altKey && e.code === 'KeyT') { e.preventDefault(); e.stopPropagation(); toggle(id, false); } else if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !document.body.classList.contains('phone')) { e.preventDefault(); void submit(c); } });
     ta.addEventListener('paste', e => { const f = [...(e.clipboardData?.files || [])]; if (f.length) { e.preventDefault(); e.stopPropagation(); void join(c, f); } });
     box.addEventListener('dragover', e => { if (hasFiles(e.dataTransfer)) e.preventDefault(); });
     box.addEventListener('drop', e => { if (hasFiles(e.dataTransfer)) { e.preventDefault(); e.stopPropagation(); void join(c, [...e.dataTransfer.files]); } });
-    trays.set(id, c.files); drawFiles(c); chats.set(id, c); void takeDraft(c); drawQuota(c); void loadQuota(); void loadMemory(c);
+    trays.set(id, c.files); drawFiles(c); chats.set(id, c); void takeDraft(c, asked); drawQuota(c); void loadQuota(); void loadMemory(c);
     let wide = 0; // largeur du champ : fenêtre élargie, téléphone tourné ; la hauteur, elle, est réglée par grow
     new ResizeObserver(() => { if (ta.clientWidth !== wide) { wide = ta.clientWidth; requestAnimationFrame(() => grow(ta)); } }).observe(ta);
     return c;
@@ -457,13 +466,33 @@
     let list = q.kind === 'perm' ? [[t('Autoriser'), '1', ''], [t('Refuser'), '\x1b', '']] : [];
     if (menu.length > 1) list = menu.map((v, n) => [sayChoice(v), String(n + 1), v]);
     for (const [label, d, full] of list) { const b = button(label, d === '1' ? 'primary' : '', () => say(d)); b.title = full; row.append(b); }
-    row.append(button(t('Voir dans le terminal'), 'ghost', () => toggle(c.id, false))); box.append(row);
+    row.append(seeTerminal(c)); box.append(row);
+    return box;
+  }
+
+  // menu de Claude Code ouvert dans le terminal (/model, /config, connexion…) : aucun signal, lu à l'écran, à la place de l'invite
+  function menuUp(id) {
+    const L = screenLines(id, 40).filter(l => l.trim()).slice(-8);
+    return L.some(l => /\b(?:esc to (?:cancel|exit|close|go back)|enter to (?:confirm|select|continue))\b/i.test(l)) && !L.some(l => /shift\+tab to cycle|\? for shortcuts/i.test(l));
+  }
+  const seeTerminal = (c, cls = 'ghost') => button(t('Voir dans le terminal'), cls, () => toggle(c.id, false));
+  function menuCard(c) {
+    const box = el('section', 'cAsk'), row = el('div', 'cRow');
+    row.append(seeTerminal(c, 'primary'), button(t('Fermer ce menu'), '', () => { send({ t: 'input', id: c.id, d: '\x1b' }); setTimeout(() => show(c.id), 700); }));
+    box.append(el('b', '', t('Claude a ouvert un menu dans le terminal')), row);
+    return box;
+  }
+  function stopped(c, s) {
+    const box = el('section', 'cAsk'), row = el('div', 'cRow'), why = s.message && !/^code 0$/.test(s.message) ? ` (${t(s.message)})` : '';
+    row.append(button(t(s.claudeSessionId ? 'Reprendre' : 'Relancer'), 'primary', () => { api('POST', `/api/sessions/${c.id}/restart`).catch(e => toast(t(e.message), true)); }), seeTerminal(c));
+    box.append(el('b', '', t('Session arrêtée.') + why), row);
     return box;
   }
 
   // ---------------------------------------------------------------- état : travaille, attend une réponse, en veille
   function state(c, s) {
-    const key = `${c.ask?.at || ''} ${s.status} ${s.statusSince} ${s.message} ${!!s.alive} ${!!s.sleeping}`;
+    const menu = !!s.alive && s.status === 'idle' && menuUp(c.id), slow = s.status === 'starting' && Date.now() - (s.statusSince || 0) > 12e3; // connexion à Claude demandée dans le terminal…
+    const key = `${menu} ${slow} ${c.ask?.at || ''} ${s.status} ${s.statusSince} ${s.message} ${!!s.alive} ${!!s.sleeping}`;
     if (c.state === key) return;
     c.state = key;
     const end = atEnd(c), kids = [];
@@ -473,19 +502,22 @@
     else if (s.status === 'attention') kids.push(wantsYou(c));
     else if (s.status === 'working') kids.push(dots(), el('span', 'cWork', t('Claude travaille…')));
     else if (s.sleeping) kids.push(el('span', '', t('En veille : ton message la réveille.')));
-    else if (!s.alive) kids.push(el('span', '', t('Session arrêtée.')));
+    else if (!s.alive) kids.push(stopped(c, s));
+    else if (s.status === 'starting') kids.push(dots(), el('span', '', t(s.message || 'Claude démarre…')), ...(slow ? [seeTerminal(c)] : []));
+    else if (menu) kids.push(menuCard(c));
     c.stop.hidden = s.status !== 'working';
     if (c.items.length) draw(c); // terminal en direct, et « Envoyer maintenant » : seulement pendant que Claude travaille
     c.foot.hidden = !kids.length; c.foot.replaceChildren(...kids); tick(c);
     if (end) toEnd(c);
   }
   // terminal remplacé (session relancée) : la vue est remise dans le nouveau
-  function show(id) {
+  function show(id, asked = false) {
+    if (SETTINGS.startView && own(id) === usual(id)) choose(id, usual(id)); // choix d'avant ce réglage
     const s = sessions.get(id), host = terms.get(id)?.el, on = usable(s) && isOn(id);
     let c = chats.get(id);
     if (c && (!host?.contains(c.box) || !on)) { c.box.remove(); chats.delete(id); c = null; }
     if (!on || !host) return;
-    c ||= build(id, host);
+    c ||= build(id, host, asked);
     state(c, s); void refresh(id);
   }
   function bar() {
@@ -496,23 +528,56 @@
   }
   function toggle(id, on = !isOn(id)) {
     const c = chats.get(id); if (!on && c) void giveDraft(c);
-    LS.set(`csm.chat.${id}`, on);
-    show(id); bar(); F.renderTypeBar?.(sessions.get(id));
+    choose(id, on);
+    show(id, true); bar(); F.renderTypeBar?.(sessions.get(id));
     if (!on) terms.get(id)?.term.focus(); else if (!document.body.classList.contains('phone')) chats.get(id)?.ta.focus();
   }
+  // session choisie, fenêtre fermée : on écrit dans le chat s'il est à l'écran ; faux : dans le terminal
+  F.chatFocus = id => {
+    const c = isOn(id) && chats.get(id);
+    if (c && !document.body.classList.contains('phone')) c.ta.focus();
+    return !!c;
+  };
+  // prompt de la bibliothèque, skill : ajouté au message en cours, à relire avant l'envoi ; faux : terminal
+  F.chatInsert = (id, text) => {
+    const c = isOn(id) && chats.get(id); if (!c) return false;
+    const at = c.ta.selectionStart ?? c.ta.value.length, gap = at && !/\s$/.test(c.ta.value.slice(0, at)) ? ' ' : '';
+    c.ta.setRangeText(gap + text, at, c.ta.selectionEnd ?? at, 'end'); c.ta.dispatchEvent(new Event('input')); c.ta.focus();
+    return true;
+  };
   F.chatOn = id => usable(sessions.get(id)) && isOn(id);
-  F.closeChat = id => { if (isOn(id)) toggle(id, false); }; // autre affichage choisi (public/extensions.js)
+  F.chatBehind = id => usable(sessions.get(id)) && chosen(id); // ce qu'on retrouve en quittant l'affichage d'une extension
+  // affichage d'une extension ouvert ou quitté (public/extensions.js) : fermé, le choix fait pour cette session est oublié, le réglage reprend
+  F.closeChat = id => {
+    const c = chats.get(id);
+    LS.set(`csm.chat.${id}`, null);
+    if (c && !chosen(id)) void giveDraft(c); // chat retrouvé ensuite : son texte l'attend
+    show(id); bar();
+  };
+  F.showChat = id => { show(id); bar(); };
   F.toggleChat = () => { if (usable(sessions.get(active))) toggle(active); };
   btn.onclick = F.toggleChat;
-  window.addEventListener('csm:active', () => { bar(); if (active) show(active); });
+  // écran partagé : les autres sessions visibles aussi
+  const others = () => { for (const id of visibleIds()) if (id !== active && !chats.has(id) && isOn(id)) show(id); };
+  window.addEventListener('csm:active', () => {
+    bar();
+    if (active) show(active);
+    others();
+  });
+  window.addEventListener('csm:settings', () => { bar(); for (const id of visibleIds()) show(id); }); // réglage changé : sessions sans choix à elles
   window.addEventListener('csm:session', e => {
     const id = e.detail?.s?.id;
     if (id === active) bar();
-    if (chats.has(id) || (id === active && isOn(id))) show(id);
+    if (chats.has(id) || (isOn(id) && visibleIds().includes(id))) show(id);
   });
   const visible = c => !document.hidden && c.box.offsetParent !== null;
   setInterval(() => { for (const c of chats.values()) if (visible(c)) void loadMemory(c); }, 45e3);
   setInterval(() => { for (const c of chats.values()) if (visible(c)) tick(c); }, 500);
-  setInterval(() => { for (const c of chats.values()) if (visible(c) && sessions.get(c.id)?.status === 'working') void refresh(c.id); }, 1500);
-  setInterval(() => { for (const c of chats.values()) { if (!sessions.has(c.id)) { chats.delete(c.id); drafts.delete(c.id); } else if (visible(c)) show(c.id); } }, 6000);
+  setInterval(() => {
+    for (const c of chats.values()) {
+      const s = visible(c) && sessions.get(c.id);
+      if (s?.status === 'working') void refresh(c.id); else if (s) state(c, s); // menu ouvert, démarrage qui dure
+    }
+  }, 1500);
+  setInterval(() => { for (const c of chats.values()) { if (!sessions.has(c.id)) { chats.delete(c.id); drafts.delete(c.id); } else if (!terms.has(c.id)) chats.delete(c.id); /* terminal rangé : refait à l'ouverture */ else if (visible(c)) show(c.id); } }, 6000);
 })();
