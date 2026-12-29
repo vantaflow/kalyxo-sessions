@@ -108,6 +108,12 @@ await until(async () => (await srv.list()).length === 0, 'plus aucune copie là-
   await until(async () => !(await here()).returned, 'consigne écrite'); await sleep(500);
   assert.equal((await here()).status, 'idle', 'jamais envoyée sans l’utilisateur');
 });
+test('espace de chaque compte : l’adresse rendue par l’entrée, celle du serveur ou une sœur ; jamais ailleurs', () => {
+  const { spaceOf } = require('../lib/serverlink'), A = 'https://app.exemple.fr';
+  assert.equal(spaceOf(A, A + '/__porte?t=1'), A); assert.equal(spaceOf(A, 'https://lea.exemple.fr/__porte?t=1'), 'https://lea.exemple.fr'); assert.equal(spaceOf('http://localhost:4000', 'http://localhost:4000/x'), 'http://localhost:4000');
+  for (const u of ['', undefined, 'https://exemple.fr/', 'https://a.b.exemple.fr/', 'https://app.autre.fr/', 'https://app.exemple.fr.pirate.test/', 'http://lea.exemple.fr/', 'https://lea.exemple.fr:8443/', 'https://app.exemple.fr@pirate.test/', 'http://127.0.0.1:9/', 'file:///etc/passwd']) assert.equal(spaceOf(A, u), '', String(u));
+  assert.equal(spaceOf('https://exemple.fr', 'https://pirate.fr/'), '', 'nom à deux parties : aucune sœur');
+});
 test('conversation complète : même historique des deux côtés, puis reprise ici', async () => {
   const here = async () => (await mac.list()).find(s => s.id === id), post = (p, b = {}) => mac.api('POST', `/api/serverlink/${id}/${p}`, b);
   const conv = (await here()).claudeSessionId, dirC = path.join(mac.home, '.claude', 'projects', repo.replace(/[^a-zA-Z0-9]/g, '-')); fs.mkdirSync(dirC, { recursive: true });
