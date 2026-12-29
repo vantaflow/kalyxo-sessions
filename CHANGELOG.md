@@ -7,6 +7,7 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; ve
 - Mode chat : ton message relance tout seul une session en veille, en pause ou arrêtée. Envoyé pendant qu'elle démarre, il attend qu'elle soit prête. Une session ouverte sur un autre de tes ordinateurs n'est jamais relancée en double.
 
 ### Corrigé
+- Mode chat : le bloc noir des actions reste sur sa dernière ligne. Si tu remontes dedans, ta place est gardée.
 - Windows : quand une fenêtre s'ouvre, toute la page s'assombrit, barre du haut comprise. Elle restait blanche.
 
 ## [3.154.0] — 2026-12-29

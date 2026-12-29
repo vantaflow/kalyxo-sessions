@@ -1724,6 +1724,13 @@ test('mode chat : en bas à l’ouverture et au retour, sauf si on est remonté 
     await go(b); await go(a); assert.ok((await gap())[0] < 80, 'en bas au retour : ' + await gap());
     await win.evaluate(async i => { const l = terms.get(i).el.querySelector('.cList'), seen = new Promise(r => l.addEventListener('scroll', r, { once: true })); l.dispatchEvent(new WheelEvent('wheel')); l.scrollTop = 200; await seen; }, a);
     await go(b); await go(a); assert.equal((await gap())[1], 200, 'remonté exprès : place gardée');
+    // petit terminal des actions : dernière ligne visible, au retour aussi ; remonté dedans, sa place est gardée même redessiné
+    const term = () => win.evaluate(i => { const s = [...terms.get(i).el.querySelectorAll('.tScreen')].findLast(x => x.clientHeight); return s && [Math.round(s.scrollHeight - s.scrollTop - s.clientHeight), Math.round(s.scrollTop), s.scrollHeight > s.clientHeight + 40]; }, a);
+    await win.evaluate(i => api('POST', `/api/sessions/${i}/prompt`, { text: 'grande-commande' }), a); await win.waitForFunction(i => [...terms.get(i).el.querySelectorAll('.cTools')].at(-1)?.textContent.includes('Bash'), a, { timeout: 30000 });
+    await win.evaluate(i => { const d = [...terms.get(i).el.querySelectorAll('.cTools')].at(-1); if (!d.open) d.querySelector('summary').click(); }, a); await win.waitForTimeout(600);
+    let at = await term(); assert.ok(at[2] && at[0] < 24, 'terminal en bas : ' + at); await go(b); await go(a); at = await term(); assert.ok(at[0] < 24, 'terminal en bas au retour : ' + at);
+    await win.evaluate(async i => { const s = [...terms.get(i).el.querySelectorAll('.tScreen')].findLast(x => x.clientHeight), seen = new Promise(r => s.addEventListener('scroll', r, { once: true })); s.dispatchEvent(new WheelEvent('wheel')); s.scrollTop = 60; await seen; }, a);
+    await go(b); await go(a); assert.equal((await term())[1], 60, 'remonté dans le terminal : place gardée');
     await go(b); await win.evaluate(i => api('POST', `/api/sessions/${i}/prompt`, { text: 'accord-coffre' }), b);
     await win.waitForFunction(i => terms.get(i).el.querySelector('.cAsk small'), b, { timeout: 30000 });
     const text = await win.evaluate(i => terms.get(i).el.querySelector('.chatView').innerText, b); assert.match(text, /nom : Essai, variable : ESSAI/); assert.doesNotMatch(text, /FAUX-SECRET/);

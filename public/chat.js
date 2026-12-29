@@ -101,12 +101,14 @@
     box.append(sum, screen); box.dataset.key = key;
     const fill = () => { if (!screen.childElementCount) screen.append(...list.map(x => toolLines(x, results.get(x.id), live && !c.seen.has(x.id)))); };
     sum.onclick = () => { c.opened.set(key, !box.open); };
-    box.ontoggle = () => { if (box.open) fill(); };
+    box.ontoggle = () => { if (box.open) { fill(); place.put(); } };
     box.open = c.opened.get(key) ?? live;
     if (box.open) fill();
     for (const x of list) c.seen.add(x.id);
-    // suit la dernière ligne, sauf si tu remontes dedans
-    if (live) requestAnimationFrame(() => { screen.scrollTop = screen.scrollHeight; });
+    // suit la dernière ligne, sauf si tu remontes dedans ; place gardée quand le bloc est redessiné
+    const place = c.tails.get(key) || { pin: true, top: 0, touched: 0 };
+    c.tails.set(key, place); follow(screen, place, () => screen.isConnected && visibleIds().includes(c.id), 24);
+    requestAnimationFrame(() => place.put()); // une fois posé dans la page
     return box;
   }
   // pensée écrite par Claude : en retrait, dépliable si elle est longue
@@ -254,17 +256,25 @@
   // liste en haut ou l'allonge sans que tu y sois pour rien
   const atEnd = c => c.pin;
   const toEnd = c => { c.pin = true; c.list.scrollTop = c.list.scrollHeight; };
-  const stay = c => { if (c.pin) toEnd(c); else if (!c.list.scrollTop && c.top) c.list.scrollTop = c.top; }; // place perdue seulement : écrire pendant l'élan du doigt l'arrêterait (iPhone)
-  function followScroll(c) {
-    const L = c.list, touched = () => { c.touched = Date.now(); };
-    for (const e of ['wheel', 'touchmove', 'pointerdown', 'keydown']) L.addEventListener(e, touched, { passive: true });
+  const stay = c => { c.put(); for (const p of c.tails.values()) p.put?.(); };
+  // liste ou petit terminal suivi jusqu'en bas. p : { pin, top, touched } ; seul un geste de l'utilisateur (molette, doigt, souris, clavier, puis le
+  // défilement qui s'enchaîne) change sa place ; le reste (déplacé dans la page, redessiné, allongé) la remet où elle était
+  function follow(L, p, seen, near) {
+    p.put = () => { if (p.pin) L.scrollTop = L.scrollHeight; else if (!L.scrollTop && p.top) L.scrollTop = p.top; }; // place perdue seulement : écrire pendant l'élan du doigt l'arrêterait (iPhone)
+    for (const e of ['wheel', 'touchmove', 'pointerdown', 'keydown']) L.addEventListener(e, () => { p.touched = Date.now(); }, { passive: true });
     L.addEventListener('scroll', () => {
-      if (!L.clientHeight || !visibleIds().includes(c.id)) return; // cachée, ou rangée hors de l'écran
-      if (!L.scrollTop && c.top > L.clientHeight / 2 && Date.now() - c.touched > 1500) { stay(c); return; }
-      c.top = L.scrollTop; c.pin = L.scrollHeight - L.scrollTop - L.clientHeight < 80;
+      if (!L.clientHeight || !seen()) return; // cachée, ou rangée hors de l'écran
+      if (Date.now() - p.touched > 1500) {
+        if (p.pin || !L.scrollTop) p.put(); else p.top = L.scrollTop;
+        return;
+      }
+      p.touched = Date.now(); p.top = L.scrollTop; p.pin = L.scrollHeight - L.scrollTop - L.clientHeight < near;
     });
-    L.addEventListener('load', () => { if (c.pin) toEnd(c); }, true); // image arrivée après le texte
-    new ResizeObserver(() => { if (L.clientHeight) stay(c); }).observe(L);
+    new ResizeObserver(() => { if (L.clientHeight) p.put(); }).observe(L);
+  }
+  function followScroll(c) {
+    follow(c.list, c, () => visibleIds().includes(c.id), 80);
+    c.list.addEventListener('load', () => { if (c.pin) toEnd(c); }, true); // image arrivée après le texte
   }
 
   // ---------------------------------------------------------------- lecture
@@ -298,7 +308,7 @@
       const r = await api('GET', `/api/sessions/${c.id}/chat?conv=${encodeURIComponent(c.conv)}&before=${c.from}`);
       if (r.conv !== c.conv) return;
       const was = c.list.scrollHeight - c.list.scrollTop;
-      c.items.unshift(...r.items); c.from = r.from; c.more = r.more; draw(c); c.list.scrollTop = c.list.scrollHeight - was;
+      c.items.unshift(...r.items); c.from = r.from; c.more = r.more; draw(c); c.list.scrollTop = c.list.scrollHeight - was; c.top = c.list.scrollTop;
     } catch (e) { toast(t(e.message), true); } finally { c.busy = false; }
   }
 
@@ -392,7 +402,7 @@
     ta.rows = 1; ta.placeholder = t('Écrire à Claude…'); ta.setAttribute('aria-label', t('Écrire à Claude…')); ta.value = drafts.get(id) || ''; go.type = 'submit';
     const stop = button('■', 'cStop', () => send({ t: 'input', id, d: '\x1b' })); stop.hidden = true; stop.title = t('Arrêter Claude'); stop.setAttribute('aria-label', stop.title);
     form.append(stop, ta, go); topic.hidden = true; box.append(topic, list, foot, tray, form, left); host.append(box);
-    const c = { id, box, topic, left, list, foot, tray, ta, go, stop, files: trays.get(id) || [], conv: '', from: 0, to: 0, more: false, items: [], sent: [], busy: false, state: '', seen: new Set(), opened: new Map(), pin: true, top: 0, touched: 0 };
+    const c = { id, box, topic, left, list, foot, tray, ta, go, stop, files: trays.get(id) || [], conv: '', from: 0, to: 0, more: false, items: [], sent: [], busy: false, state: '', seen: new Set(), opened: new Map(), pin: true, top: 0, touched: 0, tails: new Map() };
     followScroll(c);
     form.onsubmit = e => { e.preventDefault(); void submit(c); };
     ta.addEventListener('input', () => { drafts.set(id, ta.value); grow(ta); });
