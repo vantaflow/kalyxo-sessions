@@ -308,34 +308,28 @@ test('les autres ordinateurs savent d’où la session a été envoyée', () => 
   assert.equal(cleanMeta({ name: 'x', awayOn: 'Mac' }).awayOn, 'Mac'); assert.equal(cleanMeta({ name: 'x', awayOn: 3 }).awayOn, undefined);
 });
 
-test('« ramène la session ici » : demandée sur le serveur, envoyée après un clic ou un code du téléphone, jamais toute seule', { timeout: 120000 }, async () => {
-  const { totp } = require('../lib/vault/totp'), clean = path.join(mac.home, 'Projets', 'propre'), firm = path.join(mac.home, 'Projets', 'societe');
-  for (const d of [clean, firm]) { fs.mkdirSync(d, { recursive: true }); git(d, 'init', '-q', '-b', 'main'); fs.writeFileSync(path.join(d, 'a.txt'), 'un\n'); git(d, 'add', '.'); git(d, 'commit', '-qm', 'un'); }
-  git(firm, 'remote', 'add', 'origin', 'https://dev.azure.com/societe/x/_git/y');
+test('« ramène la session ici » : demandée sur le serveur ; question sur l’ordinateur, ou envoi seul si elle est permise d’avance ; jamais un projet d’entreprise', { timeout: 90000 }, async () => {
+  const dirs = Object.fromEntries(['propre', 'societe', 'autre'].map(n => [n, path.join(mac.home, 'Projets', n)])), git1 = d => { fs.mkdirSync(d, { recursive: true }); git(d, 'init', '-q', '-b', 'main'); fs.writeFileSync(path.join(d, 'a.txt'), 'un\n'); git(d, 'add', '.'); git(d, 'commit', '-qm', 'un'); };
+  Object.values(dirs).forEach(git1); git(dirs.societe, 'remote', 'add', 'origin', 'https://dev.azure.com/societe/x/_git/y');
   const made = async (k, cwd, name) => { const s = (await k.api('POST', '/api/sessions', { cwd, name })).body; await until(async () => { const v = (await k.list()).find(x => x.id === s.id); return v.status === 'idle' && v.claudeSessionId; }, 'prête ' + name); return s.id; };
+  const talk = async id => { await mac.api('POST', `/api/sessions/${id}/chat`, { text: 'bonjour' }); await until(async () => (await mac.api('GET', `/api/sessions/${id}/chat`)).body.items.length > 1 && (await mac.list()).find(x => x.id === id).status === 'idle', 'conversation'); };
   const work = path.join(srv.home, 'projets', 'demande'); fs.mkdirSync(work, { recursive: true });
-  const asker = await made(srv, work, 'Assistante'), utv = await made(mac, clean, 'UTV'), pro = await made(mac, firm, 'Travail');
-  await mac.api('POST', `/api/sessions/${utv}/chat`, { text: 'bonjour' }); await until(async () => (await mac.api('GET', `/api/sessions/${utv}/chat`)).body.items.length > 1 && (await mac.list()).find(x => x.id === utv).status === 'idle', 'conversation');
+  const [asker, utv, pro, second] = await Promise.all([made(srv, work, 'Assistante'), made(mac, dirs.propre, 'UTV'), made(mac, dirs.societe, 'Travail'), made(mac, dirs.autre, 'Seconde')]); await Promise.all([utv, pro, second].map(talk));
   const token = fs.readFileSync(path.join(srv.home, '.fake-tokens', asker), 'utf8');
-  const as = (p, body) => fetch(`http://127.0.0.1:${P + 1}${p}`, { method: 'POST', headers: { 'X-CSM-Token': token, 'X-CSM-From': asker, 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(async r => ({ status: r.status, body: await r.json() }));
-  const bring = b => as('/api/peers/bring', b), asked = async () => (await mac.api('GET', '/api/courrier/bring')).body, box = async () => (await srv.api('GET', '/api/courrier/box')).body, there = async name => (await srv.list()).some(s => s.name === name);
-  assert.equal((await bring({ session: 'Assistante' })).status, 409, 'déjà ici'); assert.equal((await bring({ session: '' })).status, 400); assert.equal((await bring({ session: 'UTV', code: '12' })).status, 400);
-  // sans code : question sur l'ordinateur ; refusée, rien ne part
-  assert.match((await bring({ session: 'utv' })).body.text, /clique sur « Choisir quoi envoyer/); const [q] = await until(async () => { const l = await asked(); return l.length && l; }, 'question sur le mac');
-  assert.deepEqual([q.name, q.from, q.why], ['UTV', 'Assistante', '']); await sleep(1200); assert.equal(await there('UTV'), false, 'pas envoyée toute seule');
+  const bring = b => fetch(`http://127.0.0.1:${P + 1}/api/peers/bring`, { method: 'POST', headers: { 'X-CSM-Token': token, 'X-CSM-From': asker, 'Content-Type': 'application/json' }, body: JSON.stringify(b) }).then(async r => ({ status: r.status, body: await r.json() }));
+  const asked = async () => (await mac.api('GET', '/api/courrier/bring')).body, box = async () => (await srv.api('GET', '/api/courrier/box')).body, there = async name => (await srv.list()).some(s => s.name === name), one = async name => (await asked()).find(x => x.name === name), allow = (id, ok = true) => mac.api('POST', '/api/courrier/allow', { session: id, ok });
+  assert.equal((await bring({ session: 'Assistante' })).status, 409, 'déjà ici'); assert.equal((await bring({ session: '' })).status, 400);
+  // question sur l'ordinateur ; refusée, rien ne part, et la même session n'est plus demandée d'ici une heure
+  await bring({ session: 'utv' }); const q = await until(() => one('UTV'), 'question sur le mac'); assert.deepEqual([q.from, q.why], ['Assistante', '']); await sleep(1200); assert.equal(await there('UTV'), false, 'pas envoyée toute seule');
   assert.equal((await mac.api('POST', '/api/courrier/bring', { id: q.id })).status, 200); await until(async () => !(await asked()).length && !(await box()).length, 'refusée');
-  // code, téléphone pas relié : la question revient, avec la raison ; retirée sur le serveur, elle s'en va
-  await bring({ session: 'UTV', code: '123456' }); const [w] = await until(async () => { const l = await asked(); return l.length && l; }, 'question avec raison'); assert.match(w.why, /pas permis sur cet ordinateur/);
-  assert.equal(fs.readFileSync(path.join(srv.data, 'courrier.json'), 'utf8').includes('123456'), false, 'code jamais sur le disque'); await srv.api('POST', '/api/courrier/remove', { id: (await box())[0].id }); await until(async () => !(await asked()).length, 'retirée');
-  // téléphone relié : faux code, puis bon code
-  const { secret } = (await mac.api('POST', '/api/peers/phone/begin', {})).body; assert.equal((await mac.api('POST', '/api/peers/phone/confirm', { code: totp(secret, Date.now()) })).status, 200);
-  const good = () => totp(secret, Date.now() + 30e3), bad = () => String((Number(good()) + 1) % 1e6).padStart(6, '0');
-  await bring({ session: 'UTV', code: bad() }); await until(async () => /faux/.test((await asked())[0]?.why || ''), 'faux code'); assert.equal(await there('UTV'), false);
-  // dépôt d'entreprise : jamais sans l'utilisateur, même avec un bon code ; il a servi, le suivant attend 30 s
-  await bring({ session: 'Travail', code: good() }); await until(async () => (await asked()).some(x => x.name === 'Travail' && /entreprise/.test(x.why)), 'dépôt d’entreprise'); assert.equal(await there('Travail'), false);
-  await bring({ session: 'UTV', code: good() }); await until(async () => /déjà utilisé/.test((await asked()).find(x => x.name === 'UTV')?.why || ''), 'code déjà utilisé');
-  await sleep(30500 - (Date.now() % 1000)); await bring({ session: 'UTV', code: good() }); await until(() => there('UTV'), 'arrivée sur le serveur'); await until(async () => (await mac.list()).find(x => x.id === utv).onServer && !(await asked()).some(x => x.name === 'UTV'), 'demande finie');
-  assert.ok((await box()).every(l => l.to !== 'UTV')); assert.equal((await mac.list()).find(x => x.id === pro).onServer, undefined);
+  await bring({ session: 'UTV' }); await sleep(1500); assert.deepEqual(await asked(), [], 'refusée à l’instant : pas reposée'); await srv.api('POST', '/api/courrier/remove', { id: (await box())[0].id });
+  // permise d'avance : part seule, avec son dossier et sa conversation
+  assert.equal((await allow(second)).body.ok, true); assert.equal((await mac.list()).find(x => x.id === second).bringOk, true);
+  await bring({ session: 'Seconde' }); await until(() => there('Seconde'), 'arrivée sur le serveur'); await until(async () => (await mac.list()).find(x => x.id === second).onServer && !(await asked()).length && !(await box()).length, 'demande finie');
+  // projet d'entreprise : jamais sans l'utilisateur, même permise ; retirée sur le serveur, la question s'en va
+  await allow(pro); await bring({ session: 'Travail' }); const w = await until(async () => { const x = await one('Travail'); return x?.why && x; }, 'dépôt d’entreprise'); assert.match(w.why, /entreprise/); assert.equal(await there('Travail'), false);
+  await srv.api('POST', '/api/courrier/remove', { id: (await box())[0].id }); await until(async () => !(await asked()).length, 'retirée'); await allow(pro, false); assert.equal((await mac.list()).find(x => x.id === pro).bringOk, undefined);
+  await bring({ session: 'Travail' }); await until(() => one('Travail'), 'de nouveau demandée');
   // question acceptée : envoyée par la fenêtre habituelle, la demande est finie
   const r = await mac.api('POST', `/api/serverlink/${pro}/send`, { repos: [], full: false, words: [] }); assert.equal(r.status, 200, JSON.stringify(r.body)); await until(async () => !(await asked()).length && !(await box()).length, 'demande finie par le menu'); assert.equal(await there('Travail'), true);
 });
