@@ -250,8 +250,22 @@
     c.list.replaceChildren(...out);
     for (const d of c.list.querySelectorAll('.cMem')) if (open.has(d.dataset.key)) d.open = true;
   }
-  const atEnd = c => c.list.scrollHeight - c.list.scrollTop - c.list.clientHeight < 80;
-  const toEnd = c => { c.list.scrollTop = c.list.scrollHeight; };
+  // en bas tant que tu n'es pas remonté toi-même : retenu, car changer de session (terminal déplacé dans la page) ou charger une image remet la
+  // liste en haut ou l'allonge sans que tu y sois pour rien
+  const atEnd = c => c.pin;
+  const toEnd = c => { c.pin = true; c.list.scrollTop = c.list.scrollHeight; };
+  const stay = c => { if (c.pin) toEnd(c); else if (!c.list.scrollTop && c.top) c.list.scrollTop = c.top; }; // place perdue seulement : écrire pendant l'élan du doigt l'arrêterait (iPhone)
+  function followScroll(c) {
+    const L = c.list, touched = () => { c.touched = Date.now(); };
+    for (const e of ['wheel', 'touchmove', 'pointerdown', 'keydown']) L.addEventListener(e, touched, { passive: true });
+    L.addEventListener('scroll', () => {
+      if (!L.clientHeight || !visibleIds().includes(c.id)) return; // cachée, ou rangée hors de l'écran
+      if (!L.scrollTop && c.top > L.clientHeight / 2 && Date.now() - c.touched > 1500) { stay(c); return; }
+      c.top = L.scrollTop; c.pin = L.scrollHeight - L.scrollTop - L.clientHeight < 80;
+    });
+    L.addEventListener('load', () => { if (c.pin) toEnd(c); }, true); // image arrivée après le texte
+    new ResizeObserver(() => { if (L.clientHeight) stay(c); }).observe(L);
+  }
 
   // ---------------------------------------------------------------- lecture
   // texte envoyé d'ici : montré tout de suite, remplacé dès qu'il est dans la conversation
@@ -378,7 +392,8 @@
     ta.rows = 1; ta.placeholder = t('Écrire à Claude…'); ta.setAttribute('aria-label', t('Écrire à Claude…')); ta.value = drafts.get(id) || ''; go.type = 'submit';
     const stop = button('■', 'cStop', () => send({ t: 'input', id, d: '\x1b' })); stop.hidden = true; stop.title = t('Arrêter Claude'); stop.setAttribute('aria-label', stop.title);
     form.append(stop, ta, go); topic.hidden = true; box.append(topic, list, foot, tray, form, left); host.append(box);
-    const c = { id, box, topic, left, list, foot, tray, ta, go, stop, files: trays.get(id) || [], conv: '', from: 0, to: 0, more: false, items: [], sent: [], busy: false, state: '', seen: new Set(), opened: new Map() };
+    const c = { id, box, topic, left, list, foot, tray, ta, go, stop, files: trays.get(id) || [], conv: '', from: 0, to: 0, more: false, items: [], sent: [], busy: false, state: '', seen: new Set(), opened: new Map(), pin: true, top: 0, touched: 0 };
+    followScroll(c);
     form.onsubmit = e => { e.preventDefault(); void submit(c); };
     ta.addEventListener('input', () => { drafts.set(id, ta.value); grow(ta); });
     // téléphone : Entrée va à la ligne, le bouton envoie ; Ctrl+Alt+T revient au terminal (raccourcis de l'app coupés dans un champ)
@@ -458,10 +473,63 @@
     if (/^no\b/i.test(v)) return t('Refuser');
     return /^yes\b/i.test(v) ? t('Autoriser et ne plus demander') : v;
   }
+  // ce que Claude Code écrit juste au-dessus de sa question : l'outil, la commande, l'adresse… (jusqu'au trait ou à l'action d'avant)
+  function shownAbove(id) {
+    const L = screenLines(id, 40), q = L.findLastIndex(l => /Do you want|Would you like/i.test(l)), out = [];
+    for (let i = q - 1; i >= 0 && out.length < 14; i--) {
+      const l = L[i].trim();
+      if (/^[─━═╌╭●⏺❯>]/.test(l)) break;
+      if (l) out.unshift(l);
+    }
+    return out.join('\n');
+  }
+  // action demandée : la seule sans résultat, ou la seule que l'écran nomme ; dans le doute, aucune (jamais une phrase fausse)
+  const flat = v => v.toLowerCase().replaceAll(/[^a-z0-9]/g, '');
+  function waitingTools(c) {
+    const done = new Set(c.items.filter(x => x.k === 'result').map(x => x.id)), last = c.items.findLastIndex(x => x.k === 'me');
+    return c.items.slice(last + 1).filter(x => x.k === 'tool' && !done.has(x.id));
+  }
+  function askedTool(c, above) {
+    const wait = waitingTools(c);
+    if (wait.length < 2) return wait[0];
+    const named = wait.filter(x => flat(above).includes(flat(short(x.name))));
+    return named.length === 1 ? named[0] : undefined;
+  }
+  const WANTS = { Bash: 'Claude veut lancer une commande', PowerShell: 'Claude veut lancer une commande', Read: 'Claude veut lire un fichier', Edit: 'Claude veut modifier un fichier', MultiEdit: 'Claude veut modifier un fichier', NotebookEdit: 'Claude veut modifier un fichier',
+    Write: 'Claude veut écrire un fichier', WebFetch: 'Claude veut ouvrir une page web', WebSearch: 'Claude veut chercher sur le web', Agent: 'Claude veut lancer un assistant', Task: 'Claude veut lancer un assistant' };
+  const VERBS = [[/^(?:read|get|list|search|find|query|fetch|view|download)$/, 'lire'], [/^(?:send|reply|forward|post|publish|share)$/, 'envoyer ou publier'], [/^(?:create|add|insert|upload|write|copy)$/, 'créer'],
+    [/^(?:update|edit|patch|modify|set|move|rename|label)$/, 'modifier'], [/^(?:delete|remove|trash|purge|drop|revoke)$/, 'supprimer']];
+  function wantOf(x) {
+    if (WANTS[x.name]) return t(WANTS[x.name]);
+    const [mcp, server, ...rest] = x.name.split('__'), action = rest.join('__');
+    if (mcp !== 'mcp' || !server || !action) return `${t('Claude veut utiliser')} ${x.name}`;
+    // le verbe le plus fort l'emporte : « get_and_delete » se lit « supprimer »
+    const words = action.toLowerCase().split(/[^a-z]+/), verb = VERBS.findLast(([re]) => words.some(w => re.test(w)))?.[1], where = server.replace(/^(?:claude_ai|plugin)_/, '').replaceAll('_', ' ').trim();
+    return verb ? `${t('Claude veut')} ${t(verb)} ${t('dans')} ${where}` : `${t('Claude veut utiliser')} ${where}`;
+  }
+  // de quoi il s'agit : une phrase, le nom exact de l'action, puis le détail
+  // Coffre : l'écran montre la valeur du secret, jamais recopiée ici. Action pas reconnue alors qu'un secret attend aussi : toutes celles qui
+  // attendent, une par ligne (jamais une carte sans rien, l'utilisateur doit savoir ce qu'il autorise)
+  function detailOf(c, q, x, above) {
+    const vault = y => y.name.endsWith('__coffre'), wait = waitingTools(c);
+    if (x) return vault(x) ? x.arg : q.cmd || above || x.arg;
+    if (q.cmd) return q.cmd;
+    if (wait.some(vault)) return wait.map(y => `${short(y.name)} · ${y.arg}`).join('\n');
+    return !wait.length && /\bcoffre\s*\(/i.test(above) ? '' : above;
+  }
+  function about(c, q) {
+    const above = shownAbove(c.id), x = q.kind === 'perm' ? askedTool(c, above) : undefined, detail = detailOf(c, q, x, above);
+    const name = x ? short(x.name) : q.tool, out = [];
+    if (x) out.push(el('p', 'cWant', wantOf(x)));
+    if (name) out.push(el('small', '', name));
+    if (detail) out.push(el('pre', q.risk ? 'cBad' : '', detail));
+    if (!out.length && (q.ask || q.message)) out.push(el('p', '', q.ask || t(q.message)));
+    return out;
+  }
   function wantsYou(c) {
     const q = F.askOf?.(c.id) || { kind: 'question', message: '', ask: '', tool: '', cmd: '' }, menu = menuOf(c.id), box = el('section', 'cAsk'), row = el('div', 'cRow');
     box.append(el('b', '', q.kind === 'perm' ? t('Claude demande ton accord') : t('Claude attend ta réponse')));
-    if (q.cmd) { box.append(el('small', '', q.tool), el('pre', q.risk ? 'cBad' : '', q.cmd)); } else if (q.ask || q.message) box.append(el('p', '', q.ask || t(q.message)));
+    box.append(...about(c, q));
     const say = d => { box.classList.add('done'); row.querySelectorAll('button').forEach(b => { b.disabled = true; }); send({ t: 'input', id: c.id, d }); };
     let list = q.kind === 'perm' ? [[t('Autoriser'), '1', ''], [t('Refuser'), '\x1b', '']] : [];
     if (menu.length > 1) list = menu.map((v, n) => [sayChoice(v), String(n + 1), v]);
@@ -492,7 +560,8 @@
   // ---------------------------------------------------------------- état : travaille, attend une réponse, en veille
   function state(c, s) {
     const menu = !!s.alive && s.status === 'idle' && menuUp(c.id), slow = s.status === 'starting' && Date.now() - (s.statusSince || 0) > 12e3; // connexion à Claude demandée dans le terminal…
-    const key = `${menu} ${slow} ${c.ask?.at || ''} ${s.status} ${s.statusSince} ${s.message} ${!!s.alive} ${!!s.sleeping}`;
+    const what = s.status === 'attention' ? askedTool(c, shownAbove(c.id))?.id || '' : ''; // l'action demandée arrive parfois après la question
+    const key = `${what} ${menu} ${slow} ${c.ask?.at || ''} ${s.status} ${s.statusSince} ${s.message} ${!!s.alive} ${!!s.sleeping}`;
     if (c.state === key) return;
     c.state = key;
     const end = atEnd(c), kids = [];
@@ -518,6 +587,7 @@
     if (c && (!host?.contains(c.box) || !on)) { c.box.remove(); chats.delete(id); c = null; }
     if (!on || !host) return;
     c ||= build(id, host, asked);
+    if (c.list.clientHeight) stay(c);
     state(c, s); void refresh(id);
   }
   function bar() {

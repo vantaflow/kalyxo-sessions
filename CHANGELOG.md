@@ -11,6 +11,10 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; ve
 - Mode chat : les raccourcis de Kalyxo y marchent, un skill ou un prompt choisi s'ajoute à ton message, et une session arrêtée se reprend d'un bouton. Un menu ouvert par Claude dans le terminal (`/model`, connexion…) est signalé, et la réponse d'une commande comme `/context` s'affiche.
 
 ### Corrigé
+- Mode chat : quand Claude demande ton accord, la carte dit ce qu'il veut faire, avec le nom de l'action et son détail. Avant, elle montrait seulement « Do you want to proceed? ».
+- Session d'un chantier : le bouton « Affichage » est là dès le lancement, au lieu d'attendre le premier document de Claude.
+- Mode chat : la discussion s'ouvre sur le dernier message, et y reste quand tu reviens sur une session. Si tu es remonté, ta place est gardée.
+- Aperçu d'une image : une capture large s'affiche en entier. Elle était coupée des deux côtés.
 - Mode chat en écran partagé : une ligne du terminal ne dépasse plus au-dessus de la conversation, et chaque panneau a la sienne.
 - L'explication du réglage « Mon serveur peut ouvrir une session ici » ne s'affichait pas.
 

@@ -147,3 +147,13 @@ test('conversation d’avant (/clear) et session fermée : verrouillées aussi, 
   await shut('session fermée'); assert.equal((await api('POST', `/api/history/${old}/unlock`, { password: 'faux' })).status, 403);
   assert.equal((await api('POST', `/api/history/${old}/unlock`, { password })).status, 200); assert.match(JSON.stringify(await seen()), /motcachexx/); assert.ok(await found());
 });
+
+// 29/12 : l'outil du Coffre reçoit la valeur d'un secret ; les réglages d'un connecteur s'affichent dans le chat
+test('action d’un connecteur : réglages montrés, secrets jamais ; Coffre : seulement le nom et la variable', () => {
+  const arg = (name, input) => itemsOf({ type: 'assistant', uuid: 'a', message: { role: 'assistant', content: [{ type: 'tool_use', id: 't', name, input }] } })[0].arg;
+  assert.equal(arg('mcp__claude_ai_Microsoft_365__read_resource', { uri: 'mail:///messages/1' }), 'mail:///messages/1');
+  assert.match(arg('mcp__x__create', { titre: 'Bilan', jours: 3 }), /Bilan.*3/);
+  assert.equal(arg('mcp__kalyxo-mem__coffre', { nom: 'Essai', valeur: 'FAUX-SECRET-123', variable: 'ESSAI' }), 'nom : Essai, variable : ESSAI');
+  for (const input of [{ titre: 'x', password: 'FAUX-SECRET-123' }, { api_key: 'FAUX-SECRET-123' }, { description: 'token: FAUX-SECRET-123' }, { long: 'a'.repeat(30), jeton: 'FAUX-SECRET-123' }]) assert.doesNotMatch(arg('mcp__x__faire', input), /FAUX-SECRET/, JSON.stringify(input));
+  assert.equal(arg('mcp__x__liste', {}), '');
+});
