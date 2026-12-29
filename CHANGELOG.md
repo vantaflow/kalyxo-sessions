@@ -21,6 +21,7 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; ve
 - Mode chat : un clic n'est plus perdu quand la discussion change au même moment.
 - Savoir : « Pages », ouvert pendant le chargement de l'écran, reste ouvert.
 - Aperçu : l'adresse que tu tapes n'est plus effacée quand la liste des serveurs se met à jour.
+- Kalyxo en ligne : le raccourci « Mes fichiers », en bas de la barre latérale, a le même cadre que ses voisins.
 
 ## [3.155.1] — 2026-12-29
 ### Sécurité

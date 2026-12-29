@@ -2024,6 +2024,14 @@ test('molette dans Claude Code plein écran sans suivi de souris : envoyée comm
   });
   assert.match(sent, /^(\x1b\[<64;\d+;\d+M)+$/, 'molette vers le haut en SGR : ' + JSON.stringify(sent));
 });
+test('bas de la barre latérale : « Mes fichiers » (un lien, Kalyxo hébergé) a le même cadre que ses voisins', async () => {
+  const look = await win.evaluate(() => {
+    const files = document.querySelector('#btnHostFiles'), was = files.hidden; files.hidden = false;
+    const of = e => { const c = getComputedStyle(e), r = e.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height), c.color, c.backgroundColor, c.borderTopWidth, c.borderTopStyle, c.borderTopColor, c.borderTopLeftRadius, c.cursor]; };
+    const out = [of(files), of(document.querySelector('#btnVault'))]; files.hidden = was; return out;
+  });
+  assert.deepEqual(look[0], look[1]);
+});
 test('version mobile : tiroir des sessions, saisie et touches, une session à la fois', async () => {
   await win.evaluate(() => select([...sessions.values()].find(s => s.name === 'e2e').id));
   assert.equal(await win.isVisible('#btnSide'), false, 'bouton ☰ masqué sur ordinateur');
