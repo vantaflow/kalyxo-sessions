@@ -123,10 +123,11 @@
     return box;
   }
   // pensée écrite par Claude : en retrait, dépliable si elle est longue
-  function thought(x) {
+  function thought(x, c) {
     const long = x.text.length > 260, box = el(long ? 'details' : 'p', 'cThink');
     if (!long) { box.textContent = x.text; return box; }
-    box.append(el('summary', '', x.text.slice(0, 160).trimEnd() + '…'), el('div', '', x.text));
+    const sum = el('summary', '', x.text.slice(0, 160).trimEnd() + '…');
+    box.append(sum, el('div', '', x.text)); stayOnOpen(c, box, sum);
     return box;
   }
   // phrase d'attente de Claude Code, la même que dans le terminal (« ✻ La mazal… (12s · …) ») ; '' : pas à l'écran
@@ -154,10 +155,11 @@
   // ---------------------------------------------------------------- mémoire IA : cartes épinglées à leur heure dans la conversation
   const KINDS = { decision: ['🧭', 'Décision'], fix: ['🔧', 'Correction'], discovery: ['💡', 'Découverte'], change: ['🔄', 'Changement'], todo: ['📌', 'À faire'], preference: ['❤️', 'Préférence'] };
   const RECALL = /kalyxo-mem__(?:chercher|details|chronologie|savoir)$/;
-  function deck(list) {
+  function deck(view, list) {
     const box = el('details', 'cMem'), sum = el('summary'), pile = el('span', 'cPile');
     for (const o of list.slice(0, 4)) { const c = el('i'); c.dataset.kind = o.type; pile.append(c); }
     sum.append(pile, `${list.length} ${t(list.length > 1 ? 'souvenirs retenus' : 'souvenir retenu')}`); box.append(sum); box.dataset.key = 'm' + list[0].id;
+    stayOnOpen(view, box, sum);
     const wall = el('div', 'cWall');
     for (const o of list) {
       const [icon, name] = KINDS[o.type] || ['🧠', 'Souvenir'], c = el('article', 'cNoteCard'); c.dataset.kind = o.type;
@@ -252,7 +254,7 @@
   const output = x => el('pre', 'cOut', x.text);
   const nodes = new WeakMap(); // message → bulle déjà faite : le Markdown n'est pas refait à chaque passage
   function bubbleOf(x, c) {
-    const make = { note: () => el('p', 'cNote', t(NOTES[x.what])), think: () => thought(x), answers: () => answered(x), out: () => output(x) }[x.k] || (() => bubble(x, c));
+    const make = { note: () => el('p', 'cNote', t(NOTES[x.what])), think: () => thought(x, c), answers: () => answered(x), out: () => output(x) }[x.k] || (() => bubble(x, c));
     if (!nodes.has(x)) nodes.set(x, make());
     return nodes.get(x);
   }
@@ -272,7 +274,7 @@
       group = [];
     }
     const first = c.items.find(x => x.at)?.at || 0, decks = (c.decks || []).filter(d => !c.more || d.at >= first);
-    const pin = until => { while (decks.length && decks[0].at <= until) { flush(); out.push(deck(decks.shift().list)); } };
+    const pin = until => { while (decks.length && decks[0].at <= until) { flush(); out.push(deck(c, decks.shift().list)); } };
     let said = ''; // Claude Code écrit parfois la même réponse deux fois
     for (const x of c.items) {
       if (x.k === 'out' && x.text === said) continue;
@@ -297,13 +299,25 @@
     const open = new Set([...c.list.querySelectorAll('.cMem[open]')].map(d => d.dataset.key));
     if (c.more) out.unshift(button(t('Messages plus anciens'), 'cMore', () => { void older(c); }));
     if (!out.length) out.push(el('p', 'cNote', t('La conversation s’affichera ici dès ton premier message.')));
+    const was = c.list.scrollTop;
     c.list.replaceChildren(...out);
     for (const d of c.list.querySelectorAll('.cMem')) if (open.has(d.dataset.key)) d.open = true;
+    if (c.list.scrollTop !== was) c.list.scrollTop = was; // l'élément cliqué, retiré le temps du dessin, faisait remonter la liste
   }
   // en bas tant que tu n'es pas remonté toi-même : retenu, car changer de session (terminal déplacé dans la page) ou charger une image remet la
   // liste en haut ou l'allonge sans que tu y sois pour rien
   const atEnd = c => c.pin;
   const toEnd = c => { c.pin = true; c.list.scrollTop = c.list.scrollHeight; };
+  // ouvert ou refermé par toi pour lire : la discussion reste là, et ne suit de nouveau la fin que si elle est encore à l'écran
+  function stayOnOpen(c, box, sum) {
+    let mine = false;
+    sum.onclick = () => { mine = true; };
+    box.ontoggle = () => {
+      if (!mine) return; // rouvert en redessinant
+      mine = false; const L = c.list; c.top = L.scrollTop; c.pin = L.scrollHeight - L.scrollTop - L.clientHeight < NEAR;
+    };
+  }
+  const NEAR = 80; // assez près de la fin pour la suivre
   const stay = c => { c.put(); for (const p of c.tails.values()) p.put?.(); };
   // liste ou petit terminal suivi jusqu'en bas. p : { pin, top, touched } ; seul un geste de l'utilisateur (molette, doigt, souris, clavier, puis le
   // défilement qui s'enchaîne) change sa place ; le reste (déplacé dans la page, redessiné, allongé) la remet où elle était
@@ -321,7 +335,7 @@
     new ResizeObserver(() => { if (L.clientHeight) p.put(); }).observe(L);
   }
   function followScroll(c) {
-    follow(c.list, c, () => visibleIds().includes(c.id), 80);
+    follow(c.list, c, () => visibleIds().includes(c.id), NEAR);
     c.list.addEventListener('load', () => { if (c.pin) toEnd(c); }, true); // image arrivée après le texte
   }
 
