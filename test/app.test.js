@@ -1740,6 +1740,18 @@ test('mode chat : en bas à l’ouverture et au retour, sauf si on est remonté 
   } finally { await win.evaluate(async ids => { for (const i of ids) await api('DELETE', `/api/sessions/${i}`); const e = [...sessions.values()].find(s => s.name === 'e2e'); if (e) select(e.id); }, [a, b]); }
 });
 
+test('barre latérale réduite : jamais de défilement de côté, même avec des groupes et beaucoup de sessions', async () => {
+  const had = await win.evaluate(() => document.body.classList.contains('compact'));
+  try {
+    const r = await win.evaluate(() => {
+      document.body.classList.add('compact'); const l = document.querySelector('#list'), add = [];
+      for (let i = 0; i < 30; i++) { const li = document.createElement('li'); li.className = i % 5 ? '' : 'ghead'; li.innerHTML = i % 5 ? '<span class="dot idle" data-initial="A"></span>' : '<span class="gcar">▾</span><span class="gname">UN GROUPE AU NOM TRÈS LONG</span>'; l.append(li); add.push(li); }
+      const out = [getComputedStyle(l).overflowX, l.offsetHeight - l.clientHeight, add.every(x => x.getBoundingClientRect().right <= l.getBoundingClientRect().right + 1)]; add.forEach(x => x.remove()); return out;
+    });
+    assert.deepEqual(r, ['hidden', 0, true]);
+  } finally { await win.evaluate(h => document.body.classList.toggle('compact', h), had); }
+});
+
 // 29/12, Windows : fenêtre ouverte, la barre du haut restait blanche à côté de boutons Windows assombris
 test('fenêtre ouverte : toute la page s’assombrit, barre du haut comprise', async () => {
   const shade = async () => { const png = (await win.screenshot({ clip: { x: 0, y: 0, width: 1000, height: 40 } })).toString('base64');

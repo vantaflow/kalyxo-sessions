@@ -1,4 +1,10 @@
 {
+  "3.155.0": [
+    "Chat mode: also available for a password-protected session, once unlocked.",
+    "Chat mode: your message restarts a sleeping, paused or stopped session on its own.",
+    "Chat mode: the black block of actions stays on its last line.",
+    "Collapsed sidebar: no more horizontal scrollbar, which hid the bottom of the list."
+  ],
   "3.154.0": [
     "A session on your online Kalyxo can write to a session on one of your computers, even when it is off.",
     "A session now opens as a chat (chat mode).",

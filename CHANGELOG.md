@@ -3,12 +3,15 @@
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; versions [SemVer](https://semver.org/lang/fr/).
 
 ## [Non publié]
+
+## [3.155.0] — 2026-12-29
 ### Modifié
 - Mode chat : disponible aussi pour une session à mot de passe, une fois déverrouillée. Verrouillée, la conversation est cachée ; après le mot de passe, tu retrouves le chat.
 - Mode chat : ton message relance tout seul une session en veille, en pause ou arrêtée. Envoyé pendant qu'elle démarre, il attend qu'elle soit prête. Une session ouverte sur un autre de tes ordinateurs n'est jamais relancée en double.
 
 ### Corrigé
 - Mode chat : le bloc noir des actions reste sur sa dernière ligne. Si tu remontes dedans, ta place est gardée.
+- Barre latérale réduite : plus de barre de défilement horizontale, qui cachait le bas de la liste.
 - Windows : quand une fenêtre s'ouvre, toute la page s'assombrit, barre du haut comprise. Elle restait blanche.
 
 ## [3.154.0] — 2026-12-29

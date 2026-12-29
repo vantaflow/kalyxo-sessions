@@ -781,6 +781,7 @@ ul.skills .pmeta button.on { color: var(--accent, var(--fg)); border-color: var(
 #list li.ghead[style*="--gd"]:not([style*="--gd: 0"]) { text-transform: none; letter-spacing: .01em; }
 #list li.gempty[style*="--gd"] { margin-left: calc(6px + var(--gd, 0) * 12px); }
 body.compact #list li[style*="--gd"] { margin-left: 0; }
+body.compact #list { overflow-x: hidden; padding-inline: 2px; scrollbar-width: thin; } /* jamais de défilement de côté : il cachait la dernière ligne */
 
 /* mémoire IA : message d'accueil, une seule fois (public/settings.js aiWelcome) ; en haut à droite, sous la barre
    de la session (en bas, il couvrait le bouton « Envoyer » de la vue partagée) */
