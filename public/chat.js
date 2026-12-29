@@ -482,15 +482,21 @@
     [/^(?:update|edit|patch|modify|set|move|rename|label)$/, 'modifier'], [/^(?:delete|remove|trash|purge|drop|revoke)$/, 'supprimer']];
   function wantOf(x) {
     if (WANTS[x.name]) return t(WANTS[x.name]);
-    const m = /^mcp__(.+?)__(.+)$/.exec(x.name); if (!m) return `${t('Claude veut utiliser')} ${x.name}`;
+    const [mcp, server, ...rest] = x.name.split('__'), action = rest.join('__');
+    if (mcp !== 'mcp' || !server || !action) return `${t('Claude veut utiliser')} ${x.name}`;
     // le verbe le plus fort l'emporte : « get_and_delete » se lit « supprimer »
-    const words = m[2].toLowerCase().split(/[^a-z]+/), verb = VERBS.findLast(([re]) => words.some(w => re.test(w)))?.[1], where = m[1].replace(/^(?:claude_ai|plugin)_/, '').replaceAll('_', ' ').trim();
+    const words = action.toLowerCase().split(/[^a-z]+/), verb = VERBS.findLast(([re]) => words.some(w => re.test(w)))?.[1], where = server.replace(/^(?:claude_ai|plugin)_/, '').replaceAll('_', ' ').trim();
     return verb ? `${t('Claude veut')} ${t(verb)} ${t('dans')} ${where}` : `${t('Claude veut utiliser')} ${where}`;
   }
   // de quoi il s'agit : une phrase, le nom exact de l'action, puis le détail
   function about(c, q) {
     const above = shownAbove(c.id), x = q.kind === 'perm' ? askedTool(c, above) : undefined, detail = q.cmd || above || x?.arg || '';
-    return [x ? el('p', 'cWant', wantOf(x)) : null, x || q.tool ? el('small', '', x ? short(x.name) : q.tool) : null, detail ? el('pre', q.risk ? 'cBad' : '', detail) : null, detail || x || !(q.ask || q.message) ? null : el('p', '', q.ask || t(q.message))].filter(Boolean);
+    const name = x ? short(x.name) : q.tool, out = [];
+    if (x) out.push(el('p', 'cWant', wantOf(x)));
+    if (name) out.push(el('small', '', name));
+    if (detail) out.push(el('pre', q.risk ? 'cBad' : '', detail));
+    if (!out.length && (q.ask || q.message)) out.push(el('p', '', q.ask || t(q.message)));
+    return out;
   }
   function wantsYou(c) {
     const q = F.askOf?.(c.id) || { kind: 'question', message: '', ask: '', tool: '', cmd: '' }, menu = menuOf(c.id), box = el('section', 'cAsk'), row = el('div', 'cRow');
