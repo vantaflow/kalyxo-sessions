@@ -741,9 +741,10 @@ function lastTurnInterrupted(id) {
   return false;
 }
 function watchInterrupt(s) {
-  for (const ms of [700, 2000, 4500]) setTimeout(() => { // 4,5 s : disque lent ou machine chargée
+  for (const w of s.interruptWatch || []) clearTimeout(w); // plusieurs touches de suite : la dernière compte
+  s.interruptWatch = [700, 2000, 4500].map(ms => setTimeout(() => { // 4,5 s : disque lent ou machine chargée
     if ((s.status === 'working' || s.status === 'attention') && lastTurnInterrupted(s.claudeSessionId)) { setStatus(s, 'idle', 'interrompu'); ctx.bgTurnEnd?.(s); }
-  }, ms);
+  }, ms));
 }
 
 // Même enregistrement que /rename de Claude Code : le nom suit la conversation (historique, claude --resume) et
@@ -2038,7 +2039,8 @@ server.on('upgrade', (req, sock, head) => {
         const by = ws.csmRemote || '';
         if ((s.typedBy || '') !== by && (by || s.typedBy)) { s.typedBy = by; broadcast({ t: 'session', s: publicView(s) }); }
         if (m.d.includes('\r')) s.fromQueue = false; // demande tapée par l'utilisateur (tableau d'usage)
-        if ((m.d === '\x03' || m.d === '\x1b') && (s.status === 'working' || s.status === 'attention')) watchInterrupt(s);
+        // demande d'accord : un refus se fait aussi par son numéro ou aux flèches, et Claude Code n'en dit rien non plus
+        if (s.status === 'attention' || (s.status === 'working' && (m.d === '\x03' || m.d === '\x1b'))) watchInterrupt(s);
       }
       else if (m.t === 'resize' && m.cols > 10 && m.rows > 3) {
         s.cols = m.cols; s.rows = m.rows;
