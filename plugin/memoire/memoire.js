@@ -84,14 +84,15 @@ var require_reduce = __commonJS({
       return n;
     }
     function reduce2(lines, { maxInput = 6e4, maxChunks = 3 } = {}) {
-      const chunks = [];
-      let cur = "", used = 0, rest = false;
+      const chunks = [], until = [];
+      let cur = "", used = 0, rest = false, at = 0;
       for (let i = 0; i < lines.length; i++) {
         const { lines: out } = render(lines[i]);
         const add = out.map((l) => l.slice(0, maxInput - 1)).join("\n");
         if (add) {
           if (cur && cur.length + 1 + add.length > maxInput) {
             chunks.push(cur);
+            until.push(at);
             cur = "";
             if (chunks.length >= maxChunks) {
               rest = true;
@@ -99,11 +100,15 @@ var require_reduce = __commonJS({
             }
           }
           cur = cur ? cur + "\n" + add : add.slice(0, maxInput);
+          at = Date.parse(lines[i].timestamp) || at;
         }
         used = i + 1;
       }
-      if (!rest && cur) chunks.push(cur);
-      return { chunks, exchanges: usefulExchanges2(lines.slice(0, used)), rest, used };
+      if (!rest && cur) {
+        chunks.push(cur);
+        until.push(at);
+      }
+      return { chunks, until, exchanges: usefulExchanges2(lines.slice(0, used)), rest, used };
     }
     module2.exports = { reduce: reduce2, usefulExchanges: usefulExchanges2 };
   }
