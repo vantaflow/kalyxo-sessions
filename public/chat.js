@@ -71,7 +71,8 @@
   function senderOf(x) {
     if (!x.from) return t('Message d’une autre session');
     if (x.from === 'Kalyxo') return t('Message de Kalyxo');
-    return `${t('Message de la session')} « ${x.from} »${x.machine ? ` (${x.machine})` : ''}`;
+    const place = x.machine ? ` (${x.machine})` : '';
+    return `${t('Message de la session')} « ${x.from} »${place}`;
   }
   function bubble(x, c) {
     const mine = x.k === 'me', box = el('article', `cMsg ${x.k}`), body = el('div', 'cBody'), foot = el('footer', '', hour(x.at));
