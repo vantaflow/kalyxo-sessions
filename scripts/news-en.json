@@ -1,4 +1,8 @@
 {
+  "3.155.1": [
+    "Message from a contact: recognised again, with all its permission requests.",
+    "Permission request declined with “Reject”: the card goes away, and you can write to Claude right away."
+  ],
   "3.155.0": [
     "Chat mode: also available for a password-protected session, once unlocked.",
     "Chat mode: your message restarts a sleeping, paused or stopped session on its own.",
