@@ -124,13 +124,13 @@ test('message envoyé à une session arrêtée, puis pendant son démarrage : el
 test('message à une session arrêtée ici mais ouverte sur un autre ordinateur, ou sur le serveur : refusé, jamais relancée en double', async () => {
   let post, there = 'pc-bureau'; const done = [], s = { id: 'a1', name: 'X', pty: null, status: 'exited' };
   const ctx = { sessions: new Map([['a1', s]]), route: (m, re, h) => { if (m === 'POST' && re.test('/api/sessions/a1/chat')) post = h; }, json: (res, code, body) => { res.code = code; res.body = body; }, readBody: async () => ({ text: 'bonjour' }), asking: () => false,
-    persist: () => { }, broadcast: () => { }, publicView: x => x, wakeSession: x => { if (x.sleeping) done.push('réveil'); return !!x.sleeping; }, restartSession: async () => { done.push('relance'); }, openElsewhereNow: async () => there };
+    enqueue: (x, text) => { x.queue = [...(x.queue || []), { text }]; }, restartSession: async () => { done.push('relance'); }, openElsewhereNow: async () => there };
   require('../lib/chat')(ctx); const say = async () => { const res = {}; await post({ req: {}, res, m: ['', 'a1'] }); return res; };
   let r = await say(); assert.equal(r.code, 409); assert.match(r.body.error, /pc-bureau/);
   s.sleeping = true; assert.equal((await say()).code, 409, 'en veille aussi'); there = '';
   s.awayOn = 'mac'; assert.equal((await say()).code, 409); delete s.awayOn; s.onServer = {}; assert.equal((await say()).code, 409); delete s.onServer;
   assert.deepEqual([done, s.queue], [[], undefined], 'rien relancé, rien gardé');
-  assert.equal((await say()).code, 200); s.sleeping = false; assert.equal((await say()).code, 200); assert.deepEqual([done, s.queue.length], [['réveil', 'relance'], 2]);
+  assert.equal((await say()).code, 200); s.sleeping = false; assert.equal((await say()).code, 200); assert.deepEqual([done, s.queue.length], [['relance', 'relance'], 2]);
 });
 
 test('une session s’ouvre en discussion ; réglage pour le terminal, valeurs inconnues refusées', async () => {

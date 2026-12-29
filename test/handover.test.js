@@ -58,5 +58,6 @@ test('ouverte ailleurs en ce moment : demandé à chaque fois ; machine éteinte
     require('../lib/handover')(ctx); const s = { syncId: 'u1', liveOn: 'mac' }, now = () => ctx.openElsewhereNow(s);
     assert.equal(await now(), 'mac'); mode = 'éteinte'; assert.equal(await now(), '', 'éteinte depuis : la réponse d’avant ne compte plus');
     mode = 'muette'; assert.equal(await now(), 'mac', 'dans le doute, jamais deux'); delete s.liveOn; assert.equal(await now(), ''); assert.equal(asked, 4);
+    ctx.peerMachines = () => []; ctx.machineFresh = n => n === 'mac'; assert.equal(await now(), ''); s.liveOn = 'mac'; assert.equal(await now(), 'mac', 'jamais interrogée, vue récemment'); ctx.machineFresh = () => false; assert.equal(await now(), '');
   } finally { fs.rmSync(DATA, { recursive: true, force: true }); }
 });
