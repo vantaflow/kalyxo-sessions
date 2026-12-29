@@ -348,7 +348,12 @@
   // liste ou petit terminal suivi jusqu'en bas. p : { pin, top, touched } ; seul un geste de l'utilisateur (molette, doigt, souris, clavier, puis le
   // défilement qui s'enchaîne) change sa place ; le reste (déplacé dans la page, redessiné, allongé) la remet où elle était
   function follow(L, p, seen, near) {
-    p.put = () => { if (p.press) return; if (p.pin) L.scrollTop = L.scrollHeight; else if (!L.scrollTop && p.top) L.scrollTop = p.top; }; // place perdue seulement : écrire pendant l'élan du doigt l'arrêterait (iPhone)
+    // place perdue seulement : écrire pendant l'élan du doigt l'arrêterait (iPhone)
+    p.put = () => {
+      if (p.press) return;
+      if (p.pin) L.scrollTop = L.scrollHeight;
+      else if (!L.scrollTop && p.top) L.scrollTop = p.top;
+    };
     for (const e of ['wheel', 'touchmove', 'pointerdown', 'keydown']) L.addEventListener(e, () => { p.touched = Date.now(); }, { passive: true });
     L.addEventListener('scroll', () => {
       if (!L.clientHeight || !seen()) return; // cachée, ou rangée hors de l'écran
