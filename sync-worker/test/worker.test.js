@@ -20,11 +20,12 @@ import { createRequire } from 'node:module';
 import { startS3Mock } from './s3-mock.mjs';
 import { startTursoMock, openDb } from './turso-mock.mjs';
 import { startGoogleMock } from './google-mock.mjs';
+import { freePort } from './ports.mjs';
 
 const DIR = path.dirname(fileURLToPath(new URL('.', import.meta.url)));
 // wrangler lancé par node directement : même commande sous Linux, macOS et Windows
 const WRANGLER = process.execPath, W = path.join(DIR, 'node_modules', 'wrangler', 'bin', 'wrangler.js');
-const PORT = 8800 + Math.floor(Math.random() * 500);
+const PORT = await freePort();
 const U = `http://127.0.0.1:${PORT}`;
 const STATE = fs.mkdtempSync(path.join(os.tmpdir(), 'csm-worker-'));
 let dev, s3, turso, tdb, google;
@@ -39,7 +40,7 @@ const GDRIVE_KEY = Buffer.from('cle-factice-de-test-32-octets!!!').toString('bas
 const T = { skip: !GDRIVE }; // tests propres à la copie Drive
 const MEMORY = process.env.CSM_TEST_MEMORY === '1', M = { skip: !MEMORY }; // tests propres à la mémoire IA serveur
 const MEM_SECRET = 'secret-factice-memoire-worker-0123456789abcdef'; // jamais un vrai secret
-const MEM_PORT = 9100 + Math.floor(Math.random() * 150), MEM = `http://127.0.0.1:${MEM_PORT}`;
+const MEM_PORT = await freePort(), MEM = `http://127.0.0.1:${MEM_PORT}`;
 const MEM_DATA = path.join(STATE, 'memoire');
 const memSign = createRequire(import.meta.url)('../../memory-server/lib/sign.js');
 let memSvc; const memLog = [];

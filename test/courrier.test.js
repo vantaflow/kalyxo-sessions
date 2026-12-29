@@ -74,6 +74,15 @@ test('tout est revu au moment de la remise : travail en cours, texte tapé, file
   } finally { w.end(); }
 });
 
+test('on vient de taper dans la session : la lettre arrive juste après, sans attendre la relève suivante', async t => {
+  const w = await world();
+  try {
+    const p = w.pc('mac', [{ id: 'a', name: 'cible', status: 'working' }]), s = p.sessions.get('a'); w.srv.leaveMail({ from: 'x', to: 'cible', machine: 'mac', text: 'bientôt' }); await p.run();
+    p.ctx.serverReady = async () => false; t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: Date.now() }); s.status = 'idle'; s.inputAt = Date.now(); await p.run(); assert.equal(p.given.length, 0);
+    t.mock.timers.tick(2000); s.inputAt = Date.now(); t.mock.timers.tick(1600); assert.equal(p.given.length, 0, 'retapé entre-temps'); t.mock.timers.tick(3600); assert.equal(p.given.length, 1); t.mock.timers.tick(20000); assert.equal(p.given.length, 1);
+  } finally { t.mock.timers.reset(); w.end(); }
+});
+
 test('mode exact dit par Claude Code en recevant la lettre : refusée avant d’être lue si la session peut agir sans demander', async () => {
   const w = await world();
   try {
