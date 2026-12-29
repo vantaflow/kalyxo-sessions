@@ -213,6 +213,10 @@ async function prompt(text) {
     out('\r\n─────────────────────────\r\n Tool use\r\n\r\n   kalyxo-mem - coffre(nom: "Essai", valeur: "FAUX-SECRET-123", variable: "ESSAI") (MCP)\r\n\r\n Do you want to proceed?\r\n ❯ 1. Yes\r\n   2. No (esc)\r\n');
     await hook('Notification', { message: 'Claude needs your permission' }); return;
   }
+  if (/accord-refus/.test(k)) { // refusée : comme le vrai, seulement notée dans la conversation, aucun hook
+    pending = 'refus'; log({ type: 'assistant', uuid: crypto.randomUUID(), message: { role: 'assistant', content: [{ type: 'tool_use', id: 'toolu_refus', name: 'Bash', input: { command: 'ls' } }] } });
+    await hook('Notification', { message: 'Claude needs your permission' }); out('\r\n Do you want to proceed?\r\n ❯ 1. Yes\r\n   2. No\r\n'); return;
+  }
   if (/demande/.test(k)) { pending = 'ask'; await hook('Notification', { message: 'Claude needs your permission' }); out('\r\nDo you want to proceed? ❯ 1. Yes'); return; }
   // commande laissée en arrière-plan (outil Bash) : la session ne doit pas être mise en veille tant qu'elle tourne
   if (/arriere-plan/.test(k)) require('node:child_process').spawn(process.execPath, ['-e', `setTimeout(() => {}, ${process.platform === 'win32' ? 30000 : 9000})`, 'CSM_FAKE_BG'], { stdio: 'ignore' });
@@ -315,7 +319,7 @@ void (async () => {
     if (end.length > 1 && end.length < PASTE_ON.length && (PASTE_ON.startsWith(end) || PASTE_OFF.startsWith(end))) { tail = end; d = d.slice(0, cut); } // Échap seul : jamais retenu
     buf += d;
     if (buf.includes(`${ESC}[Z`)) { mode = mode === 'default' ? 'acceptEdits' : 'default'; buf = ''; d = d.replace(`${ESC}[Z`, ''); }
-    if (pending === 'long' && buf.includes('\x03')) {
+    if ((pending === 'long' && buf.includes('\x03')) || (pending === 'refus' && /2/.test(buf))) {
       buf = ''; cur = ''; pending = null;
       log({ type: 'user', message: { role: 'user', content: [{ type: 'text', text: '[Request interrupted by user]' }] }, uuid: crypto.randomUUID() });
       out('\r\n  ⎿ Interrupted · What should Claude do instead?\r\n❯ ');
