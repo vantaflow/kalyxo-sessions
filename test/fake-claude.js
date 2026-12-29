@@ -165,13 +165,15 @@ const out = s => process.stdout.write(s);
 let turn = 0;
 const queued = []; // comme Claude Code : un message tapé pendant un tour part au tour suivant
 let pending = null; // 'busy' : long tour qui finit seul ; 'long' : réponse en cours (Ctrl+C l'interrompt) ; 'ask' : attend une permission (Entrée répond)
-async function prompt(text, pasted = false) {
+// texte collé : entouré d'une balise pour les hooks, comme Claude Code 2.1.358
+const wrapped = text => `\n\n<pasted_content id="fa4e">\n${text}\n</pasted_content id="fa4e">\n`;
+async function prompt(text, said = text) {
   // mots déclencheurs du faux claude : pas dans la consigne que CSM ajoute après un message d'un contact (« — Ce message… »)
   const k = String(text).split('\n\n— ')[0];
   if (/travail-long/.test(k)) pending = 'busy'; // occupé dès le début du tour, comme Claude Code : un message reçu pendant les premiers hooks attend
   turn++;
   log({ type: 'user', message: { role: 'user', content: text }, uuid: crypto.randomUUID() });
-  refused = ''; await hook('UserPromptSubmit', { prompt: pasted ? `\n\n<pasted_content id="fa4e">\n${text}\n</pasted_content id="fa4e">\n` : text }); // texte collé : entouré, comme Claude Code 2.1.358
+  refused = ''; await hook('UserPromptSubmit', { prompt: said });
   if (refused) { out(`\r\nREFUSÉ:${refused}\r\n❯ `); return; }
   await hook('PreToolUse', { tool_name: 'Read' });
   // comme Claude Code : Ctrl+C n'appelle aucun hook, seule une ligne est ajoutée au transcript
@@ -341,7 +343,7 @@ void (async () => {
         if (line === '/exit') { void hook('SessionEnd').then(() => process.exit(0)); return; }
         if (line.startsWith('/rename ')) { log({ type: 'agent-name', agentName: line.slice(8) }); out(`\r\nRENOMMÉE:${line.slice(8)}\r\n❯ `); continue; }
         if (line && pending === 'busy') queued.push(line);
-        else if (line) void prompt(line, whole);
+        else if (line) void prompt(line, whole ? wrapped(line) : line);
       } else cur += ch === '\r' ? '\n' : ch;
     }
   });
