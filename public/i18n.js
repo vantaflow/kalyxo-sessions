@@ -22,6 +22,8 @@ const EN = {
   "Plus aucune machine sous la main ? Depuis n'importe quel navigateur, avec ton code de synchro : coupe l'accès d'une machine ou bloque tout ton espace.": 'No machine at hand? From any browser, with your sync code: cut off a machine or block your whole space.', 'Ouvrir la page Mon compte': 'Open the My account page',
   // barre latérale / barre
   'Sessions': 'Sessions', 'Nouvelle': 'New', '+ Nouvelle': '+ New', 'Rechercher…': 'Search…', 'Dans un terminal': 'In a terminal', 'Tout ramener': 'Bring all',
+  'continuée sur': 'continued on', 'plus récente sur': 'more recent on', 'plus ancienne dans l’Historique': 'older one in History', 'plus anciennes dans l’Historique': 'older ones in History',
+  'Cette conversation a continué sur « {m} » le {d}. La copie de cet ordinateur s’arrête au {c}. Reprendre quand même cette ancienne copie ?': 'This conversation continued on “{m}” on {d}. The copy on this computer stops on {c}. Resume this older copy anyway?',
   'Historique': 'History', 'Épinglées': 'Pinned', 'Sans groupe': 'No group', 'Relancer': 'Restart', 'Reprendre': 'Resume', 'Arrêter': 'Stop', 
   'Worktree': 'Worktree', 'base': 'base', 'Modifications': 'Changes', 'Chronologie': 'Timeline', 'Consommation': 'Usage',
   '↗ Ouvrir': '↗ Open', 'Aucune modification': 'No changes', 'modification': 'change', 'modifications': 'changes',

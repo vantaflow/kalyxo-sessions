@@ -11,6 +11,7 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; ve
 ### Corrigé
 - Demande d'accord refusée avec « Refuser » : la carte disparaît, et tu peux aussitôt écrire à Claude.
 - Mode chat : la discussion reste où elle est quand tu ouvres des souvenirs ou une longue réflexion de Claude.
+- Recherche : une seule conversation par nom, la dernière utilisée, même sur une autre machine. Kalyxo te prévient avant de reprendre une copie en retard.
 
 ## [3.155.0] — 2026-12-29
 ### Modifié

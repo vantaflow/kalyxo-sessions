@@ -1873,6 +1873,7 @@ function renderHistory() {
     ren.onclick = e => { e.stopPropagation(); renameHistory(h).catch(() => { }); };
     ti.prepend(ren);
     d1.textContent = new Date(h.mtime).toLocaleString(LANG === 'en' ? 'en-GB' : 'fr-FR', { dateStyle: 'short', timeStyle: 'short' });
+    if (h.elsewhere) d1.textContent += ` · ${t('plus récente sur')} ${h.elsewhere.name}`;
     c.textContent = h.cwd || '';
     d2.textContent = h.branch || '';
     p.textContent = h.lastPrompt;
@@ -1917,8 +1918,11 @@ async function resumeHistory(h) {
     historyCache = await api('GET', '/api/history'); renderHistory();
     return;
   }
-  $('#dlgHistory').close();
   const existing = [...sessions.values()].find(s => s.claudeSessionId === h.id);
+  // copie d'ici en retard : la reprendre ferait deux suites différentes de la même conversation
+  if (!existing && h.elsewhere && !confirm(t('Cette conversation a continué sur « {m} » le {d}. La copie de cet ordinateur s’arrête au {c}. Reprendre quand même cette ancienne copie ?')
+    .replace('{m}', () => h.elsewhere.name).replace('{d}', new Date(h.elsewhere.at).toLocaleDateString(LANG)).replace('{c}', new Date(h.mtime).toLocaleDateString(LANG)))) return;
+  $('#dlgHistory').close();
   if (existing) { select(existing.id); if (!existing.alive) api('POST', `/api/sessions/${existing.id}/restart`).catch(() => { }); return; }
   const s = await api('POST', '/api/sessions', { cwd: h.cwd, name: h.title.slice(0, 40), resume: h.id });
   sessions.set(s.id, s); ensureTerm(s.id); select(s.id);

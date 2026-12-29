@@ -18,11 +18,18 @@ const claude = content => ({ type: 'assistant', timestamp: '2026-12-28T10:00:01Z
 // une fenêtre : touches du terminal, sans l'Entrée qu'un message envoie après coup (sous Windows elle répondait à la demande suivante)
 const wsOpen = () => new Promise((r, no) => { const ws = new (require('ws'))(`ws://127.0.0.1:${PORT}/ws?token=${fs.readFileSync(path.join(DATA, 'token'), 'utf8').trim()}`); ws.on('error', no); ws.on('open', () => r(ws)); });
 const key = async (id, d) => { const ws = await wsOpen(); ws.send(JSON.stringify({ t: 'input', id, d })); await sleep(100); ws.close(); };
+const COPIED = Date.parse('2026-12-14T21:00:00Z'), AWAY = { suite: crypto.randomUUID(), 'égale': crypto.randomUUID(), ici: crypto.randomUUID() };
 let server;
 before(async () => {
   for (const d of [REPO, DATA]) fs.mkdirSync(d, { recursive: true });
   const env = { ...process.env, CSM_SERVER: '', CSM_PORT: String(PORT), CSM_DATA: DATA, HOME, USERPROFILE: HOME, CSM_SECRETS_FILE_ONLY: '1', CSM_HARDWARE_FILE: path.join(TMP, 'materiel.txt'), CSM_NO_PLUGIN_INSTALL: '1', CSM_NO_RTK: '1', CSM_NO_DEVTOOLS: '1', CSM_CLAUDE: process.execPath, CSM_CLAUDE_ARGS: `"${path.join(__dirname, 'fake-claude.js')}"`, CSM_WIPE_DEPS: path.join(__dirname, 'fake-wipe-deps.js') };
   for (const k of Object.keys(env)) if (/^(CLAUDECODE|CLAUDE_CODE_)|^AZURE_DEVOPS/.test(k)) delete env[k];
+  // conversation copiée ici, puis continuée deux jours sur une autre machine : sa mémoire le sait
+  const dir = path.join(HOME, '.claude', 'projects', 'ailleurs'), memory = path.join(DATA, 'memory', 'sessions'); for (const d of [dir, memory]) fs.mkdirSync(d, { recursive: true });
+  for (const [n, id] of Object.entries(AWAY)) {
+    const file = path.join(dir, id + '.jsonl'); fs.writeFileSync(file, JSON.stringify({ ...user('bonjour '.repeat(30)), sessionId: id, cwd: REPO }) + '\n'); fs.utimesSync(file, COPIED / 1000, COPIED / 1000);
+    fs.writeFileSync(path.join(memory, id + '.json'), JSON.stringify({ v: 1, id, title: n, project: '', cwd: '', machine: n === 'ici' ? os.hostname() : 'Portable', created: COPIED, updated: n === 'égale' ? COPIED : COPIED + 2 * 86400e3, prompts: [], answers: [], files: [], tools: {} }));
+  }
   server = spawn(process.execPath, [path.join(ROOT, 'server.js')], { env, stdio: 'ignore' });
   await until(async () => (await api('GET', '/api/version')).status === 200, 'démarrage');
 });
@@ -153,6 +160,12 @@ test('tableau : borné, un petit texte ne fait pas des millions de cases', () =>
   require('node:vm').runInNewContext(fs.readFileSync(path.join(ROOT, 'public', 'mdview.js'), 'utf8'), { window, document, URL });
   const table = (cols, rows) => ['|' + 'a|'.repeat(cols), '|' + '-|'.repeat(cols), ...Array(rows).fill('|')].join('\n'), cells = t => { made = 0; window.renderMarkdown(t, { tables: true }); return made; };
   assert.ok(cells(table(3, 4)) >= 15, 'petit tableau'); assert.ok(cells(table(2000, 2000)) < 100); assert.ok(cells(table(64, 5000)) < 6000);
+});
+
+// 29/12 : la copie d'ici s'arrêtait au 15/12, la conversation avait continué sur le Mac jusqu'au 28 ; l'Historique ne le disait pas
+test('Historique : conversation continuée sur une autre machine signalée ; copie à jour ou d’ici : rien', async () => {
+  const list = (await api('GET', '/api/history')).body, of = n => list.find(h => h.id === AWAY[n]);
+  assert.deepEqual(of('suite').elsewhere, { name: 'Portable', at: COPIED + 2 * 86400e3 }); assert.equal(of('égale').elsewhere, undefined); assert.equal(of('ici').elsewhere, undefined);
 });
 
 test('conversation d’avant (/clear) et session fermée : verrouillées aussi, rendues par le mot de passe', async () => {

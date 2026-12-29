@@ -1896,7 +1896,7 @@ const server = http.createServer(async (req, res) => {
       const managed = new Set([...sessions.values()].map(s => s.claudeSessionId).filter(Boolean));
       return json(res, 200, history().slice(0, 400).map(h => {
         const lk = ctx.lockedByConversation?.(h.id);
-        return lk ? { ...h, managed: !lk.closed, locked: true, closed: !!lk.closed, title: `🔒 ${lk.name}`, lastPrompt: '' } : { ...h, managed: managed.has(h.id) };
+        return lk ? { ...h, managed: !lk.closed, locked: true, closed: !!lk.closed, title: `🔒 ${lk.name}`, lastPrompt: '' } : { ...h, managed: managed.has(h.id), elsewhere: ctx.memoryElsewhere?.(h.id, h.mtime) || undefined };
       }));
     }
     if (p === '/api/external' && req.method === 'GET') return json(res, 200, externalSessions());

@@ -155,6 +155,15 @@
     panes[k] = id; setFocusedPane(k); select(id);
   }
   // Sections dans l'ordre d'affichage. « > » : actions seulement ; « / » : prompts seulement.
+  // conversations passées, une seule par nom : la dernière utilisée, même si c'était sur une autre machine
+  function pastOnes() {
+    const seen = new Map(), last = h => h.elsewhere?.at || h.mtime;
+    for (const h of historyCache.filter(x => !x.managed).sort((a, b) => last(b) - last(a))) {
+      const key = h.locked ? h.id : h.title.trim().toLowerCase(), had = seen.get(key);
+      if (had) had.older++; else seen.set(key, { h, at: last(h), older: 0 });
+    }
+    return [...seen.values()];
+  }
   const SECTIONS = [['session', 'Sessions', 15], ['action', 'Actions', 20], ['prompt', 'Prompts', 10], ['skill', 'Skills', 10], ['template', 'Modèles', 8], ['history', 'Conversations', 10]];
   // « >>MACHINE[/session] texte » : saisie directe vers une autre machine de l'espace de synchro (POST /api/peers/user,
   // lib/peers.js). Sans session : l'équivalent de la session active là-bas. Remis comme si tu l'avais tapé sur place.
@@ -212,7 +221,7 @@
       ...extPrompts.map(p => ({ sec: 'prompt', icon: 'puzzle', label: p.title, sub: `${p.extName} · ${p.text.slice(0, 80)}`, run: () => insertPrompt(active, p) })),
       ...skills.map(x => ({ sec: 'skill', icon: 'puzzle', label: x.command, sub: (x.plugin ? x.plugin + ' · ' : '') + x.description.slice(0, 110), run: () => F.useSkill?.(x.command) })),
       ...templates.map(x => ({ sec: 'template', icon: 'bolt', label: x.name, sub: x.cwd, run: () => openNew(x) })),
-      ...(q.length >= 2 && !mode ? historyCache.filter(h => !h.managed).slice(0, 200).map(h => ({ sec: 'history', icon: 'chat', label: h.title, sub: `${h.cwd || ''} · ${new Date(h.mtime).toLocaleDateString()}`, run: () => resumeHistory(h) })) : []),
+      ...(q.length >= 2 && !mode ? pastOnes().slice(0, 200).map(({ h, at, older }) => ({ sec: 'history', icon: 'chat', label: h.title, sub: [h.cwd || '', new Date(at).toLocaleDateString(LANG), h.elsewhere && `${t('continuée sur')} ${h.elsewhere.name}`, older && `${older} ${t(older > 1 ? 'plus anciennes dans l’Historique' : 'plus ancienne dans l’Historique')}`].filter(Boolean).join(' · '), run: () => resumeHistory(h) })) : []),
     ].filter(x => !mode || x.sec === mode);
     const scored = all.map(x => ({ ...x, q, sc: score(q, `${x.label} ${x.sub || ''}`) + (x.sec !== 'session' && RECENT.includes(x.label) ? 50 - RECENT.indexOf(x.label) : 0) })).filter(x => x.sc > 0);
     const out = [];

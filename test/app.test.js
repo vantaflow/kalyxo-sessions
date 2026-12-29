@@ -1760,6 +1760,22 @@ test('fenêtre ouverte : toute la page s’assombrit, barre du haut comprise', a
   try { await win.evaluate(() => document.querySelector('#dlgRename').showModal()); await win.waitForTimeout(400); const after = await shade(); for (const n of [0, 1]) assert.ok(after[n] < before[n] * 0.9, `assombri : ${before} → ${after}`); } finally { await win.evaluate(() => document.querySelector('#dlgRename').close()); }
 });
 
+// 29/12 : cinq « UTV » dans la recherche, la vraie dernière (continuée sur le Mac) en deuxième
+test('recherche : une seule conversation par nom, la dernière utilisée, même sur une autre machine ; ancienne copie jamais reprise sans le dire', async () => {
+  const day = n => Date.parse('2026-12-01T12:00:00Z') + n * 86400e3, base = { cwd: WORK, lastPrompt: '', managed: false };
+  await win.evaluate(list => {
+    window.__old = [historyCache, window.confirm]; historyCache = list; window.__said = []; window.confirm = m => { window.__said.push(m); return false; }; window.csmFeatures.openPalette();
+  }, [{ ...base, id: 'a', title: 'ZUTV', mtime: day(19) }, { ...base, id: 'b', title: 'ZUTV', mtime: day(14), elsewhere: { name: 'Portable', at: day(27) } }, { ...base, id: 'c', title: 'zutv ', mtime: day(1) }, { ...base, id: 'd', title: 'ZUTV bis', mtime: day(2) }]);
+  try {
+    await win.fill('#palInput', 'zutv'); await win.waitForFunction(() => document.querySelectorAll('#palList li[data-i]').length === 2, null, { timeout: 5000 });
+    const rows = await win.evaluate(() => [...document.querySelectorAll('#palList li[data-i]')].map(l => l.textContent)), mine = rows.find(r => !r.includes('bis'));
+    assert.match(mine, /28\/12\/2026.*continuée sur Portable.*2 plus anciennes dans l’Historique/);
+    const before = await win.evaluate(() => sessions.size); await win.click('#palList li[data-i]:not(:has-text("bis"))');
+    await win.waitForFunction(() => window.__said.length === 1, null, { timeout: 5000 }); assert.match((await win.evaluate(() => window.__said))[0], /continué sur « Portable » le 28\/12\/2026.*s’arrête au 15\/12\/2026/);
+    assert.equal(await win.evaluate(() => sessions.size), before, 'refusé : rien n’est repris');
+  } finally { await win.evaluate(() => { [historyCache, window.confirm] = window.__old; for (const d of document.querySelectorAll('dialog[open]')) d.close(); }); }
+});
+
 // 29/12 : paquet de souvenirs ouvert dans la discussion, la liste redessinée juste après partait ailleurs
 test('mode chat : souvenirs ouverts puis refermés, la discussion reste où elle est, même quand un message arrive', async () => {
   const id = await win.evaluate(async w => { const s = await api('POST', '/api/sessions', { cwd: w, name: 'souvenirs' }); sessions.set(s.id, s); ensureTerm(s.id); select(s.id); return s.id; }, WORK), url = `**/api/sessions/${id}/chat/memory*`;
