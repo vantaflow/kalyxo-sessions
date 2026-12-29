@@ -8,8 +8,18 @@
   const trays = new Map(); // session → fichiers joints pas encore envoyés
   const held = new Map(); // session à mot de passe : texte commencé gardé en mémoire seulement, jamais dans le navigateur
   const drafts = { // texte commencé, gardé si la fenêtre se recharge
-    get: id => { if (held.has(id)) return held.get(id); try { return sessionStorage.getItem('csm.chatdraft.' + id) || ''; } catch { return ''; } },
-    set: (id, v) => { const lock = !!sessions.get(id)?.locked; if (lock && v) held.set(id, v); else held.delete(id); try { if (v && !lock) sessionStorage.setItem('csm.chatdraft.' + id, v); else sessionStorage.removeItem('csm.chatdraft.' + id); } catch { /* stockage refusé */ } },
+    get(id) {
+      if (held.has(id)) return held.get(id);
+      try { return sessionStorage.getItem('csm.chatdraft.' + id) || ''; } catch { return ''; }
+    },
+    set(id, v) {
+      const lock = !!sessions.get(id)?.locked;
+      if (lock && v) held.set(id, v); else held.delete(id);
+      try {
+        if (v && !lock) sessionStorage.setItem('csm.chatdraft.' + id, v);
+        else sessionStorage.removeItem('csm.chatdraft.' + id);
+      } catch { /* stockage refusé */ }
+    },
     delete: id => drafts.set(id, ''),
   };
   const el = (tag, cls = '', text = '') => Object.assign(document.createElement(tag), { className: cls, textContent: text });
@@ -613,8 +623,9 @@
     state(c, s); void refresh(id);
   }
   function bar() {
-    const s = sessions.get(active), on = usable(s) && isOn(active);
-    btn.hidden = !usable(s); btn.setAttribute('aria-pressed', String(on)); btn.querySelector('.lbl').textContent = on ? t('Terminal') : t('Chat');
+    // verrouillée : le mode choisi reste affiché (bouton inactif), et se retrouve après le mot de passe
+    const s = sessions.get(active), fits = !!s && !s.onServer, on = fits && isOn(active);
+    btn.hidden = !fits; btn.disabled = fits && !usable(s); btn.setAttribute('aria-pressed', String(on)); btn.querySelector('.lbl').textContent = on ? t('Terminal') : t('Chat');
     btn.title = on ? t('Revenir au terminal') : `${t('Chat')} : ${t('Lire et écrire comme dans une messagerie')} (Ctrl+Alt+T)`; btn.setAttribute('aria-label', on ? t('Revenir au terminal') : t('Chat'));
     document.body.classList.toggle('chatOn', on);
   }

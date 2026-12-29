@@ -43,10 +43,10 @@
   const CHOICE = { yes: '1', always: '2', no: '\x1b' };
 
   // open : aussi les sessions à mot de passe déverrouillées dans cette fenêtre (mode chat) ; jamais dans le centre d'attention
+  const hidden = (s, open) => !!s.locked && !(open && F.isLockedHere?.(s.id) === false);
   function items(open = false) {
     const out = [];
-    for (const s of sorted()) {
-      if (s.locked && !(open && F.isLockedHere?.(s.id) === false)) continue;
+    for (const s of sorted().filter(x => !hidden(x, open))) {
       if (s.status === 'attention' && s.note && s.note === s.message) out.push({ s, kind: 'review', ctx: context(s.id, 6) }); // bilan de fin de tour, pas une question
       else if (s.status === 'attention') {
         const ctx = context(s.id);

@@ -1732,10 +1732,10 @@ test('mode chat : en bas à l’ouverture et au retour, sauf si on est remonté 
     await win.evaluate(async i => { const s = [...terms.get(i).el.querySelectorAll('.tScreen')].findLast(x => x.clientHeight), seen = new Promise(r => s.addEventListener('scroll', r, { once: true })); s.dispatchEvent(new WheelEvent('wheel')); s.scrollTop = 60; await seen; }, a);
     await go(b); await go(a); assert.equal((await term())[1], 60, 'remonté dans le terminal : place gardée');
     await go(b); await win.evaluate(i => api('POST', `/api/sessions/${i}/prompt`, { text: 'accord-coffre' }), b);
-    await win.waitForFunction(i => terms.get(i).el.querySelector('.cAsk small'), b, { timeout: 30000 });
+    await win.waitForFunction(i => { const v = terms.get(i).el.querySelector('.chatView').innerText; if (v.includes('FAUX-SECRET')) window.__fuite = true; return v.includes('nom : Essai'); }, b, { timeout: 30000 }); assert.equal(await win.evaluate(() => !!window.__fuite), false, 'jamais montré, même un instant');
     const text = await win.evaluate(i => terms.get(i).el.querySelector('.chatView').innerText, b); assert.match(text, /nom : Essai, variable : ESSAI/); assert.doesNotMatch(text, /FAUX-SECRET/);
     // une commande qui parle du coffre n'est jamais cachée, même quand deux actions attendent
-    await go(a); await win.evaluate(i => api('POST', `/api/sessions/${i}/prompt`, { text: 'accord-deux' }), a); await win.waitForFunction(i => terms.get(i).el.querySelector('.cAsk pre'), a, { timeout: 30000 });
+    await go(a); await win.evaluate(i => api('POST', `/api/sessions/${i}/prompt`, { text: 'accord-deux' }), a); await win.waitForFunction(i => terms.get(i).el.querySelector('.cAsk pre')?.textContent.includes('coffre'), a, { timeout: 30000 });
     assert.match(await win.evaluate(i => terms.get(i).el.querySelector('.cAsk pre').textContent, a), /rm -rf coffre/);
   } finally { await win.evaluate(async ids => { for (const i of ids) await api('DELETE', `/api/sessions/${i}`); const e = [...sessions.values()].find(s => s.name === 'e2e'); if (e) select(e.id); }, [a, b]); }
 });
@@ -1760,8 +1760,8 @@ test('mode chat : session à mot de passe, une fois déverrouillée ; verrouill�
     await win.waitForFunction(i => /echo: voici MOTSECRET/.test(terms.get(i).el.querySelector('.chatView')?.innerText || ''), id, { timeout: 30000 }); await win.waitForFunction(i => sessions.get(i)?.status === 'idle', id);
     await win.evaluate(async i => { sessions.set(i, await api('POST', `/api/sessions/${i}/lock`, { password: 'essai1' })); }, id);
     await win.waitForSelector('.lockov', { timeout: 15000 }); await win.waitForFunction(i => !terms.get(i)?.el.querySelector('.chatView'), id, { timeout: 15000 });
-    assert.equal(await win.isVisible('#btnChat'), false); assert.equal(await left(), false, 'rien ne reste');
-    await open(); assert.equal(await win.isVisible('#btnChat'), true, 'déverrouillée : mode chat');
+    assert.deepEqual(await win.evaluate(() => { const b = document.querySelector('#btnChat'); return [b.hidden, b.disabled, b.getAttribute('aria-pressed'), document.body.classList.contains('chatOn')]; }), [false, true, 'true', true], 'mode chat gardé pendant le verrou'); assert.equal(await left(), false, 'rien ne reste');
+    await open(); assert.equal(await win.isEnabled('#btnChat'), true, 'déverrouillée : mode chat');
     await win.evaluate(i => { const ta = terms.get(i).el.querySelector('.cForm textarea'); ta.value = 'brouillon-prive'; ta.dispatchEvent(new Event('input')); }, id);
     await win.evaluate(i => window.csmFeatures.lockNow(i), id); await win.waitForSelector('.lockov', { timeout: 15000 }); assert.equal(await has('.chatView'), false); assert.equal(await left(), false, 'ni conversation ni brouillon');
     assert.equal(await win.evaluate(i => fetch(`/api/sessions/${i}/chat`, { headers: { 'X-CSM-Token': TOKEN } }).then(r => r.status), id), 423);
