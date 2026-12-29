@@ -242,7 +242,7 @@ test('mémoire IA : outil de recherche pour Claude (MCP), jeton des hooks limit�
   rpc(1, 'initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 't', version: '1' } });
   assert.equal((await answer(1)).result.serverInfo.name, 'kalyxo-mem');
   rpc(2, 'tools/list', {});
-  assert.deepEqual((await answer(2)).result.tools.map(t => t.name), ['chercher', 'details', 'chronologie', 'savoir', 'sessions', 'reveiller', 'ouvrir_session', 'ami', 'coffre', 'coffre_charger', 'amis', 'environnement', 'capacites', 'tracabilite']); // + sessions entre elles (lib/peers.js), salons entre utilisateurs (lib/salons.js)
+  assert.deepEqual((await answer(2)).result.tools.map(t => t.name), ['chercher', 'details', 'chronologie', 'savoir', 'sessions', 'reveiller', 'ramener_session', 'ouvrir_session', 'ami', 'coffre', 'coffre_charger', 'amis', 'environnement', 'capacites', 'tracabilite']); // + sessions entre elles (lib/peers.js), salons entre utilisateurs (lib/salons.js)
   // traçabilité de Chantier : lue sur place par le serveur MCP, chemin absolu exigé
   const chantier = fs.mkdtempSync(path.join(os.tmpdir(), 'csm-mcp-trace-')); fs.mkdirSync(path.join(chantier, 'stories'));
   fs.writeFileSync(path.join(chantier, 'brief.md'), '- CR-1 : Le système doit compter.\n- CR-2 : Le système doit trier.\n'); fs.writeFileSync(path.join(chantier, 'stories', 'S-01.md'), "- Couvre : CR-1\n\n## Critères d'acceptation\n1. a\n");
