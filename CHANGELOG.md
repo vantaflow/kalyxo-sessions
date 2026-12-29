@@ -11,6 +11,7 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; ve
 
 ### Corrigé
 - Courrier entre sessions : un message ne se perd plus si Kalyxo ou Claude s'arrête juste après l'avoir tapé. Il reste gardé jusqu'à ce que Claude dise l'avoir reçu ; dans le doute, Kalyxo te demande s'il faut le redonner.
+- Demande d'accord refusée avec « Refuser » : la carte disparaît, et tu peux aussitôt écrire à Claude.
 
 ## [3.155.0] — 2026-12-29
 ### Modifié

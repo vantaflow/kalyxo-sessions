@@ -110,6 +110,14 @@ test('envoi et lecture d’une vraie session ; demande en attente, brouillon et 
   assert.equal((await draft({})).status, 423); assert.equal((await api('GET', `/api/sessions/${id}/chat/image?file=a.png`)).status, 423); assert.equal((await get()).status, 423); assert.equal((await say('x')).status, 423);
 });
 
+// 29/12 : « Refuser » envoie le numéro du choix, pas Échap ; la carte restait affichée et bloquait le message suivant
+test('demande d’accord refusée par son numéro : la session redevient prête et reçoit le message suivant', async () => {
+  const id = (await api('POST', '/api/sessions', { cwd: REPO, name: 'Refus' })).body.id, S = async () => (await api('GET', '/api/sessions')).body.find(s => s.id === id), say = text => api('POST', `/api/sessions/${id}/chat`, { text });
+  await until(async () => (await S()).status === 'idle' && (await S()).claudeSessionId, 'prête'); await say('accord-refus'); await until(async () => (await S()).status === 'attention', 'demande');
+  assert.equal((await say('trop tôt')).status, 409, 'le texte répondrait à la demande'); await key(id, 'x'); await sleep(1000); assert.equal((await S()).status, 'attention', 'autre touche : la demande attend toujours');
+  await key(id, '2'); await until(async () => (await S()).status === 'idle', 'prête après le refus'); assert.equal((await S()).message, 'interrompu');
+  assert.equal((await say('autre chose')).status, 200); await until(async () => (await api('GET', `/api/sessions/${id}/chat`)).body.items.some(x => x.k === 'me' && x.text === 'autre chose'), 'message reçu');
+});
 // 29/12 : un message envoyé à une session en pause ou arrêtée était refusé ; pendant le démarrage, il partait dans un terminal pas encore prêt
 test('message envoyé à une session arrêtée, puis pendant son démarrage : elle repart toute seule et les reçoit, dans l’ordre', async () => {
   const id = (await api('POST', '/api/sessions', { cwd: REPO, name: 'Reprise' })).body.id, S = async () => (await api('GET', '/api/sessions')).body.find(s => s.id === id), say = text => api('POST', `/api/sessions/${id}/chat`, { text });
