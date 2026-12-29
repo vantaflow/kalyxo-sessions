@@ -4,7 +4,7 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; ve
 
 ## [Non publié]
 ### Modifié
-- Mode chat : ton message relance tout seul une session en veille, en pause ou arrêtée. Envoyé pendant qu'elle démarre, il attend qu'elle soit prête.
+- Mode chat : ton message relance tout seul une session en veille, en pause ou arrêtée. Envoyé pendant qu'elle démarre, il attend qu'elle soit prête. Une session ouverte sur un autre de tes ordinateurs n'est jamais relancée en double.
 
 ## [3.154.0] — 2026-12-29
 ### Ajouté
