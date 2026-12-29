@@ -45,12 +45,14 @@ A new installation only shows the settings everyone needs. To see the others, op
 
 ## Read a session like a messaging app
 
-1. Open a session, then click the **Chat** icon, at the top right.
+1. Open a session: it shows as a chat.
 2. Read your messages and Claude's answers. Its actions fit on one line: click it to see the details.
 3. Write at the bottom, then click **Send**. The paper clip, at the top, attaches a file.
-4. Click the icon again to go back to the terminal. It is the same conversation.
+4. To see the Claude Code terminal, click the **Chat** icon, at the top right. It is the same conversation, and Kalyxo remembers your choice for this session.
 
-If Claude asks a question or a permission, its buttons show above your message. While it works, you see the code change in a small terminal. The small cards are the memories kept by AI memory.
+Do you prefer the terminal? Open **Settings**, then **General**. At **A session opens in**, choose **Terminal**.
+
+If Claude asks a question or a permission, its buttons show above your message. While it works, you see the code change in a small terminal. The small cards are the memories kept by AI memory. Some commands, like `/model`, open a menu in the terminal: a button takes you there.
 
 ## See all your sessions on a board
 

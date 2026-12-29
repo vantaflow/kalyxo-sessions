@@ -1494,7 +1494,6 @@ body.compact #frequent { display: none; }
 
 /* mode chat (public/chat.js) : par-dessus le terminal de la session */
 .chatView { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; background: var(--bg); color: var(--fg); }
-#terms:not([data-layout="1"]) .chatView { top: 26px; }
 .cList { flex: 1; min-height: 0; overflow: auto; overflow-anchor: none; padding: 18px; display: flex; flex-direction: column; gap: 12px; outline: none; }
 .cList > * { flex-shrink: 0; }
 .cMsg { max-width: 100%; align-self: flex-start; min-width: 0; } .cMsg.me { align-self: flex-end; max-width: 82%; }
@@ -1509,6 +1508,7 @@ body.compact #frequent { display: none; }
 .mdTable { overflow-x: auto; margin: 8px 0; } .mdTable table { border-collapse: collapse; } .mdTable :is(th, td) { border: 1px solid var(--line); padding: 6px 10px; text-align: left; vertical-align: top; } .mdTable th { background: var(--panel2); }
 .cTools { font-size: 12.5px; color: var(--dim); } .cTools summary { cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .cTool { margin: 4px 0 0 14px; } .cTool pre { max-height: 260px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; background: var(--panel); border-radius: 6px; padding: 8px 10px; margin: 4px 0; }
 .cThink { margin: 0; padding-left: 12px; border-left: 2px solid var(--line); font-style: italic; font-size: 13px; color: var(--dim); white-space: pre-wrap; overflow-wrap: anywhere; } .cThink summary { cursor: pointer; } .cThink[open] summary { opacity: .6; } .cWork { overflow-wrap: anywhere; font-weight: 700; font-style: italic; color: light-dark(#d3261a, #ff5a4d); }
+.cOut { margin: 0; padding: 10px 12px; max-height: 320px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/1.45 var(--mono, ui-monospace, monospace); border: 1px solid var(--line); border-radius: 12px; background: var(--panel2); }
 .cBad { color: var(--warn); } .cNote { align-self: center; margin: 4px 0; font-size: 12px; color: var(--dim); } .cMore { align-self: center; }
 .cState { padding: 6px 18px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; font-size: 13px; color: var(--dim); max-height: 55%; overflow: auto; } .cState[hidden] { display: none; }
 .cDots { display: inline-flex; gap: 5px; padding: 11px 13px; border-radius: 16px 16px 16px 4px; background: var(--panel2); border: 1px solid var(--line); }

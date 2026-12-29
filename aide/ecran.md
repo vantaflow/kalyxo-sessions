@@ -45,12 +45,14 @@ Une nouvelle installation montre seulement les réglages utiles à tous. Pour vo
 
 ## Lire une session comme une messagerie
 
-1. Ouvre une session, puis clique sur l'icône **Chat**, en haut à droite.
+1. Ouvre une session : elle s'affiche en discussion.
 2. Lis tes messages et les réponses de Claude. Ses actions tiennent sur une ligne : clique dessus pour voir le détail.
 3. Écris en bas, puis clique sur **Envoyer**. Le trombone, en haut, joint un fichier.
-4. Clique de nouveau sur l'icône pour revenir au terminal. C'est la même conversation.
+4. Pour voir le terminal de Claude Code, clique sur l'icône **Chat**, en haut à droite. C'est la même conversation, et Kalyxo retient ton choix pour cette session.
 
-Si Claude pose une question ou demande une autorisation, ses boutons s'affichent au-dessus de ton message. Pendant qu'il travaille, tu vois le code changer dans un petit terminal. Les petites cartes sont les souvenirs gardés par la mémoire IA.
+Tu préfères le terminal ? Ouvre **Réglages**, puis **Général**. À **Une session s'ouvre en**, choisis **Terminal**.
+
+Si Claude pose une question ou demande une autorisation, ses boutons s'affichent au-dessus de ton message. Pendant qu'il travaille, tu vois le code changer dans un petit terminal. Les petites cartes sont les souvenirs gardés par la mémoire IA. Certaines commandes, comme `/model`, ouvrent un menu dans le terminal : un bouton t'y emmène.
 
 ## Voir toutes tes sessions en tableau
 

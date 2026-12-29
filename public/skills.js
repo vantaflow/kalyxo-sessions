@@ -23,6 +23,7 @@
     if (cmd.startsWith('@')) cmd = `${t('Utilise l’agent')} ${cmd.slice(1)} ${t('pour :')}`; // agent : demande en clair
     if (!tt) { toast(t('Ouvre ou sélectionne une session pour y lancer un skill'), true); return; }
     if ($('#dlgSkills').open) $('#dlgSkills').close();
+    if (F.chatInsert?.(active, cmd + ' ')) return;
     tt.term.paste(cmd + ' ');
     tt.term.focus();
   }

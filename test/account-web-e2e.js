@@ -33,7 +33,7 @@ const procs = [];
     r.on('error', reject); if (body) r.write(JSON.stringify(body)); r.end();
   });
   await until(() => fs.existsSync(path.join(data, 'token')) && api('GET', '/api/version'), 20000, 'serveur CSM');
-  await api('PUT', '/api/settings', { syncCode: encodeCode(U, key), syncMachine: 'pc-compte', remoteControl: true, onboarded: true, lang: 'fr' });
+  await api('PUT', '/api/settings', { syncCode: encodeCode(U, key), syncMachine: 'pc-compte', remoteControl: true, onboarded: true, lang: 'fr', startView: 'term' });
   await api('PUT', '/api/salons/identity', { name: 'Testeur' });
   await until(async () => (await api('GET', '/api/remote/status')).host.connected, 20000, 'hôte connecté au relais');
   await until(async () => (await api('GET', '/api/sync')).live, 20000, 'synchro en direct');

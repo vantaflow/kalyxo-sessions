@@ -1201,6 +1201,8 @@ function renderBar() {
 
 // keepParty : sélection automatique (connexion, première session, session retirée) — un débat affiché dans la zone
 // principale reste affiché ; une sélection par l'utilisateur ramène le terminal
+// saisie : dans le chat s'il est affiché (public/chat.js), sinon dans le terminal
+function focusOn(id) { if (!window.csmFeatures?.chatFocus?.(id)) terms.get(id)?.term.focus(); }
 function select(id, { keepParty = false } = {}) {
   window.csmFeatures?.boardHide?.(); // ouvrir une session depuis la liste : retour au terminal
   if (!keepParty) { window.csmFeatures.partyHide?.(); window.csmFeatures.chantierHide?.(); window.csmFeatures.hubHide?.(); }
@@ -1217,7 +1219,7 @@ function select(id, { keepParty = false } = {}) {
   renderPanes();
   render();
   // mobile : pas de focus du terminal (le clavier du téléphone couvrirait l'écran ; saisie par public/mobile.js)
-  if (!document.body.classList.contains('mobile')) requestAnimationFrame(() => terms.get(id)?.term.focus());
+  if (!document.body.classList.contains('mobile')) requestAnimationFrame(() => focusOn(id));
   const s = sessions.get(id);
   if (s && !window.csmFeatures.isLockedHere?.(id) && s.status === 'idle' && s.message === 'terminé') api('POST', `/api/sessions/${id}/seen`).catch(() => { });
 }
@@ -1235,7 +1237,7 @@ function askName(title, current, hint, allowSame) {
   return new Promise(resolve => dlg.addEventListener('close', () => {
     const v = input.value.trim();
     resolve(dlg.returnValue === 'ok' && v && (allowSame || v !== current) ? v : null);
-    terms.get(active)?.term.focus();
+    focusOn(active);
   }, { once: true }));
 }
 
@@ -1940,7 +1942,7 @@ $('#histSearch').onkeydown = e => {
   else if (e.key === 'ArrowUp') { histSel = Math.max(0, histSel - 1); renderHistory(); e.preventDefault(); }
   else if (e.key === 'Enter') { const it = renderHistory()[histSel]; if (it) resumeHistory(it).catch(() => { }); }
 };
-$('#dlgHistory').addEventListener('close', () => terms.get(active)?.term.focus());
+$('#dlgHistory').addEventListener('close', () => focusOn(active));
 
 // ------------------------------------------------------------------ sessions ouvertes dans un terminal
 let external = [];
@@ -1994,7 +1996,7 @@ function globalShortcut(e) {
   if (document.querySelector('dialog[open]')) return false; // pas de raccourci pendant une saisie
   // saisie dans un champ (hors terminal) : Ctrl+Alt+lettre peut y produire un caractère (AltGr), pas un raccourci
   const f = e.target instanceof Element ? e.target : document.activeElement;
-  if (f && !f.closest('.xterm') && (f.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(f.tagName))) return false;
+  if (f && !f.closest('.xterm, .cForm') && (f.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(f.tagName))) return false;
   const k = e.key.toLowerCase();
   const list = sorted();
   const idx = list.findIndex(s => s.id === active);

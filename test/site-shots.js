@@ -16,7 +16,7 @@ const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'csm-site-'));
 const HOME = path.join(TMP, 'home'), DATA = path.join(TMP, 'data'), WORK = path.join(HOME, T('projets', 'projects'));
 for (const d of [HOME, DATA, OUT]) fs.mkdirSync(d, { recursive: true });
 for (const p of [API, FRONT, SQL, 'docs']) fs.mkdirSync(path.join(WORK, p), { recursive: true });
-fs.writeFileSync(path.join(DATA, 'settings.json'), JSON.stringify({ onboarded: true, lang: T('fr', 'en'), autoUpdate: false, theme: 'dark', groupList: `${WORKG}\n${HOMEG}`, syncMachine: 'MacBook-Air', memoryAIWelcomed: true }));
+fs.writeFileSync(path.join(DATA, 'settings.json'), JSON.stringify({ onboarded: true, lang: T('fr', 'en'), autoUpdate: false, startView: 'term', theme: 'dark', groupList: `${WORKG}\n${HOMEG}`, syncMachine: 'MacBook-Air', memoryAIWelcomed: true }));
 fs.writeFileSync(path.join(DATA, 'templates.json'), JSON.stringify([
   { id: 'revue', name: 'Revue de PR', cwd: path.join(WORK, 'api-paiements'), model: 'opus', mode: 'plan', prompt: 'Relis la PR en cours.', group: 'Travail' },
   { id: 'feature', name: 'Nouvelle fonction', cwd: path.join(WORK, 'refonte-front'), model: 'opus', worktree: true, prompt: 'Propose un plan avant de coder.', group: 'Travail' },

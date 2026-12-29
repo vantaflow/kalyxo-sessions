@@ -282,6 +282,7 @@
   const LS2 = { get: k => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { } } };
   // session d'un chantier (sans type) : le terminal d'abord, l'avancement en un clic
   const byChantier = s => !!(s && !s.typeInfo && s.chantier && SETTINGS.chantier !== false);
+  F.viewShown = id => { const s = sessions.get(id); return !!(s?.typeInfo || byChantier(s)) && modeOf(id) === 'view'; }; // le mode chat s'ouvre d'office seulement sans lui
   const modeOf = id => LS2.get(`csm.view.${id}`) || (byChantier(sessions.get(id)) ? 'term' : 'view');
   const views = new Map(); // id -> { type, view }
 
@@ -471,17 +472,17 @@
     }
     badge.textContent = ch ? t('Chantier') : ti.badge || ti.name;
     badge.style.setProperty('--tc', ti?.color || 'var(--accent)');
-    const seen = modeOf(s.id) === 'view' && !F.chatOn?.(s.id), name = seen ? t('Revenir au terminal') : t('Affichage');
-    btn.querySelector('.lbl').textContent = seen ? t('Terminal') : t('Affichage'); btn.title = name; btn.setAttribute('aria-label', name); btn.setAttribute('aria-pressed', String(seen));
+    const seen = modeOf(s.id) === 'view' && !F.chatOn?.(s.id), chat = F.chatBehind?.(s.id), back = chat ? t('Revenir au chat') : t('Revenir au terminal'), name = seen ? back : t('Affichage');
+    btn.querySelector('.lbl').textContent = seen ? t(chat ? 'Chat' : 'Terminal') : t('Affichage'); btn.title = name; btn.setAttribute('aria-label', name); btn.setAttribute('aria-pressed', String(seen));
     if (!views.has(s.id)) loadView(s.id).catch(() => { }); else renderView(s.id);
   };
   $('#btnView').onclick = () => {
     if (!active) return;
     const fromChat = F.chatOn?.(active); // du chat à l'affichage, d'un seul clic
     LS2.set(`csm.view.${active}`, modeOf(active) === 'view' && !fromChat ? 'term' : 'view');
-    if (fromChat) F.closeChat(active);
+    if (fromChat) F.closeChat(active); else F.showChat?.(active);
     F.renderTypeBar(sessions.get(active));
-    if (modeOf(active) === 'term') terms.get(active)?.term.focus();
+    if (modeOf(active) === 'term') focusOn(active);
   };
   window.addEventListener('csm:view', e => { const id = e.detail; if (sessions.get(id)?.typeInfo || byChantier(sessions.get(id))) loadView(id).catch(() => { }); });
 })();

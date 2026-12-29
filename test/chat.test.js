@@ -66,6 +66,12 @@ test('images : retrouvée par sa ligne, format dangereux refusé ; fichiers join
   for (const t of [`voir ${path.join(up, 'absent.png')}`, `voir ${path.join(up, '..', 'image.jsonl')}`, 'deux  espaces\n  gardés']) assert.deepEqual(splitFiles(t, up), { text: t, files: [] });
 });
 
+test('réponse d’une commande de Claude Code (/context…) : montrée, sans couleurs du terminal', async () => {
+  const f = path.join(TMP, 'commande.jsonl'), out = '<local-command-stdout>\u001b[1mContexte\u001b[22m 12 %</local-command-stdout>';
+  fs.writeFileSync(f, [user('<command-name>/context</command-name>'), user('<local-command-caveat>caché</local-command-caveat>'), user(out), { type: 'system', subtype: 'local_command', content: out, timestamp: new Date().toISOString() }, user('<local-command-stdout></local-command-stdout>')].map(x => JSON.stringify(x) + '\n').join(''));
+  assert.deepEqual((await read(f)).items.map(x => [x.k, x.text]), [['me', '/context'], ['out', 'Contexte 12 %'], ['out', 'Contexte 12 %']]);
+});
+
 test('longue conversation : lue par la fin, puis en remontant, sans trou ni doublon ; suite et ligne à moitié écrite', async () => {
   const f = path.join(TMP, 'longue.jsonl'), pad = 'é'.repeat(9000), N = 700;
   fs.writeFileSync(f, Array.from({ length: N }, (_, i) => JSON.stringify(user(`message ${i} ${pad}`))).join('\n') + '\n' + JSON.stringify(claude([{ type: 'text', text: 'x'.repeat(2.5e6) }])) + '\n');
@@ -89,6 +95,7 @@ test('envoi et lecture d’une vraie session ; demande en attente, brouillon et 
   // texte commencé : du terminal au chat, et retour ; pendant ce temps, rien ne part collé à lui
   const draft = b => api('POST', `/api/sessions/${id}/chat/draft`, b);
   assert.equal((await draft({ put: 'commencé' })).status, 200); assert.equal((await say('autre')).status, 409);
+  assert.deepEqual((await draft({ auto: true })).body, { text: '', files: [] }, 'chat ouvert d’office : un texte en train d’être tapé reste où il est');
   assert.deepEqual((await draft({})).body, { text: 'commencé', files: [] }); assert.deepEqual((await draft({})).body, { text: '', files: [] }, 'pris une seule fois');
   assert.equal((await api('GET', `/api/sessions/${id}/chat/image?file=..%2F..%2Fetc%2Fpasswd`)).status, 404); assert.equal((await api('GET', `/api/sessions/${id}/chat/image?conv=${now.conv}&line=0&n=0`)).status, 404);
   assert.equal((await say('après')).status, 200); await until(async () => (await get()).body.items.some(x => x.k === 'me' && x.text === 'après'), 'terminal vraiment vidé : le message part seul'); await until(async () => (await S()).status === 'idle', 'tour fini');
@@ -101,6 +108,12 @@ test('envoi et lecture d’une vraie session ; demande en attente, brouillon et 
   assert.equal((await say('1')).status, 409, 'le texte ne répond pas à la place de l’utilisateur');
   assert.equal((await api('POST', `/api/sessions/${id}/lock`, { password: 'correct-horse' })).status, 200);
   assert.equal((await draft({})).status, 423); assert.equal((await api('GET', `/api/sessions/${id}/chat/image?file=a.png`)).status, 423); assert.equal((await get()).status, 423); assert.equal((await say('x')).status, 423);
+});
+
+test('une session s’ouvre en discussion ; réglage pour le terminal, valeurs inconnues refusées', async () => {
+  const get = async () => (await api('GET', '/api/settings')).body.startView, set = v => api('PUT', '/api/settings', { startView: v });
+  assert.equal(await get(), 'chat', 'au départ'); await set('autre'); assert.equal(await get(), 'chat');
+  await set('term'); assert.equal(await get(), 'term'); await set('chat');
 });
 
 test('tableau : borné, un petit texte ne fait pas des millions de cases', () => {
