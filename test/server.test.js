@@ -3253,24 +3253,24 @@ test('synchro : doublons d’un ancien changement de code fusionnés de la même
 
 // 29/12 : « UTV » du Mac absente du PC : fusionnée avec un doublon, supprimé ensuite, et ignorée pour toujours
 test('synchro : doublon abandonné dont l’exemplaire gardé a été supprimé → revient s’il a servi depuis ; plus ancien : reste écarté', { timeout: 90000 }, async () => {
-  const { encodeCode } = require('../lib/sync'), KEY = 'q'.repeat(32), fake = await fakeSyncServer([KEY]), dataB = path.join(TMP, 'data-b'), names = ['sert-encore', 'vieux-doublon', 'gardé-présent'];
+  const { encodeCode } = require('../lib/sync'), KEY = 'q'.repeat(32), fake = await fakeSyncServer([KEY]), dataB = path.join(TMP, 'data-b'), names = ['sert-encore', 'vieux-doublon', 'gardé-présent', 'deux-fusions'];
   const own = l => l.filter(x => names.includes(x.name)).map(x => x.name).sort();
   let B = await secondServer();
   try {
     for (const name of names) await api('POST', '/api/sessions', { cwd: WORK, name });
     await api('PUT', '/api/settings', { syncCode: encodeCode(fake.url, KEY), syncMachine: 'mac-utv' }); await B.call('PUT', '/api/settings', { syncCode: encodeCode(fake.url, KEY), syncMachine: 'pc-utv' });
     const both = async () => { await api('POST', '/api/sync/now'); await B.call('POST', '/api/sync/now'); }, onB = async () => own((await B.call('GET', '/api/sessions')).body);
-    await waitFor(async () => { await both(); return (await onB()).length === 3; }, 30000, 'reçues sur B'); await B.stop();
-    // B : les trois ont été fusionnées avec une autre fiche, supprimée ensuite pour les deux premières
+    await waitFor(async () => { await both(); return (await onB()).length === 4; }, 30000, 'reçues sur B'); await B.stop();
+    // B : toutes ont été fusionnées avec une autre fiche, supprimée ensuite sauf la troisième ; la dernière en deux fois, sans trace de l'étape du milieu
     const fs1 = path.join(dataB, 'sessions.json'), fs2 = path.join(dataB, 'sync-state.json'), list = JSON.parse(fs.readFileSync(fs1, 'utf8')), st = JSON.parse(fs.readFileSync(fs2, 'utf8'));
     st.alias = {}; delete st.aliasRecheck;
     names.forEach((n, i) => {
-      const { syncId } = list.find(x => x.name === n), seen = st.known[syncId].updatedAt, keep = 'garde' + i; st.alias[syncId] = keep; delete st.known[syncId]; delete st.outbox[syncId];
-      st.known[keep] = i === 2 ? { fp: '', updatedAt: seen - 1000 } : { deleted: true, updatedAt: seen + (i ? 1000 : -1000) };
+      const { syncId } = list.find(x => x.name === n), seen = st.known[syncId].updatedAt, keep = 'garde' + i; if (i === 3) { st.alias[syncId] = 'milieu'; st.alias.milieu = keep; } else st.alias[syncId] = keep; delete st.known[syncId]; delete st.outbox[syncId];
+      st.known[keep] = i === 2 ? { fp: '', updatedAt: seen - 1000 } : { deleted: true, updatedAt: seen + (i === 1 ? 1000 : -1000) };
     });
     fs.writeFileSync(fs1, JSON.stringify(list.filter(x => !names.includes(x.name)))); fs.writeFileSync(fs2, JSON.stringify(st));
-    B = await secondServer(); await waitFor(async () => { await B.call('POST', '/api/sync/now'); return (await onB()).length; }, 30000, 'revenue sur B');
-    await B.call('POST', '/api/sync/now'); assert.deepEqual(await onB(), ['sert-encore']); assert.equal(own(await api('GET', '/api/sessions')).length, 3, 'rien ne change sur l’autre machine');
+    B = await secondServer(); await waitFor(async () => { await B.call('POST', '/api/sync/now'); return (await onB()).length >= 2; }, 30000, 'revenues sur B');
+    await B.call('POST', '/api/sync/now'); assert.deepEqual(await onB(), ['deux-fusions', 'sert-encore']); assert.equal(own(await api('GET', '/api/sessions')).length, 4, 'rien ne change sur l’autre machine');
   } finally {
     await api('PUT', '/api/settings', { syncCode: '' }); for (const x of (await api('GET', '/api/sessions')).filter(s => names.includes(s.name))) await api('DELETE', `/api/sessions/${x.id}`); await B.stop(); fake.srv.close();
   }
