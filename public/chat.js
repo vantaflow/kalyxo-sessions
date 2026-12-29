@@ -458,10 +458,44 @@
     if (/^no\b/i.test(v)) return t('Refuser');
     return /^yes\b/i.test(v) ? t('Autoriser et ne plus demander') : v;
   }
+  // ce que Claude Code écrit juste au-dessus de sa question : l'outil, la commande, l'adresse… (jusqu'au trait ou à l'action d'avant)
+  function shownAbove(id) {
+    const L = screenLines(id, 40), q = L.findLastIndex(l => /Do you want|Would you like/i.test(l)), out = [];
+    for (let i = q - 1; i >= 0 && out.length < 14; i--) {
+      const l = L[i].trim();
+      if (/^[─━═╌╭●⏺❯>]/.test(l)) break;
+      if (l) out.unshift(l);
+    }
+    return out.join('\n');
+  }
+  // action demandée : la seule sans résultat, ou la seule que l'écran nomme ; dans le doute, aucune (jamais une phrase fausse)
+  const flat = v => v.toLowerCase().replaceAll(/[^a-z0-9]/g, '');
+  function askedTool(c, above) {
+    const done = new Set(c.items.filter(x => x.k === 'result').map(x => x.id)), last = c.items.findLastIndex(x => x.k === 'me'), wait = c.items.slice(last + 1).filter(x => x.k === 'tool' && !done.has(x.id));
+    if (wait.length < 2) return wait[0];
+    const named = wait.filter(x => flat(above).includes(flat(short(x.name))));
+    return named.length === 1 ? named[0] : undefined;
+  }
+  const WANTS = { Bash: 'Claude veut lancer une commande', PowerShell: 'Claude veut lancer une commande', Read: 'Claude veut lire un fichier', Edit: 'Claude veut modifier un fichier', MultiEdit: 'Claude veut modifier un fichier', NotebookEdit: 'Claude veut modifier un fichier',
+    Write: 'Claude veut écrire un fichier', WebFetch: 'Claude veut ouvrir une page web', WebSearch: 'Claude veut chercher sur le web', Agent: 'Claude veut lancer un assistant', Task: 'Claude veut lancer un assistant' };
+  const VERBS = [[/^(?:read|get|list|search|find|query|fetch|view|download)$/, 'lire'], [/^(?:send|reply|forward|post|publish|share)$/, 'envoyer ou publier'], [/^(?:create|add|insert|upload|write|copy)$/, 'créer'],
+    [/^(?:update|edit|patch|modify|set|move|rename|label)$/, 'modifier'], [/^(?:delete|remove|trash|purge|drop|revoke)$/, 'supprimer']];
+  function wantOf(x) {
+    if (WANTS[x.name]) return t(WANTS[x.name]);
+    const m = /^mcp__(.+?)__(.+)$/.exec(x.name); if (!m) return `${t('Claude veut utiliser')} ${x.name}`;
+    // le verbe le plus fort l'emporte : « get_and_delete » se lit « supprimer »
+    const words = m[2].toLowerCase().split(/[^a-z]+/), verb = VERBS.findLast(([re]) => words.some(w => re.test(w)))?.[1], where = m[1].replace(/^(?:claude_ai|plugin)_/, '').replaceAll('_', ' ').trim();
+    return verb ? `${t('Claude veut')} ${t(verb)} ${t('dans')} ${where}` : `${t('Claude veut utiliser')} ${where}`;
+  }
+  // de quoi il s'agit : une phrase, le nom exact de l'action, puis le détail
+  function about(c, q) {
+    const above = shownAbove(c.id), x = q.kind === 'perm' ? askedTool(c, above) : undefined, detail = q.cmd || above || x?.arg || '';
+    return [x ? el('p', 'cWant', wantOf(x)) : null, x || q.tool ? el('small', '', x ? short(x.name) : q.tool) : null, detail ? el('pre', q.risk ? 'cBad' : '', detail) : null, detail || x || !(q.ask || q.message) ? null : el('p', '', q.ask || t(q.message))].filter(Boolean);
+  }
   function wantsYou(c) {
     const q = F.askOf?.(c.id) || { kind: 'question', message: '', ask: '', tool: '', cmd: '' }, menu = menuOf(c.id), box = el('section', 'cAsk'), row = el('div', 'cRow');
     box.append(el('b', '', q.kind === 'perm' ? t('Claude demande ton accord') : t('Claude attend ta réponse')));
-    if (q.cmd) { box.append(el('small', '', q.tool), el('pre', q.risk ? 'cBad' : '', q.cmd)); } else if (q.ask || q.message) box.append(el('p', '', q.ask || t(q.message)));
+    box.append(...about(c, q));
     const say = d => { box.classList.add('done'); row.querySelectorAll('button').forEach(b => { b.disabled = true; }); send({ t: 'input', id: c.id, d }); };
     let list = q.kind === 'perm' ? [[t('Autoriser'), '1', ''], [t('Refuser'), '\x1b', '']] : [];
     if (menu.length > 1) list = menu.map((v, n) => [sayChoice(v), String(n + 1), v]);
@@ -492,7 +526,8 @@
   // ---------------------------------------------------------------- état : travaille, attend une réponse, en veille
   function state(c, s) {
     const menu = !!s.alive && s.status === 'idle' && menuUp(c.id), slow = s.status === 'starting' && Date.now() - (s.statusSince || 0) > 12e3; // connexion à Claude demandée dans le terminal…
-    const key = `${menu} ${slow} ${c.ask?.at || ''} ${s.status} ${s.statusSince} ${s.message} ${!!s.alive} ${!!s.sleeping}`;
+    const what = s.status === 'attention' ? askedTool(c, shownAbove(c.id))?.id || '' : ''; // l'action demandée arrive parfois après la question
+    const key = `${what} ${menu} ${slow} ${c.ask?.at || ''} ${s.status} ${s.statusSince} ${s.message} ${!!s.alive} ${!!s.sleeping}`;
     if (c.state === key) return;
     c.state = key;
     const end = atEnd(c), kids = [];

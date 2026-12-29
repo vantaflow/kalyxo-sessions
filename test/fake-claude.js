@@ -193,6 +193,12 @@ async function prompt(text) {
     await hook('PreToolUse', { tool_name: 'AskUserQuestion', tool_input: { questions: [{ question: 'Quelle couleur ?', header: 'Couleur', multiSelect: false, options: [{ label: 'Rouge', description: 'Chaud' }, { label: 'Bleu', description: 'Froid' }] }, { question: 'Quels fruits ?', header: 'Fruits', multiSelect: true, options: [{ label: 'Pomme', description: '' }, { label: 'Kiwi', description: '' }] }] } });
     pending = 'ask'; await hook('Notification', { message: 'Claude needs your input' }); out('\r\nQuelle couleur ?\r\n❯ 1. Rouge\r\n  2. Bleu\r\n  esc to cancel'); return;
   }
+  // autorisation d'un outil de connecteur, comme Claude Code : l'action est déjà dans la conversation, l'écran la nomme au-dessus de la question
+  if (/accord-mail/.test(k)) {
+    pending = 'ask'; log({ type: 'assistant', uuid: crypto.randomUUID(), message: { role: 'assistant', content: [{ type: 'tool_use', id: 'toolu_mail', name: 'mcp__claude_ai_Microsoft_365__read_resource', input: { uri: 'mail:///messages/transfert' } }] } });
+    out('\r\n● Je lis ce transfert.\r\n\r\n─────────────────────────\r\n Tool use\r\n\r\n   Microsoft 365 - read_resource(uri: "mail:///messages/transfert") (MCP)\r\n   Read a mail message\r\n\r\n Do you want to proceed?\r\n ❯ 1. Yes\r\n   2. No, and tell Claude what to do differently (esc)\r\n');
+    await hook('Notification', { message: 'Claude needs your permission' }); return;
+  }
   if (/demande/.test(k)) { pending = 'ask'; await hook('Notification', { message: 'Claude needs your permission' }); out('\r\nDo you want to proceed? ❯ 1. Yes'); return; }
   // commande laissée en arrière-plan (outil Bash) : la session ne doit pas être mise en veille tant qu'elle tourne
   if (/arriere-plan/.test(k)) require('node:child_process').spawn(process.execPath, ['-e', `setTimeout(() => {}, ${process.platform === 'win32' ? 30000 : 9000})`, 'CSM_FAKE_BG'], { stdio: 'ignore' });

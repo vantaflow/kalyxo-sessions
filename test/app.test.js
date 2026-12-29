@@ -1691,6 +1691,25 @@ test('réglages : mémoire page par page ; contact désactivé ou supprimé depu
   }
 });
 
+// 29/12 : la carte disait seulement « Do you want to proceed? » ; l'aperçu d'une capture large était coupé des deux côtés
+test('mode chat : la demande d’accord dit quoi, avec l’action et son détail ; aperçu d’image entier', async () => {
+  const id = await win.evaluate(async w => { const s = await api('POST', '/api/sessions', { cwd: w, name: 'accord-clair' }); sessions.set(s.id, s); ensureTerm(s.id); select(s.id); return s.id; }, WORK), card = '.cState .cAsk';
+  try {
+    await win.waitForFunction(i => sessions.get(i)?.status === 'idle', id, { timeout: 60000 });
+    await win.evaluate(i => { if (!terms.get(i).el.querySelector('.cState')) window.csmFeatures.toggleChat?.(i, true); }, id);
+    await win.evaluate(i => api('POST', `/api/sessions/${i}/prompt`, { text: 'accord-mail' }), id);
+    await win.waitForFunction(() => [...document.querySelectorAll('.cState .cAsk .cWant')].some(x => x.offsetParent), null, { timeout: 30000 });
+    const said = await win.evaluate(q => { const c = [...document.querySelectorAll(q)].find(x => x.offsetParent); return [c.querySelector('.cWant').textContent, c.querySelector('small').textContent, c.querySelector('pre').textContent]; }, card);
+    assert.deepEqual(said.slice(0, 2), ['Claude veut lire dans Microsoft 365', 'read_resource']); assert.match(said[2], /mail:\/\/\/messages\/transfert/); assert.doesNotMatch(said[2], /Je lis ce transfert/, 'rien d’avant la demande');
+    if (process.env.CSM_SHOT) await win.screenshot({ path: process.env.CSM_SHOT + '-accord.png' });
+    const fits = await win.evaluate(async () => {
+      const c = document.createElement('canvas'); c.width = 3000; c.height = 900; const url = c.toDataURL(); viewAttachment({ url, name: 'large.png' }); const d = document.querySelector('#dlgImage'), i = d.querySelector('img'); await i.decode();
+      const a = d.getBoundingClientRect(), b = i.getBoundingClientRect(); d.close(); return [b.left >= a.left, b.right <= a.right + 1, b.width > a.width * 0.9, d.scrollWidth <= d.clientWidth + 1, a.right <= innerWidth];
+    });
+    assert.deepEqual(fits, [true, true, true, true, true]);
+  } finally { await win.evaluate(async i => { await api('DELETE', `/api/sessions/${i}`); const e = [...sessions.values()].find(s => s.name === 'e2e'); if (e) select(e.id); }, id); }
+});
+
 // 28/12 : session déverrouillée, puis connexion coupée (veille, mise à jour) : page vide, sans demander le mot de passe
 test('session verrouillée : mot de passe redemandé après une coupure de la connexion, jamais une page vide', async () => {
   const id = await win.evaluate(async w => { const s = await api('POST', '/api/sessions', { cwd: w, name: 'verrou-coupure' }); sessions.set(s.id, s); ensureTerm(s.id); select(s.id); return s.id; }, WORK);
