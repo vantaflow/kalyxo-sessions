@@ -3,6 +3,8 @@
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; versions [SemVer](https://semver.org/lang/fr/).
 
 ## [Non publié]
+### Ajouté
+- Depuis ton Kalyxo en ligne, demande à une session « ramène UTV ici » : ton ordinateur te montre une fenêtre pour l'envoyer, ou l'envoie seul si tu donnes le code de l'application de ton téléphone. Un dépôt d'entreprise, un mot interdit ou un fichier secret demande toujours ton accord sur l'ordinateur.
 
 ## [3.156.0] — 2026-12-29
 ### Ajouté

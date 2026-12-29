@@ -28,6 +28,7 @@
     if (!r.ok) throw Object.assign(new Error(j.error || r.statusText), j);
     return j;
   }
+  window.csmFeatures.sendToServer = id => open(id); // demande venue du Kalyxo en ligne (public/courrier.js)
   async function open(id) {
     let plan; try { plan = await api('GET', `/api/serverlink/${id}/plan`); } catch (e) { fail(e); return; }
     const boxes = [], rows = el('div', { className: 'slRepos' });
