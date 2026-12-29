@@ -2,25 +2,39 @@
 // Message laissé par une session du Kalyxo en ligne pour une session d'ici qui peut agir sans demander d'autorisation (lib/courrier.js) :
 // l'utilisateur le lit en entier, puis le donne ou le jette. Fermer la fenêtre ne répond pas : la question revient plus tard.
 (() => {
-  let dlg = null, shownId = '';
+  let dlg = null, shownIds = [];
+  const answering = new Set();
   const el = (tag, text = '', cls = '') => Object.assign(document.createElement(tag), { textContent: text, className: cls });
-  async function answer({ id, session }, ok) {
-    try { await api('POST', '/api/courrier/answer', { id, session, ok }); if (ok) toast(t('Message donné à la session')); } catch (e) { toast(t(e.message), true); }
+  // l'un après l'autre, dans l'ordre où ils ont été écrits ; l'un d'eux déjà traité ailleurs n'empêche pas les suivants
+  async function answer(list, ok) {
+    let done = 0, wrong = '';
+    for (const l of list) answering.add(l.id);
+    for (const { id, session } of list) await api('POST', '/api/courrier/answer', { id, session, ok }).then(() => { done++; }, e => { wrong = e.message; });
+    for (const l of list) answering.delete(l.id);
+    if (wrong) { toast(t(wrong), true); look(); }
+    else if (ok) toast(done > 1 ? `${done} ${t('messages donnés à la session')}` : t('Message donné à la session'));
   }
-  function ask(l) {
-    dlg?.remove(); shownId = l.id;
+  // tous ceux qui attendent pour la même session, dans une seule fenêtre : un par un, ils semblaient revenir sans fin
+  function ask(list) {
+    const first = list[0], many = list.length > 1;
+    dlg?.remove(); shownIds = list.map(l => l.id);
     dlg = el('dialog', '', 'openAsk');
-    const no = el('button', t('Jeter')), yes = el('button', t('Donner à la session'), 'primary'), row = el('div', '', 'row');
-    const title = el('h3', t('Message de ton Kalyxo en ligne')); title.tabIndex = -1;
+    const no = el('button', t(many ? 'Tout jeter' : 'Jeter')), yes = el('button', many ? `${t('Donner à la session')} (${list.length})` : t('Donner à la session'), 'primary'), row = el('div', '', 'row');
+    const title = el('h3', many ? `${list.length} ${t('messages de ton Kalyxo en ligne')}` : t('Message de ton Kalyxo en ligne')); title.tabIndex = -1;
     // elle peut s'ouvrir pendant une frappe, ou à la place de la précédente : ni Entrée ni double-clic ne répond à un message pas encore lu
     no.disabled = yes.disabled = true; setTimeout(() => { no.disabled = yes.disabled = false; }, 1200);
-    no.onclick = () => { dlg.close(); answer(l, false).catch(() => { }); };
-    yes.onclick = () => { dlg.close(); answer(l, true).catch(() => { }); };
+    no.onclick = () => { dlg.close(); void answer(list, false); };
+    yes.onclick = () => { dlg.close(); void answer(list, true); };
     row.append(no, yes);
     dlg.addEventListener('cancel', () => { setTimeout(look, 10 * 60e3); }); // fermée avec Échap : elle revient dans dix minutes
-    dlg.append(title, el('p', `« ${l.from} » ${t('écrit à la session')} « ${l.name} » · ${new Date(l.at).toLocaleString()}`),
-      el('p', '⚠ ' + t(l.doubt ? 'Elle l’a peut-être déjà reçu : Kalyxo ou Claude s’est arrêté juste après. Regarde sa conversation avant de le redonner.' : 'Cette session peut agir sans te demander d’autorisation : lis le message avant de le lui donner.'), 'err'), el('blockquote', l.text), row);
-    document.body.append(dlg); dlg.showModal(); title.focus();
+    const letters = el('div', '', many ? 'mailMany' : '');
+    for (const l of list) {
+      letters.append(el('p', `« ${l.from} » ${t('écrit à la session')} « ${l.name} » · ${new Date(l.at).toLocaleString()}`));
+      if (l.doubt) letters.append(el('p', '⚠ ' + t('Elle l’a peut-être déjà reçu : Kalyxo ou Claude s’est arrêté juste après. Regarde sa conversation avant de le redonner.'), 'err'));
+      letters.append(el('blockquote', l.text));
+    }
+    dlg.append(title); if (!first.doubt || many) dlg.append(el('p', '⚠ ' + t(many ? 'Cette session peut agir sans te demander d’autorisation : lis les messages avant de les lui donner.' : 'Cette session peut agir sans te demander d’autorisation : lis le message avant de le lui donner.'), 'err'));
+    dlg.append(letters, row); document.body.append(dlg); dlg.showModal(); title.focus();
   }
   // l'utilisateur a demandé cette session à son Kalyxo en ligne (lib/courrier.js) : il choisit ici ce qui part, dans la fenêtre d'envoi habituelle
   let bringDlg = null, bringId = '';
@@ -49,8 +63,9 @@
     if (list[0] && list[0].id !== bringId && !bringDlg?.open) askBring(list[0]);
   }
   function show(list) {
-    if (shownId && !list.some(l => l.id === shownId)) { dlg?.close(); shownId = ''; } // répondu dans une autre fenêtre, ou session fermée
-    if (list[0] && !dlg?.open) ask(list[0]);
+    if (shownIds.length && !list.some(l => shownIds.includes(l.id))) { dlg?.close(); shownIds = []; } // répondu dans une autre fenêtre, ou session fermée
+    const left = list.filter(l => !answering.has(l.id)); // réponse en route : pas remontré entre deux
+    if (left[0] && !dlg?.open) ask(left.filter(l => l.session === left[0].session));
   }
   function look() {
     api('GET', '/api/courrier').then(show).catch(() => { });
