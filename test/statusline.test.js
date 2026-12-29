@@ -1,7 +1,7 @@
 'use strict';
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { render, fmtReset } = require('../statusline');
+const { render, fmtReset, liveOf } = require('../statusline');
 const plain = s => s.replace(/\x1b\[[0-9;]*m/g, '');
 
 test('barre d’état : quotas avec heure du reset, contexte, modèle', () => {
@@ -15,6 +15,11 @@ test('barre d’état : quotas avec heure du reset, contexte, modèle', () => {
     },
   };
   assert.equal(plain(render(p, now)), '5h 20% ↻ 13:21 (2h09) · 7j 90% ↻ jeu 18:44 (2j7h) · ctx 42% · Opus 5.5');
+});
+
+test('modèle et contexte donnés au chat ; rien d’inventé quand Claude Code ne les dit pas', () => {
+  assert.deepEqual(liveOf({ model: { id: 'claude-opus-5-6', display_name: 'Opus 5.6' }, context_window: { used_percentage: 42.4 } }), { model: 'Opus 5.6', ctx: 42 });
+  assert.deepEqual(liveOf({ model: { id: 'claude-x' } }), { model: 'claude-x' }); assert.deepEqual(liveOf({}), {}); assert.equal(liveOf({ model: { id: 'x'.repeat(200) } }).model.length, 60);
 });
 
 test('barre d’état : reset en ISO ou millisecondes, payload vide', () => {

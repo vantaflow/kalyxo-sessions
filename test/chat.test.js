@@ -141,6 +141,23 @@ test('message à une session arrêtée ici mais ouverte sur un autre ordinateur,
   assert.equal((await say()).code, 200); s.sleeping = false; assert.equal((await say()).code, 200); assert.deepEqual([done, s.queue.length], [['relance', 'relance'], 2]);
 });
 
+test('barre du chat : modèle, contexte et mode dits par Claude Code ; modèle changé au repos et en plein travail ; rien de plus pour une session verrouillée', async () => {
+  const id = (await api('POST', '/api/sessions', { cwd: REPO, name: 'Modele', args: '--model opus' })).body.id, S = async () => (await api('GET', '/api/sessions')).body.find(s => s.id === id), set = model => api('POST', `/api/sessions/${id}/model`, { model });
+  const told = data => api('POST', '/api/hook', { csm: id, event: 'quota', data }), launched = async () => { const c = (await S()).claudeSessionId, dir = path.join(HOME, '.claude', 'projects', REPO.replace(/[^a-zA-Z0-9]/g, '-')); return JSON.parse(fs.readFileSync(path.join(dir, `${c}.args.json`), 'utf8')).join(' '); };
+  const ready = what => until(async () => (await S()).status === 'idle' && (await S()).claudeSessionId, what);
+  await ready('prête'); await told({ model: 'Opus 5.6', ctx: 41.6 }); assert.deepEqual((await S()).live, { model: 'Opus 5.6', ctx: 42 });
+  await told({ ctx: 'x', model: 'Opus\n5.6' }); await told({ ctx: 900 }); assert.deepEqual((await S()).live, { model: 'Opus 5.6', ctx: 42 }, 'valeurs folles écartées');
+  await api('POST', `/api/sessions/${id}/chat`, { text: 'bonjour' }); await until(async () => (await S()).live?.mode === 'default' && (await S()).status === 'idle', 'mode dit au message'); await until(async () => /haiku/.test((await S()).args), 'modèle de la conversation suivi');
+  // au repos : relancée tout de suite, dans la même conversation
+  const conv = (await S()).claudeSessionId; assert.deepEqual((await set('sonnet')).body, { model: 'sonnet', later: false });
+  await until(async () => (await S()).status === 'idle' && /--model sonnet/.test(await launched()), 'relancée avec sonnet'); assert.equal((await S()).claudeSessionId, conv); assert.match(await launched(), new RegExp(`--resume ${conv}`));
+  // en plein travail : à la fin du tour, sans être remis au modèle de ce tour
+  await api('POST', `/api/sessions/${id}/chat`, { text: 'travail-long' }); await until(async () => (await S()).status === 'working', 'au travail'); assert.equal((await set('opus')).body.later, true);
+  await until(async () => (await S()).status === 'idle' && /--model opus/.test(await launched()), 'relancée avec opus à la fin'); assert.match((await S()).args, /--model opus/);
+  for (const bad of ['a b', '--resume', 'x"; rm', 'x'.repeat(99)]) assert.equal((await set(bad)).status, 400, bad);
+  await told({ model: 'Opus 5.6', ctx: 5 }); await api('POST', `/api/sessions/${id}/lock`, { password: 'correct-horse' }); assert.equal((await S()).live, undefined, 'verrouillée'); assert.equal((await set('haiku')).status, 423);
+});
+
 test('une session s’ouvre en discussion ; réglage pour le terminal, valeurs inconnues refusées', async () => {
   const get = async () => (await api('GET', '/api/settings')).body.startView, set = v => api('PUT', '/api/settings', { startView: v });
   assert.equal(await get(), 'chat', 'au départ'); await set('autre'); assert.equal(await get(), 'chat');

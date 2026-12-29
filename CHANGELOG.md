@@ -6,6 +6,10 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; ve
 ### Sécurité
 - Message d'un contact : de nouveau reconnu, avec toutes ses demandes d'autorisation. Une version récente de Claude Code entoure ces messages d'une balise, et Kalyxo ne les reconnaissait plus.
 
+### Ajouté
+- Mode chat : sous ton message, le modèle, ce que Claude peut faire sans demander, ses commandes en fond, le contexte utilisé et le temps avant le retour de tes limites, comme dans le terminal.
+- Mode chat : change de modèle ou d'autorisation d'un clic, sans quitter la conversation. Aussi dans le menu de la session (« Modèle… »).
+
 ### Modifié
 - Courrier entre sessions : plus de limite de 14 jours, un message reste gardé jusqu'à ce que la session le reçoive. Ctrl+K, puis « Messages entre sessions en attente » : tu vois ceux qui attendent, et tu peux les retirer.
 

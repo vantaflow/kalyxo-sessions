@@ -123,4 +123,4 @@ if (require.main === module) {
   setTimeout(done, 3000);
 }
 
-module.exports = { render, fmtReset, resetAt, quotaOf };
+module.exports = { render, fmtReset, resetAt, quotaOf, liveOf };

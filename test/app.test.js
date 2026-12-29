@@ -2735,6 +2735,20 @@ test('une session s’ouvre en discussion : saisie, raccourci, skill, menu du te
   }
 });
 
+test('barre du chat : modèle, mode, commandes en fond, contexte et limites ; menu du modèle au-dessus de son bouton', async () => {
+  const was = await win.evaluate(() => active), id = await win.evaluate(async w => { const s = await api('POST', '/api/sessions', { cwd: w, name: 'barre-chat', args: '--model opus' }); sessions.set(s.id, s); ensureTerm(s.id); select(s.id); return s.id; }, WORK);
+  const bar = re => win.waitForFunction(([i, r]) => new RegExp(r).test(terms.get(i)?.el.querySelector('.cQuota')?.innerText.replace(/\s+/g, ' ') || ''), [id, re], { timeout: 20000 });
+  try {
+    await win.waitForFunction(i => sessions.get(i)?.status === 'idle', id, { timeout: 60000 }); await win.evaluate(i => { if (!window.csmFeatures.chatOn(i)) window.csmFeatures.toggleChat(); }, id);
+    await bar('Opus ▾.*Demande avant d’agir ▾'); await win.evaluate(i => api('POST', '/api/hook', { csm: i, event: 'quota', data: { pct: 37, resetAt: Date.now() + 17 * 60e3, model: 'Opus 5.6', ctx: 42 } }), id); await bar('Opus 5.6 ▾.*contexte 42 %');
+    await win.evaluate(i => terms.get(i).term.write('\r\n  auto mode on\r\n'), id); await bar('Automatique ▾');
+    await win.evaluate(i => terms.get(i).el.querySelector('.cChip').click(), id); await win.waitForSelector('#ctx:popover-open');
+    assert.ok(await win.evaluate(i => document.querySelector('#ctx').getBoundingClientRect().bottom <= terms.get(i).el.querySelector('.cChip').getBoundingClientRect().top, id), 'au-dessus du bouton');
+    assert.deepEqual(await win.evaluate(() => [...document.querySelectorAll('#ctx button span')].map(x => x.textContent)), ['✓ Opus', 'Sonnet', 'Haiku', 'Par défaut de Claude Code']);
+    await win.evaluate(() => { [...document.querySelectorAll('#ctx button')].find(b => b.textContent === 'Sonnet').click(); }); await win.waitForFunction(i => /--model sonnet/.test(sessions.get(i).args) && sessions.get(i).status === 'idle', id, { timeout: 60000 }); await bar('Sonnet ▾');
+  } finally { await win.evaluate(async ([i, back]) => { localStorage.removeItem('csm.chat.' + i); await api('DELETE', `/api/sessions/${i}`); if (back && sessions.has(back)) select(back); }, [id, was]); }
+});
+
 // presque en dernier : force l'affichage des parties cachées
 test('Réglages : rien de collé au bord d’un cadre, parties cachées comprises', async () => {
   const bad = await win.evaluate(() => {
