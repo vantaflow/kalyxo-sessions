@@ -110,6 +110,29 @@ test('envoi et lecture d’une vraie session ; demande en attente, brouillon et 
   assert.equal((await draft({})).status, 423); assert.equal((await api('GET', `/api/sessions/${id}/chat/image?file=a.png`)).status, 423); assert.equal((await get()).status, 423); assert.equal((await say('x')).status, 423);
 });
 
+// 29/12 : un message envoyé à une session en pause ou arrêtée était refusé ; pendant le démarrage, il partait dans un terminal pas encore prêt
+test('message envoyé à une session arrêtée, puis pendant son démarrage : elle repart toute seule et les reçoit, dans l’ordre', async () => {
+  const id = (await api('POST', '/api/sessions', { cwd: REPO, name: 'Reprise' })).body.id, S = async () => (await api('GET', '/api/sessions')).body.find(s => s.id === id), say = text => api('POST', `/api/sessions/${id}/chat`, { text });
+  const mine = async () => (await api('GET', `/api/sessions/${id}/chat`)).body.items.filter(x => x.k === 'me').map(x => x.text);
+  await until(async () => (await S()).status === 'idle' && (await S()).claudeSessionId, 'prête'); await say('avant'); await until(async () => (await mine()).length === 1 && (await S()).status === 'idle', 'premier message');
+  assert.equal((await api('POST', `/api/sessions/${id}/kill`)).status, 200); await until(async () => !(await S()).alive, 'arrêtée');
+  const r = await say('reprends ici'); assert.deepEqual([r.status, r.body.queued], [200, true]);
+  assert.equal((await say('et ensuite')).status, 200, 'pendant le démarrage');
+  await until(async () => (await mine()).length === 3 && (await S()).status === 'idle', 'messages reçus'); assert.deepEqual(await mine(), ['avant', 'reprends ici', 'et ensuite']); assert.equal((await S()).queue?.length || 0, 0);
+});
+
+test('message à une session arrêtée ici mais ouverte sur un autre ordinateur, ou sur le serveur : refusé, jamais relancée en double', async () => {
+  let post, there = 'pc-bureau'; const done = [], s = { id: 'a1', name: 'X', pty: null, status: 'exited' };
+  const ctx = { sessions: new Map([['a1', s]]), route: (m, re, h) => { if (m === 'POST' && re.test('/api/sessions/a1/chat')) post = h; }, json: (res, code, body) => { res.code = code; res.body = body; }, readBody: async () => ({ text: 'bonjour' }), asking: () => false,
+    persist: () => { }, broadcast: () => { }, publicView: x => x, wakeSession: x => { if (x.sleeping) done.push('réveil'); return !!x.sleeping; }, restartSession: async () => { done.push('relance'); }, openElsewhereNow: async () => there };
+  require('../lib/chat')(ctx); const say = async () => { const res = {}; await post({ req: {}, res, m: ['', 'a1'] }); return res; };
+  let r = await say(); assert.equal(r.code, 409); assert.match(r.body.error, /pc-bureau/);
+  s.sleeping = true; assert.equal((await say()).code, 409, 'en veille aussi'); there = '';
+  s.awayOn = 'mac'; assert.equal((await say()).code, 409); delete s.awayOn; s.onServer = {}; assert.equal((await say()).code, 409); delete s.onServer;
+  assert.deepEqual([done, s.queue], [[], undefined], 'rien relancé, rien gardé');
+  assert.equal((await say()).code, 200); s.sleeping = false; assert.equal((await say()).code, 200); assert.deepEqual([done, s.queue.length], [['réveil', 'relance'], 2]);
+});
+
 test('une session s’ouvre en discussion ; réglage pour le terminal, valeurs inconnues refusées', async () => {
   const get = async () => (await api('GET', '/api/settings')).body.startView, set = v => api('PUT', '/api/settings', { startView: v });
   assert.equal(await get(), 'chat', 'au départ'); await set('autre'); assert.equal(await get(), 'chat');

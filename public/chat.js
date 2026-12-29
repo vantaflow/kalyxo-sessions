@@ -553,7 +553,8 @@
   function stopped(c, s) {
     const box = el('section', 'cAsk'), row = el('div', 'cRow'), why = s.message && !/^code 0$/.test(s.message) ? ` (${t(s.message)})` : '';
     row.append(button(t(s.claudeSessionId ? 'Reprendre' : 'Relancer'), 'primary', () => { api('POST', `/api/sessions/${c.id}/restart`).catch(e => toast(t(e.message), true)); }), seeTerminal(c));
-    box.append(el('b', '', t('Session arrêtée.') + why), row);
+    if (s.liveOn) box.append(el('b', '', `${t('Session ouverte sur')} « ${s.liveOn} »`), el('p', '', t('S’il est éteint, ton message la relance ici.')), row);
+    else box.append(el('b', '', t('Session arrêtée.') + why), el('p', '', t('Ton message la relance tout seul.')), row);
     return box;
   }
 
@@ -561,7 +562,7 @@
   function state(c, s) {
     const menu = !!s.alive && s.status === 'idle' && menuUp(c.id), slow = s.status === 'starting' && Date.now() - (s.statusSince || 0) > 12e3; // connexion à Claude demandée dans le terminal…
     const what = s.status === 'attention' ? askedTool(c, shownAbove(c.id))?.id || '' : ''; // l'action demandée arrive parfois après la question
-    const key = `${what} ${menu} ${slow} ${c.ask?.at || ''} ${s.status} ${s.statusSince} ${s.message} ${!!s.alive} ${!!s.sleeping}`;
+    const key = `${what} ${menu} ${slow} ${c.ask?.at || ''} ${s.status} ${s.statusSince} ${s.message} ${!!s.alive} ${!!s.sleeping} ${s.liveOn || ''}`;
     if (c.state === key) return;
     c.state = key;
     const end = atEnd(c), kids = [];
@@ -570,7 +571,7 @@
     else if (info) kids.push(el('span', 'cInfo', 'ℹ ' + t(s.message)));
     else if (s.status === 'attention') kids.push(wantsYou(c));
     else if (s.status === 'working') kids.push(dots(), el('span', 'cWork', t('Claude travaille…')));
-    else if (s.sleeping) kids.push(el('span', '', t('En veille : ton message la réveille.')));
+    else if (s.sleeping && !s.liveOn) kids.push(el('span', '', t('En veille : ton message la réveille.')));
     else if (!s.alive) kids.push(stopped(c, s));
     else if (s.status === 'starting') kids.push(dots(), el('span', '', t(s.message || 'Claude démarre…')), ...(slow ? [seeTerminal(c)] : []));
     else if (menu) kids.push(menuCard(c));

@@ -2,6 +2,7 @@
 // Reprise de l'autre machine au démarrage (lib/handover.js) : choix de la machine, des sessions, et prudence dans le doute.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
 const { openList, lastMachine, toResume, isOff, liveUids } = require('../lib/handover');
 
 test('sessions annoncées : celles qui tournent, la dernière lancée d’abord ; ni veille, ni pause', () => {
@@ -47,4 +48,15 @@ test('machine éteinte ? jamais si elle répond ; dans le doute, non', async () 
   assert.equal(await isOff({ at }, seq('jamais appelé'), o), false, 'pas joignable par réglage, vue à l’instant');
   assert.equal(await isOff({ at, off: true }, seq('x'), o), true, 'arrêt annoncé');
   assert.equal(await isOff({ at: 0 }, seq('x'), o), true, 'plus de nouvelles depuis 2 h');
+});
+
+test('ouverte ailleurs en ce moment : demandé à chaque fois ; machine éteinte = non ; sans réponse = ce que dit sa fiche', async () => {
+  const DATA = fs.mkdtempSync(path.join(os.tmpdir(), 'csm-ailleurs-')); let mode = 'ouverte', asked = 0;
+  const ctx = { sessions: new Map(), persist: () => { }, DATA, on: () => { }, route: () => { }, json: () => { }, syncEnabled: () => true, peerMachines: () => [{ dev: 'd', name: 'mac', seen: Date.now() }],
+    peerCall: async () => { asked++; if (mode === 'ouverte') return { data: [{ uid: 'u1', state: 'prête' }] }; throw new Error(mode === 'éteinte' ? 'machine hors ligne ou pilotage non autorisé' : 'la machine ne répond pas'); } };
+  try {
+    require('../lib/handover')(ctx); const s = { syncId: 'u1', liveOn: 'mac' }, now = () => ctx.openElsewhereNow(s);
+    assert.equal(await now(), 'mac'); mode = 'éteinte'; assert.equal(await now(), '', 'éteinte depuis : la réponse d’avant ne compte plus');
+    mode = 'muette'; assert.equal(await now(), 'mac', 'dans le doute, jamais deux'); delete s.liveOn; assert.equal(await now(), ''); assert.equal(asked, 4);
+  } finally { fs.rmSync(DATA, { recursive: true, force: true }); }
 });
