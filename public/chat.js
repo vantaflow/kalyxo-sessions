@@ -505,7 +505,7 @@
   }
   // de quoi il s'agit : une phrase, le nom exact de l'action, puis le détail
   function about(c, q) {
-    const above = shownAbove(c.id), x = q.kind === 'perm' ? askedTool(c, above) : undefined, secret = /__coffre$/.test(x?.name || '') || /\bcoffre\b/i.test(above), detail = secret ? x?.arg || '' : q.cmd || above || x?.arg || ''; // Coffre : l'écran montre la valeur du secret, jamais recopiée ici
+    const above = shownAbove(c.id), x = q.kind === 'perm' ? askedTool(c, above) : undefined, secret = !!x?.name.endsWith('__coffre') || /\bcoffre\b/i.test(above), detail = secret ? x?.arg || '' : q.cmd || above || x?.arg || ''; // Coffre : l'écran montre la valeur du secret, jamais recopiée ici
     const name = x ? short(x.name) : q.tool, out = [];
     if (x) out.push(el('p', 'cWant', wantOf(x)));
     if (name) out.push(el('small', '', name));
