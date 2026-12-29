@@ -6,6 +6,9 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; ve
 ### Sécurité
 - Message d'un contact : de nouveau reconnu, avec toutes ses demandes d'autorisation. Une version récente de Claude Code entoure ces messages d'une balise, et Kalyxo ne les reconnaissait plus.
 
+### Modifié
+- Courrier entre sessions : plus de limite de 14 jours, un message reste gardé jusqu'à ce que la session le reçoive. Ctrl+K, puis « Messages entre sessions en attente » : tu vois ceux qui attendent, et tu peux les retirer.
+
 ### Corrigé
 - Courrier entre sessions : un message ne se perd plus si Kalyxo ou Claude s'arrête juste après l'avoir tapé. Il reste gardé jusqu'à ce que Claude dise l'avoir reçu ; dans le doute, Kalyxo te demande s'il faut le redonner.
 

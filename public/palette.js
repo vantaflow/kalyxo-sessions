@@ -92,6 +92,7 @@
       ['send', t('Chat ou terminal, pour cette session'), () => F.toggleChat?.(), `${CTRL_ALT}T`],
       ['key', t('Renouveler la connexion à Claude (/login)'), () => F.renewLogin?.()],
       ['history', t('Historique des conversations'), () => openHistory(), `${CTRL_ALT}H`],
+      ['send', t('Messages entre sessions en attente'), () => { void F.openMailbox?.(); }],
       ['search', t('Rechercher dans toutes les sessions'), () => F.openSearch(), `${MOD}+Maj+F`],
       ['send', t('Envoyer à plusieurs sessions'), () => F.openBroadcast(), `${CTRL_ALT}B`],
       ['book', t('Résumé des dernières heures'), () => F.openMorning?.()],

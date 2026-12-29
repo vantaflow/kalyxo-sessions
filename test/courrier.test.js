@@ -28,7 +28,7 @@ async function world() {
     const ask = async (m, p, body) => { const r = {}; await mine.find(([a, re]) => a === m && re.test(p))[2]({ req: { body }, res: r }); return r; };
     return { ctx, cwd, given, told, on, woken, sessions, settings, ask, run: () => ctx.mailRun() };
   };
-  return { srv, net, pc, end: () => { web.closeAllConnections(); web.close(); if (old === undefined) delete process.env.CLAUDE_CONFIG_DIR; else process.env.CLAUDE_CONFIG_DIR = old; fs.rmSync(base, { recursive: true, force: true }); } };
+  return { srv, net, pc, call, end: () => { web.closeAllConnections(); web.close(); if (old === undefined) delete process.env.CLAUDE_CONFIG_DIR; else process.env.CLAUDE_CONFIG_DIR = old; fs.rmSync(base, { recursive: true, force: true }); } };
 }
 const hooked = text => shape('working', { prompt: `\n<pasted_content id="a1b2">\n${text}\n</pasted_content id="a1b2">` }).prompt; // comme Claude Code 2.1.358
 const left = w => { try { return JSON.parse(fs.readFileSync(path.join(w.srv.DATA, 'courrier.json'), 'utf8')).length; } catch { return 0; } };
@@ -157,6 +157,25 @@ test('réponse perdue en route : ni perdue ni donnée deux fois ; lettres sans d
     p.ctx.serverCall = serverCall; await p.run(); assert.equal(p.given.length, 2, 'pas deux fois'); assert.equal(left(w), 0);
     for (let i = 0; i < 6; i++) w.srv.leaveMail({ from: 'x', to: 'mal ecrit', machine: C.ANY, text: 'n' + i }); w.srv.leaveMail({ from: 'x', to: 'cible', machine: C.ANY, text: 'bonne' }); await p.run(); assert.equal(p.given.length, 3);
   } finally { w.end(); }
+});
+
+test('sans limite de temps : gardée jusqu’à sa réception, avec sa vraie date, jamais deux fois ; l’utilisateur voit et retire celles qui attendent', async t => {
+  const w = await world();
+  try {
+    const sent = Date.now(), send = (to, text) => w.srv.leaveMail({ from: 'En ligne', to, machine: C.ANY, text });
+    assert.doesNotMatch(send('cible', 'ancienne'), /jours/); send('jamais', 'oubliée'); t.mock.timers.enable({ apis: ['Date'], now: sent + 400 * 86400e3 });
+    const p = w.pc('mac', [{ id: 'a', name: 'cible', status: 'working' }]), s = p.sessions.get('a'), box = async () => (await p.ask('GET', '/api/courrier/box')).b;
+    const { serverCall } = p.ctx; p.ctx.serverCall = (m, u, o) => (u.endsWith('/done') ? Promise.reject(new Error('coupé')) : serverCall(m, u, o)); await p.run();
+    let [l] = await box(); assert.deepEqual([l.to, l.text, l.state], ['cible', 'ancienne', 'soon']); assert.ok(Math.abs(l.at - sent) < 60e3, 'vraie date');
+    t.mock.timers.tick(400 * 86400e3); s.status = 'idle'; await p.run(); assert.equal(p.given.length, 1, 'deux ans après'); p.ctx.serverCall = serverCall; await p.run(); assert.equal(p.given.length, 1, '« bien reçue » perdue : pas redonnée');
+    // sur le serveur : reste celle que personne ne relève
+    const rest = await w.call('GET', '/api/courrier/box'); assert.deepEqual(rest.map(x => [x.to, x.text, x.state]), [['jamais', 'oubliée', 'computer']]);
+    await w.call('POST', '/api/courrier/remove', { body: JSON.stringify({ id: rest[0].id }) }); assert.deepEqual(await w.call('GET', '/api/courrier/box'), []); await assert.rejects(w.call('POST', '/api/courrier/remove', { body: JSON.stringify({ id: rest[0].id }) }));
+    // sur l'ordinateur : état de chacune, texte caché si la session est verrouillée
+    s.status = 'working'; send('cible', 'reste'); await p.run(); s.lock = {}; [l] = await box(); assert.deepEqual([l.text, l.state], ['', 'session']); s.lock = null;
+    p.on.working(s, { permission_mode: 'bypassPermissions' }); [l] = await box(); assert.deepEqual([l.text, l.state], ['reste', 'ask']);
+    assert.equal((await p.ask('POST', '/api/courrier/remove', { id: l.id })).code, 200); assert.deepEqual(await box(), []); assert.equal((await p.ask('POST', '/api/courrier/remove', { id: l.id })).code, 404);
+  } finally { t.mock.timers.reset(); w.end(); }
 });
 
 test('bornes : longueur, nombre en attente, cinq par relève, trente par jour, lettres d’un serveur menteur', async () => {
