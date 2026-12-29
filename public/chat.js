@@ -553,7 +553,7 @@
   function stopped(c, s) {
     const box = el('section', 'cAsk'), row = el('div', 'cRow'), why = s.message && !/^code 0$/.test(s.message) ? ` (${t(s.message)})` : '';
     row.append(button(t(s.claudeSessionId ? 'Reprendre' : 'Relancer'), 'primary', () => { api('POST', `/api/sessions/${c.id}/restart`).catch(e => toast(t(e.message), true)); }), seeTerminal(c));
-    box.append(el('b', '', t('Session arrêtée.') + why), row);
+    box.append(el('b', '', t('Session arrêtée.') + why), el('p', '', t('Ton message la relance tout seul.')), row);
     return box;
   }
 

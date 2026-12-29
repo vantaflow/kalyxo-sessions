@@ -110,6 +110,17 @@ test('envoi et lecture d’une vraie session ; demande en attente, brouillon et 
   assert.equal((await draft({})).status, 423); assert.equal((await api('GET', `/api/sessions/${id}/chat/image?file=a.png`)).status, 423); assert.equal((await get()).status, 423); assert.equal((await say('x')).status, 423);
 });
 
+// 29/12 : un message envoyé à une session en pause ou arrêtée était refusé ; pendant le démarrage, il partait dans un terminal pas encore prêt
+test('message envoyé à une session arrêtée, puis pendant son démarrage : elle repart toute seule et les reçoit, dans l’ordre', async () => {
+  const id = (await api('POST', '/api/sessions', { cwd: REPO, name: 'Reprise' })).body.id, S = async () => (await api('GET', '/api/sessions')).body.find(s => s.id === id), say = text => api('POST', `/api/sessions/${id}/chat`, { text });
+  const mine = async () => (await api('GET', `/api/sessions/${id}/chat`)).body.items.filter(x => x.k === 'me').map(x => x.text);
+  await until(async () => (await S()).status === 'idle' && (await S()).claudeSessionId, 'prête'); await say('avant'); await until(async () => (await mine()).length === 1 && (await S()).status === 'idle', 'premier message');
+  assert.equal((await api('POST', `/api/sessions/${id}/kill`)).status, 200); await until(async () => !(await S()).alive, 'arrêtée');
+  const r = await say('reprends ici'); assert.deepEqual([r.status, r.body.queued], [200, true]);
+  assert.equal((await say('et ensuite')).status, 200, 'pendant le démarrage');
+  await until(async () => (await mine()).length === 3 && (await S()).status === 'idle', 'messages reçus'); assert.deepEqual(await mine(), ['avant', 'reprends ici', 'et ensuite']); assert.equal((await S()).queue?.length || 0, 0);
+});
+
 test('une session s’ouvre en discussion ; réglage pour le terminal, valeurs inconnues refusées', async () => {
   const get = async () => (await api('GET', '/api/settings')).body.startView, set = v => api('PUT', '/api/settings', { startView: v });
   assert.equal(await get(), 'chat', 'au départ'); await set('autre'); assert.equal(await get(), 'chat');
