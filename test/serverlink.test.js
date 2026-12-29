@@ -31,12 +31,15 @@ function start(name, port, more = {}) {
 async function until(fn, what, ms = 25000) { const end = Date.now() + ms; let last; while (Date.now() < end) { try { last = await fn(); if (last) return last; } catch (e) { last = e; } await sleep(150); } throw new Error(`délai dépassé : ${what} (${last instanceof Error ? last.message : JSON.stringify(last)})`); }
 const git = (cwd, ...a) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', '-c', 'core.autocrlf=false', ...a], { cwd, encoding: 'utf8' }).trim();
 let mac, srv, repo;
+const KNOWN = '11111111-2222-4333-8444-555555555555', LONG = '11111111-2222-4333-8444-666666666666'; // conversations de l'essai de la mémoire
 
 before(async () => {
   fs.writeFileSync(path.join(TMP, 'cles'), crypto.createHash('sha256').update(KEY).digest('hex'));
   sync = http.createServer((q, r) => { r.writeHead(q.headers.authorization === `Bearer ${KEY}` ? 200 : 401); r.end('{}'); }); await new Promise(r => sync.listen(P + 3, '127.0.0.1', r));
   const cards = path.join(TMP, 'serveur', 'data', 'memory', 'ai'); fs.mkdirSync(cards, { recursive: true });
   fs.writeFileSync(path.join(cards, 'fiche-serveur.json'), JSON.stringify({ v: 1, id: 'fiche-serveur', updated: 1000, summary: { title: 'Fait sur le serveur' }, project: '~/projets/x', machine: 'serveur', obs: [] }));
+  const kept = path.join(TMP, 'mac', 'data', 'memory', 'ai'); fs.mkdirSync(kept, { recursive: true });
+  fs.writeFileSync(path.join(kept, KNOWN + '.json'), JSON.stringify({ v: 1, id: KNOWN, updated: Date.now(), analyzedUntil: Date.now(), summary: { title: 'Déjà retenu', request: 'r', state: 's', next: 'n' }, project: '~/x', machine: 'mac', obs: [{ id: KNOWN + ':0', type: 'fix', title: 'Vu là-bas', body: 'b', createdAt: 1000 }] }));
   srv = start('serveur', P + 1, { CSM_SERVER: '1' }); mac = start('mac', P, { CSM_SERVER_PULL_MS: '400', CSM_REMOVED_SWEEP: '1000', CSM_MAIL_EVERY_MS: '500' });
   porte = createPorte({ loginUrl: `http://127.0.0.1:${GATE}`, appUrl: `http://localhost:${GATE}`, checkUrl: `http://127.0.0.1:${P + 3}/`, keysFile: path.join(TMP, 'cles'), stateFile: path.join(TMP, 'acces.json'), upstreamHost: '127.0.0.1', upstreamPort: P + 1, kalyxoHost: `127.0.0.1:${P + 1}` });
   await new Promise(r => porte.listen(GATE, '127.0.0.1', r));
@@ -308,6 +311,20 @@ test('les autres ordinateurs savent d’où la session a été envoyée', () => 
   assert.equal(cleanMeta({ name: 'x', awayOn: 'Mac' }).awayOn, 'Mac'); assert.equal(cleanMeta({ name: 'x', awayOn: 3 }).awayOn, undefined);
 });
 
+test('mémoire IA : ce que l’ordinateur a déjà retenu part avec la session ; sans fiche, seule la fin est relue là-bas', { timeout: 60000 }, async () => {
+  const off = () => { try { return JSON.parse(fs.readFileSync(path.join(srv.data, 'memory', 'ai-state.json'), 'utf8')).off || {}; } catch { return {}; } };
+  const go = async (cid, name, size) => {
+    const cwd = path.join(mac.home, 'Projets', name); fs.mkdirSync(cwd, { recursive: true }); git(cwd, 'init', '-q', '-b', 'main'); fs.writeFileSync(path.join(cwd, 'a.txt'), 'un\n'); git(cwd, 'add', '.'); git(cwd, 'commit', '-qm', 'un');
+    const dir = path.join(mac.home, '.claude', 'projects', fs.realpathSync(cwd).replace(/[^a-zA-Z0-9]/g, '-')), line = JSON.stringify({ type: 'user', timestamp: '2026-01-02T03:04:05Z', message: { role: 'user', content: 'vieille demande' }, cwd, sessionId: cid }) + '\n';
+    fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, cid + '.jsonl'), line.repeat(Math.ceil(size / line.length)));
+    const s = (await mac.api('POST', '/api/sessions', { cwd, name, resume: cid })).body; await until(async () => { const x = (await mac.list()).find(y => y.id === s.id); return x.status === 'idle' && x.claudeSessionId === cid; }, 'prête ' + name);
+    const r = await mac.api('POST', `/api/serverlink/${s.id}/send`, { repos: [cwd], full: true, words: [] }); assert.equal(r.status, 200, JSON.stringify(r.body));
+    await until(async () => (await srv.list()).find(x => x.claudeSessionId === cid), 'arrivée ' + name);
+  };
+  await go(KNOWN, 'connue', 1000); await go(LONG, 'longue', 900e3);
+  const card = (await srv.api('GET', '/api/server/cards?ids=' + KNOWN)).body.cards[0]; assert.equal(card?.summary.title, 'Déjà retenu'); assert.equal(card.obs[0].title, 'Vu là-bas'); assert.equal(off()[KNOWN], undefined, 'reprise à la date de la fiche');
+  assert.ok(off()[LONG] >= 590e3 && off()[LONG] < 620e3, `la fin seulement : ${off()[LONG]}`);
+});
 test('« ramène la session ici » : demandée sur le serveur ; question sur l’ordinateur, ou envoi seul si elle est permise d’avance ; jamais un projet d’entreprise', { timeout: 90000 }, async () => {
   const dirs = Object.fromEntries(['propre', 'societe', 'autre'].map(n => [n, path.join(mac.home, 'Projets', n)])), git1 = d => { fs.mkdirSync(d, { recursive: true }); git(d, 'init', '-q', '-b', 'main'); fs.writeFileSync(path.join(d, 'a.txt'), 'un\n'); git(d, 'add', '.'); git(d, 'commit', '-qm', 'un'); };
   Object.values(dirs).forEach(git1); git(dirs.societe, 'remote', 'add', 'origin', 'https://dev.azure.com/societe/x/_git/y');

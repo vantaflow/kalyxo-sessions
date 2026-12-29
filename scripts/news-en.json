@@ -3,7 +3,7 @@
     "Chat mode: when Claude calls another computer, a phone vibrates above “Send”, with the name of that computer.",
     "Sync: when the connection is slow, Kalyxo says so and retries on its own, instead of showing an error.",
     "Opening a session on another computer: the question clearly says on which one it will open.",
-    "Sync: a reply stuck on the way is requested again after 15 seconds."
+    "Chat mode: memories that follow each other form a single pack. Once open, it shows the last twelve; “Show the others” gives the rest."
   ],
   "3.156.0": [
     "Chat mode: below your message, the model, what Claude can do without asking, its background commands, the context used and the time before your limits come back, as in the terminal.",

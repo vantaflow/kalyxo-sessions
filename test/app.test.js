@@ -1842,6 +1842,21 @@ test('savoir et aperçu : ce que tu fais pendant un chargement lent n’est pas 
   } finally { for (const u of ['**/api/hub', '**/api/hub/pages', list]) await win.unroute(u); await win.evaluate(id => { window.csmFeatures.hubHide(); document.querySelector('#panelClose').click(); return api('DELETE', `/api/sessions/${id}`); }, sid).catch(() => { }); } // panneau refermé : ouvert, il couvre tout l'écran du test mobile
 });
 
+// 29/12 : longue conversation relue d'un coup : sept paquets de souvenirs à la suite, 192 en tout
+test('mode chat : souvenirs sans message entre eux, un seul paquet ; les derniers d’abord, le reste sur demande', async () => {
+  const id = await win.evaluate(async w => { const s = await api('POST', '/api/sessions', { cwd: w, name: 'paquets' }); sessions.set(s.id, s); ensureTerm(s.id); select(s.id); return s.id; }, WORK), url = `**/api/sessions/${id}/chat/memory*`, from = Date.now() + 60e3;
+  const obs = [44, 31, 23].flatMap((n, k) => Array.from({ length: n }, (_, i) => ({ id: `p${k}-${i}`, at: from + k * 120e3, type: 'fix', title: `Souvenir ${k}-${i}`, body: 'texte' })));
+  await win.route(url, r => r.fulfill({ json: { topic: null, obs } }));
+  try {
+    await win.waitForFunction(i => sessions.get(i)?.status === 'idle', id, { timeout: 60000 }); await win.evaluate(i => { if (!window.csmFeatures.chatOn(i)) window.csmFeatures.toggleChat(); }, id);
+    await win.evaluate(i => api('POST', `/api/sessions/${i}/chat`, { text: 'premier' }), id); await win.waitForFunction(i => /echo: premier/.test(terms.get(i).el.querySelector('.cList')?.innerText || ''), id, { timeout: 40000 });
+    await win.evaluate(() => { window.csmFeatures.toggleChat(); window.csmFeatures.toggleChat(); }); await win.waitForFunction(i => terms.get(i).el.querySelector('.cMem'), id, { timeout: 10000 });
+    const look = () => win.evaluate(i => { const L = terms.get(i).el.querySelector('.cList'), d = L.querySelectorAll('.cMem'); return [d.length, d[0].querySelector('summary').innerText.trim(), d[0].querySelectorAll('.cNoteCard').length, d[0].querySelector('.cNoteCard b').textContent, d[0].querySelector('.cMore')?.textContent || '']; }, id);
+    assert.deepEqual(await look(), [1, '98 souvenirs retenus', 12, 'Souvenir 2-22', 'Voir les autres (86)']);
+    await win.evaluate(i => { const d = terms.get(i).el.querySelector('.cMem'); d.open = true; d.querySelector('.cMore').click(); }, id); assert.deepEqual((await look()).slice(2), [98, 'Souvenir 2-22', '']);
+  } finally { await win.unroute(url); await win.evaluate(i => api('DELETE', `/api/sessions/${i}`), id); }
+});
+
 // 29/12 : une session à mot de passe n'avait jamais de mode chat, même déverrouillée
 test('mode chat : session à mot de passe, une fois déverrouillée ; verrouillée, plus rien à l’écran ni en mémoire, texte commencé rendu ensuite', async () => {
   const id = await win.evaluate(async w => { const s = await api('POST', '/api/sessions', { cwd: w, name: 'chat-verrou' }); sessions.set(s.id, s); ensureTerm(s.id); select(s.id); return s.id; }, WORK);

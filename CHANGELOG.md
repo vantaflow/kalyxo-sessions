@@ -11,10 +11,13 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; ve
 ### Modifié
 - Synchro : quand la connexion est lente, Kalyxo l'écrit et réessaie seul, au lieu d'afficher une erreur.
 - Ouvrir une session sur un autre ordinateur : la question dit clairement sur lequel elle s'ouvrira.
+- Mode chat : les souvenirs qui se suivent forment un seul paquet. Ouvert, il montre les douze derniers ; « Voir les autres » donne le reste.
 
 ### Corrigé
 - Synchro : une réponse bloquée en route est redemandée au bout de 15 secondes. Avant, toute la conversation était abandonnée et recommençait de zéro.
 - Mode chat : une image envoyée seule pendant que Claude travaille s'affiche, au lieu de « [Image #1] ».
+- Session envoyée sur le Kalyxo en ligne : ce que ta mémoire en avait déjà retenu part avec elle. Avant, toute sa conversation était analysée une seconde fois, ce qui comptait dans ton quota.
+- Souvenirs d'une ancienne conversation : ils gardent leur vraie date, au lieu de celle du jour où ils sont écrits.
 
 ## [3.156.0] — 2026-12-29
 ### Ajouté
