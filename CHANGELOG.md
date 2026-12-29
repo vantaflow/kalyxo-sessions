@@ -3,6 +3,8 @@
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; versions [SemVer](https://semver.org/lang/fr/).
 
 ## [Non publié]
+### Sécurité
+- Message d'un contact : de nouveau reconnu, avec toutes ses demandes d'autorisation. Une version récente de Claude Code entoure ces messages d'une balise, et Kalyxo ne les reconnaissait plus.
 
 ## [3.155.0] — 2026-12-29
 ### Modifié

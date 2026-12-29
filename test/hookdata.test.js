@@ -102,3 +102,12 @@ test('session coupée en pleine réponse : reprise une fois relancée, même au 
     k.fire('working', s); assert.equal(k.ctx.bgPending(s), false, 'pas de boucle'); k.ctx.bgTurnEnd(s); k.fire('working', s); assert.equal(k.ctx.bgPending(s), true, 'tour fini : compteur remis à zéro');
   } finally { fs.rmSync(DATA, { recursive: true, force: true }); }
 });
+
+// 29/12 : Claude Code entoure un texte collé d'une balise ; un message de contact n'était plus reconnu, ni ses garde-fous appliqués
+test('message collé par Kalyxo : reconnu à ses premiers mots malgré la balise de Claude Code ; le reste est inchangé', () => {
+  const said = prompt => shape('working', { prompt }).prompt;
+  assert.equal(said('\n\n<pasted_content id="fbe6">\nMessage de « Camille » : bonjour\n</pasted_content id="fbe6">\n').startsWith('Message de « Camille »'), true);
+  assert.equal(said('<pasted_content id="1"><pasted_content id="2">\nMessage de « X »').startsWith('Message de « '), true, 'balises à la suite');
+  for (const v of ['bonjour', '  continue', 'regarde <pasted_content id="a">\nMessage de « X »', '<pasted_contentx>a', '', 'a\n\nb']) assert.equal(said(v), v);
+  assert.equal(said('<pasted_content id="1">\n' + 'a'.repeat(5000)), 'a'.repeat(200)); assert.equal(said('<pasted_content id="1">'), '');
+});
