@@ -250,8 +250,22 @@
     c.list.replaceChildren(...out);
     for (const d of c.list.querySelectorAll('.cMem')) if (open.has(d.dataset.key)) d.open = true;
   }
-  const atEnd = c => c.list.scrollHeight - c.list.scrollTop - c.list.clientHeight < 80;
-  const toEnd = c => { c.list.scrollTop = c.list.scrollHeight; };
+  // en bas tant que tu n'es pas remonté toi-même : retenu, car changer de session (terminal déplacé dans la page) ou charger une image remet la
+  // liste en haut ou l'allonge sans que tu y sois pour rien
+  const atEnd = c => c.pin;
+  const toEnd = c => { c.pin = true; c.list.scrollTop = c.list.scrollHeight; };
+  const stay = c => { if (c.pin) toEnd(c); else c.list.scrollTop = c.top; };
+  function followScroll(c) {
+    const L = c.list, touched = () => { c.touched = Date.now(); };
+    for (const e of ['wheel', 'touchmove', 'pointerdown', 'keydown']) L.addEventListener(e, touched, { passive: true });
+    L.addEventListener('scroll', () => {
+      if (!L.clientHeight || !visibleIds().includes(c.id)) return; // cachée, ou rangée hors de l'écran
+      if (!L.scrollTop && c.top > L.clientHeight / 2 && Date.now() - c.touched > 1500) { stay(c); return; }
+      c.top = L.scrollTop; c.pin = L.scrollHeight - L.scrollTop - L.clientHeight < 80;
+    });
+    L.addEventListener('load', () => { if (c.pin) toEnd(c); }, true); // image arrivée après le texte
+    new ResizeObserver(() => { if (L.clientHeight) stay(c); }).observe(L);
+  }
 
   // ---------------------------------------------------------------- lecture
   // texte envoyé d'ici : montré tout de suite, remplacé dès qu'il est dans la conversation
@@ -378,7 +392,8 @@
     ta.rows = 1; ta.placeholder = t('Écrire à Claude…'); ta.setAttribute('aria-label', t('Écrire à Claude…')); ta.value = drafts.get(id) || ''; go.type = 'submit';
     const stop = button('■', 'cStop', () => send({ t: 'input', id, d: '\x1b' })); stop.hidden = true; stop.title = t('Arrêter Claude'); stop.setAttribute('aria-label', stop.title);
     form.append(stop, ta, go); topic.hidden = true; box.append(topic, list, foot, tray, form, left); host.append(box);
-    const c = { id, box, topic, left, list, foot, tray, ta, go, stop, files: trays.get(id) || [], conv: '', from: 0, to: 0, more: false, items: [], sent: [], busy: false, state: '', seen: new Set(), opened: new Map() };
+    const c = { id, box, topic, left, list, foot, tray, ta, go, stop, files: trays.get(id) || [], conv: '', from: 0, to: 0, more: false, items: [], sent: [], busy: false, state: '', seen: new Set(), opened: new Map(), pin: true, top: 0, touched: 0 };
+    followScroll(c);
     form.onsubmit = e => { e.preventDefault(); void submit(c); };
     ta.addEventListener('input', () => { drafts.set(id, ta.value); grow(ta); });
     // téléphone : Entrée va à la ligne, le bouton envoie ; Ctrl+Alt+T revient au terminal (raccourcis de l'app coupés dans un champ)
@@ -490,7 +505,7 @@
   }
   // de quoi il s'agit : une phrase, le nom exact de l'action, puis le détail
   function about(c, q) {
-    const above = shownAbove(c.id), x = q.kind === 'perm' ? askedTool(c, above) : undefined, detail = q.cmd || above || x?.arg || '';
+    const above = shownAbove(c.id), x = q.kind === 'perm' ? askedTool(c, above) : undefined, secret = /__coffre$/.test(x?.name || '') || /\bcoffre\b/i.test(above), detail = secret ? x?.arg || '' : q.cmd || above || x?.arg || ''; // Coffre : l'écran montre la valeur du secret, jamais recopiée ici
     const name = x ? short(x.name) : q.tool, out = [];
     if (x) out.push(el('p', 'cWant', wantOf(x)));
     if (name) out.push(el('small', '', name));
@@ -559,6 +574,7 @@
     if (c && (!host?.contains(c.box) || !on)) { c.box.remove(); chats.delete(id); c = null; }
     if (!on || !host) return;
     c ||= build(id, host, asked);
+    if (c.list.clientHeight) stay(c);
     state(c, s); void refresh(id);
   }
   function bar() {

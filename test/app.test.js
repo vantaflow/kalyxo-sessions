@@ -1710,6 +1710,26 @@ test('mode chat : la demande d’accord dit quoi, avec l’action et son détail
   } finally { await win.evaluate(async i => { await api('DELETE', `/api/sessions/${i}`); const e = [...sessions.values()].find(s => s.name === 'e2e'); if (e) select(e.id); }, id); }
 });
 
+// 29/12 : la discussion restait en haut en revenant sur une session, et la carte d'accord recopiait la valeur d'un secret
+test('mode chat : en bas à l’ouverture et au retour, sauf si on est remonté ; valeur d’un secret jamais dans la carte', async () => {
+  const mk = name => win.evaluate(async ([w, name]) => { const s = await api('POST', '/api/sessions', { cwd: w, name }); sessions.set(s.id, s); ensureTerm(s.id); select(s.id); return s.id; }, [WORK, name]);
+  const a = await mk('chat-long'), b = await mk('chat-autre'), idle = i => win.waitForFunction(x => sessions.get(x)?.status === 'idle', i, { timeout: 60000 });
+  const gap = () => win.evaluate(i => { const l = terms.get(i).el.querySelector('.cList'); return [Math.round(l.scrollHeight - l.scrollTop - l.clientHeight), Math.round(l.scrollTop), l.scrollHeight > l.clientHeight * 1.5]; }, a);
+  const go = async i => { await win.evaluate(x => select(x), i); await win.waitForTimeout(900); };
+  try {
+    for (const i of [b, a]) { await idle(i); await go(i); await win.evaluate(x => { if (!window.csmFeatures.chatOn(x)) window.csmFeatures.toggleChat(); }, i); }
+    await win.evaluate(i => api('POST', `/api/sessions/${i}/prompt`, { text: Array.from({ length: 90 }, (_, n) => 'ligne ' + n).join('\n\n') }), a);
+    await win.waitForFunction(i => { const l = terms.get(i).el.querySelector('.cList'); return l && l.scrollHeight > l.clientHeight * 1.5; }, a, { timeout: 30000 }); await idle(a); await win.waitForTimeout(500);
+    assert.ok((await gap())[0] < 80, 'en bas : ' + await gap());
+    await go(b); await go(a); assert.ok((await gap())[0] < 80, 'en bas au retour : ' + await gap());
+    await win.evaluate(async i => { const l = terms.get(i).el.querySelector('.cList'), seen = new Promise(r => l.addEventListener('scroll', r, { once: true })); l.dispatchEvent(new WheelEvent('wheel')); l.scrollTop = 200; await seen; }, a);
+    await go(b); await go(a); assert.equal((await gap())[1], 200, 'remonté exprès : place gardée');
+    await go(b); await win.evaluate(i => api('POST', `/api/sessions/${i}/prompt`, { text: 'accord-coffre' }), b);
+    await win.waitForFunction(i => terms.get(i).el.querySelector('.cAsk small'), b, { timeout: 30000 });
+    const text = await win.evaluate(i => terms.get(i).el.querySelector('.chatView').innerText, b); assert.match(text, /nom : Essai, variable : ESSAI/); assert.doesNotMatch(text, /FAUX-SECRET/);
+  } finally { await win.evaluate(async ids => { for (const i of ids) await api('DELETE', `/api/sessions/${i}`); const e = [...sessions.values()].find(s => s.name === 'e2e'); if (e) select(e.id); }, [a, b]); }
+});
+
 // 28/12 : session déverrouillée, puis connexion coupée (veille, mise à jour) : page vide, sans demander le mot de passe
 test('session verrouillée : mot de passe redemandé après une coupure de la connexion, jamais une page vide', async () => {
   const id = await win.evaluate(async w => { const s = await api('POST', '/api/sessions', { cwd: w, name: 'verrou-coupure' }); sessions.set(s.id, s); ensureTerm(s.id); select(s.id); return s.id; }, WORK);

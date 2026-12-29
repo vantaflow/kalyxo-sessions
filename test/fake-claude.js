@@ -199,6 +199,11 @@ async function prompt(text) {
     out('\r\n● Je lis ce transfert.\r\n\r\n─────────────────────────\r\n Tool use\r\n\r\n   Microsoft 365 - read_resource(uri: "mail:///messages/transfert") (MCP)\r\n   Read a mail message\r\n\r\n Do you want to proceed?\r\n ❯ 1. Yes\r\n   2. No, and tell Claude what to do differently (esc)\r\n');
     await hook('Notification', { message: 'Claude needs your permission' }); return;
   }
+  if (/accord-coffre/.test(k)) { // outil du Coffre : l'écran de Claude Code montre la valeur
+    pending = 'ask'; log({ type: 'assistant', uuid: crypto.randomUUID(), message: { role: 'assistant', content: [{ type: 'tool_use', id: 'toolu_coffre', name: 'mcp__kalyxo-mem__coffre', input: { nom: 'Essai', valeur: 'FAUX-SECRET-123', variable: 'ESSAI' } }] } });
+    out('\r\n─────────────────────────\r\n Tool use\r\n\r\n   kalyxo-mem - coffre(nom: "Essai", valeur: "FAUX-SECRET-123", variable: "ESSAI") (MCP)\r\n\r\n Do you want to proceed?\r\n ❯ 1. Yes\r\n   2. No (esc)\r\n');
+    await hook('Notification', { message: 'Claude needs your permission' }); return;
+  }
   if (/demande/.test(k)) { pending = 'ask'; await hook('Notification', { message: 'Claude needs your permission' }); out('\r\nDo you want to proceed? ❯ 1. Yes'); return; }
   // commande laissée en arrière-plan (outil Bash) : la session ne doit pas être mise en veille tant qu'elle tourne
   if (/arriere-plan/.test(k)) require('node:child_process').spawn(process.execPath, ['-e', `setTimeout(() => {}, ${process.platform === 'win32' ? 30000 : 9000})`, 'CSM_FAKE_BG'], { stdio: 'ignore' });
