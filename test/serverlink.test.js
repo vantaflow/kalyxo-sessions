@@ -324,11 +324,17 @@ test('« ramène la session ici » : demandée sur le serveur ; question sur l�
   assert.equal((await mac.api('POST', '/api/courrier/bring', { id: q.id })).status, 200); await until(async () => !(await asked()).length && !(await box()).length, 'refusée');
   await bring({ session: 'UTV' }); await sleep(1500); assert.deepEqual(await asked(), [], 'refusée à l’instant : pas reposée'); await srv.api('POST', '/api/courrier/remove', { id: (await box())[0].id });
   // permise d'avance : part seule, avec son dossier et sa conversation
-  assert.equal((await allow(second)).body.ok, true); assert.equal((await mac.list()).find(x => x.id === second).bringOk, true);
+  await sleep(3200); /* on vient d'y écrire : pas retirée sous les doigts */ assert.equal((await allow(second)).body.ok, true); assert.equal((await mac.list()).find(x => x.id === second).bringOk, dirs.autre);
   await bring({ session: 'Seconde' }); await until(() => there('Seconde'), 'arrivée sur le serveur'); await until(async () => (await mac.list()).find(x => x.id === second).onServer && !(await asked()).length && !(await box()).length, 'demande finie');
   // projet d'entreprise : jamais sans l'utilisateur, même permise ; retirée sur le serveur, la question s'en va
   await allow(pro); await bring({ session: 'Travail' }); const w = await until(async () => { const x = await one('Travail'); return x?.why && x; }, 'dépôt d’entreprise'); assert.match(w.why, /entreprise/); assert.equal(await there('Travail'), false);
   await srv.api('POST', '/api/courrier/remove', { id: (await box())[0].id }); await until(async () => !(await asked()).length, 'retirée'); await allow(pro, false); assert.equal((await mac.list()).find(x => x.id === pro).bringOk, undefined);
+  // dossier ordinaire qui contient un dépôt d'entreprise : la question aussi ; permission jamais posée par une création, perdue si le dossier change
+  const mixed = path.join(mac.home, 'Projets', 'melange'); git1(path.join(mixed, 'client-a')); git(path.join(mixed, 'client-a'), 'remote', 'add', 'origin', 'https://dev.azure.com/societe/z/_git/a');
+  const mix = await made(mac, mixed, 'Melange'); await talk(mix); await sleep(3200); await allow(mix); await bring({ session: 'Melange' }); assert.match((await until(async () => { const x = await one('Melange'); return x?.why && x; }, 'dossier mélangé')).why, /entreprise/); assert.equal(await there('Melange'), false);
+  assert.equal((await mac.api('POST', '/api/sessions', { cwd: dirs.propre, name: 'Forcee', bringOk: dirs.propre })).body.bringOk, undefined);
+  await allow(utv); const other = path.join(mac.home, 'Projets', 'ailleurs'); git1(other); assert.equal((await mac.api('POST', `/api/sessions/${utv}/folder`, { cwd: other })).status, 200); assert.equal((await mac.list()).find(x => x.id === utv).bringOk, undefined);
+  await srv.api('POST', '/api/courrier/remove', { id: (await box())[0].id }); await until(async () => !(await asked()).length, 'retirée aussi');
   await bring({ session: 'Travail' }); await until(() => one('Travail'), 'de nouveau demandée');
   // question acceptée : envoyée par la fenêtre habituelle, la demande est finie
   const r = await mac.api('POST', `/api/serverlink/${pro}/send`, { repos: [], full: false, words: [] }); assert.equal(r.status, 200, JSON.stringify(r.body)); await until(async () => !(await asked()).length && !(await box()).length, 'demande finie par le menu'); assert.equal(await there('Travail'), true);

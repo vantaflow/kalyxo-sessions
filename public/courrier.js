@@ -27,7 +27,7 @@
   function askBring(w) {
     bringDlg?.remove(); bringId = w.id;
     const box = el('dialog', '', 'openAsk'), title = el('h3', `${t('Envoyer')} « ${w.name} » ${t('sur ton Kalyxo en ligne ?')}`), no = el('button', t('Refuser')), yes = el('button', t('Choisir quoi envoyer…'), 'primary'), row = el('div', '', 'row');
-    const always = el('input'), keep = el('label', '', 'check'); always.type = 'checkbox'; keep.append(always, el('span', t('Ne plus demander pour cette session : son dossier et toute sa conversation partiront seuls quand je le demanderai là-bas')));
+    const always = el('input'), keep = el('label', '', 'check'); always.type = 'checkbox'; keep.append(always, el('span', t('Ne plus demander pour cette session. Quand je le demanderai là-bas, tout son projet et toute sa conversation partiront seuls, y compris ce que Claude a lu. Un serveur piraté pourrait la demander aussi.')));
     bringDlg = box; title.tabIndex = -1;
     no.disabled = yes.disabled = true; setTimeout(() => { no.disabled = yes.disabled = false; }, 1200); // comme pour un message : jamais une réponse par une touche déjà partie
     no.onclick = () => { box.close(); api('POST', '/api/courrier/bring', { id: w.id }).catch(e => toast(t(e.message), true)); };
@@ -38,9 +38,9 @@
     };
     box.addEventListener('cancel', () => { setTimeout(look, 10 * 60e3); });
     row.append(no, yes);
-    box.append(title, el('p', `${t('Demandé là-bas, par la session')} « ${w.from} ». ${t('Ici, elle sera mise en pause, intacte. Refuse si tu n’as rien demandé.')}`));
+    box.append(title, el('p', `${t('Demandé là-bas, par la session')} « ${w.from} ». ${t('Ici, elle sera mise en pause, intacte. Refuse si tu n’as rien demandé.')}`), el('p', `${t('Dossier')} : ${w.cwd || ''}`));
     if (w.why) box.append(el('p', `⚠ ${t('Pas envoyée toute seule :')} ${t(w.why)}`, 'err'));
-    if (!sessions.get(w.session)?.bringOk) box.append(keep);
+    if (sessions.get(w.session)?.bringOk !== w.cwd) box.append(keep);
     box.append(row); document.body.append(box); box.showModal(); title.focus();
     if (!document.hasFocus()) sayServer(`${t('Envoyer')} « ${w.name} » ${t('sur ton Kalyxo en ligne ?')}`, t('Demandé depuis ton Kalyxo en ligne'), w.session);
   }

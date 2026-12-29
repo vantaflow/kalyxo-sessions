@@ -120,7 +120,7 @@
   F.serverBring = bring;
   // permise d'avance : « ramène-la ici », dit sur le Kalyxo en ligne, l'envoie sans question (lib/courrier.js). Se règle sur cet ordinateur seulement
   async function allowBring(id, ok, sure = false) {
-    const warn = t('Quand tu le demanderas là-bas, son dossier et toute sa conversation partiront seuls, y compris ce que Claude a lu. Un serveur piraté pourrait la demander aussi.');
+    const warn = t('Quand tu le demanderas là-bas, tout son projet et toute sa conversation partiront seuls, y compris ce que Claude a lu. Un serveur piraté pourrait la demander aussi.');
     if (ok && !sure && !confirm(`« ${sessions.get(id)?.name} »\n\n${warn}`)) return;
     try { await api('POST', '/api/courrier/allow', { session: id, ok }); toast(t(ok ? 'Permis pour cette session' : 'Elle demandera de nouveau')); } catch (e) { fail(e); }
   }
@@ -129,7 +129,7 @@
     const s = sessions.get(id);
     if (!s || (!link.app && !s.onServer)) return [];
     if (!s.onServer) return ['-', [t('Continuer sur le serveur…'), () => open(id), { disabled: !!s.locked || s.status === 'working' || s.status === 'attention' }],
-      [`${s.bringOk ? '✓ ' : ''}${t('Mon Kalyxo en ligne peut la ramener sans demander')}`, () => allowBring(id, !s.bringOk), { disabled: !!s.locked }]];
+      [`${s.bringOk === s.cwd ? '✓ ' : ''}${t('Mon Kalyxo en ligne peut la ramener sans demander')}`, () => allowBring(id, s.bringOk !== s.cwd), { disabled: !!s.locked }]];
     return ['-', [t('Reprendre ici (depuis le serveur)'), () => bring(id)], [t('Voir sur le serveur'), () => window.open(link.login || '', '_blank', 'noopener'), { disabled: !link.login }],
       [t('Abandonner la copie du serveur…'), () => { if (confirm(t('Abandonner le travail fait sur le serveur ? La session y est retirée de la liste, et tu continues ici sans lui. Pour le ramener, choisis plutôt « Reprendre ici ».'))) api('POST', `/api/serverlink/${id}/forget`).catch(fail); }]];
   };
