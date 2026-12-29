@@ -3,6 +3,11 @@
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; versions [SemVer](https://semver.org/lang/fr/).
 
 ## [Non publié]
+### Ajouté
+- Une session de ton Kalyxo en ligne peut écrire à une session d'un de tes ordinateurs, même éteint. Le message est gardé 14 jours, puis donné tout seul à l'ouverture de Kalyxo : la session le lit, prépare, et te demande avant de modifier. Si elle travaille sans te demander d'autorisation, Kalyxo te montre d'abord le message, à donner ou à jeter. Réglages › Sessions › Avancé pour l'éteindre.
+
+### Corrigé
+- L'explication du réglage « Mon serveur peut ouvrir une session ici » ne s'affichait pas.
 
 ## [3.153.0] — 2026-12-28
 Relecture de sécurité complète : l'application, la synchro et la publication.

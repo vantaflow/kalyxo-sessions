@@ -52,6 +52,8 @@ test('Sonar : dossier de travail et dossiers visés par une commande transmis, j
   assert.deepEqual(r.dirs, [path.join(home, 'projet')]);
   assert.ok(!JSON.stringify(r).includes('secret'), 'texte de la commande gardé hors du message');
   assert.equal(shape('idle', { cwd: home }).cwd, home, 'dossier de fin du tour');
+  assert.equal(shape('working', { permission_mode: 'plan' }).permission_mode, 'plan', 'mode du moment'); assert.ok(!('permission_mode' in shape('working', { permission_mode: 3 })));
+  assert.deepEqual(JSON.parse(require('../lib/hookdata').output('working', { refuse: 'non' })), { decision: 'block', reason: 'non' }, 'message refusé avant d’être lu');
 });
 
 test('fin de tour : tâches et rappels en fond, sans les commandes ; liste absente ou piégée supportée', () => {

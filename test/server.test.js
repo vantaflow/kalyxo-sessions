@@ -3162,7 +3162,7 @@ test('pilotage : une machine pilote tout CSM d’une autre, chiffré, routes ré
     // le code de synchro (clé de tout l'espace) n'est jamais lu à distance
     assert.equal((await viaProxy(px.port, 'GET', '/api/settings', undefined, cookie)).body.syncCode, '••••');
     assert.equal((await viaProxy(px.port, 'GET', '/api/sync', undefined, cookie)).body.code, '••••');
-    for (const u of ['/api/extensions', '/api/shop/install', '/api/hub/folders/add', '/api/hub/folders/check', '/api/transfer/import', '/api/auth/renew', '/api/claude-sync/decide', `/api/sessions/${A.id}/lock`, `/api/sessions/${A.id}/open`, `/api/sessions/${A.id}/open-file`, '/api/groups/lock', '/api/master/set', '/api/peers/open/answer']) {
+    for (const u of ['/api/extensions', '/api/shop/install', '/api/hub/folders/add', '/api/hub/folders/check', '/api/transfer/import', '/api/auth/renew', '/api/claude-sync/decide', `/api/sessions/${A.id}/lock`, `/api/sessions/${A.id}/open`, `/api/sessions/${A.id}/open-file`, '/api/groups/lock', '/api/master/set', '/api/peers/open/answer', '/api/courrier/answer']) {
       assert.equal((await viaProxy(px.port, 'POST', u, {}, cookie)).status, 403, 'réservé : ' + u);
     }
     assert.equal((await api('GET', '/api/settings')).remoteControl, true, 'toujours pilotable');
@@ -6618,6 +6618,36 @@ test('session fermée : un état arrivé en retard ne la remet pas dans la liste
     await api('DELETE', `/api/sessions/${S.id}`); await Promise.all(late); await waitFor(() => gone, 5000, 'retrait annoncé'); await sleep(2500);
     assert.equal(after.length, 0, 'réapparue dans la liste');
   } finally { c.ws.close(); }
+});
+
+test('courrier : une session du Kalyxo en ligne écrit à une session d’un ordinateur éteint ; l’ordinateur relève, jamais une session ; à l’écran si elle ne demande rien', { timeout: 120000 }, async () => {
+  let A = null; ENV.CSM_SERVER = '1'; await stopServer(); await startServer();
+  try {
+    A = await api('POST', '/api/sessions', { cwd: WORK, name: 'en-ligne' }); await idle(A.id);
+    const h = { headers: { 'X-CSM-Token': await tokenOf(A.id), 'X-CSM-From': A.id } }, wake = b => req('POST', '/api/peers/wake', b, h);
+    const none = await wake({ session: 'Bureau', message: 'x' }); assert.equal(none.status, 404); assert.match(none.body.error, /machine « ordinateurs »/);
+    const r = await wake({ session: 'Bureau', machine: 'ordinateurs', message: 'relis la branche' }); assert.equal(r.status, 200, r.text); assert.match(r.body.text, /Message gardé pour « Bureau »/);
+    assert.equal((await wake({ machine: 'ordinateurs', message: 'x' })).status, 400, 'session à nommer');
+    for (const [m, u] of [['GET', '/api/server/mail'], ['POST', '/api/server/mail/take'], ['GET', '/api/courrier']]) assert.equal((await req(m, u, m === 'POST' ? {} : undefined, h)).status, 401, u);
+    const { list } = await api('GET', '/api/server/mail?machine=mac'); assert.deepEqual(list.map(x => [x.to, x.text]), [['Bureau', undefined]]);
+    const bad = await wake({ session: 'Bureau', machine: 'inconnue', message: 'x' }); assert.equal(bad.status, 404); assert.match(bad.body.error, /Connus : mac/);
+    const l = await api('POST', '/api/server/mail/take', { id: list[0].id, machine: 'mac' }); assert.deepEqual([l.from, l.text], ['en-ligne', 'relis la branche']);
+    assert.equal((await req('POST', '/api/server/mail/take', { id: list[0].id, machine: 'windows' })).status, 404, 'prise par un seul ordinateur'); await api('POST', '/api/server/mail/done', { id: list[0].id, machine: 'mac' }); assert.deepEqual((await api('GET', '/api/server/mail?machine=mac')).list, []);
+  } finally { if (A) await api('DELETE', `/api/sessions/${A.id}`); delete ENV.CSM_SERVER; await stopServer(); await startServer(); }
+});
+
+test('courrier, sur l’ordinateur : lettre donnée seule à une session au repos qui demande des autorisations ; mode changé au clavier : refusée avant d’être lue, à l’écran, donnée une fois acceptée', { timeout: 120000 }, async () => {
+  const A = await api('POST', '/api/sessions', { cwd: WORK, name: 'au-repos' }), B = await api('POST', '/api/sessions', { cwd: WORK, name: 'touche' }); let c = null;
+  try {
+    for (const x of [A, B]) await idle(x.id); await stopServer();
+    const l = (n, s, text) => ({ id: String(n).repeat(24), session: s.id, to: s.name, from: 'en-ligne', at: Date.now(), text }); fs.writeFileSync(path.join(DATA, 'courrier-recu.json'), JSON.stringify({ letters: [l(1, A, 'lettre-pour-a'), l(2, B, 'lettre-pour-b')], got: [] }));
+    await startServer(); c = await wsClient(); c.ws.send(JSON.stringify({ t: 'shown', ids: [A.id, B.id] })); await idle(B.id); c.input(B.id, '\x1b[Z');
+    const given = x => (c.out[x.id] || '').includes('Do you want to proceed?'), kept = () => JSON.parse(fs.readFileSync(path.join(DATA, 'courrier-recu.json'), 'utf8')).letters.map(x => x.text); // le faux Claude répond ainsi à « demande l’accord »
+    await waitFor(() => given(A), 20000, 'donnée seule'); await waitFor(() => (c.out[B.id] || '').includes('REFUSÉ:Kalyxo : message de ton Kalyxo en ligne retenu'), 20000, 'refusée par Kalyxo, avant d’être lue'); assert.deepEqual(kept(), ['lettre-pour-b']); assert.equal((await session(B.id)).status, 'idle');
+    const [q] = await waitFor(async () => { const v = await api('GET', '/api/courrier'); return v.length && v; }, 10000, 'à l’écran'); assert.deepEqual([q.name, q.text], ['touche', 'lettre-pour-b']); assert.ok(!given(B));
+    const h = { headers: { 'X-CSM-Token': await tokenOf(B.id) } }; assert.equal((await req('POST', '/api/courrier/answer', { id: q.id, ok: true }, h)).status, 401, 'la session ne répond pas à sa place');
+    assert.equal((await api('POST', '/api/courrier/answer', { id: q.id, session: q.session, ok: true })).given, true); await waitFor(() => given(B), 20000, 'donnée après accord'); assert.deepEqual(kept(), []);
+  } finally { c?.ws.close(); for (const x of [A, B]) await api('DELETE', `/api/sessions/${x.id}`); }
 });
 
 test('ouvrir une session depuis une autre, sur le serveur : code par mail à chaque fois, lié à la demande ; dossier permis ; sans limite de nombre', { timeout: 120000 }, async () => {

@@ -147,14 +147,17 @@ if (process.env.CSM_ID) { const td = path.join(os.homedir(), '.fake-tokens'); fs
 if (process.env.CSM_ID) { const pd = path.join(os.homedir(), '.fake-pids'); fs.mkdirSync(pd, { recursive: true }); fs.writeFileSync(path.join(pd, `${process.env.CSM_ID}-${process.pid}`), ''); }
 const log = o => fs.appendFileSync(transcript, JSON.stringify({ ...o, sessionId, cwd, timestamp: new Date().toISOString() }) + '\n');
 
+let mode = argv.includes('--dangerously-skip-permissions') ? 'bypassPermissions' : opt('--permission-mode') || 'default', refused = ''; // mode dit à chaque hook, changé par Maj+Tab
 function hook(ev, data = {}) {
   return Promise.all((settings.hooks[ev] || []).flatMap(h => h.hooks).map(h => new Promise(res => {
     // comme Claude Code : le contexte renvoyé par le hook SessionStart est donné à Claude (ici, gardé dans un fichier)
     const p = exec(h.command, { env: process.env }, (err, stdout) => {
       try { const c = ev === 'SessionStart' && stdout.trim() && JSON.parse(stdout).hookSpecificOutput?.additionalContext; if (c) fs.writeFileSync(path.join(dir, `${sessionId}.context.txt`), c); } catch { }
+      // comme Claude Code : un message refusé par le hook n'est jamais lu, sa raison est affichée
+      try { const v = ev === 'UserPromptSubmit' && stdout.trim() && JSON.parse(stdout); if (v?.decision === 'block') refused = v.reason; } catch { }
       res();
     });
-    p.stdin.end(JSON.stringify({ session_id: sessionId, hook_event_name: ev, cwd, ...data }));
+    p.stdin.end(JSON.stringify({ session_id: sessionId, hook_event_name: ev, cwd, ...(ev === 'SessionStart' ? {} : { permission_mode: mode }), ...data }));
   })));
 }
 
@@ -168,7 +171,8 @@ async function prompt(text) {
   if (/travail-long/.test(k)) pending = 'busy'; // occupé dès le début du tour, comme Claude Code : un message reçu pendant les premiers hooks attend
   turn++;
   log({ type: 'user', message: { role: 'user', content: text }, uuid: crypto.randomUUID() });
-  await hook('UserPromptSubmit', { prompt: text });
+  refused = ''; await hook('UserPromptSubmit', { prompt: text });
+  if (refused) { out(`\r\nREFUSÉ:${refused}\r\n❯ `); return; }
   await hook('PreToolUse', { tool_name: 'Read' });
   // comme Claude Code : Ctrl+C n'appelle aucun hook, seule une ligne est ajoutée au transcript
   if (/longue/.test(k)) { pending = 'long'; out('\r\n✻ réfléchit…'); return; }
@@ -290,6 +294,7 @@ void (async () => {
     const end = cut >= 0 ? d.slice(cut) : '';
     if (end.length > 1 && end.length < PASTE_ON.length && (PASTE_ON.startsWith(end) || PASTE_OFF.startsWith(end))) { tail = end; d = d.slice(0, cut); } // Échap seul : jamais retenu
     buf += d;
+    if (buf.includes(`${ESC}[Z`)) { mode = mode === 'default' ? 'acceptEdits' : 'default'; buf = ''; d = d.replace(`${ESC}[Z`, ''); }
     if (pending === 'long' && buf.includes('\x03')) {
       buf = ''; cur = ''; pending = null;
       log({ type: 'user', message: { role: 'user', content: [{ type: 'text', text: '[Request interrupted by user]' }] }, uuid: crypto.randomUUID() });
