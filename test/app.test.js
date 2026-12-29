@@ -1727,6 +1727,9 @@ test('mode chat : en bas à l’ouverture et au retour, sauf si on est remonté 
     await go(b); await win.evaluate(i => api('POST', `/api/sessions/${i}/prompt`, { text: 'accord-coffre' }), b);
     await win.waitForFunction(i => terms.get(i).el.querySelector('.cAsk small'), b, { timeout: 30000 });
     const text = await win.evaluate(i => terms.get(i).el.querySelector('.chatView').innerText, b); assert.match(text, /nom : Essai, variable : ESSAI/); assert.doesNotMatch(text, /FAUX-SECRET/);
+    // une commande qui parle du coffre n'est jamais cachée, même quand deux actions attendent
+    await go(a); await win.evaluate(i => api('POST', `/api/sessions/${i}/prompt`, { text: 'accord-deux' }), a); await win.waitForFunction(i => terms.get(i).el.querySelector('.cAsk pre'), a, { timeout: 30000 });
+    assert.match(await win.evaluate(i => terms.get(i).el.querySelector('.cAsk pre').textContent, a), /rm -rf coffre/);
   } finally { await win.evaluate(async ids => { for (const i of ids) await api('DELETE', `/api/sessions/${i}`); const e = [...sessions.values()].find(s => s.name === 'e2e'); if (e) select(e.id); }, [a, b]); }
 });
 

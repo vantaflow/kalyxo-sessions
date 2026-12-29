@@ -254,7 +254,7 @@
   // liste en haut ou l'allonge sans que tu y sois pour rien
   const atEnd = c => c.pin;
   const toEnd = c => { c.pin = true; c.list.scrollTop = c.list.scrollHeight; };
-  const stay = c => { if (c.pin) toEnd(c); else c.list.scrollTop = c.top; };
+  const stay = c => { if (c.pin) toEnd(c); else if (!c.list.scrollTop && c.top) c.list.scrollTop = c.top; }; // place perdue seulement : écrire pendant l'élan du doigt l'arrêterait (iPhone)
   function followScroll(c) {
     const L = c.list, touched = () => { c.touched = Date.now(); };
     for (const e of ['wheel', 'touchmove', 'pointerdown', 'keydown']) L.addEventListener(e, touched, { passive: true });
@@ -485,8 +485,12 @@
   }
   // action demandée : la seule sans résultat, ou la seule que l'écran nomme ; dans le doute, aucune (jamais une phrase fausse)
   const flat = v => v.toLowerCase().replaceAll(/[^a-z0-9]/g, '');
+  function waitingTools(c) {
+    const done = new Set(c.items.filter(x => x.k === 'result').map(x => x.id)), last = c.items.findLastIndex(x => x.k === 'me');
+    return c.items.slice(last + 1).filter(x => x.k === 'tool' && !done.has(x.id));
+  }
   function askedTool(c, above) {
-    const done = new Set(c.items.filter(x => x.k === 'result').map(x => x.id)), last = c.items.findLastIndex(x => x.k === 'me'), wait = c.items.slice(last + 1).filter(x => x.k === 'tool' && !done.has(x.id));
+    const wait = waitingTools(c);
     if (wait.length < 2) return wait[0];
     const named = wait.filter(x => flat(above).includes(flat(short(x.name))));
     return named.length === 1 ? named[0] : undefined;
@@ -504,8 +508,17 @@
     return verb ? `${t('Claude veut')} ${t(verb)} ${t('dans')} ${where}` : `${t('Claude veut utiliser')} ${where}`;
   }
   // de quoi il s'agit : une phrase, le nom exact de l'action, puis le détail
+  // Coffre : l'écran montre la valeur du secret, jamais recopiée ici. Action pas reconnue alors qu'un secret attend aussi : toutes celles qui
+  // attendent, une par ligne (jamais une carte sans rien, l'utilisateur doit savoir ce qu'il autorise)
+  function detailOf(c, q, x, above) {
+    const vault = y => y.name.endsWith('__coffre'), wait = waitingTools(c);
+    if (x) return vault(x) ? x.arg : q.cmd || above || x.arg;
+    if (q.cmd) return q.cmd;
+    if (wait.some(vault)) return wait.map(y => `${short(y.name)} · ${y.arg}`).join('\n');
+    return !wait.length && /\bcoffre\s*\(/i.test(above) ? '' : above;
+  }
   function about(c, q) {
-    const above = shownAbove(c.id), x = q.kind === 'perm' ? askedTool(c, above) : undefined, secret = !!x?.name.endsWith('__coffre') || /\bcoffre\b/i.test(above), detail = secret ? x?.arg || '' : q.cmd || above || x?.arg || ''; // Coffre : l'écran montre la valeur du secret, jamais recopiée ici
+    const above = shownAbove(c.id), x = q.kind === 'perm' ? askedTool(c, above) : undefined, detail = detailOf(c, q, x, above);
     const name = x ? short(x.name) : q.tool, out = [];
     if (x) out.push(el('p', 'cWant', wantOf(x)));
     if (name) out.push(el('small', '', name));
