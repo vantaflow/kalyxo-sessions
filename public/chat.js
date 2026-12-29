@@ -260,6 +260,37 @@
     for (const [q, a] of x.list) { const p = el('p'); p.append(el('small', '', q), el('b', '', a)); body.append(p); }
     box.append(body, foot); return box;
   }
+  // téléphone qui vibre, au-dessus d'« Envoyer » : Claude appelle une autre machine. Un appel dure souvent moins d'une seconde : montré au moins
+  // RING ms ; pas de réponse au bout de dix minutes (Claude interrompu) : plus rien
+  const RING = 6000, LOST = 10 * 60e3;
+  function callsNow(c, results) {
+    const now = Date.now(), out = [];
+    for (const x of c.items.slice(-60)) {
+      if (!x.call) continue;
+      const r = results.get(x.id), late = now - x.at;
+      const fresh = late < (r ? 20e3 : LOST); // conversation relue plus tard : rien ne sonne
+      if (!c.rang.has(x.id)) c.rang.set(x.id, fresh ? now : 0);
+      const since = now - c.rang.get(x.id);
+      if (since < RING || (!r && late < LOST)) out.push({ ...x.call, bad: r?.ok === false, wait: !r });
+    }
+    return out;
+  }
+  function ring(c, results) {
+    clearTimeout(c.ringing);
+    const list = sessions.get(c.id)?.status === 'working' ? callsNow(c, results) : [], last = list.at(-1);
+    c.box.classList.toggle('calling', !!last); c.call.hidden = !last;
+    if (!last) { c.call.replaceChildren(); return; }
+    const names = [...new Set(list.map(x => x.to))], text = names.slice(0, 2).join(', ') + (names.length > 2 ? '…' : ''), key = JSON.stringify([text, last.who, last.bad]);
+    if (c.call.dataset.key !== key || !c.call.childElementCount) { // même appel : l'animation continue
+      const box = el('span', 'cRing' + (last.bad ? ' bad' : '')), icon = el('i'); icon.setAttribute('aria-hidden', 'true');
+      box.append(icon, el('b', '', text)); if (names.length === 1 && last.who) box.append(el('small', '', last.who));
+      box.title = last.bad ? `${text} : ${t('pas joint')}` : `${t('Claude contacte')} ${text}`;
+      if (last.bad) box.append(el('small', '', t('pas joint')));
+      c.call.dataset.key = key; c.call.replaceChildren(box);
+    }
+    c.ringing = setTimeout(() => { if (chats.get(c.id) === c) ring(c, resultsOf(c)); }, 1000);
+  }
+  const resultsOf = c => new Map(c.items.filter(x => x.k === 'result').map(x => [x.id, x]));
   const NOTES = { compact: 'Conversation résumée par Claude pour faire de la place', stop: 'Interrompu' };
   // réponse d'une commande de Claude Code, telle quelle
   const output = x => el('pre', 'cOut', x.text);
@@ -277,7 +308,8 @@
   function draw(c) {
     c.late = selecting(c);
     if (c.late) return;
-    const results = new Map(c.items.filter(x => x.k === 'result').map(x => [x.id, x])), out = [];
+    const results = resultsOf(c), out = [];
+    ring(c, results);
     let group = [], asked = 0; // asked : place de ta dernière demande
     const runs = []; // terminaux de la conversation : remplis à la fin, les deux derniers en direct
     function flush() {
@@ -497,12 +529,12 @@
     return !!c;
   }; // trombone de la barre, menu « Joindre », dépôt sur la session (public/app.js)
   function build(id, host, asked) {
-    const box = el('section', 'chatView'), topic = el('details', 'cTopic'), left = el('div', 'cQuota'), list = el('div', 'cList'), foot = el('div', 'cState'), tray = el('div', 'cTray'), form = el('form', 'cForm'), ta = el('textarea'), go = el('button', 'primary', t('Envoyer'));
+    const box = el('section', 'chatView'), topic = el('details', 'cTopic'), left = el('div', 'cQuota'), list = el('div', 'cList'), foot = el('div', 'cState'), call = el('div', 'cCall'), tray = el('div', 'cTray'), form = el('form', 'cForm'), ta = el('textarea'), go = el('button', 'primary', t('Envoyer'));
     box.setAttribute('aria-label', t('Chat')); list.tabIndex = 0; list.setAttribute('role', 'log'); list.setAttribute('aria-label', t('Messages'));
     ta.rows = 1; ta.placeholder = t('Écrire à Claude…'); ta.setAttribute('aria-label', t('Écrire à Claude…')); ta.value = drafts.get(id) || ''; go.type = 'submit';
     const stop = button('■', 'cStop', () => send({ t: 'input', id, d: '\x1b' })); stop.hidden = true; stop.title = t('Arrêter Claude'); stop.setAttribute('aria-label', stop.title);
-    form.append(stop, ta, go); topic.hidden = true; box.append(topic, list, foot, tray, form, left); host.append(box);
-    const c = { id, box, topic, left, list, foot, tray, ta, go, stop, files: trays.get(id) || [], conv: '', from: 0, to: 0, more: false, items: [], sent: [], busy: false, state: '', seen: new Set(), opened: new Map(), pin: true, top: 0, touched: 0, tails: new Map() };
+    form.append(stop, ta, go); topic.hidden = true; call.hidden = true; call.setAttribute('role', 'status'); box.append(topic, list, foot, call, tray, form, left); host.append(box);
+    const c = { id, box, topic, left, list, foot, call, rang: new Map(), tray, ta, go, stop, files: trays.get(id) || [], conv: '', from: 0, to: 0, more: false, items: [], sent: [], busy: false, state: '', seen: new Set(), opened: new Map(), pin: true, top: 0, touched: 0, tails: new Map() };
     followScroll(c);
     form.onsubmit = e => { e.preventDefault(); void submit(c); };
     ta.addEventListener('input', () => { drafts.set(id, ta.value); grow(ta); });
@@ -695,7 +727,7 @@
   function forget(id) {
     const c = chats.get(id);
     if (sessions.get(id)?.locked) drafts.set(id, c ? c.ta.value : drafts.get(id));
-    if (c) { c.items = []; c.box.remove(); chats.delete(id); }
+    if (c) { clearTimeout(c.ringing); c.items = []; c.box.remove(); chats.delete(id); }
     let shown = false;
     for (const [url, p] of pictures) if (url.startsWith(`/api/sessions/${id}/`)) { shown = true; pictures.delete(url); p.then(u => URL.revokeObjectURL(u), () => { }); }
     if (shown && $('#dlgImage').open) { $('#dlgImage').close(); $('#dlgImage img').removeAttribute('src'); }

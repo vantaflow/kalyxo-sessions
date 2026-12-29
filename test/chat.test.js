@@ -50,6 +50,9 @@ test('ce qui s’affiche : demandes, réponses et actions ; rien d’interne', (
   assert.deepEqual(itemsOf(user([{ type: 'tool_result', tool_use_id: 't', content: 'ok' }], { toolUseResult: { answers: { 'Couleur ?': 'Bleu' } } })).map(x => x.k), ['result', 'answers']);
   assert.deepEqual(itemsOf(user([{ type: 'tool_result', tool_use_id: 't', is_error: true, content: [{ type: 'text', text: 'raté' }] }])), [{ k: 'result', id: 't', ok: false, text: 'raté' }]);
   assert.deepEqual(k({ type: 'attachment', attachment: { type: 'queued_command', prompt: 'et ça ?' } }), [['me', 'et ça ?']]);
+  const call = (name, input) => itemsOf(claude([{ type: 'tool_use', id: 't', name: 'mcp__kalyxo-mem__' + name, input }]))[0].call; // qui est appelé (téléphone du chat)
+  assert.deepEqual(call('reveiller', { machine: 'PC-ESSAI', session: 'SITE', message: 'x' }), { to: 'PC-ESSAI', who: 'SITE' }); assert.deepEqual(call('reveiller', { session: 'APPLI' }), { to: 'APPLI', who: '' });
+  assert.deepEqual(call('ouvrir_session', { machine: 'PC-ESSAI', nom: 'Site neuf' }), { to: 'PC-ESSAI', who: 'Site neuf' }); assert.equal(call('ouvrir_session', { nom: 'ici' }), undefined); assert.equal(call('chercher', { q: 'PC-ESSAI' }), undefined);
   assert.deepEqual(k(user('[Request interrupted by user]')), [['note', 'stop']]); assert.deepEqual(itemsOf(null), []);
 });
 
@@ -68,6 +71,9 @@ test('images : retrouvée par sa ligne, format dangereux refusé ; fichiers join
   const x = (await read(f)).items[1]; assert.equal(x.images, 2);
   const got = await imageAt(f, x.line, 0); assert.equal(got.type, 'image/png'); assert.equal(String(got.data), 'contenu');
   for (const [at, n] of [[x.line, 1], [x.line, 7], [3, 0], [1e9, 0]]) assert.equal(await imageAt(f, at, n), null);
+  // image seule envoyée pendant que Claude travaille : gardée sous une autre forme par Claude Code
+  fs.appendFileSync(f, JSON.stringify({ type: 'attachment', attachment: { type: 'queued_command', origin: { kind: 'human' }, prompt: [{ type: 'text', text: '[Image #2]' }, img('image/png')] } }) + '\n');
+  const late = (await read(f)).items[2]; assert.deepEqual([late.k, late.images], ['me', 1]); assert.equal(String((await imageAt(f, late.line, 0)).data), 'contenu');
   const up = path.join(TMP, 'csm-uploads'); fs.mkdirSync(up); const a = path.join(up, 'a.png'); fs.writeFileSync(a, 'x');
   assert.deepEqual(splitFiles(`regarde ${a} vite`, up), { text: 'regarde vite', files: [a] }); assert.deepEqual(splitFiles(`"${a}"`, up).files, [a]);
   for (const t of [`voir ${path.join(up, 'absent.png')}`, `voir ${path.join(up, '..', 'image.jsonl')}`, 'deux  espaces\n  gardés']) assert.deepEqual(splitFiles(t, up), { text: t, files: [] });

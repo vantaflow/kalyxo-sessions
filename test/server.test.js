@@ -5824,7 +5824,7 @@ test('Chantier coupé : matrice de non-régression (extensions, lancement, MCP, 
     return [a];
   });
   const ctxOf = async id => (await api('POST', '/api/hook', { csm: id, event: 'start', data: { source: 'startup' } })).context || '';
-  const sansChantier = c => c.split('\n').filter(l => !/méthode Chantier/.test(l));
+  const sansChantier = c => c.split('\n\n# Mémoire partagée')[0].split('\n').filter(l => !/méthode Chantier/.test(l));
   const write = (f, t) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, t); };
   const md = (n, d) => `---\nname: ${n}\ndescription: ${d}\n---\n\nConsignes de test.\n`;
   // extensions personnelles, du projet et d'un plugin Claude Code installé

@@ -205,6 +205,11 @@ async function prompt(text, said = text) {
     log({ type: 'assistant', uuid: crypto.randomUUID(), message: { role: 'assistant', content: [{ type: 'tool_use', id: 'toolu_long', name: 'Bash', input: { command: Array.from({ length: 60 }, (_, n) => 'echo ligne-' + n).join('\n') } }] } });
     log({ type: 'user', uuid: crypto.randomUUID(), toolUseResult: {}, message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'toolu_long', content: 'fini' }] } }); await hook('Stop'); out('\r\n❯ '); return;
   }
+  if (/appel-machine/.test(k)) { // une autre machine est appelée : réponse quatre secondes après, puis fin du tour
+    log({ type: 'assistant', uuid: crypto.randomUUID(), timestamp: new Date().toISOString(), message: { role: 'assistant', content: [{ type: 'tool_use', id: 'toolu_appel', name: 'mcp__kalyxo-mem__reveiller', input: { machine: 'PC-ESSAI', session: 'SITE', message: 'bonjour' } }] } });
+    await new Promise(r => setTimeout(r, 4000));
+    log({ type: 'user', uuid: crypto.randomUUID(), message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'toolu_appel', content: 'remis' }] } }); await new Promise(r => setTimeout(r, 1000)); await hook('Stop'); out('\r\n❯ '); return;
+  }
   if (/accord-deux/.test(k)) { // deux commandes en attente ; l'écran montre l'une d'elles, qui parle du coffre
     pending = 'ask'; log({ type: 'assistant', uuid: crypto.randomUUID(), message: { role: 'assistant', content: [{ type: 'tool_use', id: 'toolu_d1', name: 'Bash', input: { command: 'ls' } }, { type: 'tool_use', id: 'toolu_d2', name: 'Bash', input: { command: 'rm -rf coffre/' } }] } });
     out('\r\n─────────────────────────\r\n Bash command\r\n\r\n   rm -rf coffre/\r\n   Efface le dossier coffre\r\n\r\n Do you want to proceed?\r\n ❯ 1. Yes\r\n   2. No (esc)\r\n');
