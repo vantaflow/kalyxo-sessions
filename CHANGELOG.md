@@ -8,17 +8,14 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; ve
 ### Sécurité
 - Message d'un contact : de nouveau reconnu, avec toutes ses demandes d'autorisation. Une version récente de Claude Code entoure ces messages d'une balise, et Kalyxo ne les reconnaissait plus.
 
-### Corrigé
-- Demande d'accord refusée avec « Refuser » : la carte disparaît, et tu peux aussitôt écrire à Claude.
-- Mode chat : la discussion reste où elle est quand tu ouvres des souvenirs ou une longue réflexion de Claude.
-- Recherche : une seule conversation par nom, la dernière utilisée, même sur une autre machine. Kalyxo te prévient avant de reprendre une copie en retard.
-
-## [3.155.0] — 2026-12-29
 ### Modifié
 - Mode chat : disponible aussi pour une session à mot de passe, une fois déverrouillée. Verrouillée, la conversation est cachée ; après le mot de passe, tu retrouves le chat.
 - Mode chat : ton message relance tout seul une session en veille, en pause ou arrêtée. Envoyé pendant qu'elle démarre, il attend qu'elle soit prête. Une session ouverte sur un autre de tes ordinateurs n'est jamais relancée en double.
 
 ### Corrigé
+- Demande d'accord refusée avec « Refuser » : la carte disparaît, et tu peux aussitôt écrire à Claude.
+- Mode chat : la discussion reste où elle est quand tu ouvres des souvenirs ou une longue réflexion de Claude.
+- Recherche : une seule conversation par nom, la dernière utilisée, même sur une autre machine. Kalyxo te prévient avant de reprendre une copie en retard.
 - Mode chat : le bloc noir des actions reste sur sa dernière ligne. Si tu remontes dedans, ta place est gardée.
 - Barre latérale réduite : plus de barre de défilement horizontale, qui cachait le bas de la liste.
 - Windows : quand une fenêtre s'ouvre, toute la page s'assombrit, barre du haut comprise. Elle restait blanche.

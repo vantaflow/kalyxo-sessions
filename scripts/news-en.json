@@ -1,15 +1,9 @@
 {
   "3.155.1": [
     "Message from a contact: recognised again, with all its permission requests.",
-    "Permission request declined with “Reject”: the card goes away, and you can write to Claude right away.",
-    "Chat mode: the conversation stays where it is when you open memories or one of Claude’s long thoughts.",
-    "Search: a single conversation per name, the last one used, even on another machine. Kalyxo warns you before resuming an outdated copy."
-  ],
-  "3.155.0": [
     "Chat mode: also available for a password-protected session, once unlocked.",
     "Chat mode: your message restarts a sleeping, paused or stopped session on its own.",
-    "Chat mode: the black block of actions stays on its last line.",
-    "Collapsed sidebar: no more horizontal scrollbar, which hid the bottom of the list."
+    "Permission request declined with “Reject”: the card goes away, and you can write to Claude right away."
   ],
   "3.154.0": [
     "A session on your online Kalyxo can write to a session on one of your computers, even when it is off.",
