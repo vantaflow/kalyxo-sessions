@@ -4,6 +4,18 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; ve
 
 ## [Non publié]
 
+## [3.157.0] — 2026-12-29
+### Ajouté
+- Mode chat : quand Claude appelle une autre machine, un téléphone vibre au-dessus d'« Envoyer », avec le nom de la machine.
+
+### Modifié
+- Synchro : quand la connexion est lente, Kalyxo l'écrit et réessaie seul, au lieu d'afficher une erreur.
+- Ouvrir une session sur un autre ordinateur : la question dit clairement sur lequel elle s'ouvrira.
+
+### Corrigé
+- Synchro : une réponse bloquée en route est redemandée au bout de 15 secondes. Avant, toute la conversation était abandonnée et recommençait de zéro.
+- Mode chat : une image envoyée seule pendant que Claude travaille s'affiche, au lieu de « [Image #1] ».
+
 ## [3.156.0] — 2026-12-29
 ### Ajouté
 - Mode chat : sous ton message, le modèle, ce que Claude peut faire sans demander, ses commandes en fond, le contexte utilisé et le temps avant le retour de tes limites, comme dans le terminal.

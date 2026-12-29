@@ -1740,6 +1740,18 @@ test('mode chat : en bas à l’ouverture et au retour, sauf si on est remonté 
   } finally { await win.evaluate(async ids => { for (const i of ids) await api('DELETE', `/api/sessions/${i}`); const e = [...sessions.values()].find(s => s.name === 'e2e'); if (e) select(e.id); }, [a, b]); }
 });
 
+test('mode chat : un téléphone vibre au-dessus d’« Envoyer » pendant que Claude appelle une autre machine', async () => {
+  const id = await win.evaluate(async w => { const s = await api('POST', '/api/sessions', { cwd: w, name: 'chat-appel' }); sessions.set(s.id, s); ensureTerm(s.id); select(s.id); return s.id; }, WORK), idle = () => win.waitForFunction(x => sessions.get(x)?.status === 'idle', id, { timeout: 60000 });
+  try {
+    await idle(); await win.waitForTimeout(900); await win.evaluate(x => { if (!window.csmFeatures.chatOn(x)) window.csmFeatures.toggleChat(); }, id);
+    await win.evaluate(i => api('POST', `/api/sessions/${i}/prompt`, { text: 'appel-machine' }), id);
+    await win.waitForFunction(i => terms.get(i).el.querySelector('.cRing')?.textContent === 'PC-ESSAISITE', id, { timeout: 30000 });
+    const at = await win.evaluate(i => { const e = terms.get(i).el, a = e.querySelector('.cRing').getBoundingClientRect(), b = e.querySelector('.cForm button[type=submit]').getBoundingClientRect(); return [a.bottom <= b.top, Math.abs(a.right - b.right) < 3, a.width > 60]; }, id);
+    assert.deepEqual(at, [true, true, true], 'au-dessus du bouton, aligné à droite');
+    await idle(); await win.waitForFunction(i => terms.get(i).el.querySelector('.cCall').hidden, id, { timeout: 15000 });
+  } finally { await win.evaluate(async i => { await api('DELETE', `/api/sessions/${i}`); const e = [...sessions.values()].find(s => s.name === 'e2e'); if (e) select(e.id); }, id); }
+});
+
 test('barre latérale réduite : jamais de défilement de côté, même avec des groupes et beaucoup de sessions', async () => {
   const had = await win.evaluate(() => document.body.classList.contains('compact'));
   try {

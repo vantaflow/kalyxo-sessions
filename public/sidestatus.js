@@ -46,9 +46,11 @@
     if (sync?.enabled) {
       const machine = window.csmFeatures?.syncMachine;
       const row = document.createElement('div'), dot = document.createElement('b'), txt = document.createElement('span');
-      row.className = `syncLine${sync.lastError ? ' bad' : ''}`;
+      // ligne lente depuis peu : Kalyxo réessaie seul, ce n'est pas encore une panne
+      const slow = sync.slowNet && Date.now() - (sync.lastOk || 0) < 15 * 60e3;
+      row.className = `syncLine${sync.lastError && !slow ? ' bad' : ''}`;
       row.title = sync.lastError || (sync.lastOk ? `${t('Dernière synchro')} : ${hm(sync.lastOk)}` : '');
-      txt.textContent = sync.lastError ? t('Synchro : erreur') : sync.catchingUp ? t('Synchro : rattrapage en cours…') : `${t('Synchronisé')}${machine ? ` · ${machine}` : sync.lastOk ? ` · ${hm(sync.lastOk)}` : ''}`;
+      txt.textContent = syncText(slow, machine);
       row.append(dot, txt);
       parts.push(row);
       const left = (sync.shells || []).filter(x => Date.now() - (kept()[x.id] || 0) >= 7 * 864e5);
@@ -56,6 +58,13 @@
     }
     box.replaceChildren(...parts);
     box.hidden = !parts.length;
+  }
+  function syncText(slow, machine) {
+    if (slow) return t('Synchro : connexion lente, nouvel essai');
+    if (sync.lastError) return t('Synchro : erreur');
+    if (sync.catchingUp) return t('Synchro : rattrapage en cours…');
+    const detail = machine || (sync.lastOk ? hm(sync.lastOk) : '');
+    return t('Synchronisé') + (detail ? ` · ${detail}` : '');
   }
   async function loadQuota() { try { quota = await api('GET', '/api/quota'); } catch { } render(); }
   async function loadSync() { try { sync = await api('GET', '/api/sync'); } catch { } render(); }

@@ -11,12 +11,12 @@
   function ask(q) {
     dlg?.remove(); shownId = q.id;
     dlg = el('dialog', '', 'openAsk');
-    const where = q.machine ? ` (${t('sur')} ${q.machine})` : '';
     const no = el('button', t('Refuser')), yes = el('button', t('Ouvrir'), 'primary'), row = el('div', '', 'row');
     no.onclick = () => { dlg.close(); answer(q.id, false).catch(() => { }); };
     yes.onclick = () => { dlg.close(); answer(q.id, true).catch(() => { }); };
     row.append(no, yes);
-    dlg.append(el('h3', t('Ouvrir une nouvelle session ?')), el('p', `« ${q.by} » ${t('demande à ouvrir la session')} « ${q.name} ».`), el('p', `${t('Dossier')} : ${q.cwd}${where}`));
+    dlg.append(el('h3', q.machine ? `${t('Ouvrir une nouvelle session sur')} ${q.machine} ?` : t('Ouvrir une nouvelle session ?')), el('p', `« ${q.by} » ${t('demande à ouvrir la session')} « ${q.name} ».`), el('p', `${t('Dossier')} : ${q.cwd}`));
+    if (q.machine) dlg.append(el('p', `${t('Tu réponds ici ; la session s’ouvrira là-bas, sur')} ${q.machine}.`));
     if (q.type) dlg.append(el('p', `${t('Type')} : ${q.type}`));
     if (q.mode === 'bypassPermissions') dlg.append(el('p', '⚠ ' + t('Elle travaillera sans te demander d’autorisation.'), 'err'));
     dlg.append(el('small', t('Son premier message, écrit par la session :'), 'hint'), el('blockquote', q.start), row);
