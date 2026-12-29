@@ -1722,7 +1722,8 @@ test('mode chat : en bas à l’ouverture et au retour, sauf si on est remonté 
     await win.waitForFunction(i => { const l = terms.get(i).el.querySelector('.cList'); return l && l.scrollHeight > l.clientHeight * 1.5; }, a, { timeout: 30000 }); await idle(a); await win.waitForTimeout(500);
     assert.ok((await gap())[0] < 80, 'en bas : ' + await gap());
     await go(b); await go(a); assert.ok((await gap())[0] < 80, 'en bas au retour : ' + await gap());
-    await win.evaluate(async i => { const l = terms.get(i).el.querySelector('.cList'), seen = new Promise(r => l.addEventListener('scroll', r, { once: true })); l.dispatchEvent(new WheelEvent('wheel')); l.scrollTop = 200; await seen; }, a);
+    // refait si un rafraîchissement tombe dans la même image que ce défilement : une vraie molette, elle, continue
+    await win.waitForFunction(async i => { const l = terms.get(i).el.querySelector('.cList'), seen = new Promise(r => l.addEventListener('scroll', r, { once: true })); if (l.scrollTop !== 200) { l.dispatchEvent(new WheelEvent('wheel')); l.scrollTop = 200; await seen; } await new Promise(r => setTimeout(r, 200)); return l.scrollTop === 200; }, a, { timeout: 10000 });
     await go(b); await go(a); assert.equal((await gap())[1], 200, 'remonté exprès : place gardée');
     // petit terminal des actions : dernière ligne visible, au retour aussi ; remonté dedans, sa place est gardée même redessiné
     const term = () => win.evaluate(i => { const s = [...terms.get(i).el.querySelectorAll('.tScreen')].findLast(x => x.clientHeight); return s && [Math.round(s.scrollHeight - s.scrollTop - s.clientHeight), Math.round(s.scrollTop), s.scrollHeight > s.clientHeight + 40]; }, a);
@@ -1980,8 +1981,8 @@ test('barre : statut et Sonar en icônes à gauche de la disposition, jamais rog
       await win.setViewportSize({ width, height: 800 });
       await win.evaluate(() => renderSonarBadge({ sonar: true, sonarState: { state: 'issues', n: 12 } })); // la barre se redessine avec la session (Sonar coupé)
       // fenêtre de test cachée (CI Windows) : pas de notification de taille, le filet de 3 s ajuste la barre
-      await win.waitForFunction(() => { const bar = document.querySelector('#bar').getBoundingClientRect(), b = document.querySelector('#curSonar').getBoundingClientRect(); return b.width > 0 && b.left >= bar.left - 1 && b.right <= bar.right + 1; }, null, { timeout: 5000, polling: 100 }).catch(() => { });
-      const r = await win.evaluate(() => { const bar = document.querySelector('#bar').getBoundingClientRect(), b = document.querySelector('#curSonar').getBoundingClientRect(), m = document.querySelector('#curMsg').getBoundingClientRect(); return { w: Math.round(b.width), mw: Math.round(m.width), l: Math.round(Math.min(b.left, m.left)), r: Math.round(b.right), barL: Math.round(bar.left), barR: Math.round(bar.right), fit: document.querySelector('#bar').className }; });
+      await win.waitForFunction(() => { if (!document.querySelector('#curSonar').offsetWidth) renderSonarBadge({ sonar: true, sonarState: { state: 'issues', n: 12 } }); const bar = document.querySelector('#bar').getBoundingClientRect(), b = document.querySelector('#curSonar').getBoundingClientRect(); return b.width > 0 && b.left >= bar.left - 1 && b.right <= bar.right + 1; }, null, { timeout: 5000, polling: 100 }).catch(() => { });
+      const r = await win.evaluate(() => { if (!document.querySelector('#curSonar').offsetWidth) renderSonarBadge({ sonar: true, sonarState: { state: 'issues', n: 12 } }); const bar = document.querySelector('#bar').getBoundingClientRect(), b = document.querySelector('#curSonar').getBoundingClientRect(), m = document.querySelector('#curMsg').getBoundingClientRect(); return { w: Math.round(b.width), mw: Math.round(m.width), l: Math.round(Math.min(b.left, m.left)), r: Math.round(b.right), barL: Math.round(bar.left), barR: Math.round(bar.right), fit: document.querySelector('#bar').className }; });
       assert.ok(r.w >= 30 && r.mw >= 30 && r.l >= r.barL - 1 && r.r <= r.barR + 1, `largeur ${width} : icônes rognées ${JSON.stringify(r)}`);
     }
   } finally {
