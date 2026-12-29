@@ -19,7 +19,7 @@
     row.append(no, yes);
     dlg.addEventListener('cancel', () => { setTimeout(look, 10 * 60e3); }); // fermée avec Échap : elle revient dans dix minutes
     dlg.append(title, el('p', `« ${l.from} » ${t('écrit à la session')} « ${l.name} » · ${new Date(l.at).toLocaleString()}`),
-      el('p', '⚠ ' + t('Cette session peut agir sans te demander d’autorisation : lis le message avant de le lui donner.'), 'err'), el('blockquote', l.text), row);
+      el('p', '⚠ ' + t(l.doubt ? 'Elle l’a peut-être déjà reçu : Kalyxo ou Claude s’est arrêté juste après. Regarde sa conversation avant de le redonner.' : 'Cette session peut agir sans te demander d’autorisation : lis le message avant de le lui donner.'), 'err'), el('blockquote', l.text), row);
     document.body.append(dlg); dlg.showModal(); title.focus();
   }
   function show(list) {

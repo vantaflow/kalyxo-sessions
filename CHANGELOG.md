@@ -6,6 +6,9 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; ve
 ### Sécurité
 - Message d'un contact : de nouveau reconnu, avec toutes ses demandes d'autorisation. Une version récente de Claude Code entoure ces messages d'une balise, et Kalyxo ne les reconnaissait plus.
 
+### Corrigé
+- Courrier entre sessions : un message ne se perd plus si Kalyxo ou Claude s'arrête juste après l'avoir tapé. Il reste gardé jusqu'à ce que Claude dise l'avoir reçu ; dans le doute, Kalyxo te demande s'il faut le redonner.
+
 ## [3.155.0] — 2026-12-29
 ### Modifié
 - Mode chat : disponible aussi pour une session à mot de passe, une fois déverrouillée. Verrouillée, la conversation est cachée ; après le mot de passe, tu retrouves le chat.
