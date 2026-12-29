@@ -3,6 +3,8 @@
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; versions [SemVer](https://semver.org/lang/fr/).
 
 ## [Non publié]
+### Corrigé
+- Synchro : une session utilisée sur un autre ordinateur revient ici, même si son doublon d'ici a été supprimé.
 
 ## [3.155.1] — 2026-12-29
 ### Sécurité
