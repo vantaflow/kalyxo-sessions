@@ -24,6 +24,8 @@ test('route : relance demandée une fois ; bypass confirmé et sur place seuleme
     assert.deepEqual(relances, []); assert.equal(s.args, '--model opus');
     assert.deepEqual((await go({ mode: 'bypassPermissions', confirm: true })).body, { mode: 'bypassPermissions', later: false }); assert.equal(s.args, '--model opus --permission-mode bypassPermissions');
     assert.equal((await go({ mode: 'bypassPermissions', confirm: true })).code, 200); assert.equal(relances.length, 1, 'déjà ce mode : pas de relance');
+    // changé au clavier (Maj+Tab) : choisir le mode du lancement le remet vraiment
+    s.pty = {}; s.live = { mode: 'default' }; relances.length = 0; assert.equal((await go({ mode: 'bypassPermissions', confirm: true })).code, 200); assert.equal(relances.length, 1); s.live.mode = 'bypassPermissions'; await go({ mode: 'bypassPermissions', confirm: true }); assert.equal(relances.length, 1);
     s.status = 'working'; assert.deepEqual((await go({ mode: '' })).body, { mode: '', later: true }); assert.equal(s.args, '--model opus');
   } finally { fs.rmSync(DATA, { recursive: true, force: true }); }
 });

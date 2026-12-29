@@ -52,7 +52,9 @@ Une nouvelle installation montre seulement les réglages utiles à tous. Pour vo
 
 Tu préfères le terminal ? Ouvre **Réglages**, puis **Général**. À **Une session s'ouvre en**, choisis **Terminal**.
 
-Si Claude pose une question ou demande une autorisation, ses boutons s'affichent au-dessus de ton message. Pendant qu'il travaille, tu vois le code changer dans un petit terminal. Les petites cartes sont les souvenirs gardés par la mémoire IA. Certaines commandes, comme `/model`, ouvrent un menu dans le terminal : un bouton t'y emmène.
+Si Claude pose une question ou demande une autorisation, ses boutons s'affichent au-dessus de ton message. Pendant qu'il travaille, tu vois le code changer dans un petit terminal. Sous ton message, tu vois le modèle, ce que Claude peut faire sans demander, ses commandes en fond et ce qui reste de tes limites. Clique sur le modèle ou sur l'autorisation pour en changer : Claude reprend la même conversation, tout de suite ou à la fin de sa réponse.
+
+Les petites cartes sont les souvenirs gardés par la mémoire IA. Certaines commandes, comme `/model`, ouvrent un menu dans le terminal : un bouton t'y emmène.
 
 ## Voir toutes tes sessions en tableau
 

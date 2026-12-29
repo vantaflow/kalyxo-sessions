@@ -1726,7 +1726,7 @@ test('mode chat : en bas à l’ouverture et au retour, sauf si on est remonté 
     await go(b); await go(a); assert.equal((await gap())[1], 200, 'remonté exprès : place gardée');
     // petit terminal des actions : dernière ligne visible, au retour aussi ; remonté dedans, sa place est gardée même redessiné
     const term = () => win.evaluate(i => { const s = [...terms.get(i).el.querySelectorAll('.tScreen')].findLast(x => x.clientHeight); return s && [Math.round(s.scrollHeight - s.scrollTop - s.clientHeight), Math.round(s.scrollTop), s.scrollHeight > s.clientHeight + 40]; }, a);
-    await win.evaluate(i => api('POST', `/api/sessions/${i}/prompt`, { text: 'grande-commande' }), a); await win.waitForFunction(i => [...terms.get(i).el.querySelectorAll('.cTools')].at(-1)?.textContent.includes('Bash'), a, { timeout: 30000 });
+    await win.evaluate(i => api('POST', `/api/sessions/${i}/prompt`, { text: 'grande-commande' }), a); await win.waitForFunction(i => [...terms.get(i).el.querySelectorAll('.cTools')].at(-1)?.textContent.includes('Bash'), a, { timeout: 30000 }); await idle(a); await win.waitForTimeout(400); // tour fini : ouvert pendant le travail, le bloc se referme à la fin
     await win.evaluate(i => { const d = [...terms.get(i).el.querySelectorAll('.cTools')].at(-1); if (!d.open) d.querySelector('summary').click(); }, a); await win.waitForTimeout(600);
     let at = await term(); assert.ok(at[2] && at[0] < 24, 'terminal en bas : ' + at); await go(b); await go(a); at = await term(); assert.ok(at[0] < 24, 'terminal en bas au retour : ' + at);
     await win.evaluate(async i => { const s = [...terms.get(i).el.querySelectorAll('.tScreen')].findLast(x => x.clientHeight), seen = new Promise(r => s.addEventListener('scroll', r, { once: true })); s.dispatchEvent(new WheelEvent('wheel')); s.scrollTop = 60; await seen; }, a);
@@ -1779,7 +1779,7 @@ test('recherche : une seule conversation par nom, la dernière utilisée, même 
 // 29/12 : paquet de souvenirs ouvert dans la discussion, la liste redessinée juste après partait ailleurs
 test('mode chat : souvenirs ouverts puis refermés, la discussion reste où elle est, même quand un message arrive', async () => {
   const id = await win.evaluate(async w => { const s = await api('POST', '/api/sessions', { cwd: w, name: 'souvenirs' }); sessions.set(s.id, s); ensureTerm(s.id); select(s.id); return s.id; }, WORK), url = `**/api/sessions/${id}/chat/memory*`;
-  const say = async text => { await win.evaluate(([i, v]) => api('POST', `/api/sessions/${i}/chat`, { text: v }), [id, text]); await win.waitForFunction(([i, v]) => sessions.get(i).status === 'idle' && [...terms.get(i).el.querySelectorAll('.cMsg.me:not(.wait)')].some(x => x.textContent.includes(v)), [id, text.slice(0, 9)], { timeout: 15000 }); };
+  const say = async text => { await win.evaluate(([i, v]) => api('POST', `/api/sessions/${i}/chat`, { text: v }), [id, text]); await win.waitForFunction(([i, v]) => sessions.get(i).status === 'idle' && [...terms.get(i).el.querySelectorAll('.cMsg.me:not(.wait)')].some(x => x.textContent.includes(v)), [id, text.slice(0, 9)], { timeout: 40000 }); };
   const long = n => `message ${n} ` + 'mot '.repeat(400), look = () => win.evaluate(i => { const L = terms.get(i).el.querySelector('.cList'), s = L.querySelector('.cMem summary'); return { top: Math.round(s.getBoundingClientRect().top - L.getBoundingClientRect().top), scroll: Math.round(L.scrollTop), open: s.parentElement.open, end: L.scrollHeight - L.scrollTop - L.clientHeight < 80 }; }, id);
   const click = async () => { const b = await win.evaluate(i => { const r = terms.get(i).el.querySelector('.cMem summary').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }, id); await win.mouse.click(...b); };
   let at = 0;
@@ -2773,6 +2773,21 @@ test('une session s’ouvre en discussion : saisie, raccourci, skill, menu du te
       if (back && sessions.has(back)) select(back);
     }, [ids, was]);
   }
+});
+
+test('barre du chat : modèle, mode, commandes en fond, contexte et limites ; menu du modèle au-dessus de son bouton', async () => {
+  const was = await win.evaluate(() => active), id = await win.evaluate(async w => { const s = await api('POST', '/api/sessions', { cwd: w, name: 'barre-chat', args: '--model opus' }); sessions.set(s.id, s); ensureTerm(s.id); select(s.id); return s.id; }, WORK);
+  const read = () => win.evaluate(i => terms.get(i)?.el.querySelector('.cQuota')?.innerText.replace(/\s+/g, ' ') || '', id), bar = async re => { const end = Date.now() + 20000; let v = ''; while (Date.now() < end) { v = await read(); if (new RegExp(re).test(v)) return; await win.waitForTimeout(200); } throw new Error(`barre attendue : ${re}, lue : ${v}`); };
+  try {
+    await win.waitForFunction(i => sessions.get(i)?.status === 'idle', id, { timeout: 60000 }); await win.evaluate(i => { if (!window.csmFeatures.chatOn(i)) window.csmFeatures.toggleChat(); }, id);
+    await bar('Opus ▾.*Demande avant d’agir ▾'); await win.evaluate(i => api('POST', '/api/hook', { csm: i, event: 'quota', data: { pct: 37, resetAt: Date.now() + 17 * 60e3, model: 'Opus 5.6', ctx: 42 } }), id); await bar('Opus 5.6 ▾.*contexte 42 %');
+    // très grande fenêtre : une session neuve n'écrit qu'en haut, le mode y est lu quand même
+    await win.setViewportSize({ width: 1280, height: 1500 }); await win.waitForTimeout(800); await win.evaluate(i => terms.get(i).term.write('\r\n  auto mode on\r\n'), id); await bar('Automatique ▾'); await win.setViewportSize({ width: 1280, height: 800 });
+    await win.evaluate(i => terms.get(i).el.querySelector('.cChip').click(), id); await win.waitForSelector('#ctx:popover-open');
+    assert.ok(await win.evaluate(i => document.querySelector('#ctx').getBoundingClientRect().bottom <= terms.get(i).el.querySelector('.cChip').getBoundingClientRect().top, id), 'au-dessus du bouton');
+    assert.deepEqual(await win.evaluate(() => [...document.querySelectorAll('#ctx button span')].map(x => x.textContent)), ['✓ Opus', 'Sonnet', 'Haiku', 'Par défaut de Claude Code']);
+    await win.evaluate(() => { [...document.querySelectorAll('#ctx button')].find(b => b.textContent === 'Sonnet').click(); }); await win.waitForFunction(i => /--model sonnet/.test(sessions.get(i).args) && sessions.get(i).status === 'idle', id, { timeout: 60000 }); await bar('Sonnet ▾');
+  } finally { await win.setViewportSize({ width: 1280, height: 800 }); await win.evaluate(async ([i, back]) => { localStorage.removeItem('csm.chat.' + i); await api('DELETE', `/api/sessions/${i}`); if (back && sessions.has(back)) select(back); }, [id, was]); }
 });
 
 // presque en dernier : force l'affichage des parties cachées

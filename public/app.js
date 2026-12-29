@@ -1583,6 +1583,7 @@ function moreItems(id) {
     '-',
     [t('Déplacer vers le groupe…'), () => showMenu(moveItems(id), ...lastMenuPos)],
     [t('Autorisations…'), () => showMenu(modeItems(id), ...lastMenuPos), { disabled: !!s.locked }],
+    [t('Modèle…'), () => showMenu(modelItems(id), ...lastMenuPos), { disabled: !!s.locked }],
     [t('Changer de dossier…'), () => changeFolder(s), { disabled: !!(s.worktree || s.onServer || s.awayOn || s.liveOn) }],
     [s.pinned ? t('Désépingler') : t('Épingler en haut'), () => api('POST', `/api/sessions/${id}/meta`, { pinned: !s.pinned })],
     ...(window.csmFeatures.lockItems?.(id) || []),
@@ -1603,9 +1604,31 @@ function modeNow(args) {
   if (a.includes('--dangerously-skip-permissions')) return 'bypassPermissions';
   return [...a.matchAll(/--permission-mode[= ](\w+)/g)].at(-1)?.[1] || '';
 }
-const modeItems = id => PERM_MODES.map(([mode, label]) => [`${modeNow(sessions.get(id)?.args) === mode ? '✓ ' : ''}${t(label)}`, () => setPermMode(id, mode)]);
+// mode du moment : lu sous l'invite du terminal (Maj+Tab le change sans rien dire), sinon dit par Claude Code au dernier message, sinon celui du lancement
+function modeShown(s) {
+  const now = s?.alive ? window.csmFeatures.modeOnScreen?.(s.id) ?? s.live?.mode : undefined;
+  if (now === undefined) return modeNow(s?.args);
+  return PERM_MODES.some(([m]) => m === now) ? now : '';
+}
+const modeItems = id => PERM_MODES.map(([mode, label]) => [`${modeShown(sessions.get(id)) === mode ? '✓ ' : ''}${t(label)}`, () => setPermMode(id, mode)]);
+// modèle, changé même en cours de session (lib/settings.js) ; mêmes choix que pour une nouvelle session
+const modelArg = s => /(?:^|\s)--model[= ]"?([\w.[\]-]+)/.exec(String(s?.args || ''))?.[1] || '';
+function modelItems(id) {
+  const now = modelArg(sessions.get(id));
+  return [...document.querySelectorAll('#modelSeg [data-v]')].map(b => {
+    const v = b.dataset.v, on = v ? now.includes(v) : !now;
+    return [`${on ? '✓ ' : ''}${v ? b.textContent.trim() : t('Par défaut de Claude Code')}`, () => setSessionModel(id, v, on)];
+  });
+}
+async function setSessionModel(id, model, same) {
+  if (same) return;
+  try {
+    const r = await api('POST', `/api/sessions/${id}/model`, { model });
+    toast(t(r.later ? 'Modèle changé à la fin de sa réponse' : 'Modèle changé'));
+  } catch (e) { toast(t(e.message), true); }
+}
 async function setPermMode(id, mode) {
-  const s = sessions.get(id); if (!s || modeNow(s.args) === mode) return;
+  const s = sessions.get(id); if (!s || modeShown(s) === mode) return;
   const risk = t('Claude pourra lancer n’importe quelle commande, modifier ou supprimer des fichiers et envoyer du code, sans jamais te demander.');
   if (mode === 'bypassPermissions' && !confirm(`${t('Tout faire sans demander')} : « ${s.name} » ?\n\n${risk}`)) return;
   try {

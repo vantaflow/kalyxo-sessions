@@ -676,6 +676,7 @@ function publicView(s) {
     liveOn: !s.pty && s.liveOn && ctx.machineFresh?.(s.liveOn) ? s.liveOn : undefined, sharedOn: s.sharedOn || undefined, awayOn: !s.onServer && s.awayOn || undefined,
     chantier: ctx.chantierView?.(s), // chantier où elle travaille : onglet « Affichage » (lib/chantiers.js)
     typeInfo: s.type ? ctx.typeInfo?.(s) || null : undefined, // type de session d'une extension (lib/extensions.js)
+    live: s.pty && !s.lock && s.live || undefined, // modèle, contexte et mode dits par Claude Code (barre du mode chat) ; rien pour une session verrouillée
     // verrouillée : ni message (peut citer une commande), ni texte des prompts en attente
     ...(s.lock ? { locked: true, lockHint: s.lock.hint || '', lockGroup: s.lock.group || undefined, message: '', queue: s.queue ? s.queue.map(q => ({ id: q.id, text: '' })) : undefined } : {}),
     ...isolationView(s),
@@ -1108,7 +1109,7 @@ function ptySpawn(s, args, env, { waitClaude, restored }) {
     return;
   }
   if (s.paused || s.sleeping) { delete s.paused; delete s.sleeping; persist(); } // reprise : plus en pause ni en veille (lib/sleep.js)
-  s.pty = p; s.draft = null; s.draftLen = 0; // invite neuve : rien de commencé dedans
+  s.pty = p; s.live = null; s.draft = null; s.draftLen = 0; // invite neuve : rien de commencé dedans
   if (s.wantRun !== true) { s.wantRun = true; persist(); }
   if (!restored) ctx.touchSession?.(s); // lib/lastuse.js : relancée par le démarrage de l'app = pas une utilisation
   s.spawnAt = Date.now(); s.spawnPos = bufEnd(s); // repères de ce lancement (lib/startwatch.js)
@@ -1805,6 +1806,7 @@ const server = http.createServer(async (req, res) => {
       const s = sessions.get(csm);
       if (!s) return json(res, 404, {});
       noteConversation(s, event, data?.session_id);
+      if (event !== 'start' && /^\w{1,40}$/.test(data?.permission_mode || '')) setLive(s, { mode: data.permission_mode });
       // garde-fou d'une session partagée (3.96) : décision pour l'outil demandé, sans toucher à l'état de la session
       if (event === 'guard') { const g = ctx.collabGuard?.(s, data?.tool_name, data?.tool_input); return json(res, 200, g?.decision ? g : { none: true }); }
       // tour ouvert par le message d'un contact (lib/salons.js) : les garde-fous « demander » s'appliquent jusqu'à sa fin
@@ -2159,8 +2161,19 @@ function setModel(s, model) {
   if (model) parts.splice(Math.max(i, 0), 0, '--model', model);
   s.args = parts.map(x => (/\s/.test(x) ? `"${x}"` : x)).join(' ');
 }
+// ce que Claude Code dit de lui : modèle et contexte (barre d'état, statusline.js), mode d'autorisation (hooks) ; diffusé seulement s'il change
+function setLive(s, more) {
+  const next = { ...s.live, ...more };
+  if (!s.pty || JSON.stringify(next) === JSON.stringify(s.live || {})) return;
+  s.live = next;
+  if (!s.lock) broadcast({ t: 'session', s: publicView(s) });
+}
+on('quota', (s, d) => {
+  const ctxPct = Number(d.ctx), model = cleanName(d.model).slice(0, 60);
+  setLive(s, { ...(model ? { model } : {}), ...(d.ctx !== undefined && ctxPct >= 0 && ctxPct <= 100 ? { ctx: Math.round(ctxPct) } : {}) });
+});
 function followModel(s) {
-  if (!s.claudeSessionId || s.lock) return;
+  if (!s.claudeSessionId || s.lock || s.argsChanged) return; // argsChanged : modèle choisi pendant ce tour, pris à la relance qui suit
   const used = (conversationModelArgs(s.claudeSessionId).match(/^--model (\S+)$/) || [])[1];
   if (!used || used === ctx.getSettings?.().defaultModel) return; // rien lu dans la conversation (modèle par défaut)
   const parts = splitArgs(s.args || ''), i = parts.indexOf('--model');

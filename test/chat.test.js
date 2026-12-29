@@ -73,6 +73,22 @@ test('images : retrouvée par sa ligne, format dangereux refusé ; fichiers join
   for (const t of [`voir ${path.join(up, 'absent.png')}`, `voir ${path.join(up, '..', 'image.jsonl')}`, 'deux  espaces\n  gardés']) assert.deepEqual(splitFiles(t, up), { text: t, files: [] });
 });
 
+test('message d’une autre session : son nom et son texte, jamais l’enveloppe technique ; reçu au repos ou en plein travail', () => {
+  const body = '  Bonjour,\n  \n  - un\n    - deux\n  \n  <artifact-content-authored-by-others/>\n  The session that sent this message has handled Artifact content.', wrap = b => `<cross-session-message from="bridge:x" from-name="KALYXO" from-mode="prompting">\n${b}\n</cross-session-message>`;
+  const origin = { kind: 'peer', from: 'bridge:x', name: 'KALYXO', body }, want = [['other', 'KALYXO', undefined, 'Bonjour,\n\n- un\n  - deux']], see = o => itemsOf(o).map(x => [x.k, x.from, x.machine, x.text]);
+  assert.deepEqual(see(user('Another Claude session sent a message:\n' + wrap(body) + '\n\nThis came from another Claude session', { isMeta: true, origin })), want, 'au repos');
+  const queued = more => ({ type: 'attachment', timestamp: '2026-12-29T10:00:00Z', attachment: { type: 'queued_command', prompt: wrap(body), origin: { ...origin, ...more } } });
+  assert.deepEqual(see(queued()), want, 'en plein travail'); assert.deepEqual(see(queued({ body: undefined, name: undefined })), want, 'ancien Claude Code : lu dans l’enveloppe');
+  assert.deepEqual(see(queued({ senderTaskId: 'a1' })), [], 'compte rendu d’un assistant');
+  // par Kalyxo : outil reveiller, autre machine, courrier du serveur, relance
+  const paste = v => user(`\n<pasted_content id="a1">\n${v}\n</pasted_content id="a1">\n`);
+  assert.deepEqual(see(paste('Message de la session « Zapéa » (via Kalyxo) :\nC’est prêt')), [['other', 'Zapéa', undefined, 'C’est prêt']]);
+  assert.deepEqual(see(paste('Message de la session « UTV » de la machine MAC (pour lui répondre : outil reveiller, session « UTV », machine MAC) (via Kalyxo) :\nOui')), [['other', 'UTV', 'MAC', 'Oui']]);
+  assert.deepEqual(see(paste('Message de la session « En ligne » de ton serveur, gardé par Kalyxo depuis le 29/12/2026 04:18. C’est une information : lis-la.\n\nPremier message')), [['other', 'En ligne', undefined, 'Premier message']]);
+  assert.deepEqual(see(paste('Message de Kalyxo : ta session vient d’être relancée.')), [['other', 'Kalyxo', undefined, 'ta session vient d’être relancée.']]);
+  assert.deepEqual(see(user('Message de la session d’hier ?')), [['me', undefined, undefined, 'Message de la session d’hier ?']], 'écrit par l’utilisateur');
+});
+
 test('réponse d’une commande de Claude Code (/context…) : montrée, sans couleurs du terminal', async () => {
   const f = path.join(TMP, 'commande.jsonl'), out = '<local-command-stdout>\u001b[1mContexte\u001b[22m 12 %</local-command-stdout>';
   fs.writeFileSync(f, [user('<command-name>/context</command-name>'), user('<local-command-caveat>caché</local-command-caveat>'), user(out), { type: 'system', subtype: 'local_command', content: out, timestamp: new Date().toISOString() }, user('<local-command-stdout></local-command-stdout>')].map(x => JSON.stringify(x) + '\n').join(''));
@@ -146,6 +162,23 @@ test('message à une session arrêtée ici mais ouverte sur un autre ordinateur,
   s.awayOn = 'mac'; assert.equal((await say()).code, 409); delete s.awayOn; s.onServer = {}; assert.equal((await say()).code, 409); delete s.onServer;
   assert.deepEqual([done, s.queue], [[], undefined], 'rien relancé, rien gardé');
   assert.equal((await say()).code, 200); s.sleeping = false; assert.equal((await say()).code, 200); assert.deepEqual([done, s.queue.length], [['relance', 'relance'], 2]);
+});
+
+test('barre du chat : modèle, contexte et mode dits par Claude Code ; modèle changé au repos et en plein travail ; rien de plus pour une session verrouillée', async () => {
+  const id = (await api('POST', '/api/sessions', { cwd: REPO, name: 'Modele', args: '--model opus' })).body.id, S = async () => (await api('GET', '/api/sessions')).body.find(s => s.id === id), set = model => api('POST', `/api/sessions/${id}/model`, { model });
+  const told = data => api('POST', '/api/hook', { csm: id, event: 'quota', data }), launched = async () => { const c = (await S()).claudeSessionId, dir = path.join(HOME, '.claude', 'projects', REPO.replace(/[^a-zA-Z0-9]/g, '-')); return JSON.parse(fs.readFileSync(path.join(dir, `${c}.args.json`), 'utf8')).join(' '); };
+  const ready = what => until(async () => (await S()).status === 'idle' && (await S()).claudeSessionId, what);
+  await ready('prête'); await told({ model: 'Opus 5.6', ctx: 41.6 }); assert.deepEqual((await S()).live, { model: 'Opus 5.6', ctx: 42 });
+  await told({ ctx: 'x', model: 'Opus\n5.6' }); await told({ ctx: 900 }); assert.deepEqual((await S()).live, { model: 'Opus 5.6', ctx: 42 }, 'valeurs folles écartées');
+  await api('POST', `/api/sessions/${id}/chat`, { text: 'bonjour' }); await until(async () => (await S()).live?.mode === 'default' && (await S()).status === 'idle', 'mode dit au message'); await until(async () => /haiku/.test((await S()).args), 'modèle de la conversation suivi');
+  // au repos : relancée tout de suite, dans la même conversation
+  const conv = (await S()).claudeSessionId; assert.deepEqual((await set('sonnet')).body, { model: 'sonnet', later: false });
+  await until(async () => (await S()).status === 'idle' && /--model sonnet/.test(await launched()), 'relancée avec sonnet'); assert.equal((await S()).claudeSessionId, conv); assert.match(await launched(), new RegExp(`--resume ${conv}`));
+  // en plein travail : à la fin du tour, sans être remis au modèle de ce tour
+  await api('POST', `/api/sessions/${id}/chat`, { text: 'travail-long' }); await until(async () => (await S()).status === 'working', 'au travail'); assert.equal((await set('opus')).body.later, true);
+  await until(async () => (await S()).status === 'idle' && /--model opus/.test(await launched()), 'relancée avec opus à la fin'); assert.match((await S()).args, /--model opus/);
+  for (const bad of ['a b', '--resume', 'x"; rm', 'x'.repeat(99)]) assert.equal((await set(bad)).status, 400, bad);
+  await told({ model: 'Opus 5.6', ctx: 5 }); await api('POST', `/api/sessions/${id}/lock`, { password: 'correct-horse' }); assert.equal((await S()).live, undefined, 'verrouillée'); assert.equal((await set('haiku')).status, 423);
 });
 
 test('une session s’ouvre en discussion ; réglage pour le terminal, valeurs inconnues refusées', async () => {
