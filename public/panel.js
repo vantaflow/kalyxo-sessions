@@ -595,15 +595,20 @@ ${c.h.slice(0, 10)}">
     if (id !== active) return;
     if (previewFor !== id) { previewFor = id; previewUrl = null; }
     if (!previewUrl || !list.some(x => x.url === previewUrl)) previewUrl = (list.find(x => x.alive) || list[0])?.url || previewUrl;
-    const frame = el.querySelector('iframe.pvFrame');
-    if (frame && !force && frame.dataset.url === previewUrl) { renderPreviewBar(el, list); return; } // pas de rechargement inutile
+    const frame = el.querySelector('iframe.pvFrame'), typed = force ? null : typing(el, id);
+    if (frame && !force && frame.dataset.url === previewUrl) { renderPreviewBar(el, list, typed); return; } // pas de rechargement inutile
     const frameHtml = '<iframe class="pvFrame" sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-modals" referrerpolicy="no-referrer" data-url="' + esc(previewUrl) + '" src="' + esc(previewUrl) + '"></iframe>';
     const none = '<p class="hint">' + t('Aucun serveur local vu dans cette session. Quand Claude lance l’application (npm run dev, dotnet run…), son adresse (http://localhost:…) apparaît ici. Tu peux aussi en saisir une.') + '</p>';
     // Kalyxo hébergé : « localhost » serait celui de cet appareil, pas du serveur ; des images à la place
     const far = document.documentElement.dataset.serveur !== undefined, images = '<p class="hint">' + t('La page tourne sur ton serveur. Appuie sur Images pour la voir.') + '</p>';
     const page = far ? images : frameHtml;
     el.innerHTML = '<div class="pvBar"></div><div class="pvShots"></div>' + (previewUrl ? page : none);
-    renderPreviewBar(el, list);
+    renderPreviewBar(el, list, typed);
+  }
+  // adresse en cours de saisie : gardée quand la liste des serveurs se met à jour
+  function typing(el, id) {
+    const i = el.querySelector('#pvUrl');
+    return i && !i.hidden && i.value !== i.defaultValue && i.dataset.session === id ? { value: i.value, at: i.selectionStart, on: document.activeElement === i } : null;
   }
   // images de la page (lib/shots.js), prises sur la machine où elle tourne
   async function takeShots(el, btn) {
@@ -618,7 +623,7 @@ ${c.h.slice(0, 10)}">
       }));
     } catch (e) { toast(t(e.message), true); } finally { btn.disabled = false; btn.textContent = label; }
   }
-  function renderPreviewBar(el, list) {
+  function renderPreviewBar(el, list, typed) {
     const bar = el.querySelector('.pvBar'); if (!bar) return;
     const opt = x => '<option value="' + esc(x.url) + '"' + (x.url === previewUrl ? ' selected' : '') + '>' + (x.alive ? '●' : '○') + ' ' + esc(x.url) + '</option>';
     bar.innerHTML = '<select id="pvSel" title="' + t('Serveurs locaux vus dans la session') + '">' + list.map(opt).join('') + '<option value="">' + t('Autre adresse…') + '</option></select>'
@@ -629,8 +634,9 @@ ${c.h.slice(0, 10)}">
       if (!/^https?:\/\/(localhost|127\.0\.0\.1):\d{2,5}(\/|$)/.test(v)) { toast(t('Seulement une adresse locale (http(s)://localhost:port)'), true); return; }
       previewUrl = v; loadPreview(true).catch(() => { });
     };
-    const manual = () => { sel.hidden = !list.length; inp.hidden = false; inp.value = previewUrl || 'http://localhost:'; inp.focus(); };
-    if (!list.length) manual();
+    const manual = () => { sel.hidden = !list.length; inp.hidden = false; inp.defaultValue = inp.value = previewUrl || 'http://localhost:'; inp.focus(); };
+    inp.dataset.session = active;
+    if (typed) { sel.hidden = !list.length; inp.hidden = false; inp.defaultValue = previewUrl || 'http://localhost:'; inp.value = typed.value; if (typed.on) { inp.focus(); inp.setSelectionRange(typed.at, typed.at); } } else if (!list.length) manual();
     sel.onchange = () => { if (sel.value) go(sel.value); else manual(); };
     inp.onkeydown = e => {
       if (e.key === 'Enter') go(inp.value.trim());

@@ -53,8 +53,9 @@ function req(method, p, body, { raw, headers = {}, host } = {}) {
 }
 const api = async (m, p, b, o) => { const r = await req(m, p, b, o); if (r.status >= 400) throw new Error(`${m} ${p} → ${r.status} ${r.text}`); return r.body; };
 
+const SLOW = process.env.CI ? 3 : 1; // machines de GitHub : le Mac met parfois deux fois plus de temps que d'habitude
 async function waitFor(fn, ms = 15000, what = 'condition') {
-  const end = Date.now() + ms; let last;
+  const end = Date.now() + ms * SLOW; let last;
   while (Date.now() < end) { try { last = await fn(); if (last) return last; } catch (e) { last = e; } await sleep(150); }
   throw new Error(`délai dépassé : ${what} (${last instanceof Error ? last.message : JSON.stringify(last)})`);
 }
@@ -3443,9 +3444,11 @@ test('synchro : fichier trop gros, dossier déplacé, casse changée, disparitio
     // fichier retenu par un autre programme : la version reçue attend, l'ancienne d'ici ne la remplace pas
     if (process.platform !== 'win32') {
       fs.writeFileSync(a('tenu.txt'), 'v1'); await arrives(b('tenu.txt'), 'tenu'); await sleep(1100);
-      fs.mkdirSync(b('tenu.txt') + '.partage-tmp'); const past = new Date(Date.now() - 600e3), aside = path.join(TMP, 'ancien-b.txt'); fs.writeFileSync(aside, 'ancien-B'); fs.utimesSync(aside, past, past); fs.renameSync(aside, b('tenu.txt')); // posé d'un coup, déjà ancien : la synchro automatique le voyait parfois tout neuf
-      fs.writeFileSync(a('tenu.txt'), 'v2-du-Mac'); for (let i = 0; i < 4; i++) { await both(); await sleep(150); }
-      assert.equal(fs.readFileSync(a('tenu.txt'), 'utf8'), 'v2-du-Mac'); assert.deepEqual((await B.call('GET', '/api/sync')).body.shareStuck, ['tenu.txt']);
+      fs.mkdirSync(b('tenu.txt') + '.partage-tmp'); const stuck = async () => (await B.call('GET', '/api/sync')).body.shareStuck;
+      fs.writeFileSync(a('tenu.txt'), 'v2-du-Mac'); await waitFor(async () => { await both(); return (await stuck()).includes('tenu.txt'); }, 20000, 'version reçue en attente'); // d'abord : sinon B, sur une machine lente, envoyait la sienne avant d'avoir vu celle-ci
+      const past = new Date(Date.now() - 600e3), aside = path.join(TMP, 'ancien-b.txt'); fs.writeFileSync(aside, 'ancien-B'); fs.utimesSync(aside, past, past); fs.renameSync(aside, b('tenu.txt')); // posé d'un coup, déjà ancien
+      for (let i = 0; i < 4; i++) { await both(); await sleep(150); }
+      assert.equal(fs.readFileSync(a('tenu.txt'), 'utf8'), 'v2-du-Mac'); assert.deepEqual(await stuck(), ['tenu.txt']);
     }
     // sessions.json abîmé : session gardée ici (copie) et sur B ; une session fermée entre-temps ne revient pas
     const gone = await api('POST', '/api/sessions', { cwd: WORK, name: 'fermee-avant' }); await waitFor(async () => { await both(); return onB('fermee-avant'); }, 20000, 'seconde session reçue');

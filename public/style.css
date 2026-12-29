@@ -875,6 +875,9 @@ body.compact .palRow .palHint { width: 100%; }
 /* boutons-icônes du pied de la barre latérale resserrés : « Historique » garde son libellé à la largeur normale */
 #side footer { gap: 4px; }
 #side footer button.icon { padding: 6px; min-width: 0; width: 32px; }
+/* « Mes fichiers » (Kalyxo hébergé) est un lien : même cadre que les boutons à côté */
+#side footer a.icon { box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 30px; border: 1px solid var(--line); border-radius: 8px; color: inherit; text-decoration: none; }
+#side footer a.icon:hover { border-color: var(--hover); background: var(--panel2); }
 #side footer #btnHistory { padding: 6px 10px; }
 /* Réglages › Amis (public/salons.js) */
 .friendId { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; margin: 6px 0; }

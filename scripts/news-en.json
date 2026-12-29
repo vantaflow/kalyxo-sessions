@@ -2,8 +2,8 @@
   "3.156.0": [
     "Chat mode: below your message, the model, what Claude can do without asking, its background commands, the context used and the time before your limits come back, as in the terminal.",
     "Chat mode: change the model or the permission with one click, without leaving the conversation.",
-    "Messages between sessions: no more 14-day limit, a message is kept until the session receives it.",
-    "Sync: a session used on another computer comes back here, even if its duplicate here was deleted."
+    "From your online Kalyxo, ask a session to “bring UTV here”: your computer shows a window to send it. Tick “Do not ask again for this session” and it leaves on its own next time.",
+    "Messages between sessions: no more 14-day limit, a message is kept until the session receives it."
   ],
   "3.155.1": [
     "Message from a contact: recognised again, with all its permission requests.",

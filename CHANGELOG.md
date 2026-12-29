@@ -3,13 +3,12 @@
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; versions [SemVer](https://semver.org/lang/fr/).
 
 ## [Non publié]
-### Ajouté
-- Depuis ton Kalyxo en ligne, demande à une session « ramène UTV ici » : ton ordinateur te montre une fenêtre pour l'envoyer. Coche « Ne plus demander pour cette session », et elle partira seule la prochaine fois. Un dépôt d'entreprise, un mot interdit ou un fichier secret demande toujours ton accord sur l'ordinateur.
 
 ## [3.156.0] — 2026-12-29
 ### Ajouté
 - Mode chat : sous ton message, le modèle, ce que Claude peut faire sans demander, ses commandes en fond, le contexte utilisé et le temps avant le retour de tes limites, comme dans le terminal.
 - Mode chat : change de modèle ou d'autorisation d'un clic, sans quitter la conversation. Aussi dans le menu de la session (« Modèle… »).
+- Depuis ton Kalyxo en ligne, demande à une session « ramène UTV ici » : ton ordinateur te montre une fenêtre pour l'envoyer. Coche « Ne plus demander pour cette session », et elle partira seule la prochaine fois. Un dépôt d'entreprise, un mot interdit ou un fichier secret demande toujours ton accord sur l'ordinateur.
 
 ### Modifié
 - Courrier entre sessions : plus de limite de 14 jours, un message reste gardé jusqu'à ce que la session le reçoive. Ctrl+K, puis « Messages entre sessions en attente » : tu vois ceux qui attendent, et tu peux les retirer.
@@ -19,6 +18,10 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; ve
 - Mode chat : le message d'une autre session s'affiche avec son nom et son texte, sans les balises techniques. Reçu pendant que la session était au repos, il n'apparaissait pas du tout.
 - Mode chat, grande fenêtre : un menu ou une question de Claude est vu même quand la session vient de commencer.
 - Courrier entre sessions : un message ne se perd plus si Kalyxo ou Claude s'arrête juste après l'avoir tapé. Il reste gardé jusqu'à ce que Claude dise l'avoir reçu ; dans le doute, Kalyxo te demande s'il faut le redonner.
+- Mode chat : un clic n'est plus perdu quand la discussion change au même moment.
+- Savoir : « Pages », ouvert pendant le chargement de l'écran, reste ouvert.
+- Aperçu : l'adresse que tu tapes n'est plus effacée quand la liste des serveurs se met à jour.
+- Kalyxo en ligne : le raccourci « Mes fichiers », en bas de la barre latérale, a le même cadre que ses voisins.
 
 ## [3.155.1] — 2026-12-29
 ### Sécurité
