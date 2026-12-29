@@ -3,6 +3,8 @@
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; versions [SemVer](https://semver.org/lang/fr/).
 
 ## [Non publié]
+
+## [3.156.0] — 2026-12-29
 ### Ajouté
 - Mode chat : sous ton message, le modèle, ce que Claude peut faire sans demander, ses commandes en fond, le contexte utilisé et le temps avant le retour de tes limites, comme dans le terminal.
 - Mode chat : change de modèle ou d'autorisation d'un clic, sans quitter la conversation. Aussi dans le menu de la session (« Modèle… »).
