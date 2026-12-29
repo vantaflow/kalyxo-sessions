@@ -3,6 +3,12 @@
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; versions [SemVer](https://semver.org/lang/fr/).
 
 ## [Non publié]
+### Modifié
+- Mode chat : les souvenirs qui se suivent forment un seul paquet. Ouvert, il montre les douze derniers ; « Voir les autres » donne le reste.
+
+### Corrigé
+- Session envoyée sur le Kalyxo en ligne : ce que ta mémoire en avait déjà retenu part avec elle. Avant, toute sa conversation était analysée une seconde fois, ce qui comptait dans ton quota.
+- Souvenirs d'une ancienne conversation : ils gardent leur vraie date, au lieu de celle du jour où ils sont écrits.
 
 ## [3.157.0] — 2026-12-29
 ### Ajouté

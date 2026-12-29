@@ -161,17 +161,22 @@
   // ---------------------------------------------------------------- mémoire IA : cartes épinglées à leur heure dans la conversation
   const KINDS = { decision: ['🧭', 'Décision'], fix: ['🔧', 'Correction'], discovery: ['💡', 'Découverte'], change: ['🔄', 'Changement'], todo: ['📌', 'À faire'], preference: ['❤️', 'Préférence'] };
   const RECALL = /kalyxo-mem__(?:chercher|details|chronologie|savoir)$/;
+  const FEW = 12; // souvenirs montrés à l'ouverture d'un paquet
   function deck(view, list) {
     const box = el('details', 'cMem'), sum = el('summary'), pile = el('span', 'cPile');
     for (const o of list.slice(0, 4)) { const c = el('i'); c.dataset.kind = o.type; pile.append(c); }
     sum.append(pile, `${list.length} ${t(list.length > 1 ? 'souvenirs retenus' : 'souvenir retenu')}`); box.append(sum); box.dataset.key = 'm' + list[0].id;
     stayOnOpen(view, box, sum);
-    const wall = el('div', 'cWall');
-    for (const o of list) {
+    const wall = el('div', 'cWall'), key = box.dataset.key, all = view.unfolded.has(key), cards = [...list].reverse(); // les derniers d'abord
+    const card = o => {
       const [icon, name] = KINDS[o.type] || ['🧠', 'Souvenir'], c = el('article', 'cNoteCard'); c.dataset.kind = o.type;
-      c.append(el('small', '', `${icon} ${t(name)}`), el('b', '', o.title), el('p', '', o.body)); wall.append(c);
+      c.append(el('small', '', `${icon} ${t(name)}`), el('b', '', o.title), el('p', '', o.body)); return c;
+    };
+    wall.append(...cards.slice(0, all ? undefined : FEW).map(card)); box.append(wall);
+    if (!all && cards.length > FEW) {
+      const more = button(`${t('Voir les autres')} (${cards.length - FEW})`, 'cMore', () => { view.unfolded.add(key); more.remove(); wall.append(...cards.slice(FEW).map(card)); });
+      box.append(more);
     }
-    box.append(wall);
     return box;
   }
   function recall(x) {
@@ -317,7 +322,18 @@
       group = [];
     }
     const first = c.items.find(x => x.at)?.at || 0, decks = (c.decks || []).filter(d => !c.more || d.at >= first);
-    const pin = until => { while (decks.length && decks[0].at <= until) { flush(); out.push(deck(c, decks.shift().list)); } };
+    const piles = new Map(); // paquet affiché → ses souvenirs
+    // rien entre deux paquets dans la conversation : un seul
+    const pin = until => {
+      const list = [];
+      while (decks.length && decks[0].at <= until) list.push(...decks.shift().list);
+      if (!list.length) return;
+      flush();
+      const above = piles.get(out.at(-1));
+      if (above) { out.pop(); list.unshift(...above); }
+      const box = deck(c, list);
+      piles.set(box, list); out.push(box);
+    };
     let said = ''; // Claude Code écrit parfois la même réponse deux fois
     for (const x of c.items) {
       if (x.k === 'out' && x.text === said) continue;
@@ -534,7 +550,7 @@
     ta.rows = 1; ta.placeholder = t('Écrire à Claude…'); ta.setAttribute('aria-label', t('Écrire à Claude…')); ta.value = drafts.get(id) || ''; go.type = 'submit';
     const stop = button('■', 'cStop', () => send({ t: 'input', id, d: '\x1b' })); stop.hidden = true; stop.title = t('Arrêter Claude'); stop.setAttribute('aria-label', stop.title);
     form.append(stop, ta, go); topic.hidden = true; call.hidden = true; call.setAttribute('role', 'status'); box.append(topic, list, foot, call, tray, form, left); host.append(box);
-    const c = { id, box, topic, left, list, foot, call, rang: new Map(), tray, ta, go, stop, files: trays.get(id) || [], conv: '', from: 0, to: 0, more: false, items: [], sent: [], busy: false, state: '', seen: new Set(), opened: new Map(), pin: true, top: 0, touched: 0, tails: new Map() };
+    const c = { id, box, topic, left, list, foot, call, rang: new Map(), unfolded: new Set(), tray, ta, go, stop, files: trays.get(id) || [], conv: '', from: 0, to: 0, more: false, items: [], sent: [], busy: false, state: '', seen: new Set(), opened: new Map(), pin: true, top: 0, touched: 0, tails: new Map() };
     followScroll(c);
     form.onsubmit = e => { e.preventDefault(); void submit(c); };
     ta.addEventListener('input', () => { drafts.set(id, ta.value); grow(ta); });

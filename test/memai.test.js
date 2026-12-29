@@ -42,6 +42,9 @@ test('réduction : plafond et morceaux', () => {
   assert.equal(r.rest, true);
   assert.ok(r.used > 0 && r.used < lines.length, 'le reste attend l’analyse suivante');
   assert.ok(r.exchanges > 0 && r.exchanges < 2000, 'échanges comptés sur la partie traitée');
+  // chaque morceau a la date de sa dernière ligne : les souvenirs d'une vieille conversation ne sont pas datés du jour de l'analyse
+  assert.equal(r.until.length, 3); assert.ok(r.until[0] < r.until[1] && r.until[1] < r.until[2]); assert.equal(r.until[2], Date.parse(lines[r.used - 1].timestamp));
+  assert.deepEqual(reduce([user('sans date', 0, { timestamp: undefined })]).until, [0]);
 });
 
 const { clean, buildPrompt, SCHEMA } = require('../lib/memai/prompt');
