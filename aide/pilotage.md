@@ -59,6 +59,8 @@ Si ton serveur le propose, fais un clic droit sur une session, puis **Continuer 
 2. Choisis la discussion. La conversation complète (conseillé) garde le même historique des deux côtés. La copie nettoyée retire les mots et les secrets, mais l'historique n'est pas commun.
 3. Écris les mots à garder pour toi. Si Kalyxo en trouve, ou un fichier secret, il te le montre avant d'envoyer.
 
+Tu es sur le serveur ? Demande à une session « ramène UTV ici ». Ton ordinateur, allumé, affiche une fenêtre : clique sur **Choisir quoi envoyer…**. Coche **Ne plus demander pour cette session** et elle partira seule la prochaine fois. Le même choix est dans son menu. Un dépôt d'entreprise, un mot interdit ou un fichier secret demande toujours ton accord sur l'ordinateur.
+
 Sur l'ordinateur, la session est en pause. **Voir sur le serveur** l'ouvre dans un navigateur, même sur téléphone. Elle utilise le compte Claude connecté là-bas.
 
 Un fichier fini t'attend dans **Mes fichiers**. Pour le télécharger, ouvre [Mon compte](https://compte.kalyxo.cc), sur n'importe quel appareil. Le même menu a **Mes sessions**.

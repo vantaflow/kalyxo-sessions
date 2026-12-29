@@ -621,7 +621,7 @@ function dropSharedSettings(id) {
 sessions.delete = function (id) { sessionTokens.drop(id); dropSharedSettings(id); return Map.prototype.delete.call(this, id); };
 
 // Champs ajoutés par les modules (lib/*) : mémorisés et envoyés à l'interface tels quels.
-const EXTRA_FIELDS = ['group', 'pinned', 'color', 'worktree', 'queue', 'quotaWait', 'alerts', 'remote', 'syncId', 'origin', 'syncCwd', 'type', 'paused', 'quotaStop', 'sleeping', 'noSleep', 'sonar', 'sonarState', 'usedAt', 'onServer', 'sendKey', 'returned', 'awayOn', 'wasShared', 'autoName', 'note', 'askTrust'];
+const EXTRA_FIELDS = ['group', 'pinned', 'color', 'worktree', 'queue', 'quotaWait', 'alerts', 'remote', 'syncId', 'origin', 'syncCwd', 'type', 'paused', 'quotaStop', 'sleeping', 'noSleep', 'sonar', 'sonarState', 'usedAt', 'onServer', 'sendKey', 'returned', 'awayOn', 'wasShared', 'autoName', 'note', 'askTrust', 'bringOk'];
 const extra = s => Object.fromEntries(EXTRA_FIELDS.filter(k => s[k] !== undefined).map(k => [k, s[k]]));
 
 // Appelés après chaque écriture de sessions.json (lib/sync : repère les changements à envoyer).
@@ -641,7 +641,7 @@ function persist() {
   catch { fs.writeFileSync(STORE, body, { mode: 0o600 }); try { fs.rmSync(tmp, { force: true }); } catch { } }
   // copie de secours (readStore) refaite dès qu'une session est ouverte, fermée, verrouillée ou déverrouillée : reprise, elle ne rend
   // ni une session fermée, ni une session sans son mot de passe
-  const sig = list.map(s => s.id + (s.lock ? ':' + (s.lock.hash || s.lock.salt || 1) : '')).join();
+  const sig = list.map(s => s.id + (s.bringOk ? '+' : '') + (s.lock ? ':' + (s.lock.hash || s.lock.salt || 1) : '')).join();
   if (sig !== storeSig) { storeSig = sig; try { fs.writeFileSync(STORE + '.bak', body, { mode: 0o600 }); } catch { } }
   for (const fn of persistHooks) { try { fn(); } catch (e) { console.error('persist hook', e); } }
 }
@@ -1177,7 +1177,7 @@ function createSession({ name, cwd, args, resume, fork, ...more }) {
     id, name: name || path.basename(cwd || '') || 'session', cwd: cwd || os.homedir(), args: args || '',
     claudeSessionId: resume || null, createdAt: Date.now(), lastActivity: Date.now(),
     status: 'starting', message: '', statusSince: Date.now(), buf: '', pty: null, order,
-    ...Object.fromEntries(EXTRA_FIELDS.filter(k => more[k] !== undefined).map(k => [k, more[k]])),
+    ...Object.fromEntries(EXTRA_FIELDS.filter(k => k !== 'bringOk' && more[k] !== undefined).map(k => [k, more[k]])), // bringOk : permission donnée par l'utilisateur seul (lib/courrier.js)
   };
   if (more.initialPrompt) s.initialPrompt = String(more.initialPrompt).slice(0, 20000); // envoyé au premier SessionStart (lib/queue)
   ctx.inheritGroupLock?.(s); // groupe verrouillé : la nouvelle session l'est aussi (lib/lock.js)
@@ -1657,7 +1657,7 @@ function sessionRoute(method, p) {
   if ((method === 'GET' && p === '/api/salons/mine') || (method === 'POST' && p === '/api/salons/send')) return 'collab'; // salons entre utilisateurs (lib/salons.js)
   if (method === 'GET' && /^\/api\/memory\/ai\/(search|item|timeline)(\/|$)/.test(p)) return 'own'; // MCP kalyxo-mem (lib/memai/mcp.js)
   if (method === 'GET' && p === '/api/hub/search') return 'own'; // outil `savoir` (lib/hub)
-  if ((method === 'GET' && p === '/api/peers') || (method === 'POST' && (p === '/api/peers/wake' || p === '/api/peers/open'))) return 'own'; // sessions entre elles (lib/peers.js)
+  if ((method === 'GET' && p === '/api/peers') || (method === 'POST' && (p === '/api/peers/wake' || p === '/api/peers/open' || p === '/api/peers/bring'))) return 'own'; // sessions entre elles (lib/peers.js)
   if (method === 'POST' && (p === '/api/vault/from-session' || p === '/api/vault/load-session')) return 'own'; // outils `coffre` (ajout seul) et `coffre_charger` (lib/vault)
   if (method === 'GET' && (p === '/api/engineering/environment' || p === '/api/engineering/capabilities')) return 'own'; // outils `environnement` et `capacites` (lib/engineering.js)
   return '';

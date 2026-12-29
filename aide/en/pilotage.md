@@ -59,6 +59,8 @@ If your server offers it, right-click a session, then **Continue on the server�
 2. Choose the discussion. The full conversation (recommended) keeps the same history on both sides. The cleaned copy removes the words and secrets, but the history is not shared.
 3. Write the words to keep to yourself. If Kalyxo finds one, or a secret file, it shows you before sending.
 
+Are you on the server? Ask a session “bring UTV here”. Your computer, if it is on, shows a window: click **Choose what to send…**. Tick **Do not ask again for this session** and it will leave on its own next time. The same choice is in its menu. A company repository, a forbidden word or a secret file always asks for your approval on the computer.
+
 On the computer, the session is paused. **View on the server** opens it in a browser, even on a phone. It uses the Claude account signed in there.
 
 A finished file waits for you in **Mes fichiers** (My files). To download it, open [My account](https://compte.kalyxo.cc), on any device. The same menu has **Mes sessions** (My sessions). This page is in French.
