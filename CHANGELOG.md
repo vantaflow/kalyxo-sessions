@@ -14,6 +14,7 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; ve
 
 ### Corrigé
 - Mode chat : le message d'une autre session s'affiche avec son nom et son texte, sans les balises techniques. Reçu pendant que la session était au repos, il n'apparaissait pas du tout.
+- Mode chat, grande fenêtre : un menu ou une question de Claude est vu même quand la session vient de commencer.
 - Courrier entre sessions : un message ne se perd plus si Kalyxo ou Claude s'arrête juste après l'avoir tapé. Il reste gardé jusqu'à ce que Claude dise l'avoir reçu ; dans le doute, Kalyxo te demande s'il faut le redonner.
 
 ## [3.155.1] — 2026-12-29

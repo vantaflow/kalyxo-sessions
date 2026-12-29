@@ -393,9 +393,15 @@
     send({ t: 'input', id: c.id, d: own ? '\x18\x13' : '\x1b' });
     setTimeout(() => { void refresh(c.id); }, 1200);
   }
+  // dernière ligne écrite du terminal : dans une grande fenêtre, une session neuve n'écrit qu'en haut
+  function lastRow(b) {
+    let y = (b?.length || 0) - 1;
+    while (y >= 0 && !b.getLine(y)?.translateToString(true).trim()) y--;
+    return y;
+  }
   function screenLines(id, max) {
     const b = terms.get(id)?.term.buffer.active, out = [];
-    for (let y = (b?.length || 0) - 1; y >= 0 && out.length < max; y--) out.unshift(b.getLine(y)?.translateToString(true) || '');
+    for (let y = lastRow(b); y >= 0 && out.length < max; y--) out.unshift(b.getLine(y)?.translateToString(true) || '');
     return out;
   }
   // texte commencé, lu dans l'invite du terminal (« ❯ … » entre deux traits) ; '' : vide ou introuvable
@@ -403,7 +409,7 @@
     const L = screenLines(id, 60), rule = l => /^\s*─{10,}/.test(l), last = L.findLastIndex(rule), first = L.findLastIndex((l, i) => i < last && rule(l));
     if (last < 0 || first < 0) return '';
     // suggestion de Claude Code, en gris : pas un texte tapé
-    const b = terms.get(id).term.buffer.active, line = b.getLine(b.length - L.length + first + 1), at = Math.max(0, (line?.translateToString(true) || '').search(/[^\s❯>]/));
+    const b = terms.get(id).term.buffer.active, line = b.getLine(lastRow(b) + 1 - L.length + first + 1), at = Math.max(0, (line?.translateToString(true) || '').search(/[^\s❯>]/));
     if (line?.getCell(at)?.isDim()) return '';
     const text = L.slice(first + 1, last).join('\n').replace(/^\s*[❯>]\s?/, '');
     return /^(?:Try "|Press up to edit)/.test(text) ? '' : tidyCopy(text, terms.get(id).term.cols).trim();
