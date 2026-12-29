@@ -548,13 +548,22 @@
   F.chatOn = id => usable(sessions.get(id)) && isOn(id);
   F.chatBehind = id => usable(sessions.get(id)) && chosen(id); // ce qu'on retrouve en quittant l'affichage d'une extension
   // affichage d'une extension ouvert ou quitté (public/extensions.js) : fermé, le choix fait pour cette session est oublié, le réglage reprend
-  F.closeChat = id => { const c = chats.get(id); LS.set(`csm.chat.${id}`, null); if (c && !chosen(id)) void giveDraft(c); show(id); bar(); }; // chat retrouvé ensuite : son texte l'attend
+  F.closeChat = id => {
+    const c = chats.get(id);
+    LS.set(`csm.chat.${id}`, null);
+    if (c && !chosen(id)) void giveDraft(c); // chat retrouvé ensuite : son texte l'attend
+    show(id); bar();
+  };
   F.showChat = id => { show(id); bar(); };
   F.toggleChat = () => { if (usable(sessions.get(active))) toggle(active); };
   btn.onclick = F.toggleChat;
   // écran partagé : les autres sessions visibles aussi
   const others = () => { for (const id of visibleIds()) if (id !== active && !chats.has(id) && isOn(id)) show(id); };
-  window.addEventListener('csm:active', () => { bar(); if (active) show(active); others(); });
+  window.addEventListener('csm:active', () => {
+    bar();
+    if (active) show(active);
+    others();
+  });
   window.addEventListener('csm:settings', () => { bar(); for (const id of visibleIds()) show(id); }); // réglage changé : sessions sans choix à elles
   window.addEventListener('csm:session', e => {
     const id = e.detail?.s?.id;

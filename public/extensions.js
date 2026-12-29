@@ -473,7 +473,8 @@
     badge.textContent = ch ? t('Chantier') : ti.badge || ti.name;
     badge.style.setProperty('--tc', ti?.color || 'var(--accent)');
     const seen = modeOf(s.id) === 'view' && !F.chatOn?.(s.id), chat = F.chatBehind?.(s.id), back = chat ? t('Revenir au chat') : t('Revenir au terminal'), name = seen ? back : t('Affichage');
-    btn.querySelector('.lbl').textContent = seen ? t(chat ? 'Chat' : 'Terminal') : t('Affichage'); btn.title = name; btn.setAttribute('aria-label', name); btn.setAttribute('aria-pressed', String(seen));
+    const next = chat ? 'Chat' : 'Terminal';
+    btn.querySelector('.lbl').textContent = t(seen ? next : 'Affichage'); btn.title = name; btn.setAttribute('aria-label', name); btn.setAttribute('aria-pressed', String(seen));
     if (!views.has(s.id)) loadView(s.id).catch(() => { }); else renderView(s.id);
   };
   $('#btnView').onclick = () => {
