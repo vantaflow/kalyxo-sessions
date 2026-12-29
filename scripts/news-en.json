@@ -1,4 +1,10 @@
 {
+  "3.154.0": [
+    "A session on your online Kalyxo can write to a session on one of your computers, even when it is off.",
+    "A session now opens as a chat (chat mode).",
+    "Chat mode: Kalyxo's shortcuts work there, a chosen skill or prompt is added to your message, and a stopped session resumes with one button.",
+    "Chat mode: when Claude asks for your approval, the card says what it wants to do, with the name of the action and its details."
+  ],
   "3.153.0": [
     "“To approve” shows the changed files, read from GitHub.",
     "A conversation whose locked session was closed stays protected.",
