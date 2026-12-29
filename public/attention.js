@@ -42,10 +42,11 @@
   const isPerm = (s, ctx) => /permission|autoris|approv|proceed|Do you want/i.test(`${s.message} ${ctx.slice(-400)}`);
   const CHOICE = { yes: '1', always: '2', no: '\x1b' };
 
-  function items() {
+  // open : aussi les sessions à mot de passe déverrouillées dans cette fenêtre (mode chat) ; jamais dans le centre d'attention
+  function items(open = false) {
     const out = [];
     for (const s of sorted()) {
-      if (s.locked) continue;
+      if (s.locked && !(open && F.isLockedHere?.(s.id) === false)) continue;
       if (s.status === 'attention' && s.note && s.note === s.message) out.push({ s, kind: 'review', ctx: context(s.id, 6) }); // bilan de fin de tour, pas une question
       else if (s.status === 'attention') {
         const ctx = context(s.id);
@@ -128,7 +129,7 @@
 
   // demande d'une seule session, pour le mode chat (public/chat.js) : { kind, ask, tool, cmd, risk }
   F.askOf = id => {
-    const x = items().find(i => i.s.id === id && i.kind !== 'review');
+    const x = items(true).find(i => i.s.id === id && i.kind !== 'review');
     return x ? { kind: x.kind, risk: x.risk, message: x.s.message, ...(x.kind === 'perm' ? splitPerm(context(id, 30)) : { ask: '', tool: '', cmd: '' }) } : null;
   };
   function render(force) {

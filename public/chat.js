@@ -6,9 +6,10 @@
   const KEEP = 400; // éléments gardés à l'écran ; les plus anciens se rechargent en remontant
   const chats = new Map(); // session → { box, list, foot, ta, conv, from, to, more, items, sent, busy }
   const trays = new Map(); // session → fichiers joints pas encore envoyés
+  const held = new Map(); // session à mot de passe : texte commencé gardé en mémoire seulement, jamais dans le navigateur
   const drafts = { // texte commencé, gardé si la fenêtre se recharge
-    get: id => { try { return sessionStorage.getItem('csm.chatdraft.' + id) || ''; } catch { return ''; } },
-    set: (id, v) => { try { if (v) sessionStorage.setItem('csm.chatdraft.' + id, v); else sessionStorage.removeItem('csm.chatdraft.' + id); } catch { /* stockage refusé */ } },
+    get: id => { if (held.has(id)) return held.get(id); try { return sessionStorage.getItem('csm.chatdraft.' + id) || ''; } catch { return ''; } },
+    set: (id, v) => { const lock = !!sessions.get(id)?.locked; if (lock && v) held.set(id, v); else held.delete(id); try { if (v && !lock) sessionStorage.setItem('csm.chatdraft.' + id, v); else sessionStorage.removeItem('csm.chatdraft.' + id); } catch { /* stockage refusé */ } },
     delete: id => drafts.set(id, ''),
   };
   const el = (tag, cls = '', text = '') => Object.assign(document.createElement(tag), { className: cls, textContent: text });
@@ -18,7 +19,7 @@
   const usual = id => SETTINGS.startView === 'chat' && !F.viewShown?.(id), isOn = id => own(id) ?? usual(id);
   // retenu seulement s'il diffère de l'affichage de départ : sinon la session suit le réglage, même changé plus tard
   const choose = (id, on) => LS.set(`csm.chat.${id}`, on === usual(id) ? null : on);
-  const usable = s => !!s && !s.locked && !s.onServer;
+  const usable = s => !!s && !s.onServer && (!s.locked || F.isLockedHere?.(s.id) === false); // à mot de passe : une fois déverrouillée dans cette fenêtre
   const hour = at => (at ? new Date(at).toLocaleTimeString(LANG, { hour: '2-digit', minute: '2-digit' }) : '');
 
   // ---------------------------------------------------------------- images
@@ -590,6 +591,16 @@
     c.foot.hidden = !kids.length; c.foot.replaceChildren(...kids); tick(c);
     if (end) toEnd(c);
   }
+  // verrouillée : rien de la conversation ne reste à l'écran ni en mémoire ; ton texte commencé t'attend, caché
+  function forget(id) {
+    const c = chats.get(id);
+    if (sessions.get(id)?.locked) drafts.set(id, c ? c.ta.value : drafts.get(id));
+    if (c) { c.items = []; c.box.remove(); chats.delete(id); }
+    let shown = false;
+    for (const [url, p] of pictures) if (url.startsWith(`/api/sessions/${id}/`)) { shown = true; pictures.delete(url); p.then(u => URL.revokeObjectURL(u), () => { }); }
+    if (shown && $('#dlgImage').open) { $('#dlgImage').close(); $('#dlgImage img').removeAttribute('src'); }
+    bar();
+  }
   // terminal remplacé (session relancée) : la vue est remise dans le nouveau
   function show(id, asked = false) {
     if (SETTINGS.startView && own(id) === usual(id)) choose(id, usual(id)); // choix d'avant ce réglage
@@ -645,6 +656,8 @@
     if (active) show(active);
     others();
   });
+  window.addEventListener('csm:locked', e => forget(e.detail));
+  window.addEventListener('csm:unlocked', () => { bar(); for (const id of visibleIds()) show(id); });
   window.addEventListener('csm:settings', () => { bar(); for (const id of visibleIds()) show(id); }); // réglage changé : sessions sans choix à elles
   window.addEventListener('csm:session', e => {
     const id = e.detail?.s?.id;

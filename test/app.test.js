@@ -1748,6 +1748,27 @@ test('fenêtre ouverte : toute la page s’assombrit, barre du haut comprise', a
   try { await win.evaluate(() => document.querySelector('#dlgRename').showModal()); await win.waitForTimeout(400); const after = await shade(); for (const n of [0, 1]) assert.ok(after[n] < before[n] * 0.9, `assombri : ${before} → ${after}`); } finally { await win.evaluate(() => document.querySelector('#dlgRename').close()); }
 });
 
+// 29/12 : une session à mot de passe n'avait jamais de mode chat, même déverrouillée
+test('mode chat : session à mot de passe, une fois déverrouillée ; verrouillée, plus rien à l’écran ni en mémoire, texte commencé rendu ensuite', async () => {
+  const id = await win.evaluate(async w => { const s = await api('POST', '/api/sessions', { cwd: w, name: 'chat-verrou' }); sessions.set(s.id, s); ensureTerm(s.id); select(s.id); return s.id; }, WORK);
+  const has = q => win.evaluate(([i, q]) => !!terms.get(i)?.el.querySelector(q), [id, q]), open = async () => { await win.fill('.lockov input', 'essai1'); await win.click('.lockov button'); await win.waitForFunction(i => /MOTSECRET/.test(terms.get(i)?.el.querySelector('.chatView')?.innerText || ''), id, { timeout: 15000 }); };
+  const left = () => win.evaluate(() => document.body.innerText.includes('MOTSECRET') || Object.values(sessionStorage).concat(Object.values(localStorage)).some(v => /MOTSECRET|brouillon-prive/.test(v)));
+  try {
+    await win.waitForFunction(i => sessions.get(i)?.status === 'idle', id, { timeout: 60000 });
+    if (!await win.evaluate(i => window.csmFeatures.chatOn(i), id)) await win.evaluate(() => window.csmFeatures.toggleChat());
+    await win.evaluate(i => api('POST', `/api/sessions/${i}/chat`, { text: 'voici MOTSECRET' }), id);
+    await win.waitForFunction(i => /echo: voici MOTSECRET/.test(terms.get(i).el.querySelector('.chatView')?.innerText || ''), id, { timeout: 30000 }); await win.waitForFunction(i => sessions.get(i)?.status === 'idle', id);
+    await win.evaluate(async i => { sessions.set(i, await api('POST', `/api/sessions/${i}/lock`, { password: 'essai1' })); }, id);
+    await win.waitForSelector('.lockov', { timeout: 15000 }); await win.waitForFunction(i => !terms.get(i)?.el.querySelector('.chatView'), id, { timeout: 15000 });
+    assert.equal(await win.isVisible('#btnChat'), false); assert.equal(await left(), false, 'rien ne reste');
+    await open(); assert.equal(await win.isVisible('#btnChat'), true, 'déverrouillée : mode chat');
+    await win.evaluate(i => { const ta = terms.get(i).el.querySelector('.cForm textarea'); ta.value = 'brouillon-prive'; ta.dispatchEvent(new Event('input')); }, id);
+    await win.evaluate(i => window.csmFeatures.lockNow(i), id); await win.waitForSelector('.lockov', { timeout: 15000 }); assert.equal(await has('.chatView'), false); assert.equal(await left(), false, 'ni conversation ni brouillon');
+    assert.equal(await win.evaluate(i => fetch(`/api/sessions/${i}/chat`, { headers: { 'X-CSM-Token': TOKEN } }).then(r => r.status), id), 423);
+    await open(); assert.equal(await win.evaluate(i => terms.get(i).el.querySelector('.cForm textarea').value, id), 'brouillon-prive', 'texte commencé rendu');
+  } finally { await win.evaluate(async i => { await api('DELETE', `/api/sessions/${i}`); const e = [...sessions.values()].find(s => s.name === 'e2e'); if (e) select(e.id); }, id); }
+});
+
 // 28/12 : session déverrouillée, puis connexion coupée (veille, mise à jour) : page vide, sans demander le mot de passe
 test('session verrouillée : mot de passe redemandé après une coupure de la connexion, jamais une page vide', async () => {
   const id = await win.evaluate(async w => { const s = await api('POST', '/api/sessions', { cwd: w, name: 'verrou-coupure' }); sessions.set(s.id, s); ensureTerm(s.id); select(s.id); return s.id; }, WORK);

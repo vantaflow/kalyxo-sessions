@@ -50,7 +50,8 @@
         for (const [id, tk] of Object.entries(m.tickets || { [m.id]: m.ticket })) { tickets.set(id, tk); if (id !== m.id) terms.get(id)?.term.reset(); }
         terms.get(m.id)?.term.reset(); // la relecture complète arrive juste après
         overlays(); render(); renderPanes();
-        requestAnimationFrame(() => terms.get(m.id)?.term.focus());
+        window.dispatchEvent(new Event('csm:unlocked')); // mode chat (public/chat.js)
+        requestAnimationFrame(() => focusOn(m.id));
       } else if (ov) {
         ov.querySelector('.lockerr').textContent = t(m.error) || m.error;
         ov.querySelector('button').disabled = false;
@@ -65,6 +66,7 @@
     snaps.delete(id); // copie d'un terminal libéré (public/app.js) : effacée aussi
     const tt = terms.get(id);
     if (tt) { tt.term.reset(); tt.term.clear(); }
+    window.dispatchEvent(new CustomEvent('csm:locked', { detail: id }));
     overlays(); render();
   }
   // Verrouillée ailleurs (autre fenêtre, API) : ce qui est déjà affiché ici est effacé aussitôt.

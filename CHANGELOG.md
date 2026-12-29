@@ -4,6 +4,7 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; ve
 
 ## [Non publié]
 ### Modifié
+- Mode chat : disponible aussi pour une session à mot de passe, une fois déverrouillée. Verrouillée, il n'en reste rien à l'écran.
 - Mode chat : ton message relance tout seul une session en veille, en pause ou arrêtée. Envoyé pendant qu'elle démarre, il attend qu'elle soit prête. Une session ouverte sur un autre de tes ordinateurs n'est jamais relancée en double.
 
 ### Corrigé
