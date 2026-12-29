@@ -1824,10 +1824,10 @@ test('savoir et aperçu : ce que tu fais pendant un chargement lent n’est pas 
     await win.evaluate(() => { const q = document.querySelector('#hubQ'); if (q) q.value = ''; window.csmFeatures.openHub(); }); await win.waitForSelector('#hubTabPages'); await win.waitForTimeout(800);
     await win.route('**/api/hub', slow); await win.evaluate(() => { window.csmFeatures.openHub(); }); await win.click('#hubTabPages'); await win.waitForSelector('#hubPages'); await win.waitForTimeout(1600);
     assert.ok(await win.$('#hubPages'), 'resté sur Pages'); await win.evaluate(() => window.csmFeatures.hubHide());
-    await win.waitForFunction(id => sessions.has(id), sid); await panelReady(sid, 'preview', '#tab-preview #pvUrl:not([hidden])'); await win.waitForTimeout(1200);
+    await win.waitForFunction(id => sessions.has(id), sid); await panelReady(sid, 'preview', `#tab-preview #pvUrl[data-session="${sid}"]:not([hidden])`); await win.waitForTimeout(1200);
     await win.route(list, slow); await win.evaluate(() => window.csmFeatures.showPanel('preview')); await win.fill('#tab-preview #pvUrl', 'http://localhost:5173/tape'); await win.waitForTimeout(1600);
     assert.equal(await win.inputValue('#tab-preview #pvUrl'), 'http://localhost:5173/tape', 'adresse gardée');
-  } finally { for (const u of ['**/api/hub', '**/api/hub/pages', list]) await win.unroute(u); await win.evaluate(id => { window.csmFeatures.hubHide(); return api('DELETE', `/api/sessions/${id}`); }, sid).catch(() => { }); }
+  } finally { for (const u of ['**/api/hub', '**/api/hub/pages', list]) await win.unroute(u); await win.evaluate(id => { window.csmFeatures.hubHide(); document.querySelector('#panelClose').click(); return api('DELETE', `/api/sessions/${id}`); }, sid).catch(() => { }); } // panneau refermé : ouvert, il couvre tout l'écran du test mobile
 });
 
 // 29/12 : une session à mot de passe n'avait jamais de mode chat, même déverrouillée
@@ -2668,7 +2668,7 @@ test('Aperçu : un serveur local affiché dans un cadre isolé', async () => {
   const sid = await win.evaluate(async cwd => (await api('POST', '/api/sessions', { cwd, name: 'apercu' })).id, WORK);
   try {
     await win.waitForFunction(id => sessions.has(id), sid);
-    await panelReady(sid, 'preview', '#tab-preview #pvUrl:not([hidden])');
+    await panelReady(sid, 'preview', `#tab-preview #pvUrl[data-session="${sid}"]:not([hidden])`); // celui de cette session, pas un reste d'une autre
     await win.fill('#tab-preview #pvUrl', `http://localhost:${port}/`);
     await win.press('#tab-preview #pvUrl', 'Enter');
     const frame = await (await win.waitForSelector('#tab-preview iframe.pvFrame')).contentFrame();
