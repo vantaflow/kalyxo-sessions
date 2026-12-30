@@ -9,6 +9,8 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; ve
 
 ### Corrigé
 - Mode chat : après ton accord, une seconde demande vide ne s'affiche plus quand l'action est finie. La session repasse à « travaille » sans attendre l'action suivante.
+- Kalyxo en ligne : Claude ne répond plus en anglais quand aucune langue n'est choisie. Il suit la langue de la discussion.
+- Kalyxo en ligne : les boutons en bas de la barre latérale ne sont plus coupés.
 
 ## [3.157.0] — 2026-12-29
 ### Ajouté

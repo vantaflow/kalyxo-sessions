@@ -3,6 +3,14 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { parseOffset, fixZone, winBias } = require('../lib/tz');
+const { localeLang, replyLanguage } = require('../lib/locale');
+
+test('langue des réponses : un serveur sans langue choisie (« C.UTF-8 ») n’impose jamais l’anglais', () => {
+  assert.deepEqual(['fr_FR.UTF-8', 'fr-FR', 'fr', 'EN_us', 'C.UTF-8', 'C', 'POSIX', '', undefined].map(localeLang), ['fr', 'fr', 'fr', 'en', '', '', '', '', '']);
+  const auto = { lang: 'auto', replyLanguage: 'app' };
+  assert.deepEqual(['C.UTF-8', 'fr_FR.UTF-8', 'de_DE'].map(l => replyLanguage(auto, localeLang(l))), ['', 'french', 'english']);
+  assert.equal(replyLanguage({ lang: 'fr' }, ''), 'french'); assert.equal(replyLanguage({ replyLanguage: 'ar' }, 'en'), 'arabic'); assert.equal(replyLanguage({ replyLanguage: 'claude' }, 'fr'), '');
+});
 
 test('fuseau : lecture du décalage système (+HHMM)', () => {
   assert.equal(parseOffset('+0000\n'), 0);

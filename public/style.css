@@ -879,6 +879,8 @@ body.compact .palRow .palHint { width: 100%; }
 #side footer a.icon { box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 30px; border: 1px solid var(--line); border-radius: 8px; color: inherit; text-decoration: none; }
 #side footer a.icon:hover { border-color: var(--hover); background: var(--panel2); }
 #side footer #btnHistory { padding: 6px 10px; }
+#side footer.tight { flex-wrap: wrap; } /* même sans le libellé, trop étroit : à la ligne plutôt que coupé */
+#side footer.tight #btnHistory { padding: 6px 7px; }
 /* Réglages › Amis (public/salons.js) */
 .friendId { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; margin: 6px 0; }
 .frShare { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 4px 0 6px; }

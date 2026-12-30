@@ -2075,6 +2075,15 @@ test('bas de la barre latérale : « Mes fichiers » (un lien, Kalyxo hébergé)
   });
   assert.deepEqual(look[0], look[1]);
 });
+test('bas de la barre latérale : les boutons de la version en ligne, montrés après coup, ne coupent rien ; très étroite, à la ligne', async () => {
+  const out = () => win.evaluate(() => { const f = document.querySelector('#side footer').getBoundingClientRect(); return [...document.querySelectorAll('#side footer > *')].filter(b => b.offsetParent).filter(b => { const r = b.getBoundingClientRect(); return r.left < f.left - 1 || r.right > f.right + 1; }).map(b => b.id); });
+  try {
+    await win.evaluate(() => { for (const i of ['btnHostFiles', 'btnHostRestart']) document.getElementById(i).hidden = false; });
+    await win.waitForFunction(() => document.querySelector('#side footer').classList.contains('tight')); assert.deepEqual(await out(), []);
+    await win.evaluate(() => { document.querySelector('#side').style.width = '200px'; }); await win.waitForTimeout(200); assert.deepEqual(await out(), []);
+  } finally { await win.evaluate(() => { document.querySelector('#side').style.width = ''; for (const i of ['btnHostFiles', 'btnHostRestart']) document.getElementById(i).hidden = true; }); }
+  await win.waitForFunction(() => !document.querySelector('#side footer').classList.contains('tight'));
+});
 test('version mobile : tiroir des sessions, saisie et touches, une session à la fois', async () => {
   await win.evaluate(() => select([...sessions.values()].find(s => s.name === 'e2e').id));
   assert.equal(await win.isVisible('#btnSide'), false, 'bouton ☰ masqué sur ordinateur');
