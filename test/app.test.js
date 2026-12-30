@@ -1859,7 +1859,7 @@ test('mode chat : la discussion qui change pendant un clic ne fait pas perdre ce
 });
 part(3);
 test('savoir et aperçu : ce que tu fais pendant un chargement lent n’est pas défait', async () => {
-  const slow = async r => { await new Promise(z => setTimeout(z, 900)); await r.continue(); }, pages = r => r.fulfill({ json: { auto: false, running: '', error: '', memory: true, topics: [] } });
+  const slow = async r => { await new Promise(z => setTimeout(z, 900)); await r.continue().catch(() => { }); /* test fini entre-temps */ }, pages = r => r.fulfill({ json: { auto: false, running: '', error: '', memory: true, topics: [] } });
   const sid = await win.evaluate(async cwd => (await api('POST', '/api/sessions', { cwd, name: 'lent' })).id, WORK), list = `**/api/sessions/${sid}/preview`;
   await win.route('**/api/hub/pages', pages);
   try {
