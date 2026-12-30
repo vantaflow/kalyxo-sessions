@@ -1560,7 +1560,7 @@ const EN = {
 };
 
 let LANG = 'fr';
-const PAGE_LANG = document.querySelector('meta[name="csm-lang"]')?.content; // langue choisie dans les réglages, écrite par le serveur ; vide : automatique
+const PAGE_LANG = document.querySelector?.('meta[name="csm-lang"]')?.content; // langue choisie dans les réglages, écrite par le serveur ; vide : automatique
 const NAV_LANG = /^fr/i.test(navigator.language) ? 'fr' : 'en';
 if (/^(fr|en)$/.test(PAGE_LANG)) LANG = PAGE_LANG;
 else try { LANG = localStorage.getItem('csm.lang') || NAV_LANG; } catch { }
