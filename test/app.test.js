@@ -1772,6 +1772,17 @@ test('mode chat : en bas à l’ouverture et au retour, sauf si on est remonté 
   } finally { await win.evaluate(async ids => { for (const i of ids) await api('DELETE', `/api/sessions/${i}`); const e = [...sessions.values()].find(s => s.name === 'e2e'); if (e) select(e.id); }, [a, b]); }
 });
 
+test('mode chat : recherches à la suite sur une seule ligne ; image qui change selon l’endroit, puis un résumé, le détail au clic', async () => {
+  const id = await win.evaluate(async w => { const s = await api('POST', '/api/sessions', { cwd: w, name: 'chat-recherches' }); adopt(s); ensureTerm(s.id); select(s.id); return s.id; }, WORK);
+  try {
+    await win.waitForFunction(x => sessions.get(x)?.status === 'idle', id, { timeout: 60000 }); await win.evaluate(x => { if (!window.csmFeatures.chatOn(x)) window.csmFeatures.toggleChat(); }, id);
+    await win.evaluate(i => { window.__lieux = []; new MutationObserver(() => { const h = terms.get(i).el.querySelectorAll('.cHunt.live'), p = h[0]?.dataset.place; if (h.length > 1) window.__lieux.push('EN DOUBLE'); if (p && window.__lieux.at(-1) !== p) window.__lieux.push(p); }).observe(terms.get(i).el, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-place'] }); }, id);
+    await win.evaluate(i => api('POST', `/api/sessions/${i}/prompt`, { text: 'recherches-suivies' }), id);
+    await win.waitForFunction(i => /5 recherches/.test(terms.get(i).el.querySelector('details.cHunt > summary')?.textContent || ''), id, { timeout: 40000 }); assert.deepEqual(await win.evaluate(() => window.__lieux), ['memory', 'docs', 'web', 'files']);
+    const end = await win.evaluate(i => { const l = terms.get(i).el.querySelector('.cList'), h = l.querySelectorAll('.cHunt'); h[0].querySelector('summary').click(); return [h.length, l.querySelectorAll('.cTools').length, h[0].querySelector('summary').textContent]; }, id); assert.deepEqual(end, [1, 0, '🔎 5 recherches · sa mémoire, tes documents, le web, les fichiers du projet']);
+    await win.waitForFunction(i => terms.get(i).el.querySelector('.cHunt .tScreen'), id, { timeout: 5000 }); const text = await win.evaluate(i => terms.get(i).el.querySelector('.cHunt .tScreen').textContent, id); assert.match(text, /ancien dépôt/); assert.match(text, /public\/chat\.js:317/); assert.doesNotMatch(text, /ddc6d7d0|\{"/, 'jamais de code illisible');
+  } finally { await win.evaluate(i => api('DELETE', `/api/sessions/${i}`), id); }
+});
 test('mode chat : un téléphone vibre au-dessus d’« Envoyer » pendant que Claude appelle une autre machine', async () => {
   const id = await win.evaluate(async w => { const s = await api('POST', '/api/sessions', { cwd: w, name: 'chat-appel' }); adopt(s); ensureTerm(s.id); select(s.id); return s.id; }, WORK), idle = () => win.waitForFunction(x => sessions.get(x)?.status === 'idle', id, { timeout: 60000 });
   try {

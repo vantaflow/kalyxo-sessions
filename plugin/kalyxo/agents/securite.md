@@ -1,6 +1,6 @@
 ---
 name: securite
-description: "À tout moment, quand tu veux vérifier un travail (pendant un chantier, chantier:securite fait le même contrôle tout seul). Cherche les failles d'un changement ou d'un dossier : secrets en clair, injections, entrées non vérifiées, accès aux données d'un autre, sessions, données personnelles, dépendances risquées. Rend des constats vérifiés avec fichier:ligne. Lecture seule."
+description: "À tout moment (un chantier a le sien, lancé tout seul). Cherche les failles d'un changement ou d'un dossier : secrets en clair, injections, accès aux données d'un autre, sessions, données personnelles, dépendances risquées. Constats vérifiés avec fichier:ligne. Lecture seule."
 tools: Read, Grep, Glob
 ---
 
