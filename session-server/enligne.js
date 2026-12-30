@@ -1,6 +1,6 @@
 'use strict';
 // Mise en ligne automatique, en root sur le serveur : quand main avance (proposition approuvée par l'utilisateur) et que les tests
-// GitHub de ce commit précis sont verts, installe l'application à côté de l'ancienne, puis la page « Mon compte » de la synchro.
+// GitHub d'un commit précis sont verts (le dernier, sinon le plus récent des précédents pas encore installés), installe l'application à côté de l'ancienne, puis la page « Mon compte » de la synchro.
 // Attend qu'aucune session ne travaille ; l'ancienne version revient si la nouvelle ne répond pas. Le code vient d'un seul dépôt
 // (SOURCE), en avance rapide, et chaque commit doit être de vantaflow. La porte et ces programmes ne sont jamais touchés.
 const fs = require('node:fs');
@@ -22,6 +22,18 @@ const strangers = (authors, email, approver) => authors.split('\n').filter(l => 
   if (!l || (own.includes(author) && [...own, 'noreply@github.com'].includes(committer))) return false;
   return !(approver && author === approver && committer === 'noreply@github.com' && parents.length === 2);
 });
+// commits de main après celui installé, du plus récent au plus ancien : seulement les états successifs de main (jamais l'intérieur d'une
+// proposition), qui contiennent tous le commit installé (jamais de retour en arrière) et plus récents que la version refusée
+function newer(git, from, head, refused) {
+  const contains = c => { try { git('merge-base', '--is-ancestor', from, c); return true; } catch { return false; } };
+  const all = git('rev-list', '--first-parent', `${from}..${head}`).split('\n').filter(Boolean), stop = all.indexOf(refused);
+  return (stop < 0 ? all : all.slice(0, stop)).filter(contains);
+}
+// le plus récent dont les tests ont réussi ; sinon le dernier de main, avec le résultat de ses tests ('' : en cours ou inconnu)
+function choose(list, verdicts) {
+  const sha = list.find(c => verdicts.get(c) === 'success') || list[0] || '';
+  return { sha, verdict: verdicts.get(sha) || '' };
+}
 const touches = (files, wanted) => files.some(f => wanted.some(w => f === w || f.startsWith(w + '/')));
 
 async function alive(url, ok) {
@@ -49,11 +61,13 @@ function deployer(o) {
     if (!r.ok) throw new Error(`sessions illisibles (${r.status})`);
     return (await r.json()).some(s => ['working', 'starting'].includes(s.status));
   }
-  async function green(sha) {
-    const r = await fetch(`${o.api}/actions/workflows/brouillon.yml/runs?head_sha=${sha}&branch=main&event=push`, { headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'kalyxo-serveur' }, signal: AbortSignal.timeout(15000) });
-    if (!r.ok) return '';
-    const last = (await r.json()).workflow_runs?.[0];
-    return last?.status === 'completed' ? last.conclusion : '';
+  // résultat des derniers tests de main, par commit : une seule demande à GitHub par passage (60 par heure sans compte)
+  async function results() {
+    const r = await fetch(`${o.api}/actions/workflows/brouillon.yml/runs?branch=main&event=push&per_page=20`, { headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'kalyxo-serveur' }, signal: AbortSignal.timeout(15000) });
+    const by = new Map();
+    if (!r.ok) return by;
+    for (const w of (await r.json()).workflow_runs || []) if (!by.has(w.head_sha)) by.set(w.head_sha, w.status === 'completed' ? w.conclusion : '');
+    return by;
   }
   async function installApp(sha) {
     const link = path.join(o.opt, 'courant'), old = fs.readlinkSync(link), name = `main-${sha.slice(0, 12)}`, dir = path.join(o.opt, 'versions', name);
@@ -88,17 +102,17 @@ function deployer(o) {
     console.error('mise en ligne', e.message); save({ ...read(), echecs: n });
     if (n === 20) say('Kalyxo : mise en ligne impossible', String(e.message).slice(0, 300));
   };
-  // commit de main à installer, ou '' : rien de neuf, ou historique et auteurs refusés
-  function candidate(s) {
+  // commits de main à installer, le plus récent d'abord ; aucun : rien de neuf, ou historique et auteurs refusés
+  function candidates(s) {
     const sha = sh(GIT, ['ls-remote', o.source, 'refs/heads/main']).split('\t')[0];
-    if (!/^[0-9a-f]{40}$/.test(sha) || sha === s.sha || s.refuse === sha) return '';
+    if (!/^[0-9a-f]{40}$/.test(sha) || sha === s.sha || s.refuse === sha) return [];
     if (!fs.existsSync(depot)) sh(GIT, ['init', '-q', '--bare', depot]);
     git('fetch', '-q', '--no-tags', o.source, '+refs/heads/main:refs/heads/main');
-    if (git('rev-parse', 'main') !== sha) return '';
-    try { git('merge-base', '--is-ancestor', s.sha, sha); } catch { blocked(s, sha, 'l’historique de main a été réécrit'); return ''; }
-    if (!strangers(git('log', '--format=%ae %ce %P', `${s.sha}..${sha}`), o.email, o.approver).length) return sha;
+    if (git('rev-parse', 'main') !== sha) return [];
+    try { git('merge-base', '--is-ancestor', s.sha, sha); } catch { blocked(s, sha, 'l’historique de main a été réécrit'); return []; }
+    if (!strangers(git('log', '--format=%ae %ce %P', `${s.sha}..${sha}`), o.email, o.approver).length) return newer(git, s.sha, sha, s.refuse);
     blocked(s, sha, 'un commit ne vient pas de vantaflow');
-    return '';
+    return [];
   }
   const packagesChanged = (s, sha) => git('diff', '-U0', s.sha, sha, '--', 'package-lock.json').split('\n').some(l => /^[+-]\s+"(resolved|integrity)"/.test(l));
   // seulement les versions posées ici ; les plus récentes et celle en service restent
@@ -124,8 +138,10 @@ function deployer(o) {
   const pass = async () => {
     const s = read();
     if (!s.sha) throw new Error('premier commit à écrire dans etat.json');
-    const sha = candidate(s), verdict = sha && await green(sha);
-    if (!verdict) return; // rien de neuf, ou tests en cours
+    const list = candidates(s);
+    if (!list.length) return;
+    const { sha, verdict } = choose(list, await results());
+    if (!verdict) return; // tests en cours
     if (verdict !== 'success') { blocked(s, sha, 'les tests GitHub ont échoué'); return; }
     if (packagesChanged(s, sha)) { blocked(s, sha, 'des paquets ont changé : installation depuis l’ordinateur'); return; }
     const files = git('diff', '--name-only', s.sha, sha).split('\n'), done = await install(s, sha, files);
@@ -137,7 +153,7 @@ function deployer(o) {
   };
   return () => pass().then(() => { const s = read(); if (s.echecs) save({ ...s, echecs: 0 }); }, failed);
 }
-module.exports = { deployer, strangers, touches };
+module.exports = { deployer, strangers, touches, newer, choose };
 
 if (require.main === module) {
   const e = process.env;
