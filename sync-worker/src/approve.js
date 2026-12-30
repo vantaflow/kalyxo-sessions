@@ -15,7 +15,7 @@ async function gh(token, method, path, body, raw) {
   const r = await fetch(API + path, { method, redirect: 'manual', signal: AbortSignal.timeout(12000), body: body && JSON.stringify(body),
     headers: { authorization: 'Bearer ' + token, accept: raw ? 'application/vnd.github.raw+json' : 'application/vnd.github+json', 'user-agent': 'kalyxo-serveur', ...(body ? { 'content-type': 'application/json' } : {}) } });
   const j = await (raw ? r.text() : r.json()).catch(() => null);
-  if (!r.ok) throw Object.assign(new Error(`GitHub ${r.status}`), { status: r.status });
+  if (!r.ok) throw Object.assign(new Error(`GitHub ${r.status}`), { status: r.status, why: String(j?.message || '') });
   return j;
 }
 let kept = { id: '', token: '', until: 0 }; // accès d'une heure, limité à ce dépôt ; en mémoire seulement
@@ -85,13 +85,22 @@ export async function publish(env, tag, sha) {
   }
   return { ok: true };
 }
+// propositions entièrement contenues dans une autre plus récente (branche faite par-dessus) : approuver celle-là suffit. → { n: n° de l'autre }
+const PAIRS_MAX = 5; // au-delà, trop de questions à GitHub pour une simple indication
+async function inside(token, repo, pulls) {
+  if (pulls.length < 2 || pulls.length > PAIRS_MAX) return {};
+  const pairs = pulls.flatMap(a => pulls.filter(b => b.n > a.n).map(b => [a, b]));
+  const found = await Promise.all(pairs.map(async ([a, b]) => (await gh(token, 'GET', `/repos/${repo}/compare/${a.sha}...${b.sha}?per_page=1`).catch(() => null))?.status === 'ahead' ? [a.n, b.n] : null));
+  return Object.fromEntries(found.filter(Boolean)); // la plus récente l'emporte
+}
 export async function list(env) {
   const repo = env.APPROVE_REPO, token = await access(env);
   const [all, refs, next] = await Promise.all([gh(token, 'GET', `/repos/${repo}/pulls?state=open&base=main&per_page=50`), gh(token, 'GET', `/repos/${repo}/git/matching-refs/heads/vps/`), release(token, repo).catch(e => { console.error('version à publier :', e.message); return null; })]);
   const open = all.filter(p => mine(p, repo)).slice(0, MAX), has = new Set(open.map(p => p.head.ref));
   const pulls = await Promise.all(open.map(async p => ({ n: p.number, title: String(p.title || '').slice(0, 160), sha: p.head.sha, at: Date.parse(p.created_at) || 0, ...summary(p.body), files: await filesOf(token, repo, p.number), branch: p.head.ref, state: await tests(token, repo, p.head.sha) })));
   const drafts = await Promise.all(refs.map(r => ({ name: r.ref.slice('refs/heads/'.length), sha: r.object?.sha })).filter(r => BRANCH.test(r.name) && !has.has(r.name)).slice(0, MAX).map(async r => ({ name: r.name.slice(4), sha: r.sha, state: await tests(token, repo, r.sha) })));
-  return { pulls, drafts, release: next };
+  const within = await inside(token, repo, pulls);
+  return { pulls: pulls.map(p => (within[p.n] ? { ...p, inside: within[p.n] } : p)), drafts, release: next };
 }
 // pourquoi des tests ont échoué : annotations laissées par les tests (test/tools/annonce.js), sans la ligne que GitHub ajoute toujours
 async function reason(token, repo, sha) {
@@ -105,7 +114,7 @@ async function reason(token, repo, sha) {
 // key : proposition ou branche, et commit ; annoncé une fois. known(key) évite de demander la raison d'un échec déjà annoncé
 export async function news(env, known) {
   const repo = env.APPROVE_REPO, token = await access(env), { pulls, drafts, release: next } = await list(env), at = /^https:\/\/[\w.-]+$/.test(env.ACCOUNT_URL || '') ? ` ${env.ACCOUNT_URL}/?vers=approuver` : '', out = [];
-  for (const p of pulls.filter(x => x.state === 'vert')) out.push({ key: `verte ${p.n} ${p.sha}`, text: `Proposition n° ${p.n} à approuver : ${plain(p.title)}. Tests verts.${at}` });
+  for (const p of pulls.filter(x => x.state === 'vert' && !x.inside)) out.push({ key: `verte ${p.n} ${p.sha}`, text: `Proposition n° ${p.n} à approuver : ${plain(p.title)}. Tests verts.${at}` });
   if (next?.state === 'vert') out.push({ key: `version ${next.tag} ${next.sha}`, text: `Version ${next.tag.slice(1)} prête à publier sur tes ordinateurs. Tests verts, Mac compris.${at}` });
   const main = (await gh(token, 'GET', `/repos/${repo}/git/ref/heads/main`)).object?.sha, red = [...pulls.map(p => ({ ...p, name: p.branch.slice(4) })), ...drafts].filter(x => x.state === 'rouge').map(x => ({ sha: x.sha, what: `Tests en échec pour « ${x.name} »` }));
   if (SHA.test(main || '') && await tests(token, repo, main) === 'rouge') red.push({ sha: main, what: 'Tests en échec pour le code officiel : rien ne sera installé' });
@@ -113,13 +122,22 @@ export async function news(env, known) {
   out.push(...await Promise.all(fresh.map(async x => ({ key: `rouge ${x.sha}`, text: `${x.what}. ${await reason(token, repo, x.sha)}` }))));
   return out;
 }
+// plusieurs à la suite : juste après une fusion, GitHub refuse la suivante le temps de recalculer (« Base branch was modified »)
+async function settle(run, tries = 4) {
+  try { return await run(); } catch (e) {
+    if (tries < 2 || ![405, 409].includes(e.status) || !/base branch was modified|try the merge again|not mergeable yet/i.test(e.why || '')) throw e;
+    await new Promise(r => setTimeout(r, 1500));
+    return settle(run, tries - 1);
+  }
+}
 export async function merge(env, n, sha) {
   if (!Number.isInteger(n) || n < 1 || !SHA.test(sha || '')) return { status: 400, error: 'proposition inconnue' };
   const repo = env.APPROVE_REPO, token = await access(env), p = await gh(token, 'GET', `/repos/${repo}/pulls/${n}`);
+  if (p?.merged === true && p.head?.sha === sha) return { ok: true, title: String(p.title || '').slice(0, 160), already: true }; // contenue dans une autre, fusionnée juste avant
   if (!mine(p, repo)) return { status: 409, error: 'cette proposition n’est plus ouverte' };
   if (p.head.sha !== sha) return { status: 409, error: 'elle a changé depuis l’affichage : relis-la' };
   if (await tests(token, repo, sha) !== 'vert') return { status: 409, error: 'ses tests ne sont pas verts' };
-  try { await gh(token, 'PUT', `/repos/${repo}/pulls/${n}/merge`, { sha, merge_method: 'merge' }); } catch (e) {
+  try { await settle(() => gh(token, 'PUT', `/repos/${repo}/pulls/${n}/merge`, { sha, merge_method: 'merge' })); } catch (e) {
     return { status: 502, error: e.status === 405 || e.status === 409 ? 'GitHub refuse la fusion : conflit avec le code officiel, ou droit manquant' : 'GitHub ne répond pas : réessaie dans un instant' };
   }
   return { ok: true, title: String(p.title || '').slice(0, 160) };
