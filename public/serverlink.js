@@ -164,7 +164,7 @@
     const o = s.serverCopy; if (!o) return [];
     const send = b => api('POST', `/api/serverlink/${id}/copy`, b).catch(fail);
     return [...(o.held ? [[`⚠ ${t('Discussion plus envoyée :')} ${t(o.held)}. ${t('Envoyer quand même')}`, () => send({ allow: true })]] : []),
-      [t('Ne plus garder de copie en veille sur le serveur'), () => { if (confirm(t('La session quitte la liste du Kalyxo en ligne. Tu continues ici, rien n’est effacé.'))) send({}); }]];
+      [t('Ne plus garder de copie en veille sur le serveur'), () => { if (confirm(t('La session quitte la liste du Kalyxo en ligne. Tu continues ici, rien n’est effacé.'))) void send({}); }]]; // l'erreur est déjà dite par send
   }
   F.serverItems = id => {
     const s = sessions.get(id);
