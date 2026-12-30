@@ -1728,6 +1728,7 @@ const server = http.createServer(async (req, res) => {
     const html = fs.readFileSync(path.join(ROOT, 'public', 'index.html'), 'utf8').replace('__CSM_TOKEN__', TOKEN)
       .replace('<html ', process.env.CSM_SERVER === '1' ? `<html data-serveur data-compte="${ACCOUNT_PAGE}" ` : '<html ') // hébergé (session-server/) : sans la page Synchronisation
       // version des fichiers sur disque (relue à chaque fois) : diffère de VERSION si le code a changé depuis le démarrage
+      .replace('__CSM_LANG__', /^(fr|en)$/.exec(ctx.getSettings?.().lang)?.[0] || '') // langue choisie : connue dès le départ, sans recharger la page
       .replace('__CSM_VERSION__', (() => { try { return JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version; } catch { return ''; } })());
     res.writeHead(200, { 'Content-Type': MIME['.html'], 'Cache-Control': 'no-store', ...SECURITY_HEADERS });
     return res.end(html);

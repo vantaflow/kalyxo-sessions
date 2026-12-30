@@ -12,6 +12,7 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; ve
 - Kalyxo en ligne : Claude ne répond plus en anglais quand aucune langue n'est choisie. Il suit la langue de la discussion.
 - Kalyxo en ligne : les boutons en bas de la barre latérale ne sont plus coupés.
 - Mode chat : quand tu remontes dans la discussion sur une machine chargée, tu n'es plus ramené en bas.
+- Au démarrage, la page ne se charge plus deux fois quand la langue choisie n'est pas celle du navigateur, et ne peut plus se recharger sans fin.
 
 ## [3.157.0] — 2026-12-29
 ### Ajouté

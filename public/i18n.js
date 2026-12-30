@@ -1560,11 +1560,13 @@ const EN = {
 };
 
 let LANG = 'fr';
-try { LANG = localStorage.getItem('csm.lang') || (/^fr/i.test(navigator.language) ? 'fr' : 'en'); } catch { }
+const PAGE_LANG = document.querySelector('meta[name="csm-lang"]')?.content; // langue choisie dans les réglages, écrite par le serveur ; vide : automatique
+try { LANG = /^(fr|en)$/.test(PAGE_LANG) ? PAGE_LANG : localStorage.getItem('csm.lang') || (/^fr/i.test(navigator.language) ? 'fr' : 'en'); } catch { }
 function setLang(pref) {
   const l = pref === 'fr' || pref === 'en' ? pref : (/^fr/i.test(navigator.language) ? 'fr' : 'en');
-  if (l !== LANG) { LANG = l; try { localStorage.setItem('csm.lang', l); } catch { } location.reload(); return; }
-  try { localStorage.setItem('csm.lang', l); } catch { }
+  const was = LANG; LANG = l;
+  let kept = false; try { localStorage.setItem('csm.lang', l); kept = localStorage.getItem('csm.lang') === l; } catch { }
+  if (l !== was && kept) location.reload(); // pas gardée (stockage du navigateur plein ou bloqué) : recharger recommencerait sans fin
 }
 function t(s) { return LANG === 'en' ? (EN[s] ?? EN[String(s).trim()] ?? s) : s; }
 

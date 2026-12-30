@@ -4102,8 +4102,10 @@ test('langue des réponses : transmise à Claude Code (réglage language), par d
   };
   try {
     assert.equal(await langOf({ lang: 'fr', replyLanguage: 'app' }), 'french');
+    const pageLang = async () => /<meta name="csm-lang" content="(\w*)">/.exec((await req('GET', '/')).text)?.[1]; assert.equal(await pageLang(), 'fr', 'écrite dans la page');
     // interface en « Automatique » sur un système en français (transmis par l'app) : français, pas l'anglais de Node
     assert.equal(await langOf({ lang: 'auto', replyLanguage: 'app' }), 'french');
+    assert.equal(await pageLang(), '', 'automatique : au navigateur de choisir');
     assert.equal(await langOf({ lang: 'en', replyLanguage: 'app' }), 'english');
     assert.equal(await langOf({ replyLanguage: 'en' }), 'english');
     assert.equal(await langOf({ replyLanguage: 'claude' }), undefined, 'réglage de Claude Code laissé tel quel');

@@ -12,6 +12,14 @@ test('langue des réponses : un serveur sans langue choisie (« C.UTF-8 ») n’
   assert.equal(replyLanguage({ lang: 'fr' }, ''), 'french'); assert.equal(replyLanguage({ replyLanguage: 'ar' }, 'en'), 'arabic'); assert.equal(replyLanguage({ replyLanguage: 'claude' }, 'fr'), '');
 });
 
+test('langue de la page : celle du serveur dès le départ ; jamais rechargée sans fin si le navigateur ne garde rien', () => {
+  const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '../public/i18n.js'), 'utf8'), code = src.slice(src.indexOf('const PAGE_LANG'), src.indexOf('function t(s)'));
+  const page = (meta, store, full) => { const o = { loads: 0 }; require('node:vm').runInNewContext(code + '\nout.set = p => { setLang(p); return LANG; }; out.first = LANG;', { out: o, navigator: { language: 'en-US' }, document: { querySelector: () => (meta === null ? null : { content: meta }) }, location: { reload: () => { o.loads++; } }, localStorage: { getItem: k => store[k] ?? null, setItem: (k, v) => { if (full) throw new Error('plein'); store[k] = v; } } }); return o; };
+  let p = page('fr', {}); assert.deepEqual([p.first, p.set('fr'), p.loads], ['fr', 'fr', 0], 'connue dès le départ');
+  p = page('', { 'csm.lang': 'fr' }); assert.deepEqual([p.first, p.set('auto'), p.loads], ['fr', 'en', 1], 'revenue en automatique : rechargée une fois');
+  p = page(null, {}, true); assert.deepEqual([p.first, p.set('fr'), p.loads], ['en', 'fr', 0], 'rien de gardé : pas de boucle');
+});
+
 test('fuseau : lecture du décalage système (+HHMM)', () => {
   assert.equal(parseOffset('+0000\n'), 0);
   assert.equal(parseOffset('+0100'), 60);
