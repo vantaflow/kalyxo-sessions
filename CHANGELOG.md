@@ -2,10 +2,11 @@
 
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; versions [SemVer](https://semver.org/lang/fr/).
 
-## [Non publié]
+## [3.158.0] — 2026-12-30
 ### Ajouté
 - Kalyxo en ligne pour d'autres personnes, éteint au départ. Un interrupteur dans l'administration l'allume et règle le nombre de places ; tu acceptes chaque personne toi-même. Chacune a son espace à part, à sa propre adresse. Les places libres sont affichées, et les nouveaux venus voient « Places épuisées » quand tout est pris.
 - Aperçu : les maquettes et les pages dessinées par Claude dans le dossier de la session s'affichent sans rien lancer, sur l'ordinateur, en ligne et sur le téléphone. Elles se mettent à jour à la fin de chaque réponse, et se voient comme sur téléphone ou sur ordinateur. Bouton « Ouvrir Claude Design ».
+- Sessions entre elles : « active la session X et dis-lui… » marche aussi quand X attend ton accord. Sa demande en attente est refusée, jamais acceptée, puis X reçoit le message et repart. Une session ne le fait que si tu le lui demandes, et jamais deux fois en une minute.
 
 ### Modifié
 - Une session d'un ordinateur peut écrire à une session du Kalyxo en ligne (outil `reveiller`, machine « serveur »), avec de quoi répondre. Jamais seule depuis un projet d'entreprise.
@@ -16,6 +17,8 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; ve
 - Mode chat : les recherches de Claude qui se suivent tiennent sur une seule ligne, avec une image animée qui change selon l'endroit : sa mémoire, tes documents, le web, les fichiers du projet, tes mails. Fini, elle se résume ; le détail s'ouvre d'un clic.
 - Fenêtre Skills : ce que la méthode Chantier lance toute seule est rangé à part et replié. « Sécurité » et « transactions » n'apparaissent plus en double.
 - Agent @kalyxo:securite : il vérifie maintenant les mêmes points que celui des chantiers. Les descriptions disent quand se servir de chacun.
+- Messages laissés par ton Kalyxo en ligne : tous ceux d'une même session s'affichent dans une seule fenêtre, et se donnent d'un clic. Un par un, la fenêtre semblait revenir sans fin.
+- Réglages › Synchronisation : l'explication de l'identifiant de cette machine passe sous l'identifiant.
 
 ### Corrigé
 - « Renouveler » la connexion à Claude, sur une machine chargée : le lien et le champ du code ne disparaissent plus un instant.
@@ -23,16 +26,6 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; ve
 - Deux messages envoyés presque en même temps à une session (toi et une autre session, ou la file d'attente) arrivent l'un après l'autre. Avant, ils pouvaient se coller en un seul.
 - Aperçu : une maquette ne charge plus d'image ni de fichier du web, sauf les bibliothèques et polices publiques connues. Une page piégée aurait pu envoyer ainsi le contenu de ses fichiers voisins.
 - Windows à court de ressources : une lecture de git interrompue est relancée. Avant, Kalyxo pouvait dire « pas un dépôt git » à tort.
-
-## [3.158.0] — 2026-12-30
-### Ajouté
-- Sessions entre elles : « active la session X et dis-lui… » marche aussi quand X attend ton accord. Sa demande en attente est refusée, jamais acceptée, puis X reçoit le message et repart. Une session ne le fait que si tu le lui demandes, et jamais deux fois en une minute.
-
-### Modifié
-- Messages laissés par ton Kalyxo en ligne : tous ceux d'une même session s'affichent dans une seule fenêtre, et se donnent d'un clic. Un par un, la fenêtre semblait revenir sans fin.
-- Réglages › Synchronisation : l'explication de l'identifiant de cette machine passe sous l'identifiant.
-
-### Corrigé
 - Mode chat : après ton accord, une seconde demande vide ne s'affiche plus quand l'action est finie. La session repasse à « travaille » sans attendre l'action suivante.
 - Kalyxo en ligne : Claude ne répond plus en anglais quand aucune langue n'est choisie. Il suit la langue de la discussion.
 - Kalyxo en ligne : les boutons en bas de la barre latérale ne sont plus coupés.
