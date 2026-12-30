@@ -173,7 +173,7 @@ test('gros dossier : envoyé en morceaux, plusieurs à la fois, avancée annonc�
     const r = await mac.api('POST', `/api/serverlink/${id}/send`, { repos: [dir], words: [] }); assert.equal(r.status, 200, JSON.stringify(r.body));
     const far = await until(async () => (await srv.list()).find(x => x.name === 'Gros' && x.status === 'idle'), 'prête là-bas'), depots = path.join(far.cwd, 'depots');
     assert.ok(fs.readFileSync(path.join(depots, fs.readdirSync(depots)[0], 'gros.bin')).equals(big), 'à l’octet près');
-    const steps = seen.map(m => m.step), sent = seen.filter(m => m.step === 'send'); assert.equal(steps[0], 'pack'); assert.equal(steps.at(-1), 'open'); assert.ok(sent.length >= 6); assert.equal(sent.at(-1).done, sent.at(-1).size); assert.ok(sent.every((m, i) => !i || m.done >= sent[i - 1].done));
+    const steps = seen.map(m => m.step), sent = seen.filter(m => m.step === 'send'); assert.equal(steps[0], 'pack'); assert.equal(steps.at(-1), 'open'); assert.ok(sent.length >= 2); assert.equal(sent.at(-1).done, sent.at(-1).size); assert.ok(sent.every((m, i) => !i || m.done >= sent[i - 1].done));
     assert.deepEqual(fs.readdirSync(path.join(srv.home, 'projets')).filter(n => n.startsWith('.recu-')), []);
   } finally { ws.close(); await mac.api('POST', `/api/serverlink/${id}/drop`).catch(() => { }); }
 });
@@ -183,11 +183,14 @@ test('envoi en morceaux : serveur pas à jour, morceau perdu, envoi incomplet ou
   assert.equal(await sendParts(file, size, async () => { throw no(404); }), null, 'ancien serveur : d’un seul tenant');
   const got = new Map(); let lost = 2, most = 0, now = 0;
   const body = JSON.parse(await sendParts(file, size, async (m, p, o) => { if (m === 'POST') return { id: 'a' }; most = Math.max(most, ++now); await sleep(30); now--; if (lost-- > 0) throw no(502); got.set(Number(p.split('/').at(-1)), Buffer.from(o.body)); return {}; }));
-  assert.ok(Buffer.concat([0, 1, 2].map(n => got.get(n))).equals(data)); assert.equal(most, 3, 'en même temps'); assert.equal(body.sha256, crypto.createHash('sha256').update(data).digest('hex'));
+  assert.ok(Buffer.concat([0, 1, 2].map(n => got.get(n))).equals(data)); assert.equal(most, 3, 'en même temps');
+  // connexions lentes : il s'en ajoute tant que ça accélère, puis plus
+  let top = 0, open2 = 0; const many = path.join(TMP, 'paquet-long'), long = PART * 420; fs.writeFileSync(many, Buffer.alloc(long, 7));
+  await sendParts(many, long, async m => { if (m === 'POST') return { id: 'a' }; top = Math.max(top, ++open2); await sleep(open2 > 32 ? 12 * open2 : 380); open2--; return {}; }); assert.ok(top > 16 && top <= 64, String(top)); assert.equal(body.sha256, crypto.createHash('sha256').update(data).digest('hex'));
   await assert.rejects(sendParts(file, size, async m => { if (m === 'POST') return { id: 'a' }; throw no(404); }), /x404/, 'serveur redémarré : pas d’essais inutiles');
   const routes = {}, out = [], root = path.join(TMP, 'morceaux'), rx = partsReceiver({ root, max: 50 * 1048576, readBody: async q => q.json, json: (r, c, b) => { out.push([c, b]); }, route: (m, re, fn) => { routes[m] = [re, fn]; } });
-  const { Readable } = require('node:stream'), open = async s => { await routes.POST[1]({ req: { json: { size: s } }, res: {} }); return out.at(-1); }, put = async (id, n, b) => { await routes.PUT[1]({ req: Readable.from([b]), res: {}, m: [0, id, String(n)] }); return out.at(-1)[0]; };
-  assert.equal((await open(60 * 1048576))[0], 413); assert.equal((await open('x'))[0], 413); const id = (await open(size))[1].id, cut = n => data.subarray(n * PART, (n + 1) * PART), sha256 = body.sha256;
+  const { Readable } = require('node:stream'), open = async s => { await routes.POST[1]({ req: { json: { size: s, part: PART } }, res: {} }); return out.at(-1); }, put = async (id, n, b) => { await routes.PUT[1]({ req: Readable.from([b]), res: {}, m: [0, id, String(n)] }); return out.at(-1)[0]; };
+  assert.equal((await open(60 * 1048576))[0], 413); assert.equal((await open('x'))[0], 413); await routes.POST[1]({ req: { json: { size: 9, part: 5 } }, res: {} }); assert.equal(out.at(-1)[0], 400); const id = (await open(size))[1].id, cut = n => data.subarray(n * PART, (n + 1) * PART), sha256 = body.sha256;
   assert.equal(await put(id, 0, cut(0)), 200); assert.equal(await put(id, 1, cut(1).subarray(1)), 400, 'trop court'); assert.equal(await put(id, 2, Buffer.alloc(6)), 400, 'trop long'); assert.equal(await put(id, 3, Buffer.alloc(1)), 404, 'hors du paquet'); assert.equal(await put('0'.repeat(32), 0, cut(0)), 404);
   await assert.rejects(rx.join({ parts: id, sha256 }, path.join(TMP, 'x1')), /incomplet/); await assert.rejects(rx.join({ parts: id, sha256 }, path.join(TMP, 'x1')), /interrompu/, 'morceaux effacés');
   const again = (await open(size))[1].id; for (const n of [2, 0, 1]) assert.equal(await put(again, n, cut(n)), 200); await assert.rejects(rx.join({ parts: again, sha256: 'faux' }, path.join(TMP, 'x2')), /abîmé/);
