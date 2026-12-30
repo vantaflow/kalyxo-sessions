@@ -2,15 +2,23 @@
 
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; versions [SemVer](https://semver.org/lang/fr/).
 
-## [3.158.0] — 2026-12-30
+## [Non publié]
 ### Ajouté
 - Kalyxo en ligne pour d'autres personnes, éteint au départ. Un interrupteur dans l'administration l'allume et règle le nombre de places ; tu acceptes chaque personne toi-même. Chacune a son espace à part, à sa propre adresse. Les places libres sont affichées, et les nouveaux venus voient « Places épuisées » quand tout est pris.
+- Une session d'un ordinateur peut écrire à une session du Kalyxo en ligne (outil `reveiller`, machine « serveur »), avec de quoi répondre. Jamais seule depuis un projet d'entreprise.
+
+### Modifié
+- Contacts et sessions partagées : dans l'application d'ordinateur seulement. Le Kalyxo en ligne ne les propose plus et les refuse. Ceux de tes ordinateurs ne changent pas.
+
+### Corrigé
+- Connexion à Claude lancée juste après l'ouverture de Kalyxo, avant que son état soit connu : elle démarre. Dans la 3.158.0, la fenêtre restait vide et il fallait recommencer.
+
+## [3.158.0] — 2026-12-30
+### Ajouté
 - Aperçu : les maquettes et les pages dessinées par Claude dans le dossier de la session s'affichent sans rien lancer, sur l'ordinateur, en ligne et sur le téléphone. Elles se mettent à jour à la fin de chaque réponse, et se voient comme sur téléphone ou sur ordinateur. Bouton « Ouvrir Claude Design ».
 - Sessions entre elles : « active la session X et dis-lui… » marche aussi quand X attend ton accord. Sa demande en attente est refusée, jamais acceptée, puis X reçoit le message et repart. Une session ne le fait que si tu le lui demandes, et jamais deux fois en une minute.
 
 ### Modifié
-- Une session d'un ordinateur peut écrire à une session du Kalyxo en ligne (outil `reveiller`, machine « serveur »), avec de quoi répondre. Jamais seule depuis un projet d'entreprise.
-- Contacts et sessions partagées : dans l'application d'ordinateur seulement. Le Kalyxo en ligne ne les propose plus et les refuse. Ceux de tes ordinateurs ne changent pas.
 - « Continuer sur le serveur » : une session reprise sur l'ordinateur reste dans la liste du Kalyxo en ligne, en veille, et sa discussion y suit. « Reprendre ici » depuis le web : l'ordinateur finit sa réponse, s'endort et la rend, avec le code changé. Ordinateur éteint : Kalyxo le dit et te laisse choisir. Un fichier secret, un mot à garder ou un dépôt d'entreprise que tu n'as pas déjà accepté arrête l'envoi, et la carte de la session le dit. Verrouillée, elle quitte le Kalyxo en ligne avec sa discussion. Session née en ligne : pareil ; à son retour, le code de l'ordinateur est rangé à côté et le dossier du serveur n'est pas touché.
 - « Continuer sur le serveur » : envoi bien plus rapide, en plusieurs morceaux à la fois, et jusqu'à 10 Go. La fenêtre montre le poids de chaque dossier, puis la quantité envoyée, la vitesse et le temps restant. Un morceau perdu est renvoyé seul.
 - Mode chat : le téléphone sonne aussi quand Claude écrit à une autre session par sa messagerie intégrée.
