@@ -17,6 +17,8 @@ Kalyxo sans écran sur un serveur Linux, ouvert depuis un navigateur avec le cod
 3. `porte.js` lit `espaces.json` (`SPACES_FILE`) : une empreinte mène à un seul espace, à son adresse. Doublon ou ligne douteuse : refus. Un cookie ou un billet ne vaut que pour l'adresse où il a été ouvert.
 4. `enligne.js` attend les sessions des autres personnes six heures au plus avant une mise à jour, puis relance leurs espaces.
 
+Disque d'un espace : sa racine est à root, avec `maison` (tout ce que la personne a), `tmp` et `var-tmp`. systemd relie ces dossiers en root, en suivant les liens : une source de liaison ne se prend donc jamais dans `maison`, où la personne pourrait la remplacer.
+
 Un espace retiré garde son disque (`/srv/kalyxo-espaces/images/<n>.img`) et son numéro ; l'effacer est un geste à la main, avec l'accord de la personne. Un compte Linux sépare des proches, pas des inconnus : pour eux, un autre serveur.
 
 Une personne ne joint, ne voit et ne cherche rien chez le propriétaire, ni l'inverse ; seul root peut ouvrir les fichiers des deux. Les contacts sont fermés en ligne, pour tout le monde. Entre son espace et ses propres ordinateurs, tout passe par la porte avec la clé de son compte. `ouvrir_session` y reste fermé : il demande la clé d'envoi de mails du propriétaire (`KALYXO_ACTION_KEY`), jamais donnée à un espace.

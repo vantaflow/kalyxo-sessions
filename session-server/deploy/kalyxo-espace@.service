@@ -15,15 +15,17 @@ TemporaryFileSystem=/etc:ro /run:ro /var:ro /srv:ro /opt:ro /usr/local:ro /mnt:r
 TemporaryFileSystem=/dev/shm:mode=1777,size=64M,nosuid,nodev
 BindReadOnlyPaths=/opt/kalyxo /opt/kalyxo-claude /opt/kalyxo/resolv.conf:/etc/resolv.conf
 BindReadOnlyPaths=/etc/passwd /etc/group /etc/nsswitch.conf /etc/hosts /etc/ssl /etc/ld.so.cache /etc/localtime /etc/os-release -/etc/ca-certificates -/etc/alternatives -/etc/bash.bashrc -/etc/profile -/etc/mime.types -/etc/protocols -/etc/services -/etc/host.conf -/etc/gai.conf -/etc/terminfo
-BindPaths=/srv/kalyxo-espaces/%i
+# systemd pose ces liaisons en root, en suivant les liens. Chaque source est donc un dossier que la personne ne peut ni renommer ni remplacer : la
+# racine de son disque est à root, elle n'a que l'intérieur de maison, tmp et var-tmp. Jamais une source prise dans maison
+BindPaths=/srv/kalyxo-espaces/%i/maison
 # fichiers temporaires sur le disque de 10 Go de cette personne, vidés à chaque démarrage : jamais sur celui du serveur
-BindPaths=/srv/kalyxo-espaces/%i/.tmp:/tmp /srv/kalyxo-espaces/%i/.tmp-var:/var/tmp
-WorkingDirectory=/srv/kalyxo-espaces/%i
+BindPaths=/srv/kalyxo-espaces/%i/tmp:/tmp /srv/kalyxo-espaces/%i/var-tmp:/var/tmp
+WorkingDirectory=/srv/kalyxo-espaces/%i/maison
 EnvironmentFile=/etc/kalyxo-espaces/%i.env
 LoadCredentialEncrypted=kalyxo-coffre:/etc/kalyxo-espaces/coffre/%i.cred
 # Claude Code : celui posé par root, tenu à jour avec le serveur
-Environment=CSM_SERVER=1 HOME=/srv/kalyxo-espaces/%i CSM_DATA=/srv/kalyxo-espaces/%i/donnees DISABLE_AUTOUPDATER=1 LANG=C.UTF-8 TERM=xterm-256color SHELL=/bin/bash
-Environment=PATH=/srv/kalyxo-espaces/%i/.local/bin:/opt/kalyxo-claude/bin:/usr/local/bin:/usr/bin:/bin
+Environment=CSM_SERVER=1 HOME=/srv/kalyxo-espaces/%i/maison CSM_DATA=/srv/kalyxo-espaces/%i/maison/donnees DISABLE_AUTOUPDATER=1 LANG=C.UTF-8 TERM=xterm-256color SHELL=/bin/bash
+Environment=PATH=/srv/kalyxo-espaces/%i/maison/.local/bin:/opt/kalyxo-claude/bin:/usr/local/bin:/usr/bin:/bin
 # trop peu de mémoire libre sur le serveur : il reste endormi, sans être compté comme une panne
 ExecCondition=/usr/bin/awk '/^MemAvailable:/ { exit $$2 < 1331200 }' /proc/meminfo
 ExecStartPre=-/usr/bin/find /tmp /var/tmp -xdev -mindepth 1 -delete
@@ -44,7 +46,7 @@ CPUQuota=100%
 TasksMax=512
 LimitCORE=0
 ProtectSystem=strict
-ReadWritePaths=/srv/kalyxo-espaces/%i
+ReadWritePaths=/srv/kalyxo-espaces/%i/maison
 ProtectHome=tmpfs
 PrivateDevices=yes
 NoNewPrivileges=yes

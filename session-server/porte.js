@@ -227,6 +227,8 @@ function createPorte(o) {
     if (!dest) return reply(res, 421, { error: 'adresse' });
     // script de service worker : installé par une page piégée, il lirait les billets d'entrée suivants (Kalyxo n'en a aucun)
     if (req.headers['service-worker'] || req.headers['sec-fetch-dest'] === 'serviceworker') return reply(res, 403, { error: 'service worker' });
+    // espace d'une autre personne : on n'y entre que depuis Mon compte (même site) ou l'application (pas d'en-tête), jamais envoyé par un autre site
+    if (dest.name && url.pathname === '/__porte' && ![undefined, 'same-site'].includes(req.headers['sec-fetch-site'])) return reply(res, 403, { error: 'origine' });
     if (req.method === 'GET' && url.pathname === '/__porte') return enter(res, url, dest);
     // lien direct vers un fichier (lib/serverdrive.js) : adresse impossible à deviner, 24 h, créée par l'utilisateur ou à sa demande
     // espace d'une autre personne : rien sans accès ouvert. Ni page servie à un inconnu depuis cette adresse, ni espace endormi réveillé par lui

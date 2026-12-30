@@ -71,11 +71,13 @@ function createEspaces(o) {
   // chaque étape de la création avec sa marche arrière ; celle-ci supporte qu'il n'y ait rien à défaire
   const gone = p => fs.rmSync(p, { force: true });
   const steps = [
-    { go: n => sh('useradd', ['--system', '--user-group', '--no-create-home', '--home-dir', home(n), '--shell', '/usr/sbin/nologin', user(n)]), undo: n => { if (exists(user(n))) quiet('userdel', [user(n)]); } },
+    { go: n => sh('useradd', ['--system', '--user-group', '--no-create-home', '--home-dir', path.join(home(n), 'maison'), '--shell', '/usr/sbin/nologin', user(n)]), undo: n => { if (exists(user(n))) quiet('userdel', [user(n)]); } },
     { go: n => { sh('fallocate', ['-l', `${DISK_GB}G`, image(n)]); fs.chmodSync(image(n), 0o600); sh('mkfs.ext4', ['-q', '-F', '-m', '0', '-E', 'nodiscard', image(n)]); }, undo: n => gone(image(n)) },
     { go: n => {
       fs.mkdirSync(home(n), { mode: 0o700 }); ctl('start', unit.disk(n));
-      for (const d of ['', 'donnees', 'projets', 'fichiers', '.claude', '.tmp', '.tmp-var']) sh('install', ['-d', '-m', '700', '-o', user(n), '-g', user(n), path.join(home(n), d)]);
+      // racine du disque à root : elle ne peut pas remplacer par un lien les dossiers que systemd relie en root (kalyxo-espace@.service)
+      sh('install', ['-d', '-m', '755', '-o', 'root', '-g', 'root', home(n)]);
+      for (const d of ['maison', 'tmp', 'var-tmp', 'maison/donnees', 'maison/projets', 'maison/fichiers', 'maison/.claude']) sh('install', ['-d', '-m', '700', '-o', user(n), '-g', user(n), path.join(home(n), d)]);
     }, undo: n => { quiet('systemctl', ['stop', unit.disk(n)]); try { fs.rmdirSync(home(n)); } catch (e) { if (e.code !== 'ENOENT') throw e; } } }, // rmdir : jamais un dossier plein
     { go: n => sh('systemd-creds', ['encrypt', '--with-key=host', '--name=kalyxo-coffre', '-', cred(n)], { input: crypto.randomBytes(48).toString('base64') }), undo: n => gone(cred(n)) },
     { go: (n, x) => settings(n, x.app), undo: n => gone(envFile(n)) },
