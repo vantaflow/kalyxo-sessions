@@ -6,6 +6,9 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; ve
 ### Ajouté
 - Aperçu : les maquettes et les pages dessinées par Claude dans le dossier de la session s'affichent sans rien lancer, sur l'ordinateur, en ligne et sur le téléphone. Elles se mettent à jour à la fin de chaque réponse, et se voient comme sur téléphone ou sur ordinateur. Bouton « Ouvrir Claude Design ».
 
+### Modifié
+- Skills et agents : « sécurité » et « transactions » existent en deux versions, une pour tout moment, une pour les chantiers. Leur description le dit dès les premiers mots.
+
 ## [3.158.0] — 2026-12-30
 ### Ajouté
 - Sessions entre elles : « active la session X et dis-lui… » marche aussi quand X attend ton accord. Sa demande en attente est refusée, jamais acceptée, puis X reçoit le message et repart. Une session ne le fait que si tu le lui demandes, et jamais deux fois en une minute.
