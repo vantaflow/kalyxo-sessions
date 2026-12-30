@@ -11,6 +11,9 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; ve
 - Fenêtre Skills : ce que la méthode Chantier lance toute seule est rangé à part et replié. « Sécurité » et « transactions » n'apparaissent plus en double.
 - Agent @kalyxo:securite : il vérifie maintenant les mêmes points que celui des chantiers. Les descriptions disent quand se servir de chacun.
 
+### Corrigé
+- Windows à court de ressources : une lecture de git interrompue est relancée. Avant, Kalyxo pouvait dire « pas un dépôt git » à tort.
+
 ## [3.158.0] — 2026-12-30
 ### Ajouté
 - Sessions entre elles : « active la session X et dis-lui… » marche aussi quand X attend ton accord. Sa demande en attente est refusée, jamais acceptée, puis X reçoit le message et repart. Une session ne le fait que si tu le lui demandes, et jamais deux fois en une minute.
