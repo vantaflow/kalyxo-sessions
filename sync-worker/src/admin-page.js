@@ -132,7 +132,7 @@ dialog{width:calc(100vw - 24px)}
             <li><b>Une demande ne prend pas de place.</b> La place est prise quand tu acceptes. Tout est pris : les nouveaux voient « Places épuisées », et les demandes se rouvrent seules dès qu’une place se libère.</li>
             <li><b>Appelle-la avant d’accepter.</b> Si elle te lit le même code court, c’est bien elle. Le nom affiché ne prouve rien.</li>
             <li><b>Accepte.</b> Son espace se crée en quelques minutes. Elle clique « Ouvrir mes sessions » et connecte son propre compte Claude.</li>
-            <li><b>Pour arrêter.</b> « Retirer » ferme son accès en une à deux minutes. Éteindre l’interrupteur ferme tous les espaces, sauf le tien. Rien n’est effacé.</li>
+            <li><b>Pour arrêter.</b> « Retirer » ferme son accès en une à deux minutes. Éteindre l’interrupteur ferme tous les espaces, sauf le tien. Rien n’est effacé : 30 jours après un retrait, tu reçois un rappel que ses données sont encore là.</li>
           </ol>
           <p><b>Ce qu’elle voit :</b> ses sessions, ses fichiers et son Coffre. <b>Ce qu’elle ne voit pas :</b> tes sessions, tes projets, tes clés, ton compte Claude.</p>
           <p><b>Dis-lui avant :</b> la personne qui gère un serveur peut techniquement lire ce qu’il contient. Ce qu’elle fait sort sur Internet avec l’adresse de ton serveur.</p>
@@ -393,7 +393,7 @@ function placesSetHtml(p) {
     + '<label class="sr" for="placesMax">Nombre de personnes</label><select class="inp" id="placesMax" style="width:auto"' + (p.top ? '' : ' disabled') + '>' + opts + '</select>'
     + (p.on ? '<button class="btn sm" data-places="regler"' + (p.why ? ' disabled' : '') + '>Changer le nombre</button><button class="btn bad sm" data-places="eteindre">Éteindre</button>' : '<button class="btn pri sm" data-places="allumer"' + (p.why ? ' disabled' : '') + '>Allumer</button>') + '</div>'
     + (p.why ? '<p class="small" style="margin:10px 0 0">' + esc(p.why) + '</p>' : '')
-    + (s ? '<p class="muted small" style="margin:10px 0 0">Mémoire libre sur le serveur : <b>' + go(s.free) + '</b> sur ' + go(s.total) + '. Une place en demande ' + go(p.need) + ', soit environ 2 sessions éveillées pour cette personne.' + (s.kept ? ' ' + s.kept + (s.kept > 1 ? ' espaces fermés gardent leurs données' : ' espace fermé garde ses données') + ' sur le disque.' : '') + '</p>' : '');
+    + (s ? '<p class="muted small" style="margin:10px 0 0">Mémoire libre sur le serveur : <b>' + go(s.free) + '</b> sur ' + go(s.total) + '. Une place en demande ' + go(p.need) + ', soit environ 2 sessions éveillées pour cette personne.' + '</p>' + s.kept.map(function (x) { var long = Date.now() - x.since >= 30 * DAY; return '<p class="small' + (long ? '' : ' muted') + '" style="margin:6px 0 0">' + (long ? '<b>Données encore gardées.</b> ' : '') + 'Espace n° ' + Number(x.n) + ', fermé le ' + esc(day(x.since)) + ' : ' + (x.stuck ? '<b>il ne s’arrête pas</b>, regarde le service kalyxo-espaces.' : 'ses données restent sur le disque, rien ne s’efface tout seul.') + '</p>'; }).join('') : '');
 }
 function render() {
   var devs = []; data.forEach(function (s) { s.devices.forEach(function (d) { devs.push([d, s]); }); });

@@ -48,7 +48,7 @@ test('nombre augmenté ou baissé : personne n’est retiré, les nouvelles dema
   assert.ok((await setPlaces(env, { on: true, max: 3 })).ok); assert.ok((await ask(env, hex(32))).ok); assert.equal((await setPlaces(env, { on: true, max: 4 })).status, 400, 'jamais au-dessus de la limite de l’installation');
 });
 test('interrupteur : éteint au départ, fermé sans programme du serveur ou sans mémoire ; éteint : plus rien de visible, places gardées', async () => {
-  const env = bare(), a = hex(32); assert.deepEqual(await placesSetting(env), { on: false, max: 2 }); assert.equal(await placeSeen(env, a), undefined); assert.equal((await ask(env, a)).status, 404);
+  const env = bare(), a = hex(32); assert.deepEqual(await placesSetting(env), { on: false, max: 1 }, 'une seule personne au départ'); assert.equal(await placeSeen(env, a), undefined); assert.equal((await ask(env, a)).status, 404);
   assert.match((await setPlaces(env, { on: true, max: 2 })).error, /pas encore installés/); assert.match((await placesList(env)).why, /pas encore installés/);
   await serverReport(env, { free: 900, total: 8000 }); assert.match((await setPlaces(env, { on: true, max: 2 })).error, /900 Mo de mémoire libre/); assert.equal((await placesList(env)).server.free, 900);
   await serverReport(env, { free: 4000, total: 8000 }); env.DB.raw.exec("UPDATE csm_online SET at = at - 3600000 WHERE k = 'serveur'"); assert.match((await setPlaces(env, { on: true, max: 2 })).error, /signe de vie/);
@@ -63,6 +63,7 @@ test('programme du serveur : reconnu à sa clé seulement, reçoit un repère st
   const r = await go(PKEY, { free: 4000, total: 8000 }); assert.equal(r.status, 200); assert.equal(r.body.on, true); assert.equal(r.body.list.length, 1); assert.deepEqual(Object.keys(r.body.list[0]).sort(), ['ref', 'space'], 'ni nom ni code'); const { ref } = r.body.list[0]; assert.match(ref, /^[0-9a-f]{24}$/);
   assert.equal((await placeOf(env, a)).ready, false); await go(PKEY, { free: 4000, spaces: [{ ref, state: 'pret' }] }); assert.equal((await placeOf(env, a)).ready, true);
   await go(PKEY, { free: 4000, spaces: [{ ref, state: 'erreur', error: '<b>disque' }, { ref: '../x', state: 'pret' }] }); const x = (await placesList(env)).list[0]; assert.deepEqual([x.space_state, x.error], ['erreur', '‹b›disque']); assert.equal((await placeOf(env, a)).ready, false);
+  await go(PKEY, { free: 4000, kept: [{ n: 2, since: 5, stuck: true }, { n: 'x', since: 1 }, null] }); assert.deepEqual((await placesList(env)).server.kept, [{ n: 2, since: 5, stuck: true }]);
   const b = hex(32); env.DB.raw.exec(`UPDATE csm_places SET space = '${b}'`); assert.deepEqual((await go(PKEY, { free: 4000 })).body.list, [{ space: b, ref }], 'code changé : même repère');
 });
 test('bornes : places, demandes en attente, par adresse, durée ; sans nom ou propriétaire : refusé', async () => {
@@ -99,9 +100,10 @@ test('page d’administration : nom échappé, code montré, « Accepter » ferm
   assert.doesNotMatch(h, /<img/); assert.match(h, /ABCD-2345/); assert.match(h, /data-do="oui">/); assert.match(h, /data-place="s2" data-do="retirer"/); assert.match(ctx.f({ on: true, used: 2, max: 2, list }), /plus de place libre.*data-do="oui" disabled/); assert.match(ctx.f({ used: 0, max: 2, list: [] }), /Personne n’a demandé/);
 });
 test('page d’administration : places libres, demandes en attente, mémoire, raison du blocage, mode d’emploi', () => {
-  const P = ADMIN_PAGE(true, false, true, true), i = P.indexOf('function placesHtml('), j = P.indexOf('function render()', i), ctx = { esc: s => String(s).replace(/</g, '&lt;'), day: () => 'hier' }; vm.runInNewContext(P.slice(i, j) + '\nthis.f = placesSetHtml; this.g = placesLeft;', ctx);
-  const p = { on: true, max: 2, top: 2, used: 1, left: 1, waiting: 3, why: '', need: 1300, server: { free: 5000, total: 8000, kept: 0 }, list: [] };
+  const P = ADMIN_PAGE(true, false, true, true), i = P.indexOf('function placesHtml('), j = P.indexOf('function render()', i), ctx = { esc: s => String(s).replace(/</g, '&lt;'), day: () => 'hier', DAY }; vm.runInNewContext(P.slice(i, j) + '\nthis.f = placesSetHtml; this.g = placesLeft;', ctx);
+  const p = { on: true, max: 2, top: 2, used: 1, left: 1, waiting: 3, why: '', need: 1300, server: { free: 5000, total: 8000, kept: [] }, list: [] };
   assert.equal(ctx.g(p), '1 place libre sur 2 · 3 demandes en attente'); assert.equal(ctx.g({ ...p, left: 0, waiting: 0 }), 'Places épuisées sur 2'); assert.match(ctx.f(p), /1 place libre sur 2/); assert.match(ctx.f(p), /4,9 Go/); assert.match(ctx.f(p), /environ 2 sessions/); assert.match(ctx.f(p), /data-places="eteindre"/);
+  const kept = (since, o) => ctx.f({ ...p, server: { ...p.server, kept: [{ n: 3, since, ...o }] } }); assert.match(kept(Date.now() - 31 * DAY), /Données encore gardées.*n° 3/); assert.doesNotMatch(kept(Date.now() - 2 * DAY), /encore gardées/); assert.match(kept(1, { stuck: true }), /ne s’arrête pas/);
   const off = ctx.f({ ...p, on: false, why: 'Pas <assez> de mémoire' }); assert.match(off, /data-places="allumer" disabled/); assert.match(off, /Pas &lt;assez/); assert.doesNotMatch(off, /place libre/);
   for (const t of ['Comment ça marche', 'lit le même code court', 'Une demande ne prend pas de place', 'peut techniquement lire']) assert.ok(P.includes(t), t);
 });
