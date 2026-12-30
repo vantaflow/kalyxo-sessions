@@ -73,8 +73,9 @@
     const favHtml = fav.length && !words.length
       ? `<li class="skHead">${t('Raccourcis')}</li><li class="skFav">${fav.map(f => `<button data-f="${esc(f.cmd)}" title="Ctrl+Maj+${f.k}"><kbd>${f.k}</kbd> ${esc(f.cmd)}</button>`).join('')}</li>` : '';
     const noteHtml = g => (notes.get(g) ? `<span class="skNote">${esc(notes.get(g))}</span>` : '');
+    const openAuto = words.length && !direct.length ? ' open' : ''; // recherche qui ne trouve que ceux-là : dépliés
     const body = [...groups].map(([g, l]) => `<li class="skHead">${esc(g)} <small>${l.length}</small>${noteHtml(g)}</li>${l.map(item).join('')}`).join('')
-      + (auto.length ? `<li class="skAuto"><details${words.length && !direct.length ? ' open' : ''}><summary>${t('Lancés tout seuls par la méthode Chantier, rien à faire')} <small>${auto.length}</small></summary><ul class="skills">${auto.map(item).join('')}</ul></details></li>` : '');
+      + (auto.length ? `<li class="skAuto"><details${openAuto}><summary>${t('Lancés tout seuls par la méthode Chantier, rien à faire')} <small>${auto.length}</small></summary><ul class="skills">${auto.map(item).join('')}</ul></details></li>` : '');
     const ul = $('#skillList');
     ul.innerHTML = favHtml + (body || `<li class="hint">${list.length ? t('Aucun skill ne correspond.') : t('Aucun skill installé.')}</li>`);
     ul.querySelectorAll('li[data-c]').forEach(li => {
