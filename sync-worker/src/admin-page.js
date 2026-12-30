@@ -124,6 +124,7 @@ dialog{width:calc(100vw - 24px)}
   <main>
     <div class="view" data-view="accueil">
       <section class="box"><h2>À traiter</h2><div id="todo" aria-live="polite"><div class="empty">Chargement…</div></div></section>
+      <section class="box" id="placesBox" hidden><h2><span class="grow">Personnes sur ton Kalyxo en ligne</span><span id="placesTag" class="muted small"></span></h2><div id="places"></div></section>
       <div class="stats" id="stats"></div>
       <section class="box"><h2><span class="grow">Dernière activité</span><button class="btn ghost sm" data-go="journal">Tout voir</button></h2><div id="auditShort"></div></section>
     </div>
@@ -255,7 +256,7 @@ setInterval(function () {
 async function load() {
   if (loading) return; loading = true;
   
-  try { var j = await api('spaces'); data = j.spaces; meta = j; extras(); if (!expires) expires = Date.now() + 30 * 60e3; render(); }
+  try { var j = await api('spaces'); data = j.spaces; meta = j; places = j.places ? await api('places').catch(function () { return places; }) : null; extras(); if (!expires) expires = Date.now() + 30 * 60e3; render(); }
   catch (x) { if (x.message !== 'session') $('#todo').innerHTML = '<div class="empty">Chargement impossible : ' + esc(x.message) + '</div>'; }
   finally { loading = false; }
 }
@@ -360,13 +361,24 @@ function todoHtml() {
   return out.join('') || '<div class="pad" style="display:flex;gap:10px;align-items:center"><span class="dot on"></span><b>Rien à traiter.</b></div>';
 }
 var drawn = [];
+var places = null;
+// demandes d'espace en ligne (src/places.js) : acceptées ou refusées ici, une par une
+function placesHtml(p) {
+  return p.list.map(function (x) {
+    var at = ' data-place="' + esc(x.space) + '"', wait = x.state === 'demande';
+    return '<div class="dev"><span class="tag ' + (wait ? 'warn">Demande' : 'ok">Acceptée') + '</span><div class="grow"><b>' + esc(x.name) + '</b><div class="muted small">' + (wait ? 'Code à vérifier avec la personne : <b class="code" style="white-space:nowrap">' + esc(x.code) + '</b> · ' : 'Depuis le ') + esc(day(wait ? x.at : x.decided)) + '</div></div>'
+      + (wait ? '<button class="btn sm"' + at + ' data-do="non">Refuser</button><button class="btn pri sm"' + at + ' data-do="oui"' + (p.used < p.max ? '' : ' disabled') + '>Accepter</button>' : '<button class="btn bad sm"' + at + ' data-do="retirer">Retirer</button>') + '</div>';
+  }).join('') || '<div class="empty">Personne n’a demandé d’espace.</div>';
+}
 function render() {
   var devs = []; data.forEach(function (s) { s.devices.forEach(function (d) { devs.push([d, s]); }); });
   var n = 0; data.forEach(function (s) { n += toApprove(s).length + (s.dropped ? 1 : 0) + (endSoon(s) ? 1 : 0) + (use(s).pct >= FULL ? 1 : 0); });
+  if (places) n += places.list.filter(function (x) { return x.state === 'demande'; }).length;
   $('#nb-accueil').textContent = n; $('#nb-accueil').hidden = !n;
   if (document.querySelector('.more[open]')) return; // menu ouvert : liste gardée jusqu'au prochain passage
   drawn = data; // les boutons visent la liste affichée, jamais celle qui vient d'arriver
   $('#todo').innerHTML = todoHtml();
+  $('#placesBox').hidden = !places; if (places) { $('#places').innerHTML = placesHtml(places); $('#placesTag').textContent = places.used + ' sur ' + places.max; }
   var sum = data.reduce(function (x, s) { return x + (s.bytes || 0); }, 0), st = function (go, big, small) { return '<button type="button" class="stat" ' + go + '><b>' + big + '</b><span>' + small + '</span></button>'; };
   $('#stats').innerHTML = st('data-go="comptes"', data.length, data.length > 1 ? 'Comptes' : 'Compte') + st('data-sf="active"', data.filter(FILTERS.active.test).length, 'Actifs aujourd’hui') + st('data-mf="on"', devs.filter(function (x) { return online(x[0]); }).length + ' / ' + devs.length, 'Machines en ligne') + st('data-go="comptes"', size(sum), 'Stockage utilisé');
   var one = opened && data.find(function (s) { return s.space === opened; }); $('#spBar').hidden = !!one;
@@ -493,6 +505,16 @@ function ask(o) {
     d.returnValue = ''; d.showModal(); (input || ok).focus();
   });
 }
+document.querySelector('main').addEventListener('click', async function (e) {
+  var b = e.target.closest('button[data-place]'), x = b && places && places.list.find(function (y) { return y.space === b.dataset.place; }); if (!x) return;
+  var SAY = { oui: { title: 'Accepter « ' + x.name + ' » ?', text: 'Appelle cette personne et vérifie qu’elle voit exactement ce code : <b class="code">' + esc(x.code) + '</b>. Le nom, lui, ne prouve rien.<br><br>Elle aura son propre espace sur ton serveur, avec son compte Claude. Elle ne verra rien du tien.', check: 'Elle m’a donné ce code de vive voix', ok: 'Accepter' },
+    non: { title: 'Refuser « ' + x.name + ' » ?', text: 'Elle ne pourra pas refaire de demande avant 30 jours.', ok: 'Refuser' }, retirer: { title: 'Retirer « ' + x.name + ' » ?', text: 'Son accès se ferme. Ses données ne sont pas effacées.', ok: 'Retirer', danger: true } }, act = b.dataset.do;
+  try {
+    var r = await ask(SAY[act]); if (!r) return;
+    if (act === 'oui' && !r.check) { toast('Coche d’abord la case : c’est ce code qui prouve que c’est bien elle', 'bad'); return; }
+    await api('place', { space: x.space, action: act, code: x.code }); toast({ oui: 'Acceptée', non: 'Refusée', retirer: 'Retirée' }[act]); await load();
+  } catch (y) { if (y.message !== 'session') toast(y.message, 'bad'); }
+});
 document.querySelector('main').addEventListener('click', async function (e) {
   var b = e.target.closest('button[data-a]'); if (!b) return;
   var s = drawn[+b.dataset.i], a = b.dataset.a, name = s.label || s.user || 'ce compte';
@@ -696,6 +718,6 @@ $('#purge').onclick = async function () {
 // ouverte directement, sans session : passage par Mon compte, qui ramène ici
 var direct = VIA_ACCOUNT && /^admin\./.test(location.hostname) && !ticket && (!wasPreset || ${fromAccount ? 'true' : 'false'}); // ancien raccourci de l'application (#code=…) : sans effet une fois l'entrée par mot de passe retirée
 if (!CONFIGURED) { showLogin('Backoffice pas encore configuré : lance sync-worker/scripts/admin-setup.mjs.'); $('#go').disabled = true; }
-else (direct ? fetch('/admin/api/cockpit', { credentials: 'same-origin' }).then(function (r) { if (r.status !== 401) return; location.replace($('#viaLink').href); return new Promise(function () { }); }) : ticket ? api('enter', { ticket: ticket }).then(function (r) { try { localStorage.setItem('csm_admin_exp', String(r.exp)); } catch (e) { } if (toPage && INPAGE.indexOf(toPage) < 0) { location.replace('/' + toPage + '/'); return new Promise(function () { }); } }) : Promise.resolve()).then(function () { return api('spaces'); }).then(function (j) { data = j.spaces; meta = j; extras(); expires = Number(localStorage.getItem('csm_admin_exp')) || Date.now() + 30 * 60e3; $('#login').hidden = true; $('#app').hidden = false; render(); show(first); }).catch(function (x) { if (x.message !== 'session') showLogin(''); });
+else (direct ? fetch('/admin/api/cockpit', { credentials: 'same-origin' }).then(function (r) { if (r.status !== 401) return; location.replace($('#viaLink').href); return new Promise(function () { }); }) : ticket ? api('enter', { ticket: ticket }).then(function (r) { try { localStorage.setItem('csm_admin_exp', String(r.exp)); } catch (e) { } if (toPage && INPAGE.indexOf(toPage) < 0) { location.replace('/' + toPage + '/'); return new Promise(function () { }); } }) : Promise.resolve()).then(function () { return api('spaces'); }).then(function (j) { data = j.spaces; meta = j; extras(); expires = Number(localStorage.getItem('csm_admin_exp')) || Date.now() + 30 * 60e3; $('#login').hidden = true; $('#app').hidden = false; render(); show(first); if (j.places) load(); }).catch(function (x) { if (x.message !== 'session') showLogin(''); });
 setInterval(function () { if (!$('#app').hidden && ['accueil', 'comptes', 'machines'].indexOf(view) >= 0) load(); }, 60e3);
 </script></body></html>`;

@@ -147,6 +147,15 @@ CREATE TABLE IF NOT EXISTS csm_quota (
   space TEXT PRIMARY KEY,
   bytes INTEGER NOT NULL
 );
+-- Espace en ligne demandé par une autre personne, accordé à la main par le propriétaire (src/places.js).
+CREATE TABLE IF NOT EXISTS csm_places (
+  space   TEXT PRIMARY KEY,
+  name    TEXT NOT NULL,              -- écrit par la personne : ne prouve rien
+  code    TEXT NOT NULL,              -- code court à se confirmer de vive voix
+  at      INTEGER NOT NULL,
+  state   TEXT NOT NULL,              -- demande, oui, non
+  decided INTEGER NOT NULL DEFAULT 0  -- date de l'accord, du refus ou du retrait
+);
 -- Salons créés (depuis la 3.94) : espace créateur et date, pour la liste du backoffice.
 CREATE TABLE IF NOT EXISTS csm_salons (
   id    TEXT PRIMARY KEY,
