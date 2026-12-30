@@ -7,7 +7,7 @@ DefaultDependencies=no
 Conflicts=shutdown.target
 Before=shutdown.target
 [Socket]
-NetworkNamespacePath=/run/netns/kalyxo-e%i
+NetworkNamespacePath=/run/netns/espace%i
 ListenStream=10.77.%i.2:7892
 # réveil impossible (mémoire) : les demandes en attente sont rendues, au lieu de relancer sans fin
 FlushPending=yes

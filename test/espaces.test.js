@@ -126,7 +126,7 @@ async function bench({ mem = 5000, disk = 40, addresses = [APP2, APP3], fail = (
     if (cmd === 'getent') { if (!B.users.has(args[1])) throw new Error('absent'); return ''; } if (cmd === 'useradd') B.users.add(args.at(-1)); if (cmd === 'userdel') B.users.delete(args[0]);
     if (cmd === 'fallocate') fs.writeFileSync(args[2], 'disque'); if (cmd === 'systemd-creds') fs.writeFileSync(args.at(-1), 'x');
     if (cmd === 'systemctl') { const units = args.filter(x => x.startsWith('kalyxo-')); if (args[0] === 'is-active') { if (!B.active.has(units[0])) throw new Error('inactive'); return 'active\n'; } for (const u of units) if (['start', 'enable', 'restart'].includes(args[0])) B.active.add(u); else B.active.delete(u); }
-    if (cmd === 'nsenter') return args.at(-1) === 'attendre' ? 'pret' : B.busy.has(args[0].split('kalyxo-e')[1]) ? 'oui' : 'non';
+    if (cmd === 'nsenter') return args.at(-1) === 'attendre' ? 'pret' : B.busy.has(args[0].split('netns/espace')[1]) ? 'oui' : 'non';
     return '';
   };
   const url = `http://127.0.0.1:${await listen(srv)}`, prog = createEspaces({ state: p('etat'), sync: url, key: 'cle', keysFile: p('cles'), table: p('porte/espaces.json'), loginUrl: LOGIN, addresses, root: p('root'), etc: p('etc'), claude: p('claude'), gateGroup: 'porte', sh, now: () => B.clock, freeMb: () => B.mem, diskGb: () => B.disk });

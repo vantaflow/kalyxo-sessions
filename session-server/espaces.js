@@ -27,7 +27,7 @@ function createEspaces(o) {
   const freeMb = o.freeMb || (() => Math.floor(Number(/^MemAvailable:\s+(\d+)/m.exec(fs.readFileSync('/proc/meminfo', 'utf8'))?.[1] || 0) / 1024));
   const diskGb = o.diskGb || (() => { const s = fs.statfsSync(o.root); return Math.floor(s.bavail * s.bsize / 1e9); });
   // réponse d'un espace : programme lancé dans son réseau, sous le compte « personne »
-  const probe = (n, what = '') => sh('nsenter', [`--net=/run/netns/${user(n)}`, '--', 'setpriv', '--reuid=65534', '--regid=65534', '--clear-groups', '--no-new-privs', process.execPath, '--max-old-space-size=64', path.join(__dirname, 'sonde.js'), ...(what ? [what] : [])], { timeout: what ? 90e3 : 20e3 }).trim();
+  const probe = (n, what = '') => sh('nsenter', [`--net=/run/netns/espace${n}`, '--', 'setpriv', '--reuid=65534', '--regid=65534', '--clear-groups', '--no-new-privs', process.execPath, '--max-old-space-size=64', path.join(__dirname, 'sonde.js'), ...(what ? [what] : [])], { timeout: what ? 90e3 : 20e3 }).trim();
 
   // second essai : pendant une création (tout est arrêté ici), la synchro a pu fermer la connexion gardée ouverte
   async function ask(p, body, auth, again = true) {

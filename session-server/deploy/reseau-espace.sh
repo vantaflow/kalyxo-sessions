@@ -6,7 +6,7 @@ set -eu
 N=${2:-}
 case "$N" in ''|0*|*[!0-9]*) echo "usage : reseau-espace.sh ouvrir | fermer <numéro>" >&2; exit 2 ;; esac
 [ "$N" -lt 200 ] || { echo "numéro trop grand" >&2; exit 2; }
-NS=kalyxo-e$N V=vke$N A=10.77.$N OUT=$(ip -4 route show default | awk '{print $5; exit}')
+NS=espace$N V=vke$N A=10.77.$N OUT=$(ip -4 route show default | awk '{print $5; exit}')
 rule() { t=$1 c=$2; shift 2; iptables -t "$t" -C "$c" "$@" 2>/dev/null || iptables -t "$t" -I "$c" "$@"; }
 unrule() { t=$1 c=$2; shift 2; while iptables -t "$t" -D "$c" "$@" 2>/dev/null; do :; done; }
 drop6() { ip6tables -C "$@" -j DROP 2>/dev/null || ip6tables -I "$@" -j DROP; }
@@ -15,7 +15,7 @@ undrop6() { while ip6tables -D "$@" -j DROP 2>/dev/null; do :; done; }
 INTERNES='10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 169.254.0.0/16 100.64.0.0/10 127.0.0.0/8'
 case "${1:-}" in
   ouvrir)
-    ip netns list | grep -qw "$NS" || ip netns add "$NS"
+    [ -e "/run/netns/$NS" ] || ip netns add "$NS"
     ip link show "$V" >/dev/null 2>&1 || ip link add "$V" type veth peer name ens0 netns "$NS"
     # pas d'IPv6 du tout, des deux côtés, avant d'allumer le lien : les règles ci-dessous ne le verraient pas
     ip netns exec "$NS" sysctl -qw net.ipv6.conf.all.disable_ipv6=1 net.ipv6.conf.default.disable_ipv6=1

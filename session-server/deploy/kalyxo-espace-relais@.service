@@ -6,7 +6,7 @@ After=kalyxo-espace-reseau@%i.service kalyxo-espace-relais@%i.socket kalyxo-espa
 [Service]
 Slice=kalyxo-espaces.slice
 DynamicUser=yes
-NetworkNamespacePath=/run/netns/kalyxo-e%i
+NetworkNamespacePath=/run/netns/espace%i
 # la connexion attend ici que Kalyxo réponde
 ExecStartPre=/usr/bin/node --max-old-space-size=64 /opt/kalyxo-espaces/sonde.js attendre
 ExecStart=/usr/lib/systemd/systemd-socket-proxyd --connections-max=256 --exit-idle-time=5min 127.0.0.1:7890

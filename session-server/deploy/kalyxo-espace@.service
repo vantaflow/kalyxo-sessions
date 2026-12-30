@@ -9,7 +9,7 @@ After=kalyxo-espace-reseau@%i.service kalyxo-espace-disque@%i.service
 Slice=kalyxo-espaces.slice
 User=kalyxo-e%i
 Group=kalyxo-e%i
-NetworkNamespacePath=/run/netns/kalyxo-e%i
+NetworkNamespacePath=/run/netns/espace%i
 # vue minimale : ces dossiers sont vides, sauf ce qui est nommé ensuite. Une nouvelle application du serveur n'y apparaît donc jamais seule
 TemporaryFileSystem=/etc:ro /run:ro /var:ro /srv:ro /opt:ro /usr/local:ro /mnt:ro /media:ro /boot:ro
 TemporaryFileSystem=/dev/shm:mode=1777,size=64M,nosuid,nodev
