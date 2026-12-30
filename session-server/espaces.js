@@ -12,6 +12,7 @@ const { execFileSync } = require('node:child_process');
 
 const HEX64 = /^[0-9a-f]{64}$/, REF = /^[0-9a-f]{24}$/, MIN = 60e3;
 const NEED_MB = 1300, DISK_GB = 10, DISK_SPARE_GB = 10, IDLE_MS = 30 * MIN, KEPT_MS = 30 * 864e5, TOP = 2;
+const SILENT_MS = 60 * MIN; // synchro muette : au bout d'une heure sans confirmation, l'espace d'une autre personne se ferme ; il se rouvre seul à la première réponse
 
 function createEspaces(o) {
   const now = o.now || Date.now, stateFile = path.join(o.state, 'etat.json');
@@ -110,13 +111,13 @@ function createEspaces(o) {
     const n = number(s), had = { ...s.given }, x = { n, ref: w.ref, space: w.space, ...address(s, w.ref), state: 'creation', made: now() };
     s.slots.push(x); save(s); // écrit avant de commencer : coupé en route, on sait quoi défaire
     try { for (const st of steps) st.go(n, x); } catch (e) { if (clear(s, x)) { s.given = had; save(s); } throw e; }
-    x.state = 'pret'; save(s);
+    x.state = 'pret'; x.heard = now(); save(s);
     say('Kalyxo : espace prêt', `Une personne acceptée peut entrer dans son espace (n° ${n}).`);
   }
   function reopen(s, x, w) {
     room(x.n); const had = { ...s.given }, a = address(s, x.ref), again = x.app === a.app && x.reused; // l'ancien occupant a pu laisser quelque chose avant elle
     try { ctl('start', unit.disk(x.n)); settings(x.n, a.app); start(x.n); } catch (e) { stop(x.n); s.given = had; throw e; }
-    Object.assign(x, { state: 'pret', app: a.app, reused: a.reused || again || undefined, space: w.space }); for (const k of ['closed', 'idle', 'told', 'stuck']) delete x[k]; save(s);
+    Object.assign(x, { state: 'pret', heard: now(), app: a.app, reused: a.reused || again || undefined, space: w.space }); for (const k of ['closed', 'idle', 'told', 'stuck']) delete x[k]; save(s);
   }
   function close(s, x) {
     x.state = 'ferme'; x.closed = now(); delete x.idle; save(s); apart(() => table(s)); // la porte d'abord : plus personne n'entre pendant l'arrêt
@@ -142,7 +143,8 @@ function createEspaces(o) {
       if (now() - x.idle >= IDLE_MS) { quiet('systemctl', ['stop', unit.app(x.n)]); delete x.idle; }
     }
   }
-  const report = s => ({ free: freeMb(), total: Math.floor(os.totalmem() / 1048576), kept: s.slots.filter(x => x.state === 'ferme').map(x => ({ n: x.n, since: x.closed, ...(x.stuck ? { stuck: true } : {}) })),
+  // top : ce que ce programme sait vraiment tenir ; l'administration ne propose pas plus
+  const report = s => ({ top: Math.min(TOP, o.addresses.length), free: freeMb(), total: Math.floor(os.totalmem() / 1048576), kept: s.slots.filter(x => x.state === 'ferme').map(x => ({ n: x.n, since: x.closed, ...(x.stuck ? { stuck: true } : {}) })),
     spaces: [...s.failed.map(f => ({ ref: f.ref, state: 'erreur', error: f.error })), ...s.slots.filter(x => !s.failed.some(f => f.ref === x.ref)).map(x => ({ ref: x.ref, state: x.state === 'creation' ? 'attente' : x.state }))] });
   // ouvre ce qui manque ; un échec est retenté de plus en plus tard, et dit une seule fois
   function serve(s, w) {
@@ -155,15 +157,24 @@ function createEspaces(o) {
     }
   }
 
+  // place plus confirmée depuis trop longtemps : retirée peut-être, on ne le saurait pas. Celui du propriétaire n'est pas concerné
+  function silence(s, unsure) {
+    for (const x of s.slots.filter(y => y.state === 'pret' && unsure(y))) {
+      x.heard ||= now();
+      if (now() - x.heard >= SILENT_MS) { apart(() => close(s, x)); say('Kalyxo : espace fermé par prudence', `La synchro ne répond plus depuis une heure : l’espace n° ${x.n} est fermé, rien n’est effacé. Il se rouvrira seul.`); }
+    }
+  }
+
   async function pass() {
     const s = read();
     for (const x of s.slots.filter(y => y.state === 'creation')) clear(s, x);
-    let answer, places; try { answer = await ask('/porte/espaces', report(s), true); places = await granted(answer); } catch (e) { console.error('espaces :', e.message); shut(s); rest(s); save(s); return; } // synchro injoignable : rien ne change
+    let answer, places; try { answer = await ask('/porte/espaces', report(s), true); places = await granted(answer); } catch (e) { console.error('espaces :', e.message); silence(s, () => true); shut(s); rest(s); save(s); return; } // synchro injoignable : rien ne change pendant une heure
     const { out, doubt } = places;
     for (const x of s.slots.filter(y => y.state === 'pret')) {
       const w = out.find(y => y.ref === x.ref);
-      if (w) x.space = w.space; else if (!doubt.includes(x.ref)) apart(() => close(s, x)); // code de synchro changé : la nouvelle empreinte remplace l'ancienne
+      if (w) { x.space = w.space; x.heard = now(); } else if (!doubt.includes(x.ref)) apart(() => close(s, x)); // code de synchro changé : la nouvelle empreinte remplace l'ancienne
     }
+    silence(s, x => doubt.includes(x.ref));
     s.failed = s.failed.filter(f => out.some(w => w.ref === f.ref) || doubt.includes(f.ref));
     for (const w of out) serve(s, w);
     apart(() => table(s)); shut(s); rest(s); save(s);

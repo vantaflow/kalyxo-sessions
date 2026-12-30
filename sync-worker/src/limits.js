@@ -35,6 +35,14 @@ export async function count(env, k, windowMs) {
   return r?.n || 1;
 }
 
+// même chose en mémoire, sans toucher à la base : pour une demande qui coûterait moins cher que son propre compteur. false : au-delà de max
+const BURSTS = new Map();
+export function burst(k, max, windowMs, now = Date.now()) {
+  const r = BURSTS.get(k); if (r && r.until > now) return ++r.n <= max;
+  if (BURSTS.size >= 5000) for (const [x, v] of BURSTS) if (v.until <= now || BURSTS.size >= 5000) BURSTS.delete(x); // les plus anciens
+  BURSTS.set(k, { n: 1, until: now + windowMs }); return true;
+}
+
 // ---------------------------------------------------------------- noms
 // nom choisi par un utilisateur, dans une alerte (Discord, Slack) : ni mention, ni lien, ni mise en forme
 export const plain = v => String(v ?? '').replace(/\p{C}+/gu, ' ').replace(/:\/\//g, ':/ /').replace(/[<>@&#*_~`|\\[\]()]/g, c => ({ '<': '‹', '>': '›', '@': '＠', '&': '＆', '#': '＃', '[': '(', ']': ')', '(': '(', ')': ')' })[c] ?? ' ').slice(0, 120);

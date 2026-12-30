@@ -47,7 +47,7 @@
 import LOADER from '../web/loader.html';
 import REMOTE_CRYPTO from '../web/remote-crypto.txt';
 import { store, storeKind, blobHandler } from './store.js';
-import { ipOf, jsonBody, count, room, NO_ROOM, spaceMax, totalMax, spaceLimit, EXTRA, TOTAL, ROW_COST, NEW_IP, rowsStmt } from './limits.js';
+import { ipOf, jsonBody, burst, count, room, NO_ROOM, spaceMax, totalMax, spaceLimit, EXTRA, TOTAL, ROW_COST, NEW_IP, rowsStmt } from './limits.js';
 import { readBody } from './read-body.js';
 import { salonRoutes } from './salon.js';
 import { approveReady, news } from './approve.js';
@@ -710,6 +710,8 @@ async function announce(env, ctx) {
 // porte des sessions du serveur (session-server/porte.js), qui ne garde que l'empreinte du compte : ce code vaut-il encore, est-ce celui du
 // propriétaire ? Empreinte impossible à deviner (256 bits), réponse sans rien d'autre
 async function gateAccount(req, env) {
+  // la porte, sur le même serveur, appelle sans adresse : jamais limitée. Un visiteur ne fait pas travailler la base pour rien
+  const ip = ipOf(req); if (ip && !burst(`porte:${ip}`, 30, 60e3)) return json({ error: 'trop de demandes' }, 429);
   const { b } = await jsonBody(req, 256), space = String(b?.space || '');
   if (!HEX64.test(space)) return json({ error: 'space' }, 400);
   const r = await env.DB.prepare('SELECT EXISTS (SELECT 1 FROM csm_spaces WHERE space = ?1) AS made, EXISTS (SELECT 1 FROM csm_blocked WHERE space = ?1) AS blocked, EXISTS (SELECT 1 FROM csm_accounts WHERE space = ?1 AND replaced IS NOT NULL) AS replaced').bind(space).first();
@@ -825,6 +827,7 @@ export default {
       await audit(env, null, req, 'machine', `espace effacé (${why})`, { space, dev: devOf(req) });
       void alert(env, ctx, `espace ${space.slice(0, 12)}… effacé (${why})`, space);
       await clearSpace(env, space, { ctx, heir, keepRight: true, suite: b?.why !== 'effacement' && HEX64.test(b?.next || '') ? b.next : '', ...(b?.why === 'effacement' ? { salons: 'close' } : HEX64.test(b?.next || '') && (whoIs(req).verified || !whoIs(req).keyed) ? { salons: 'move', next: b.next } : {}) });
+      if (b?.why === 'effacement') await env.DB.prepare('DELETE FROM csm_places WHERE space = ?').bind(space).run(); // compte effacé : sa place en ligne se libère
       return json({ ok: true });
     }
 

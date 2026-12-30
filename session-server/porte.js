@@ -25,6 +25,7 @@ const DAY = 86400e3, TICKET_MS = 60e3, TRY_MS = 15 * 60e3, TRY_MAX = 10, SESSION
 // espace d'une autre personne : sa part, comptée à part de celle du propriétaire, qui garde toujours la sienne. parts : demandes en cours et connexions
 // en direct à la fois, demandes et entrées par minute, billets en attente. IDLE : demande sans un octet dans aucun sens, abandonnée
 const PARTS = { requests: 128, sockets: 32, perMin: 3000, entries: 20, tickets: 10 }, IDLE_MS = 10 * 60e3, IDLE_MINE = 30 * 60e3, BODY_MS = 10e3;
+const SILENT_MS = 60 * 60e3; // synchro muette : au bout d'une heure, les accès des autres personnes se ferment. Jamais ceux du propriétaire
 const sha = s => crypto.createHash('sha256').update(s).digest('hex');
 const WS_GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11', WAKE_MS = 100e3; // un espace endormi met jusqu'à 90 s à répondre
 const HOP = new Set(['connection', 'keep-alive', 'proxy-authenticate', 'proxy-authorization', 'te', 'trailer', 'transfer-encoding', 'upgrade']);
@@ -52,7 +53,7 @@ function readSpaces(text, taken = [], hosts = []) {
 
 function createPorte(o) {
   const login = new URL(o.loginUrl), app = new URL(o.appUrl), logins = new Map([o.loginUrl, o.loginAlso].filter(Boolean).map(u => [new URL(u).host, new URL(u).origin])), oldApp = o.appOld ? new URL(o.appOld).host : '', up = { host: o.upstreamHost, port: Number(o.upstreamPort) }, kalyxoHost = o.kalyxoHost || '127.0.0.1:7890';
-  const now = o.now || Date.now, tickets = new Map(), tries = new Map(), live = new Map(), loads = new Map(), parts = { ...PARTS, ...o.parts };
+  const now = o.now || Date.now, tickets = new Map(), tries = new Map(), live = new Map(), loads = new Map(), heard = new Map(), born = now(), parts = { ...PARTS, ...o.parts };
   // ce qu'un espace occupe : { requests, sockets } en cours, { all, entries } dans la minute. Une ligne par espace connu, jamais par visiteur
   function load(name) {
     let l = loads.get(name); if (!l) { l = { requests: 0, sockets: 0, all: 0, entries: 0, until: 0 }; loads.set(name, l); }
@@ -91,10 +92,13 @@ function createPorte(o) {
   const allowed = () => fs.readFileSync(o.keysFile, 'utf8').split(/\s+/).filter(k => HEX64.test(k));
   // où mène une adresse : l'espace du propriétaire (name ''), ou celui d'une autre personne. Relu à chaque fois : un retrait compte tout de suite
   const mine = { name: '', k: '', origin: app.origin, up };
+  // Kalyxo du propriétaire, par le relais ou en direct : jamais l'espace de quelqu'un. Son adresse réseau entière est exclue, sauf quand tout tourne
+  // sur la même machine (127…), où seul le port distingue
+  const ownerAt = a => `${a.host}:${a.port}` === kalyxoHost || (a.host === up.host && (a.port === up.port || !a.host.startsWith('127.')));
   function spaces() {
     if (!o.spacesFile) return [];
     let text; try { text = fs.readFileSync(o.spacesFile, 'utf8'); } catch { return []; }
-    return readSpaces(text, allowed(), [app.host, oldApp, ...logins.keys(), `${up.host}:${up.port}`]).filter(x => x.up.host !== up.host || x.up.port !== up.port);
+    return readSpaces(text, allowed(), [app.host, oldApp, ...logins.keys()]).filter(x => !ownerAt(x.up));
   }
   const destOf = host => (host === app.host ? mine : spaces().find(x => x.name === host));
   // IPv6 : tout le /64 compte pour une adresse (écriture développée d'abord : « :: » peut être n'importe où)
@@ -131,9 +135,14 @@ function createPorte(o) {
     const keys = allowed(), list = spaces();
     // espace retiré, ou passé à une autre empreinte : fermé sans attendre la synchro. Accès sans empreinte (versions de 2026) : plus admis
     closeAll(v => !v.k || (v.h && !list.some(x => x.name === v.h && x.k === v.k)));
-    const used = [...new Set(Object.values(open).map(v => v.k))];
+    const used = [...new Set(Object.values(open).map(v => v.k))]; for (const k of heard.keys()) if (!used.includes(k)) heard.delete(k);
     await Promise.all(used.map(async k => {
-      const a = await account(k); if (!a) return;
+      const a = await account(k);
+      if (!a) { // pas de réponse sûre : une place retirée entre-temps ne se saurait pas
+        if (now() - (heard.get(k) || born) >= SILENT_MS) closeAll(v => v.k === k && v.h);
+        return;
+      }
+      heard.set(k, now());
       closeAll(v => v.k === k && !(a.on && (v.h ? a.place && !a.owner : keys.includes(k) || a.owner)));
     }));
   }
@@ -200,6 +209,7 @@ function createPorte(o) {
     const v = crypto.randomBytes(32).toString('hex'), ms = t.days ? t.days * DAY : DAY / 2;
     const old = Object.entries(open).filter(([, v]) => (v.h || '') === dest.name).sort((a, b) => a[1].at - b[1].at);
     while (old.length >= SESSIONS_MAX) { const [id] = old.shift(); delete open[id]; cut(id); }
+    heard.set(t.k, now()); // la synchro vient de confirmer ce compte
     open[sha(v)] = { at: now(), until: now() + ms, k: t.k, ...(t.h ? { h: t.h } : {}) }; save();
     const age = t.days ? `; Max-Age=${ms / 1000}` : '';
     const next = String(url.searchParams.get('vers') || '');

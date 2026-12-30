@@ -35,7 +35,8 @@ RestartSec=5
 TimeoutStopSec=30
 UMask=0077
 # pas de seuil souple (MemoryHigh) : à la limite, il fige l'espace pendant des minutes au lieu d'arrêter le programme trop gourmand (vu à l'essai)
-MemoryMax=1G
+# avec son relais (96 Mo) : 1 Go par personne, 2 Go pour deux (kalyxo-espaces.slice). Personne ne peut faire arrêter l'autre
+MemoryMax=928M
 MemorySwapMax=0
 OOMPolicy=continue
 # mémoire du serveur épuisée : ces espaces s'arrêtent avant le propriétaire

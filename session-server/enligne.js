@@ -2,7 +2,7 @@
 // Mise en ligne automatique, en root sur le serveur : quand main avance (proposition approuvée par l'utilisateur) et que les tests
 // GitHub de ce commit précis sont verts, installe l'application à côté de l'ancienne, puis la page « Mon compte » de la synchro.
 // Attend qu'aucune session ne travaille ; l'ancienne version revient si la nouvelle ne répond pas. Le code vient d'un seul dépôt
-// Espaces d'autres personnes (espaces.js) : même programme ; on attend aussi leurs sessions, six heures au plus, puis on les relance. Un espace qui
+// Espaces d'autres personnes (espaces.js) : même programme ; on attend aussi leurs sessions, six heures au plus par jour, puis on les relance. Un espace qui
 // ne répond plus est signalé, sans retour en arrière : sinon une seule personne pourrait bloquer les correctifs de toutes les autres.
 // (SOURCE), en avance rapide, et chaque commit doit être de vantaflow. La porte et ces programmes ne sont jamais touchés.
 const fs = require('node:fs');
@@ -11,7 +11,7 @@ const { execFileSync } = require('node:child_process');
 
 const GIT = process.platform === 'win32' ? 'git' : '/usr/bin/git'; // chemin complet : jamais un autre « git » du PATH
 const APP = ['bin', 'lib', 'public', 'scripts', 'plugin', 'server.js', 'hook.js', 'statusline.js', 'package.json', 'package-lock.json', 'session-server'];
-const PAGE = 'sync-worker/src/account-page.js', KEEP = 5, LATER = 'plus tard', OTHERS_WAIT = 6 * 3600e3;
+const PAGE = 'sync-worker/src/account-page.js', KEEP = 5, LATER = 'plus tard', OTHERS_WAIT = 6 * 3600e3, WAIT_DAY = 24 * 3600e3, STEP = 15 * 60e3;
 const sleep = ms => new Promise(r => { setTimeout(r, ms); });
 
 // lignes « auteur committer » : vantaflow, ou GitHub qui fusionne une proposition approuvée
@@ -41,11 +41,11 @@ function othersOf({ sh, read, save, say, wait, now = Date.now }) {
   const probe = (n, what) => { try { return sh('nsenter', [`--net=/run/netns/espace${n}`, '--', 'setpriv', '--reuid=65534', '--regid=65534', '--clear-groups', '--no-new-privs', process.execPath, '--max-old-space-size=64', '/opt/kalyxo-espaces/sonde.js', ...what], { timeout: what.length ? 90e3 : 20e3 }).trim(); } catch { return ''; } };
   function othersBusy() {
     if (!others().some(n => probe(n, []) === 'oui')) return false;
-    // date de la première attente, gardée d'un commit à l'autre jusqu'à une installation réussie : sinon, un commit toutes les cinq heures repousserait
-    // les correctifs sans fin
-    const s = read(), at = Number(s.attente) || now();
-    if (!s.attente) save({ ...s, attente: at });
-    return now() - at < (wait ?? OTHERS_WAIT);
+    // six heures de report au plus par 24 heures, toutes mises à jour confondues : une session gardée active ne repousse pas chacune d'elles.
+    // cumul : temps vraiment attendu, compté d'un passage à l'autre (STEP au plus : entre deux, rien n'attendait peut-être)
+    const s = read(), t = now(), had = s.attente, w = had?.debut && t - had.debut < WAIT_DAY ? had : { debut: t, vu: t, cumul: 0 };
+    w.cumul += Math.min(STEP, Math.max(0, t - w.vu)); w.vu = t; save({ ...s, attente: w });
+    return w.cumul < (wait ?? OTHERS_WAIT);
   }
   function restartOthers() {
     for (const n of others()) {
@@ -141,7 +141,7 @@ function deployer(o) {
     for (const [wanted, name, go] of steps) {
       const no = wanted ? await go() : '';
       if (no === LATER) return null;
-      if (no) { save({ ...s, refuse: sha }); say(`Kalyxo : ${name} non mise à jour`, no); return null; }
+      if (no) { save({ ...read(), refuse: sha }); say(`Kalyxo : ${name} non mise à jour`, no); return null; }
       if (wanted) done.push(name);
     }
     return done;
@@ -155,7 +155,7 @@ function deployer(o) {
     if (packagesChanged(s, sha)) { blocked(s, sha, 'des paquets ont changé : installation depuis l’ordinateur'); return; }
     const files = git('diff', '--name-only', s.sha, sha).split('\n'), done = await install(s, sha, files);
     if (!done) return;
-    save({ sha, at: new Date().toISOString() });
+    const { attente } = read(); save({ sha, at: new Date().toISOString(), ...(attente ? { attente } : {}) }); // le report déjà pris compte encore
     if (touches(files, ['session-server'])) say('Kalyxo : porte non changée', 'Le dossier session-server a changé : à installer depuis l’ordinateur.');
     if (done.length) say('Kalyxo : en ligne', `${done.join(' et ')} : version ${sha.slice(0, 7)} installée.`);
     tidy();

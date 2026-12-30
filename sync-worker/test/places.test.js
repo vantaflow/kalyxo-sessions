@@ -124,3 +124,15 @@ test('interrupteur par l’administration ouverte : allumé, éteint, refusé av
 test('accepter un espace ne crée aucun contact ni aucun salon', async () => {
   const env = base(), a = hex(32), n = () => ['csm_salons', 'csm_invites', 'csm_salon_msgs'].map(t => env.DB.raw.prepare(`SELECT COUNT(*) AS c FROM ${t}`).get().c); const before = n(); assert.ok((await decidePlace(env, a, 'oui', (await ask(env, a)).place.code)).ok); assert.deepEqual(n(), before); assert.deepEqual(before, [0, 0, 0]);
 });
+test('limite réelle : l’administration ne dépasse jamais ce que le serveur sait tenir', async () => {
+  const env = bare('50'); await serverReport(env, { top: 2, free: 4000, total: 8000 }); assert.equal((await placesList(env)).top, 2); assert.equal((await setPlaces(env, { on: true, max: 3 })).status, 400); assert.ok((await setPlaces(env, { on: true, max: 2 })).ok);
+  await serverReport(env, { top: 1, free: 4000 }); assert.equal((await placesSetting(env)).max, 1, 'une adresse retirée : une place de moins proposée'); const a = hex(32), b = hex(32); assert.ok((await decidePlace(env, a, 'oui', (await ask(env, a)).place.code)).ok); assert.equal((await ask(env, b)).error, FULL);
+});
+test('changement de code : la place suit même si le nouveau code en avait demandé une ; jamais deux lignes, jamais une place bloquée', async () => {
+  const env = { ...base(), SIGNUP: 'open' }, a = hex(32), b = hex(32); await decidePlace(env, a, 'oui', (await ask(env, a)).place.code); await ask(env, b); for (const s of [a, b]) env.DB.raw.exec(`INSERT INTO csm_spaces (space, createdAt, ipHash) VALUES ('${s}', 1, '')`);
+  env.DB.raw.exec(`INSERT INTO csm_accounts (space, prev, hold, at) VALUES ('${b}', '${a}', ${Date.now() + DAY}, 1)`); assert.equal(await activate(new Request(HOST), env, { waitUntil() { } }, b, a), ''); assert.deepEqual([await hasPlace(env, a), await hasPlace(env, b)], [false, true]); assert.equal((await placesList(env)).list.length, 1);
+});
+test('porte : un visiteur est limité avant la base ; la porte elle-même, jamais', async () => {
+  const env = base(), go = ip => worker.fetch(new Request(HOST + '/porte/compte', { method: 'POST', headers: ip ? { 'cf-connecting-ip': ip } : {}, body: JSON.stringify({ space: hex(32) }) }), env, { waitUntil() { } }).then(r => r.status); let asked = 0; const prepare = env.DB.prepare.bind(env.DB); env.DB.prepare = q => { asked++; return prepare(q); };
+  const out = []; for (let i = 0; i < 40; i++) out.push(await go('198.51.100.77')); assert.deepEqual([out.filter(x => x === 200).length, out.filter(x => x === 429).length], [30, 10]); const n = asked; await go('198.51.100.77'); assert.equal(asked, n, 'refusé sans lire la base'); for (let i = 0; i < 60; i++) assert.equal(await go(''), 200); assert.equal(await go('198.51.100.78'), 200);
+});

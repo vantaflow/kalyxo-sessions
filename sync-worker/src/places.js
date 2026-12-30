@@ -13,10 +13,12 @@ export const NEED_MB = 1300; // une place (1 Go), plus une réserve pour le rest
 const ALIVE = 10 * 60e3, HEX64 = /^[0-9a-f]{64}$/;
 const read = async (env, k) => { try { const r = await env.DB.prepare('SELECT v, at FROM csm_online WHERE k = ?').bind(k).first(); return r ? { ...JSON.parse(r.v), at: r.at } : {}; } catch (e) { console.error('espaces en ligne :', e.message); return {}; } }; // table absente : éteint
 const write = (env, k, v) => env.DB.prepare('INSERT INTO csm_online (k, v, at) VALUES (?1, ?2, ?3) ON CONFLICT(k) DO UPDATE SET v = excluded.v, at = excluded.at').bind(k, JSON.stringify(v), Date.now()).run();
+// limite haute réelle : celle de l'installation, sans dépasser ce que le programme du serveur dit savoir créer
+const topOf = async (env, v) => { const n = Math.trunc(Number((v || await read(env, 'serveur')).top)), top = placesMax(env); return n > 0 ? Math.min(top, n) : top; };
 // { on, max } : réglage du propriétaire (une seule personne tant qu'il n'a rien choisi), jamais au-dessus de la limite de l'installation
 export async function placesSetting(env) {
-  const top = placesMax(env); if (!top) return { on: false, max: 0 };
-  const s = await read(env, 'reglage');
+  if (!placesMax(env)) return { on: false, max: 0 };
+  const top = await topOf(env), s = await read(env, 'reglage');
   return { on: s.on === true, max: Math.min(top, Math.max(1, Math.trunc(Number(s.max)) || 1)) };
 }
 // texte montré à la personne quand tout est pris, à l'écran comme en réponse du serveur
@@ -32,7 +34,7 @@ const cannot = (env, v) => {
   return '';
 };
 export async function setPlaces(env, { on, max }) {
-  const top = placesMax(env), n = max === undefined ? (await placesSetting(env)).max : Number(max);
+  const top = await topOf(env), n = max === undefined ? (await placesSetting(env)).max : Number(max);
   if (on !== true && on !== false) return { status: 400, error: 'réglage incomplet' };
   if (on) {
     const why = cannot(env, await read(env, 'serveur')); if (why) return { status: 409, error: why };
@@ -93,7 +95,7 @@ export async function placesList(env) {
     return { ...r, code: r.state === 'demande' ? r.code : '', ...(r.state === 'oui' ? { space_state: own.state || '', error: own.error || '' } : {}) };
   }));
   const used = results.filter(r => r.state === 'oui').length;
-  return { ...set, top: placesMax(env), used, left: Math.max(0, set.max - used), waiting: results.length - used, list, why: cannot(env, v), need: NEED_MB, ...(v.at ? { server: { seen: v.at, free: v.free || 0, total: v.total || 0, kept: Array.isArray(v.kept) ? v.kept : [] } } : {}) };
+  return { ...set, top: placesMax(env) && await topOf(env, v), used, left: Math.max(0, set.max - used), waiting: results.length - used, list, why: cannot(env, v), need: NEED_MB, ...(v.at ? { server: { seen: v.at, free: v.free || 0, total: v.total || 0, kept: Array.isArray(v.kept) ? v.kept : [] } } : {}) };
 }
 // action : oui (avec le code affiché : c'est bien cette demande-là), non, retirer
 export async function decidePlace(env, space, action, code) {
@@ -125,7 +127,7 @@ const mb = v => Math.max(0, Math.min(1e7, Math.trunc(Number(v) || 0)));
 export async function serverReport(env, b) {
   const spaces = (Array.isArray(b?.spaces) ? b.spaces : []).slice(0, 50).filter(s => /^[0-9a-f]{24}$/.test(s?.ref)).map(s => ({ ref: s.ref, state: ['pret', 'attente', 'erreur', 'ferme'].includes(s.state) ? s.state : 'attente', error: plain(s.error || '').slice(0, 200) }));
   const kept = (Array.isArray(b?.kept) ? b.kept : []).slice(0, 50).filter(k => Number.isInteger(k?.n) && k.n > 0 && k.since > 0).map(k => ({ n: k.n, since: Number(k.since), ...(k.stuck === true ? { stuck: true } : {}) })); // espaces fermés dont les données restent
-  await write(env, 'serveur', { free: mb(b?.free), total: mb(b?.total), kept, spaces });
+  await write(env, 'serveur', { free: mb(b?.free), total: mb(b?.total), kept, spaces, ...(Number.isInteger(b?.top) && b.top > 0 ? { top: Math.min(50, b.top) } : {}) });
   const set = await placesSetting(env); if (!set.on) return { on: false, max: set.max, list: [] };
   const { results } = await env.DB.prepare("SELECT space, code, at FROM csm_places WHERE state = 'oui' ORDER BY decided, space LIMIT ?").bind(placesMax(env)).all(); // baisser le nombre ne retire personne
   return { on: true, max: set.max, list: await Promise.all(results.filter(r => HEX64.test(r.space)).map(async r => ({ space: r.space, ref: await refOf(r) }))) };
