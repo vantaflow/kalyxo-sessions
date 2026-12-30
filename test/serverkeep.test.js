@@ -97,5 +97,6 @@ test('serveur : ordinateur en train de la rendre, ni forcée ni annulée ; au mi
 test('deux messages coup sur coup : chacun a son Entrée, jamais collés en un seul', async () => {
   const { send } = require('../lib/typing'), out = [], s = { pty: { write: d => out.push(d) } };
   send(s, 'premier'); send(s, 'second'); await sleep(500); assert.deepEqual(out, ['\x1b[200~premier\x1b[201~', '\r', '\x1b[200~second\x1b[201~', '\r']);
-  out.length = 0; send(s, 'perdu'); s.pty = { write: d => out.push(`neuf ${d}`) }; await sleep(300); assert.deepEqual(out, ['\x1b[200~perdu\x1b[201~'], 'Claude relancé entre-temps : rien d’écrit dans le nouveau'); send(s, 'après'); await sleep(300); assert.deepEqual(out.slice(1), ['neuf \x1b[200~après\x1b[201~', 'neuf \r']);
+  out.length = 0; send(s, 'perdu'); s.pty = { write: d => out.push(`neuf ${d}`) }; await sleep(300); assert.deepEqual(out, ['\x1b[200~perdu\x1b[201~'], 'Claude relancé entre-temps : rien d’écrit dans le nouveau'); send(s, 'après'); await sleep(300); // et sans attendre : la file de l'ancien n'efface pas ce message
+  send(s, 'ancien'); const n = out.length; s.pty = { write: d => out.push(`tiers ${d}`) }; send(s, 'neuf'); await sleep(400); assert.deepEqual(out.slice(n), ['tiers \x1b[200~neuf\x1b[201~', 'tiers \r']); out.length = 3; assert.deepEqual(out.slice(1), ['neuf \x1b[200~après\x1b[201~', 'neuf \r']);
 });
