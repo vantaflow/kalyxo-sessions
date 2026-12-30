@@ -21,9 +21,15 @@
   };
   const LENS = '<g class="hLens"><circle cx="0" cy="0" r="5.500"/><path d="m4 4 4.500 4.500"/></g>';
   const scene = key => `<svg class="hScene" viewBox="0 0 48 36" width="48" height="36" fill="none" stroke="currentColor" stroke-width="1.700" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${DRAW[key]}${LENS}</svg>`;
-  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+  function el(tag, cls, text) {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text !== undefined) e.textContent = text;
+    return e;
+  }
   // ce qui est cherché ; identifiant d'une fiche ou réglages bruts : rien à lire
   const wanted = x => (!x.arg || x.arg.startsWith('{') || /^[\w-]+:\d+$/.test(x.arg) ? '' : x.arg);
+  const quoted = v => (v ? `« ${v} »` : '');
   const STEP = 1100; // chaque endroit reste au moins le temps d'être vu
 
   function searching(list, at) {
@@ -32,11 +38,15 @@
     const show = () => {
       const x = list[at.i], p = placeOf(x.name);
       if (box.dataset.place !== p.key) { box.dataset.place = p.key; pic.innerHTML = scene(p.key); text.textContent = t(p.on) + '…'; }
-      const v = wanted(x); what.textContent = v ? `« ${v} »` : ''; what.title = v;
+      const v = wanted(x); what.textContent = quoted(v); what.title = v;
     };
     // discussion redessinée à chaque nouvelle recherche : le temps déjà passé sur celle-ci compte (at.since), sans quoi l'image prendrait du retard
     const go = () => { at.i++; at.since = Date.now(); show(); };
-    const next = () => { if (!box.isConnected || at.i >= list.length - 1) return; go(); setTimeout(next, STEP); };
+    const next = () => {
+      if (!box.isConnected || at.i >= list.length - 1) return;
+      go();
+      setTimeout(next, STEP);
+    };
     at.i = Math.min(at.i, list.length - 1); show();
     if (at.i < list.length - 1 && Date.now() - at.since >= STEP) go();
     setTimeout(next, Math.max(0, STEP - (Date.now() - at.since)));
@@ -45,14 +55,14 @@
   // rows(x) : détail d'une recherche dont le résultat se lit (fichiers, web) ; les autres : ce qui a été demandé
   function done(list, opened, key, rows) {
     const box = el('details', 'cHunt'), sum = el('summary'), places = [...new Set(list.map(x => t(placeOf(x.name).where)))], only = list.length === 1 ? wanted(list[0]) : '';
-    sum.append(`🔎 ${list.length} ${t(list.length > 1 ? 'recherches' : 'recherche')} · ${places.join(', ')}${only ? ` : « ${only} »` : ''}`);
+    sum.append(`🔎 ${list.length} ${t(list.length > 1 ? 'recherches' : 'recherche')} · ${places.join(', ')}`, only ? ' : ' + quoted(only) : '');
     const fill = () => {
       if (box.childElementCount > 1) return;
       const screen = el('div', 'tScreen');
       for (const x of list) {
         const p = placeOf(x.name);
         if (['files', 'web'].includes(p.key)) screen.append(rows(x));
-        else screen.append(el('div', 'tAct', `${t(p.where)} : ${wanted(x) ? `« ${wanted(x)} »` : t('une fiche ouverte en entier')}`));
+        else screen.append(el('div', 'tAct', `${t(p.where)} : ${quoted(wanted(x)) || t('une fiche ouverte en entier')}`));
       }
       box.append(screen);
     };

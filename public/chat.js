@@ -346,9 +346,9 @@
     }
     flush(); pin(Infinity);
     // pendant que Claude travaille : les deux derniers restent ouverts, le temps de voir ce qui a changé
-    const now = sessions.get(c.id)?.status === 'working' ? runs.filter(r => r.at > asked) : [], live = now.filter(r => !r.hunt).slice(-2);
+    const now = sessions.get(c.id)?.status === 'working' ? runs.filter(r => r.at > asked) : [], live = new Set(now.filter(r => !r.hunt).slice(-2));
     const searching = now.findLast(r => r.hunt && r.at >= out.length - 2 && (r.at === out.length - 1 || r.list.some(x => !results.has(x.id)))); // la dernière chose qu'il fait
-    for (const r of runs) out[r.at] = r.hunt ? csmHunt.line(c, r.list, r === searching, x => toolLines(x, results.get(x.id), false)) : tools(c, r.list, results, live.includes(r));
+    for (const r of runs) out[r.at] = r.hunt ? csmHunt.line(c, r.list, r === searching, x => toolLines(x, results.get(x.id), false)) : tools(c, r.list, results, live.has(r));
     const busy = sessions.get(c.id)?.status === 'working';
     for (const x of c.sent) {
       const b = bubbleOf(x, c); b.classList.add('wait'); b.querySelectorAll('.cNow').forEach(old => old.remove()); out.push(b);
