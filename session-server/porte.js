@@ -23,6 +23,7 @@ const NEXT = /^\/fichiers(\/d(\/[\w%.~!'()*-]{1,600}){1,12})?$/;
 const COOKIE = '__Host-kalyxo-porte';
 const DAY = 86400e3, TICKET_MS = 60e3, TRY_MS = 15 * 60e3, TRY_MAX = 10, SESSIONS_MAX = 50, TRIES_KEPT = 20000;
 const sha = s => crypto.createHash('sha256').update(s).digest('hex');
+const WS_GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11', WAKE_MS = 100e3; // un espace endormi met jusqu'à 90 s à répondre
 const HOP = new Set(['connection', 'keep-alive', 'proxy-authenticate', 'proxy-authorization', 'te', 'trailer', 'transfer-encoding', 'upgrade']);
 
 // Jamais depuis la porte : arrêter Kalyxo, l'effacer, le brancher à la synchro du compte (toutes les sessions et le coffre
@@ -40,7 +41,7 @@ function readSpaces(text, taken = [], hosts = []) {
   const good = (Array.isArray(l) ? l : []).flatMap(x => {
     if (!x || typeof x !== 'object' || !HEX64.test(x.k) || !LOCAL_NET.test(x.host) || !net.isIPv4(x.host) || !Number.isInteger(x.port) || x.port < 1 || x.port > 65535) return [];
     let u; try { u = new URL(x.app); } catch { return []; }
-    return u.protocol === 'https:' && u.origin === x.app ? [{ k: x.k, origin: u.origin, name: u.host, up: { host: x.host, port: x.port } }] : [];
+    return u.protocol === 'https:' && u.origin === x.app ? [{ k: x.k, origin: u.origin, name: u.host, up: { host: x.host, port: x.port }, reused: x.reprise === true }] : [];
   });
   const twice = (x, f) => good.filter(y => f(y) === f(x)).length > 1;
   return good.filter(x => !twice(x, y => y.k) && !twice(x, y => y.name) && !twice(x, y => `${y.up.host}:${y.up.port}`) && !taken.includes(x.k) && !hosts.includes(x.name));
@@ -179,7 +180,7 @@ function createPorte(o) {
     open[sha(v)] = { at: now(), until: now() + ms, k: t.k, ...(t.h ? { h: t.h } : {}) }; save();
     const age = t.days ? `; Max-Age=${ms / 1000}` : '';
     const next = String(url.searchParams.get('vers') || '');
-    res.writeHead(302, { Location: NEXT.test(next) ? next : '/', 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer', 'Set-Cookie': `${COOKIE}=${v}; Path=/; Secure; HttpOnly; SameSite=Lax${age}` });
+    res.writeHead(302, { Location: NEXT.test(next) ? next : '/', 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer', ...(dest.reused ? { 'Clear-Site-Data': '"cache", "storage"' } : {}), 'Set-Cookie': `${COOKIE}=${v}; Path=/; Secure; HttpOnly; SameSite=Lax${age}` });
     return res.end();
   }
   // en-têtes transmis à Kalyxo : ni le cookie de la porte, ni l'adresse publique, ni les marques réservées à son relais
@@ -209,6 +210,12 @@ function createPorte(o) {
     return !['GET', 'HEAD'].includes(req.method) || req.headers['sec-fetch-mode'] !== 'navigate' || (['iframe', 'frame', 'embed', 'object'].includes(req.headers['sec-fetch-dest']) && req.url !== '/fichiers');
   };
 
+  // la même icône pour tous, lue ici : l'espace d'une autre personne n'est pas interrogé
+  function icon(res) {
+    let b; try { b = fs.readFileSync(o.iconFile); } catch { return reply(res, 404, { error: 'introuvable' }); }
+    res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=86400', 'X-Content-Type-Options': 'nosniff' }); return res.end(b);
+  }
+
   const handle = (req, res) => {
     prune();
     let url; try { url = new URL(req.url, app.origin); } catch { return reply(res, 400, { error: 'adresse' }); }
@@ -222,8 +229,9 @@ function createPorte(o) {
     if (req.headers['service-worker'] || req.headers['sec-fetch-dest'] === 'serviceworker') return reply(res, 403, { error: 'service worker' });
     if (req.method === 'GET' && url.pathname === '/__porte') return enter(res, url, dest);
     // lien direct vers un fichier (lib/serverdrive.js) : adresse impossible à deviner, 24 h, créée par l'utilisateur ou à sa demande
-    if (req.method === 'GET' && /^\/partage\/[0-9a-f]{48}$/.test(req.url)) return proxy(req, res, dest);
-    if (req.method === 'GET' && req.url === '/icon.png') return proxy(req, res, dest); // icône de l'écran d'accueil : demandée sans cookie par les téléphones
+    // espace d'une autre personne : rien sans accès ouvert. Ni page servie à un inconnu depuis cette adresse, ni espace endormi réveillé par lui
+    if (!dest.name && req.method === 'GET' && /^\/partage\/[0-9a-f]{48}$/.test(req.url)) return proxy(req, res, dest);
+    if (req.method === 'GET' && req.url === '/icon.png') return dest.name ? icon(res) : proxy(req, res, dest); // icône de l'écran d'accueil : demandée sans cookie par les téléphones
     if (!sessionOf(req, dest)) {
       if (req.method === 'GET' && (url.pathname === '/' || NEXT.test(url.pathname))) { res.writeHead(302, { Location: ask(url.pathname), 'Cache-Control': 'no-store' }); return res.end(); }
       return reply(res, 401, { error: 'porte' });
@@ -241,18 +249,24 @@ function createPorte(o) {
     prune();
     sock.on('error', () => sock.destroy());
     const dest = destOf(String(req.headers.host || '').toLowerCase()), id = dest && sessionOf(req, dest);
-    if (!id || req.headers.origin !== dest.origin || !req.url.startsWith('/ws?')) { sock.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n'); return; }
-    const u = net.connect(dest.up, () => {
-      const h = { ...forward(req), connection: 'Upgrade', upgrade: 'websocket' };
-      const lines = Object.entries(h).map(([k, v]) => `${k}: ${v}`);
-      u.write([`GET ${req.url} HTTP/1.1`, ...lines, '', ''].join('\r\n'));
-      if (head.length) u.write(head);
-      u.pipe(sock); sock.pipe(u);
+    if (!id || req.method !== 'GET' || String(req.headers.upgrade || '').toLowerCase() !== 'websocket' || req.headers.origin !== dest.origin || !req.url.startsWith('/ws?')) { sock.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n'); return; }
+    // relié seulement après un vrai accord WebSocket. Relier plus tôt laissait un espace hostile répondre 200 : le serveur web gardait alors la
+    // connexion pour la demande suivante, celle de quelqu'un d'autre, cookie compris
+    const no = (u, why) => { u?.destroy(); if (sock.writable) sock.end(`HTTP/1.1 502 Bad Gateway\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`); sock.destroySoon?.(); if (why) console.error('porte : temps réel refusé,', why); };
+    const wanted = crypto.createHash('sha1').update(String(req.headers['sec-websocket-key'] || '') + WS_GUID).digest('base64');
+    const r = http.request({ ...dest.up, method: 'GET', path: req.url, agent: false, timeout: WAKE_MS, headers: { ...forward(req), connection: 'Upgrade', upgrade: 'websocket' } }); // NOSONAR destination fixe, pas choisie par le visiteur
+    r.on('response', u => no(u.socket, `réponse ${u.statusCode}`)); r.on('timeout', () => r.destroy(new Error('trop long'))); r.on('error', e => no(null, e.message));
+    r.on('upgrade', (u, up2, first) => {
+      up2.on('error', () => sock.destroy());
+      if (u.statusCode !== 101 || String(u.headers.upgrade || '').toLowerCase() !== 'websocket' || u.headers['sec-websocket-accept'] !== wanted || !sessionOf(req, dest)) { no(up2, 'accord invalide'); return; }
+      const lines = ['HTTP/1.1 101 Switching Protocols', 'Upgrade: websocket', 'Connection: Upgrade', `Sec-WebSocket-Accept: ${wanted}`, ...['sec-websocket-protocol', 'sec-websocket-extensions'].filter(k => u.headers[k]).map(k => `${k}: ${u.headers[k]}`)];
+      up2.setTimeout(0); sock.write(lines.join('\r\n') + '\r\n\r\n'); if (first.length) sock.write(first); if (head.length) up2.write(head);
+      up2.pipe(sock); sock.pipe(up2); up2.on('close', () => sock.destroy()); sock.on('close', () => up2.destroy());
     });
     if (!live.has(id)) live.set(id, new Set());
     live.get(id).add(sock);
-    u.on('error', () => sock.destroy()); u.on('close', () => sock.destroy());
-    sock.on('close', () => { u.destroy(); live.get(id)?.delete(sock); });
+    sock.on('close', () => { r.destroy(); live.get(id)?.delete(sock); });
+    r.end();
   });
   server.requestTimeout = 30 * 60e3; // envoi d'un projet (5 min par défaut)
   const timer = setInterval(() => { prune(); sweep().catch(e => console.error('porte', e.message)); }, o.sweepMs || 60e3); timer.unref(); // connexions en direct coupées à la fin de leur accès
@@ -265,6 +279,6 @@ module.exports = { createPorte, forbidden, readSpaces, COOKIE };
 if (require.main === module) {
   const e = process.env;
   for (const k of ['LOGIN_URL', 'APP_URL', 'CHECK_URL', 'KEYS_FILE', 'UPSTREAM_HOST', 'UPSTREAM_PORT']) if (!e[k]) { console.error(`variable manquante : ${k}`); process.exit(1); }
-  createPorte({ loginUrl: e.LOGIN_URL, loginAlso: e.LOGIN_ALSO, appUrl: e.APP_URL, appOld: e.APP_OLD, checkUrl: e.CHECK_URL, keysFile: e.KEYS_FILE, spacesFile: e.SPACES_FILE, upstreamHost: e.UPSTREAM_HOST, upstreamPort: e.UPSTREAM_PORT, stateFile: path.join(e.STATE_DIRECTORY || '.', 'acces.json') })
+  createPorte({ loginUrl: e.LOGIN_URL, loginAlso: e.LOGIN_ALSO, appUrl: e.APP_URL, appOld: e.APP_OLD, checkUrl: e.CHECK_URL, keysFile: e.KEYS_FILE, spacesFile: e.SPACES_FILE, iconFile: e.ICON_FILE || '/opt/kalyxo/courant/public/icon.png', upstreamHost: e.UPSTREAM_HOST, upstreamPort: e.UPSTREAM_PORT, stateFile: path.join(e.STATE_DIRECTORY || '.', 'acces.json') })
     .listen(Number(e.PORT) || 7891, '127.0.0.1', () => console.log('porte prête'));
 }

@@ -13,7 +13,7 @@ const LOGIN = 'https://compte.exemple.test', APP = 'https://app.exemple.test', A
 const MOI = 'a'.repeat(64), LEA = 'b'.repeat(64), SAM = 'd'.repeat(64), SANS = 'e'.repeat(64), sha = s => crypto.createHash('sha256').update(s).digest('hex');
 const listen = s => new Promise(r => s.listen(0, '127.0.0.1', () => r(s.address().port))), sleep = ms => new Promise(r => { setTimeout(r, ms); });
 let dir, sync, porte, port, ports, servers, accounts, down = false, table, opts;
-const kalyxo = name => { const s = http.createServer((q, r) => r.end(name)); new WebSocketServer({ server: s }).on('connection', ws => ws.on('message', m => ws.send(name + ' ' + m))); return s; };
+const kalyxo = name => { const s = http.createServer((q, r) => r.end(name)); new WebSocketServer({ server: s }).on('connection', ws => { ws.on('error', () => { }); ws.on('message', m => ws.send(name + ' ' + m)); }); return s; };
 const reset = () => { accounts = { [sha(MOI)]: { on: true, owner: true }, [sha(LEA)]: { on: true, owner: false, place: true }, [sha(SAM)]: { on: true, owner: false, place: true }, [sha(SANS)]: { on: true, owner: false, place: false } }; };
 const espace = (key, app, p) => ({ k: sha(key), app, host: '127.0.0.1', port: p });
 const write = l => fs.writeFileSync(table, JSON.stringify({ espaces: l }));
@@ -23,7 +23,7 @@ before(async () => {
   servers = ['moi', 'lea', 'sam'].map(kalyxo); ports = await Promise.all(servers.map(listen));
   sync = http.createServer((q, r) => { let b = ''; q.on('data', c => { b += c; }); q.on('end', () => { if (down) return r.writeHead(500).end(); if (q.url === '/porte/compte') { const a = accounts[JSON.parse(b).space]; r.writeHead(a ? 200 : 404); return r.end(JSON.stringify(a || {})); } r.writeHead([MOI, LEA, SAM, SANS].includes(String(q.headers.authorization).slice(7)) ? 200 : 401); return r.end('{}'); }); });
   fs.writeFileSync(path.join(dir, 'cles'), sha(MOI) + '\n'); write([espace(LEA, APP2, ports[1]), espace(SAM, APP3, ports[2])]);
-  opts = { loginUrl: LOGIN, appUrl: APP, checkUrl: `http://127.0.0.1:${await listen(sync)}/memory/status`, keysFile: path.join(dir, 'cles'), spacesFile: table, stateFile: path.join(dir, 'acces.json'), upstreamHost: '127.0.0.1', upstreamPort: ports[0], sweepMs: 40 };
+  opts = { loginUrl: LOGIN, appUrl: APP, checkUrl: `http://127.0.0.1:${await listen(sync)}/memory/status`, keysFile: path.join(dir, 'cles'), spacesFile: table, stateFile: path.join(dir, 'acces.json'), upstreamHost: '127.0.0.1', upstreamPort: ports[0], iconFile: path.join(__dirname, '..', 'public', 'icon.png'), sweepMs: 40 };
   porte = createPorte(opts); port = await listen(porte);
 });
 after(() => { for (const s of [porte, sync, ...servers]) { s.closeAllConnections(); s.close(); } fs.rmSync(dir, { recursive: true, force: true }); });
@@ -93,6 +93,27 @@ test('essais comptés par adresse Internet : partagés dans une même maison', a
 test('sans fichier d’espaces : comme avant, y compris pour une lecture venue d’une adresse voisine', async () => {
   const old = createPorte({ ...opts, spacesFile: undefined, stateFile: path.join(dir, 'acces-seul.json') }), keep = port; port = await listen(old);
   try { const c = await enter(MOI); assert.equal(await get(APP, c, '/api/x', { 'sec-fetch-site': 'same-site', 'sec-fetch-mode': 'no-cors' }), 'moi'); assert.equal((await post('entrer', LEA)).status, 409); assert.equal((await ask(APP2, 'GET', '/')).status, 421); assert.doesNotMatch(fs.readFileSync(path.join(dir, 'acces-seul.json'), 'utf8'), /"h"/); } finally { old.closeAllConnections(); old.close(); port = keep; }
+});
+
+// demande brute sur une connexion gardée ouverte, comme le fait un serveur web : tout ce qui revient
+const raw = (host, cookie, extra, ms = 400) => new Promise(resolve => { const c = require('net').connect(port, '127.0.0.1'); let b = ''; c.on('data', d => { b += d; }); c.on('error', () => { }); c.write(`GET /ws?token=x HTTP/1.1\r\nHost: ${new URL(host).host}\r\nOrigin: ${host}\r\nCookie: ${cookie}\r\nConnection: Upgrade\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n${extra}\r\n\r\n`); let shut = false; c.on('close', () => { shut = true; }); setTimeout(() => { if (!shut) c.write('GET /secret HTTP/1.1\r\nHost: autre.test\r\nCookie: du-proprietaire\r\n\r\n'); setTimeout(() => { c.destroy(); resolve({ text: b, shut }); }, 150); }, ms); });
+test('SEC-1 : espace qui répond autre chose qu’un vrai accord WebSocket : 502, connexion fermée, rien de la demande suivante ne lui parvient', async () => {
+  const got = [], answers = ['HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok', 'HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: faux\r\n\r\n', 'HTTP/1.1 101 Switching Protocols\r\nUpgrade: foo\r\nConnection: Upgrade\r\n\r\n', 'n’importe quoi\r\n\r\n']; let n = 0;
+  const bad = require('net').createServer(c => { c.on('error', () => { }); c.on('data', d => { got.push(String(d)); c.write(answers[n]); }); }), p = await listen(bad); write([espace(LEA, APP2, p), espace(SAM, APP3, ports[2])]);
+  try {
+    const c = await enter(LEA); for (n = 0; n < answers.length; n++) { const r = await raw(APP2, c, 'Upgrade: websocket'); assert.match(r.text, /^HTTP\/1\.1 502 /, answers[n]); assert.match(r.text, /Connection: close/); assert.ok(r.shut, 'fermée'); }
+    assert.ok(!got.join('').includes('/secret') && !got.join('').includes('du-proprietaire')); const before = got.length;
+    for (const u of ['Upgrade: foo', 'Upgrade: h2c', 'Upgrade: websocket, foo']) { const r = await raw(APP2, c, u); assert.match(r.text, /^HTTP\/1\.1 403 /, u); assert.ok(r.shut); } assert.equal(got.length, before, 'jamais transmise');
+  } finally { bad.close(); write([espace(LEA, APP2, ports[1]), espace(SAM, APP3, ports[2])]); }
+  const mine = await enter(MOI); assert.match((await raw(APP, mine, 'Upgrade: foo')).text, /^HTTP\/1\.1 403 /, 'le propriétaire aussi'); const ok = await raw(APP, mine, 'Upgrade: websocket', 100); assert.match(ok.text, /^HTTP\/1\.1 101 [\s\S]*s3pPLMBiTxaQ9kYGzzhZRbK\+xOo=/);
+});
+test('SEC-6 et SEC-10 : espace d’une autre personne muet sans accès ouvert ; adresse reprise : restes du navigateur effacés à l’entrée', async () => {
+  let asked = 0; const quiet = http.createServer((q, r) => { asked++; r.end('page'); }), p = await listen(quiet), link = '/partage/' + 'a'.repeat(48); write([{ ...espace(LEA, APP2, p), reprise: true }, espace(SAM, APP3, ports[2])]);
+  try {
+    const i = await ask(APP2, 'GET', '/icon.png'); assert.equal(i.status, 200); assert.equal(i.headers['content-type'], 'image/png'); assert.equal((await ask(APP2, 'GET', link)).status, 401); assert.equal((await ask(APP2, 'GET', '/')).status, 302); assert.equal(asked, 0, 'jamais réveillé par un inconnu');
+    const u = await ticket(LEA), e = await ask(APP2, 'GET', u.pathname + u.search); assert.equal(e.headers['clear-site-data'], '"cache", "storage"'); assert.equal(await get(APP2, e.headers['set-cookie'][0].split(';')[0], link), 'page'); const m = await ticket(MOI); assert.equal((await ask(APP, 'GET', m.pathname + m.search)).headers['clear-site-data'], undefined);
+    assert.equal((await ask(APP, 'GET', link)).body, 'moi', 'lien direct du propriétaire inchangé'); assert.equal((await ask(APP, 'GET', '/icon.png')).body, 'moi');
+  } finally { quiet.closeAllConnections(); quiet.close(); write([espace(LEA, APP2, ports[1]), espace(SAM, APP3, ports[2])]); }
 });
 
 // ---------------------------------------------------------------- programme des espaces : faux système, vraies décisions
