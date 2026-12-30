@@ -6800,6 +6800,37 @@ test('sessions entre elles : une session arrêtée est relancée par une autre q
   }
 });
 
+test('sessions entre elles : une session qui attend l’utilisateur est débloquée par une autre ; sa demande est refusée, jamais acceptée, puis elle reçoit le message', async () => {
+  const c = await wsClient(), A = await api('POST', '/api/sessions', { cwd: WORK, name: 'debloqueuse' }), B = await api('POST', '/api/sessions', { cwd: WORK, name: 'en-attente' });
+  try {
+    await idle(A.id); await idle(B.id); c.input(B.id, 'accord-refus\r'); await waitFor(async () => (await session(B.id)).status === 'attention', 15000, 'demande à l’écran');
+    const hook = await tokenOf(A.id), wake = body => req('POST', '/api/peers/wake', { session: 'en-attente', ...body }, { headers: { 'X-CSM-Token': hook, 'X-CSM-From': A.id } });
+    // sans le demander : le message attend la réponse de l'utilisateur, et la session qui écrit sait pourquoi
+    const w = await wake({ message: 'la-securite-a-repondu' }); assert.equal(w.status, 200, w.text); assert.match(w.body.text, /attend une réponse de l’utilisateur : ton message lui sera donné après/); assert.match(w.body.text, /debloquer: true/);
+    await sleep(1500); assert.equal((await session(B.id)).status, 'attention'); assert.doesNotMatch(c.out[B.id], /la-securite-a-repondu/, 'jamais tapé dans la question');
+    const f = await wake({ debloquer: true }); assert.equal(f.status, 200, f.text); assert.match(f.body.text, /débloquée : sa demande en attente a été refusée/);
+    await waitFor(() => (c.out[B.id] || '').includes('la-securite-a-repondu'), 15000, 'message donné'); assert.match(c.out[B.id], /Message de la session « debloqueuse »/); assert.match(c.out[B.id], /Interrupted/); assert.doesNotMatch(c.out[B.id], /AUTORISATION:/, 'rien d’accepté'); await idle(B.id);
+    // pas en boucle : la demande suivante reste à l'utilisateur
+    c.input(B.id, 'accord-refus\r'); await waitFor(async () => (await session(B.id)).status === 'attention', 15000, 'seconde demande'); const again = await wake({ message: 'encore', debloquer: true }); assert.match(again.body.text, /Pas débloquée : déjà débloquée il y a moins d’une minute/); assert.equal((await session(B.id)).status, 'attention');
+    // demandé du premier coup, avec le message : la session sait que ce n'est pas un refus de l'utilisateur
+    const D = await api('POST', '/api/sessions', { cwd: WORK, name: 'en-attente-bis' });
+    try {
+      await idle(D.id); c.input(D.id, 'accord-refus\r'); await waitFor(async () => (await session(D.id)).status === 'attention', 15000, 'demande'); const d = await wake({ session: 'en-attente-bis', message: 'nouvelle-consigne', debloquer: true }); assert.match(d.body.text, /débloquée .* Ton message lui est donné maintenant/);
+      await waitFor(() => /nouvelle-consigne[\s\S]*Kalyxo l’a refusée pour te donner ce message/.test(c.out[D.id] || ''), 15000, 'message et explication');
+    } finally { await api('DELETE', `/api/sessions/${D.id}`); }
+  } finally { c.ws.close(); for (const x of [A, B]) await api('DELETE', `/api/sessions/${x.id}`); }
+});
+test('débloquer : seulement une demande en cours de travail ; seconde demande derrière la première, ou écran figé : rien n’est tapé dedans', async () => {
+  process.env.CSM_UNBLOCK_MS = '900'; delete require.cache[require.resolve('../lib/unblock')];
+  const keys = [], make = require('../lib/unblock'), asking = s => s.status === 'attention', S = o => ({ pty: {}, status: 'attention', message: 'Claude needs your permission', buf: 'Do you want to proceed? ❯ 1. Yes', ...o }); delete process.env.CSM_UNBLOCK_MS;
+  const G = after => make({ asking, escape: s => { keys.push(s.id); after?.(s); }, setStatus: (s, st) => { s.status = st; } });
+  for (const s of [S({ id: 'lancement', message: 'question de Claude au lancement' }), S({ id: 'prete', status: 'idle' }), S({ id: 'arretee', pty: null })]) { assert.equal(G().waiting(s), false); assert.match(await G().unblock(s), /que par l’utilisateur/); }
+  assert.deepEqual(keys, [], 'Échap au lancement arrêterait Claude');
+  assert.equal(await G(s => { s.status = 'idle'; s.buf += '\r\nInterrupted\r\n❯ '; }).unblock(S({ id: 'a' })), ''); assert.equal(await G(s => { s.status = 'idle'; }).unblock(S({ id: 'q', message: '', ask: { questions: [1] } })), '');
+  const two = S({ id: 'b' }); assert.match(await G(s => { s.status = 'idle'; s.buf += '\r\nDo you want to proceed?\r\n❯ 1. Yes'; }).unblock(two), /une autre demande/); assert.equal(two.status, 'attention', 'la file attend');
+  assert.match(await G().unblock(S({ id: 'c' })), /encore à l’écran/); assert.match(await G(s => { s.pty = null; }).unblock(S({ id: 'd' })), /arrêtée/); assert.deepEqual(keys, ['a', 'q', 'b', 'c', 'd']);
+});
+
 test('coffre depuis une session : l’outil coffre range un secret donné par l’utilisateur (ajout seul, jamais relu), donné aux sessions suivantes', async () => {
   const A = await api('POST', '/api/sessions', { cwd: WORK, name: 'range-secret' });
   let mcp; const ids = [];

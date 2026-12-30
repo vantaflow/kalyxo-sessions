@@ -3,6 +3,9 @@
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; versions [SemVer](https://semver.org/lang/fr/).
 
 ## [Non publié]
+### Ajouté
+- Sessions entre elles : « active la session X et dis-lui… » marche aussi quand X attend ton accord. Sa demande en attente est refusée, jamais acceptée, puis X reçoit le message et repart. Une session ne le fait que si tu le lui demandes, et jamais deux fois en une minute.
+
 ### Modifié
 - Messages laissés par ton Kalyxo en ligne : tous ceux d'une même session s'affichent dans une seule fenêtre, et se donnent d'un clic. Un par un, la fenêtre semblait revenir sans fin.
 - Réglages › Synchronisation : l'explication de l'identifiant de cette machine passe sous l'identifiant.

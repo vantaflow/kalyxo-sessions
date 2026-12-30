@@ -168,8 +168,8 @@ let pending = null; // 'busy' : long tour qui finit seul ; 'long' : réponse en 
 // texte collé : entouré d'une balise pour les hooks, comme Claude Code 2.1.358
 const wrapped = text => `\n\n<pasted_content id="fa4e">\n${text}\n</pasted_content id="fa4e">\n`;
 async function prompt(text, said = text) {
-  // mots déclencheurs du faux claude : pas dans la consigne que CSM ajoute après un message d'un contact (« — Ce message… »)
-  const k = String(text).split('\n\n— ')[0];
+  // mots déclencheurs du faux claude : pas dans la consigne que CSM ajoute après un message d'un contact (« — Ce message… ») ni l'explication d'une session débloquée
+  const k = String(text).split(/\n\n— |\n\n\(Une demande attendait /)[0];
   if (/travail-long/.test(k)) pending = 'busy'; // occupé dès le début du tour, comme Claude Code : un message reçu pendant les premiers hooks attend
   turn++;
   log({ type: 'user', message: { role: 'user', content: text }, uuid: crypto.randomUUID() });
@@ -331,7 +331,7 @@ void (async () => {
     if (end.length > 1 && end.length < PASTE_ON.length && (PASTE_ON.startsWith(end) || PASTE_OFF.startsWith(end))) { tail = end; d = d.slice(0, cut); } // Échap seul : jamais retenu
     buf += d;
     if (buf.includes(`${ESC}[Z`)) { mode = mode === 'default' ? 'acceptEdits' : 'default'; buf = ''; d = d.replace(`${ESC}[Z`, ''); }
-    if ((pending === 'long' && buf.includes('\x03')) || (pending === 'refus' && /2/.test(buf))) {
+    if ((pending === 'long' && buf.includes('\x03')) || (pending === 'refus' && /2|^\x1b$/.test(buf))) {
       buf = ''; cur = ''; pending = null;
       log({ type: 'user', message: { role: 'user', content: [{ type: 'text', text: '[Request interrupted by user]' }] }, uuid: crypto.randomUUID() });
       out('\r\n  ⎿ Interrupted · What should Claude do instead?\r\n❯ ');
