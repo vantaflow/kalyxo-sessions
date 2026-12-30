@@ -1,6 +1,7 @@
 'use strict';
 require('./lib/tz').alignTimezone(); // avant tout usage de Date : suivre le fuseau du système
 const { answered } = require('./lib/answered');
+const { type } = require('./lib/typing');
 const { localeLang, replyLanguage } = require('./lib/locale');
 // Kalyxo Sessions — serveur local : héberge N sessions Claude Code (PTY) et les expose à une UI web.
 require('./lib/testenv').dropTestEnv(__dirname); // application livrée : variables de test ignorées
@@ -1182,25 +1183,6 @@ function createSession({ name, cwd, args, resume, fork, ...more }) {
 
 // Une seule demande d'arrêt par processus : sous Windows, arrêter deux fois le même terminal (conpty) corrompt la
 // mémoire du module natif et fait tomber tout le serveur (code 0xC0000374).
-// Saisie longue (collage d'un long texte, 3.94.1) : écrite dans le terminal par morceaux, dans l'ordre. Écrite d'un
-// coup, ConPTY (Windows) perdait ou mélangeait des caractères et le terminal se figeait. Une coupure ne tombe jamais
-// au milieu d'une séquence d'échappement (un ESC seul serait lu comme la touche Échap) ni d'un caractère en deux parties.
-const IN_CHUNK = 512, IN_GAP_MS = 6;
-function splitInput(d) {
-  const out = [];
-  for (let i = 0; i < d.length;) {
-    let j = Math.min(d.length, i + IN_CHUNK);
-    if (j < d.length) {
-      const esc = d.lastIndexOf('\x1b', j - 1);
-      if (esc > i && j - esc < 16) j = esc;
-      const c = d.charCodeAt(j - 1);
-      if (c >= 0xd800 && c <= 0xdbff) j--;
-    }
-    out.push(d.slice(i, j));
-    i = j;
-  }
-  return out;
-}
 // Claude attend-il vraiment une réponse ? (bilan de fin de tour : non)
 const asking = s => s.status === 'attention' && !(s.note && s.note === s.message);
 // accord donné (ou refusé) et action finie : Claude a repris, sans l'annoncer (lib/answered.js)
@@ -1214,17 +1196,7 @@ function ptyInput(s, d) {
   s.inputAt = Date.now(); // saisie récente : pas de relance pour réglages qui couperait le message (on('idle') plus bas)
   if (!asking(s)) s.draft = draftEdit(s.draft || emptyDraft(), d); // réponse à une question de Claude : pas un brouillon
   s.draftLen = draftAfter(s.draftLen || 0, d); // texte tapé et pas encore envoyé : la file d'attente l'attend (lib/queue.js)
-  if (!s.inQ?.length && d.length <= IN_CHUNK) { s.pty.write(d); return; }
-  (s.inQ ||= []).push(...splitInput(d));
-  if (s.inBusy) return;
-  s.inBusy = true;
-  const p = s.pty;
-  const next = () => {
-    if (s.pty !== p || !s.inQ.length) { s.inBusy = false; s.inQ = []; return; } // claude relancé ou fini : on s'arrête
-    try { p.write(s.inQ.shift()); } catch { }
-    setTimeout(next, IN_GAP_MS);
-  };
-  next();
+  type(s, d);
 }
 
 function killPty(p) {
