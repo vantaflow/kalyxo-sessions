@@ -210,6 +210,11 @@ async function prompt(text, said = text) {
     await new Promise(r => setTimeout(r, 4000));
     log({ type: 'user', uuid: crypto.randomUUID(), message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'toolu_appel', content: 'remis' }] } }); await new Promise(r => setTimeout(r, 1000)); await hook('Stop'); out('\r\n❯ '); return;
   }
+  if (/accord-brouillon/.test(k)) { // autorisée : l'action se finit, puis Claude réfléchit longtemps avant la suite, sans aucun hook
+    pending = 'brouillon'; log({ type: 'assistant', uuid: crypto.randomUUID(), message: { role: 'assistant', content: [{ type: 'tool_use', id: 'toolu_brouillon', name: 'mcp__claude_ai_Microsoft_365__outlook_create_draft', input: { subject: 'Essai' } }] } });
+    out('\r\n─────────────────────────\r\n Tool use\r\n\r\n   Microsoft 365 - outlook_create_draft(subject: "Essai") (MCP)\r\n\r\n Do you want to proceed?\r\n ❯ 1. Yes\r\n   2. No (esc)\r\n');
+    await hook('Notification', { message: 'Claude needs your permission' }); return;
+  }
   if (/accord-deux/.test(k)) { // deux commandes en attente ; l'écran montre l'une d'elles, qui parle du coffre
     pending = 'ask'; log({ type: 'assistant', uuid: crypto.randomUUID(), message: { role: 'assistant', content: [{ type: 'tool_use', id: 'toolu_d1', name: 'Bash', input: { command: 'ls' } }, { type: 'tool_use', id: 'toolu_d2', name: 'Bash', input: { command: 'rm -rf coffre/' } }] } });
     out('\r\n─────────────────────────\r\n Bash command\r\n\r\n   rm -rf coffre/\r\n   Efface le dossier coffre\r\n\r\n Do you want to proceed?\r\n ❯ 1. Yes\r\n   2. No (esc)\r\n');
@@ -330,6 +335,12 @@ void (async () => {
       buf = ''; cur = ''; pending = null;
       log({ type: 'user', message: { role: 'user', content: [{ type: 'text', text: '[Request interrupted by user]' }] }, uuid: crypto.randomUUID() });
       out('\r\n  ⎿ Interrupted · What should Claude do instead?\r\n❯ ');
+      return;
+    }
+    if (pending === 'brouillon' && buf.includes('1')) {
+      buf = ''; cur = ''; pending = null; out('\x1b[2J\x1b[H\r\n● Brouillon créé\r\n');
+      log({ type: 'user', uuid: crypto.randomUUID(), timestamp: new Date().toISOString(), message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'toolu_brouillon', content: 'créé' }] } });
+      setTimeout(() => { void hook('Stop'); out('\r\n❯ '); }, 9000);
       return;
     }
     // comme Claude Code : 1 / 2 / Échap répondent directement à une demande d'autorisation (Entrée = choix courant)
