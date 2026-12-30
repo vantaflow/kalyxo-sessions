@@ -187,7 +187,7 @@ function day(t) { return t ? new Date(t).toLocaleDateString(undefined, { day: 'n
 function size(b) { b = b || 0; return b < 1048576 ? Math.max(1, Math.round(b / 1024)) + ' Ko' : b < 1073741824 ? (b / 1048576).toFixed(1) + ' Mo' : (b / 1073741824).toFixed(2) + ' Go'; }
 function when(t) { return new Date(t).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }); }
 function older(a, b) { var x = String(a || '').split('.').map(Number), y = String(b || '').split('.').map(Number); for (var k = 0; k < 3; k++) if ((x[k] || 0) !== (y[k] || 0)) return (x[k] || 0) < (y[k] || 0); return false; }
-function toast(msg, kind) { var t = document.createElement('div'); t.className = 'toast ' + (kind || 'ok'); t.textContent = msg; $('#toasts').append(t); setTimeout(function () { t.remove(); }, 4000); }
+function toast(msg, kind) { var t = document.createElement('div'); t.className = 'toast ' + (kind || 'ok'); t.textContent = msg; $('#toasts').append(t); setTimeout(function () { t.remove(); }, Math.max(4000, String(msg).length * 70)); }
 
 var expires = 0, data = [], filter = 'all', loading = false, meta = {}, view = 'accueil', opened = '', mFilter = 'all';
 async function api(p, body) {
@@ -397,6 +397,7 @@ function render() {
 
 /* ---- à approuver (src/approve.js) ---- */
 var pulls = null, pullsBusy = false;
+function picked() { return pulls ? pulls.pulls.filter(function (x) { return ready(x) && !dropped[x.n]; }) : []; }
 // fichiers changés, lus chez GitHub : les sensibles toujours visibles, les autres repliés
 function filesHtml(f) {
   if (!f) return '<p class="muted" style="margin:0"><b>Fichiers changés : liste indisponible.</b> Réessaie dans un instant avant d’approuver.</p>';
@@ -404,24 +405,30 @@ function filesHtml(f) {
   return (f.risky.length ? '<div><b>Fichiers sensibles à regarder</b>' + list(f.risky) + '</div>' : '')
     + (f.others.length ? '<details><summary>' + (f.risky.length ? 'Autres fichiers' : 'Fichiers changés') + ' (' + (f.n - f.risky.length) + ')</summary>' + list(f.others) + '</details>' : '');
 }
+var dropped = {}; // propositions décochées
+function ready(x) { return x.state === 'vert' && !!x.files && !x.inside; }
 function pullsHtml(p) {
   var STATE = { vert: ['ok', 'Tests verts'], rouge: ['bad', 'Tests rouges'], 'en cours': ['warn', 'Tests en cours'] }, tag = function (s) { var t = STATE[s] || STATE['en cours']; return '<span class="tag ' + t[0] + '">' + t[1] + '</span>'; };
-  var cards = p.pulls.map(function (x) {
+  var many = p.pulls.filter(ready).length > 1, cards = p.pulls.map(function (x) {
     var first = x.done.length ? x.done[0] : x.title;
     return '<section class="box"><h2><span class="grow">' + esc(first) + '</span>' + tag(x.state) + '</h2><div class="pad stack">'
       + (x.done.length > 1 ? '<ul style="margin:0;padding-left:20px">' + x.done.slice(1).map(function (l) { return '<li>' + esc(l) + '</li>'; }).join('') + '</ul>' : '')
       + (x.more ? '<p class="muted" style="margin:0">Et ' + x.more + ' autres changements, à lire sur GitHub.</p>' : '') + filesHtml(x.files)
       + x.warn.map(function (w) { return '<p class="muted" style="margin:0"><b>À savoir :</b> ' + esc(w) + '</p>'; }).join('')
       + '<p class="muted small" style="margin:0">Proposition n° ' + x.n + ' · ' + esc(when(x.at)) + '</p>'
-      + '<div class="duo" style="margin-top:0"><button class="btn" data-go="accueil">Pas maintenant</button><button class="btn pri" data-pull="' + x.n + '"' + (x.state === 'vert' && x.files ? '' : ' disabled') + '>Mettre en ligne</button></div></div></section>';
+      + (x.inside ? '<p style="margin:0"><b>Déjà comprise dans la n° ' + x.inside + ' :</b> approuve seulement celle-là.</p>' : '')
+      + (many && ready(x) ? '<label class="check"><input type="checkbox" data-pick="' + x.n + '"' + (dropped[x.n] ? '' : ' checked') + '><span>À mettre en ligne avec les autres</span></label>' : '')
+      + '<div class="duo" style="margin-top:0"><button class="btn" data-go="accueil">Pas maintenant</button><button class="btn pri" data-pull="' + x.n + '"' + (ready(x) ? '' : ' disabled') + '>Mettre en ligne</button></div></div></section>';
   }).join('');
+  var bar = many ? '<section class="box"><div class="pad stack"><p style="margin:0"><b>' + p.pulls.filter(ready).length + ' propositions sont prêtes.</b> <span class="muted">Décoche celles que tu veux garder pour plus tard.</span></p><button class="btn pri" style="justify-content:center" data-pulls>Tout mettre en ligne</button></div></section>' : '';
   var v = p.release, out = v ? '<section class="box"><h2><span class="grow">Publier la version ' + esc(v.tag.slice(1)) + '</span>' + tag(v.state) + '</h2><div class="pad stack"><p class="muted" style="margin:0">Tout ce que tu as déjà approuvé. Publier l’envoie sur tes ordinateurs, et chez tous ceux qui utilisent Kalyxo.</p>'
     + (v.done.length ? '<details><summary>Ce qui change (' + (v.done.length + v.more) + ')</summary><ul style="margin:4px 0 0;padding-left:20px">' + v.done.map(function (l) { return '<li>' + esc(l) + '</li>'; }).join('') + '</ul></details>' : '')
     + '<div class="duo" style="margin-top:0"><button class="btn" data-go="accueil">Pas maintenant</button><button class="btn pri" data-publish="' + esc(v.tag) + '"' + (v.state === 'vert' ? '' : ' disabled') + '>Publier</button></div></div></section>' : '';
   var next = p.drafts.length ? '<section class="box"><h2><span class="grow">En préparation</span></h2><div>' + p.drafts.map(function (x) { return '<div class="dev"><div class="grow"><b>' + esc(x.name.replace(/-/g, ' ')) + '</b></div>' + tag(x.state) + '</div>'; }).join('') + '</div></section>' : '';
-  return out + (cards || (out ? '' : '<section class="box"><div class="empty">Rien à approuver pour l’instant.</div></section>')) + next;
+  return out + bar + (cards || (out ? '' : '<section class="box"><div class="empty">Rien à approuver pour l’instant.</div></section>')) + next;
 }
-function pullsDraw() { $('#pulls').innerHTML = pullsHtml(pulls); var n = pulls ? pulls.pulls.filter(function (x) { return x.state === 'vert'; }).length + (pulls.release && pulls.release.state === 'vert' ? 1 : 0) : 0, b = $('#nb-approuver'); b.textContent = n || ''; b.hidden = !n; }
+function pickDraw() { var b = $('#pulls [data-pulls]'), n = picked().length, all = pulls ? pulls.pulls.filter(ready).length : 0; if (b) { b.disabled = !n; b.textContent = n === all ? 'Tout mettre en ligne (' + n + ')' : 'Mettre en ligne la sélection (' + n + ')'; } }
+function pullsDraw() { $('#pulls').innerHTML = pullsHtml(pulls); pickDraw(); var n = pulls ? pulls.pulls.filter(function (x) { return x.state === 'vert' && !x.inside; }).length + (pulls.release && pulls.release.state === 'vert' ? 1 : 0) : 0, b = $('#nb-approuver'); b.textContent = n || ''; b.hidden = !n; }
 // quiet : au chargement de l'espace, pour le nombre dans le menu ; une panne de GitHub ne dérange pas
 async function pullsLoad(quiet) {
   if (pullsBusy) return; pullsBusy = true;
@@ -437,6 +444,20 @@ async function pullMerge(n) {
   try { await api('pull-merge', { n: x.n, sha: x.sha }); toast('Accepté : le serveur s’en occupe'); } catch (e) { if (e.message === 'session') return; toast(e.message, 'bad'); }
   await pullsLoad();
 }
+// toutes celles qui sont cochées, l'une après l'autre, de la plus ancienne à la plus récente ; une refusée n'arrête pas les suivantes
+async function pullMergeAll() {
+  var list = picked().slice().sort(function (a, b) { return a.n - b.n; }); if (!list.length) return; if (list.length === 1) return pullMerge(list[0].n);
+  var risky = list.reduce(function (o, x) { return o.concat(x.files.risky); }, []).filter(function (f, i, l) { return l.indexOf(f) === i; });
+  var r = await ask({ title: 'Mettre en ligne ' + list.length + ' propositions ?', check: risky.length ? 'J’ai regardé les fichiers sensibles : ' + risky.slice(0, 3).join(', ') + (risky.length > 3 ? '… (' + risky.length + ')' : '') : '',
+    text: list.map(function (x) { return '<b>n° ' + x.n + '</b> ' + esc(x.done[0] || x.title); }).join('<br>') + '<br><br>Chacune a ses tests verts. GitHub les reteste ensemble, puis le serveur les installe quand aucune session ne travaille.', ok: 'Tout mettre en ligne' });
+  if (!r) return; if (risky.length && !r.check) { toast('Coche d’abord la case : ces fichiers sont sensibles', 'bad'); return; }
+  var done = 0, bad = [];
+  for (var i = 0; i < list.length; i++) {
+    toast('Mise en ligne ' + (i + 1) + ' sur ' + list.length + '…');
+    try { await api('pull-merge', { n: list[i].n, sha: list[i].sha }); done++; } catch (e) { if (e.message === 'session') return; bad.push('n° ' + list[i].n + ' : ' + e.message); }
+  }
+  await pullsLoad(); toast(bad.length ? done + ' sur ' + list.length + ' acceptées. ' + bad.join(' ; ') : 'Les ' + done + ' sont acceptées : le serveur s’en occupe', bad.length ? 'bad' : '');
+}
 async function pullPublish() {
   var v = pulls && pulls.release; if (!v) return;
   var r = await ask({ title: 'Publier la ' + esc(v.tag.slice(1)) + ' ?', text: 'Elle sera proposée à tous les ordinateurs qui utilisent Kalyxo, dans environ 30 minutes.<br><br>Une version publiée ne se reprend pas : pour corriger, il faut en publier une autre.', ok: 'Publier' });
@@ -444,7 +465,8 @@ async function pullPublish() {
   try { await api('publish', { tag: v.tag, sha: v.sha }); toast('Publiée : les installateurs arrivent dans environ 30 minutes'); } catch (e) { if (e.message === 'session') return; toast(e.message, 'bad'); }
   await pullsLoad();
 }
-document.addEventListener('click', function (e) { var b = e.target.closest('[data-pull]'); if (b) pullMerge(Number(b.dataset.pull)); if (e.target.closest('[data-publish]')) pullPublish(); });
+document.addEventListener('click', function (e) { var b = e.target.closest('[data-pull]'); if (b) pullMerge(Number(b.dataset.pull)); if (e.target.closest('[data-publish]')) pullPublish(); if (e.target.closest('[data-pulls]')) pullMergeAll(); });
+document.addEventListener('change', function (e) { var c = e.target.closest('[data-pick]'); if (c) { dropped[c.dataset.pick] = !c.checked; pickDraw(); } });
 // raccourcis : pages du serveur (même adresse que l'administration) et du même domaine (servie sur admin.<domaine> seulement)
 function linksHtml(host, m) {
   if (!/^admin\.[a-z0-9.-]+$/.test(host)) return '';
