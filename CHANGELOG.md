@@ -2,6 +2,10 @@
 
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; versions [SemVer](https://semver.org/lang/fr/).
 
+## [Non publié]
+### Corrigé
+- Connexion à Claude lancée juste après l'ouverture de Kalyxo, avant que son état soit connu : elle démarre. Dans la 3.158.0, la fenêtre restait vide et il fallait recommencer.
+
 ## [3.158.0] — 2026-12-30
 ### Ajouté
 - Aperçu : les maquettes et les pages dessinées par Claude dans le dossier de la session s'affichent sans rien lancer, sur l'ordinateur, en ligne et sur le téléphone. Elles se mettent à jour à la fin de chaque réponse, et se voient comme sur téléphone ou sur ordinateur. Bouton « Ouvrir Claude Design ».
