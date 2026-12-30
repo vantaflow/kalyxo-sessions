@@ -70,8 +70,22 @@
         if (e.confirm) { accept = e.confirm; ok.textContent = t('Envoyer quand même'); }
       } finally { ok.disabled = no.disabled = false; }
     };
-    dlg.addEventListener('close', () => dlg.remove());
+    const onStep = e => { if (e.detail.id === id && ok.disabled) msg.textContent = progress(e.detail); };
+    window.addEventListener('csm:sending', onStep);
+    dlg.addEventListener('close', () => { window.removeEventListener('csm:sending', onStep); dlg.remove(); });
     document.body.append(dlg); dlg.showModal();
+  }
+  // avancée de l'envoi : quantité, vitesse et temps restant, mesurés sur les dix dernières secondes
+  let marks = [];
+  function progress({ step, done, size }) {
+    if (step === 'pack') { marks = []; return t('Préparation de la copie…'); }
+    if (step === 'open') return t('Tout est arrivé. Ouverture sur le serveur…');
+    const now = Date.now(), mo = v => (v / 1048576).toLocaleString(LANG === 'en' ? 'en-GB' : 'fr-FR', { maximumFractionDigits: v < 10485760 ? 1 : 0 });
+    marks.push({ at: now, done }); marks = marks.filter(m => now - m.at < 10000 || m === marks.at(-1));
+    const text = `${t('Envoi :')} ${mo(done)} ${t('Mo sur')} ${mo(size)}`, first = marks[0], speed = now > first.at ? (done - first.done) / ((now - first.at) / 1000) : 0;
+    if (now - first.at < 1500 || !speed) return text;
+    const left = (size - done) / speed;
+    return `${text} · ${mo(speed)} ${t('Mo/s')} · ${left < 60 ? t('moins d’une minute') : `${t('encore')} ${Math.ceil(left / 60)} min`}`;
   }
   const broughtBack = r => toast([r.branches.length ? `${t('Session revenue. Code du serveur dans une branche à part :')} ${r.branches.map(b => b.branch).join(', ')}` : t('Session revenue.'), ...(r.files || []).filter(f => f.added.length).map(f => `${f.added.length} ${t('fichier(s) dans')} ${f.dir}.`), t('Appuie sur Entrée pour donner la suite à Claude.'), ...r.failed.map(f => `${t('non intégré :')} ${f.name}`), r.rest.length ? `${t('resté sur le serveur :')} ${r.rest.join(', ')}` : ''].filter(Boolean).join(' '));
   async function bring(id) {

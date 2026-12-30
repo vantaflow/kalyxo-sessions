@@ -669,6 +669,8 @@ function connect() {
       window.dispatchEvent(new CustomEvent(`csm:${m.t}`, { detail: m })); // party mode (public/party.js)
     } else if (m.t === 'templates' || m.t === 'prompts') {
       window.dispatchEvent(new CustomEvent(`csm:${m.t}`, { detail: m[m.t] }));
+    } else if (m.t === 'sending') {
+      window.dispatchEvent(new CustomEvent('csm:sending', { detail: m }));
     } else if (m.t === 'preview') {
       window.dispatchEvent(new CustomEvent('csm:preview', { detail: m })); // nouvelle adresse locale vue (public/panel.js)
     } else if (m.t === 'tests') {
