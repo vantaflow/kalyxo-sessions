@@ -1,6 +1,6 @@
 ---
 name: securite
-description: "Revue Application Security de la méthode Chantier, obligatoire pour chaque chantier et immédiate après une story sensible — injections, authentification, autorisation, IDOR/BOLA, élévation de privilèges, secrets, validation et désérialisation, XSS/CSRF/SSRF, sessions, JWT, cryptographie, données personnelles, configuration, dépendances, concurrence. Constats avec scénario d'exploitation réaliste. Lecture seule."
+description: "Pendant un chantier seulement, lancé tout seul par la méthode Chantier (à tout autre moment : kalyxo:securite). Revue Application Security de la méthode Chantier, obligatoire pour chaque chantier et immédiate après une story sensible — injections, authentification, autorisation, IDOR/BOLA, élévation de privilèges, secrets, validation et désérialisation, XSS/CSRF/SSRF, sessions, JWT, cryptographie, données personnelles, configuration, dépendances, concurrence. Constats avec scénario d'exploitation réaliste. Lecture seule."
 tools: Read, Grep, Glob, Bash
 ---
 

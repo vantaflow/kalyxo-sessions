@@ -435,6 +435,9 @@ test('skills : fenêtre Skills disponibles (Ctrl+Alt+K, barre latérale), Lancer
   await win.waitForSelector('#dlgSkills[open] li[data-c="/revue-e2e"]');
   assert.match(await win.textContent('#dlgSkills li[data-c="/revue-e2e"] .ptext'), /Relit le diff/);
   const heads = await win.$$eval('#dlgSkills li.skHead', l => l.map(x => x.textContent));
+  // agents et étapes que la méthode Chantier lance elle-même : repliés à part, jamais mêlés à ceux de l'utilisateur
+  const seen = await win.evaluate(() => { const all = [...document.querySelectorAll('#dlgSkills li[data-c]')], inside = x => !!x.closest('.skAuto'); return { out: all.filter(x => !inside(x)).map(x => x.dataset.c).filter(c => c.includes('chantier:')), auto: all.filter(inside).map(x => x.dataset.c), open: !!document.querySelector('#dlgSkills .skAuto details')?.open }; });
+  assert.deepEqual(seen.out.sort((x, y) => x.localeCompare(y)), ['/chantier:chantier', '/chantier:documenter']); assert.ok(seen.auto.includes('@chantier:securite') && seen.auto.includes('/chantier:cadrer')); assert.equal(seen.open, false);
   assert.ok(/Fournis par Kalyxo/.test(heads[0]) && heads.some(h => /Personnels/.test(h)) && heads.some(h => /Dossier de la session active · e2e/.test(h)), heads.join('|'));
   assert.ok(!(await win.$('#panel [data-tab=skills]')), 'plus d’onglet dans le panneau de la session');
   // Lancer : écrit /revue-e2e dans la saisie, Entrée l'envoie
@@ -1769,6 +1772,17 @@ test('mode chat : en bas à l’ouverture et au retour, sauf si on est remonté 
   } finally { await win.evaluate(async ids => { for (const i of ids) await api('DELETE', `/api/sessions/${i}`); const e = [...sessions.values()].find(s => s.name === 'e2e'); if (e) select(e.id); }, [a, b]); }
 });
 
+test('mode chat : recherches à la suite sur une seule ligne ; image qui change selon l’endroit, puis un résumé, le détail au clic', async () => {
+  const id = await win.evaluate(async w => { const s = await api('POST', '/api/sessions', { cwd: w, name: 'chat-recherches' }); adopt(s); ensureTerm(s.id); select(s.id); return s.id; }, WORK);
+  try {
+    await win.waitForFunction(x => sessions.get(x)?.status === 'idle', id, { timeout: 60000 }); await win.evaluate(x => { if (!window.csmFeatures.chatOn(x)) window.csmFeatures.toggleChat(); }, id);
+    await win.evaluate(i => { window.__lieux = []; new MutationObserver(() => { const h = terms.get(i).el.querySelectorAll('.cHunt.live'), p = h[0]?.dataset.place; if (h.length > 1) window.__lieux.push('EN DOUBLE'); if (p && window.__lieux.at(-1) !== p) window.__lieux.push(p); }).observe(terms.get(i).el, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-place'] }); }, id);
+    await win.evaluate(i => api('POST', `/api/sessions/${i}/prompt`, { text: 'recherches-suivies' }), id);
+    await win.waitForFunction(i => /5 recherches/.test(terms.get(i).el.querySelector('details.cHunt > summary')?.textContent || ''), id, { timeout: 40000 }); assert.deepEqual(await win.evaluate(() => window.__lieux), ['memory', 'docs', 'web', 'files']);
+    const end = await win.evaluate(i => { const l = terms.get(i).el.querySelector('.cList'), h = l.querySelectorAll('.cHunt'); h[0].querySelector('summary').click(); return [h.length, l.querySelectorAll('.cTools').length, h[0].querySelector('summary').textContent]; }, id); assert.deepEqual(end, [1, 0, '🔎 5 recherches · sa mémoire, tes documents, le web, les fichiers du projet']);
+    await win.waitForFunction(i => terms.get(i).el.querySelector('.cHunt .tScreen'), id, { timeout: 5000 }); const text = await win.evaluate(i => terms.get(i).el.querySelector('.cHunt .tScreen').textContent, id); assert.match(text, /ancien dépôt/); assert.match(text, /public\/chat\.js:317/); assert.doesNotMatch(text, /ddc6d7d0|\{"/, 'jamais de code illisible');
+  } finally { await win.evaluate(i => api('DELETE', `/api/sessions/${i}`), id); }
+});
 test('mode chat : un téléphone vibre au-dessus d’« Envoyer » pendant que Claude appelle une autre machine', async () => {
   const id = await win.evaluate(async w => { const s = await api('POST', '/api/sessions', { cwd: w, name: 'chat-appel' }); adopt(s); ensureTerm(s.id); select(s.id); return s.id; }, WORK), idle = () => win.waitForFunction(x => sessions.get(x)?.status === 'idle', id, { timeout: 60000 });
   try {
@@ -2766,6 +2780,19 @@ test('Aperçu : un serveur local affiché dans un cadre isolé', async () => {
     assert.match(await win.getAttribute('#tab-preview iframe.pvFrame', 'sandbox'), /allow-scripts/);
     if (process.env.CSM_SHOT) await win.locator('#panel').screenshot({ path: process.env.CSM_SHOT });
   } finally { srv.close(); await win.evaluate(id => api('DELETE', `/api/sessions/${id}`), sid).catch(() => { }); }
+});
+
+test('Aperçu : une maquette du dossier s’affiche sans rien lancer, enfermée ; vue ordinateur réduite au panneau ; mise à jour quand elle change', async () => {
+  const dir = path.join(TMP, 'maquettes'); fs.mkdirSync(dir); const f = path.join(dir, 'accueil.html');
+  const draw = v => fs.writeFileSync(f, `<h1 id="t">${v}</h1><script>localStorage.setItem('a', 1); let r = []; try { r.push(String(parent.document.title)); } catch { r.push('parent fermé'); } fetch('/api/sessions').then(() => r.push('api ouverte'), () => r.push('api fermée')).then(() => { document.body.dataset.r = r.join(', '); });</script>`);
+  draw('Un'); const sid = await win.evaluate(async cwd => (await api('POST', '/api/sessions', { cwd, name: 'maquettes' })).id, dir), frame = async () => (await win.waitForSelector('#tab-preview .pvPage iframe.pvFrame')).contentFrame();
+  try {
+    await win.waitForFunction(id => sessions.has(id), sid); await panelReady(sid, 'preview', '#tab-preview .pvPage iframe.pvFrame');
+    let v = await frame(); await v.waitForSelector('body[data-r]'); assert.equal(await v.textContent('#t'), 'Un'); assert.equal(await v.getAttribute('body', 'data-r'), 'parent fermé, api fermée'); assert.equal(await win.getAttribute('#tab-preview iframe.pvFrame', 'sandbox'), 'allow-scripts allow-forms');
+    await win.click('#tab-preview [data-pv=shots]'); await win.waitForTimeout(200); assert.equal(await v.evaluate(() => innerWidth) >= 1270, true, 'vue ordinateur'); assert.ok(await win.evaluate(() => { const b = document.querySelector('#tab-preview .pvPage').getBoundingClientRect(), f = document.querySelector('#tab-preview .pvFrame').getBoundingClientRect(); return Math.abs(f.width - Math.min(1280, b.width)) < 2 && Math.abs(f.height - b.height) < 2; }), 'réduite au panneau'); await win.click('#tab-preview [data-pv=shots]');
+    draw('Deux'); fs.utimesSync(f, new Date(), new Date(Date.now() + 5000)); await win.evaluate(id => window.dispatchEvent(new CustomEvent('csm:preview', { detail: { id } })), sid);
+    await win.waitForFunction(() => document.querySelector('#tab-preview iframe.pvFrame')?.dataset.at > String(Date.now())); v = await frame(); await v.waitForSelector('body[data-r]'); assert.equal(await v.textContent('#t'), 'Deux');
+  } finally { await win.evaluate(id => api('DELETE', `/api/sessions/${id}`), sid).catch(() => { }); }
 });
 
 test('Tableau des sessions : colonnes, carte avec les modifications, clic → session', async () => {

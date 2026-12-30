@@ -205,6 +205,14 @@ async function prompt(text, said = text) {
     log({ type: 'assistant', uuid: crypto.randomUUID(), message: { role: 'assistant', content: [{ type: 'tool_use', id: 'toolu_long', name: 'Bash', input: { command: Array.from({ length: 60 }, (_, n) => 'echo ligne-' + n).join('\n') } }] } });
     log({ type: 'user', uuid: crypto.randomUUID(), toolUseResult: {}, message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'toolu_long', content: 'fini' }] } }); await hook('Stop'); out('\r\n❯ '); return;
   }
+  if (/recherches-suivies/.test(k)) { // cinq recherches à la suite, dans des endroits différents : chacune finit avant la suivante
+    const all = [['mcp__kalyxo-mem__chercher', { requete: 'x', query: 'ancien dépôt' }], ['mcp__kalyxo-mem__details', { id: 'ddc6d7d0-e048:45' }], ['mcp__kalyxo-mem__savoir', { q: 'contrat' }], ['WebSearch', { query: 'météo du jour' }], ['Grep', { pattern: 'function draw' }]];
+    for (const [n, [name, input]] of all.entries()) {
+      log({ type: 'assistant', uuid: crypto.randomUUID(), message: { role: 'assistant', content: [{ type: 'tool_use', id: 'toolu_r' + n, name, input }] } }); await new Promise(r => setTimeout(r, 1900));
+      log({ type: 'user', uuid: crypto.randomUUID(), message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'toolu_r' + n, content: name === 'Grep' ? 'public/chat.js:317' : 'trouvé' }] } });
+    }
+    await hook('Stop'); out('\r\n❯ '); return;
+  }
   if (/appel-machine/.test(k)) { // une autre machine est appelée : réponse quatre secondes après, puis fin du tour
     log({ type: 'assistant', uuid: crypto.randomUUID(), timestamp: new Date().toISOString(), message: { role: 'assistant', content: [{ type: 'tool_use', id: 'toolu_appel', name: 'mcp__kalyxo-mem__reveiller', input: { machine: 'PC-ESSAI', session: 'SITE', message: 'bonjour' } }] } });
     await new Promise(r => setTimeout(r, 4000));

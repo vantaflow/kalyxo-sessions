@@ -3,6 +3,13 @@
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; versions [SemVer](https://semver.org/lang/fr/).
 
 ## [Non publié]
+### Ajouté
+- Aperçu : les maquettes et les pages dessinées par Claude dans le dossier de la session s'affichent sans rien lancer, sur l'ordinateur, en ligne et sur le téléphone. Elles se mettent à jour à la fin de chaque réponse, et se voient comme sur téléphone ou sur ordinateur. Bouton « Ouvrir Claude Design ».
+
+### Modifié
+- Mode chat : les recherches de Claude qui se suivent tiennent sur une seule ligne, avec une image animée qui change selon l'endroit : sa mémoire, tes documents, le web, les fichiers du projet, tes mails. Fini, elle se résume ; le détail s'ouvre d'un clic.
+- Fenêtre Skills : ce que la méthode Chantier lance toute seule est rangé à part et replié. « Sécurité » et « transactions » n'apparaissent plus en double.
+- Agent @kalyxo:securite : il vérifie maintenant les mêmes points que celui des chantiers. Les descriptions disent quand se servir de chacun.
 
 ## [3.158.0] — 2026-12-30
 ### Ajouté

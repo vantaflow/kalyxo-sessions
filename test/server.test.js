@@ -564,7 +564,25 @@ test('aperçu : adresses locales repérées dans la sortie (codes de couleur, po
   const S = await api('POST', '/api/sessions', { cwd: WORK, name: 'apercu' });
   try { assert.deepEqual(await api('GET', `/api/sessions/${S.id}/preview`), []); } finally { await api('DELETE', `/api/sessions/${S.id}`); }
   const csp = (await req('GET', '/')).text && (await new Promise(r => http.get({ host: '127.0.0.1', port: PORT, path: '/' }, x => r(x.headers['content-security-policy']))));
-  assert.match(csp, /frame-src http:\/\/localhost:\* http:\/\/127\.0\.0\.1:\*/, 'cadres : serveurs locaux seulement');
+  assert.match(csp, /frame-src 'self' http:\/\/localhost:\* http:\/\/127\.0\.0\.1:\* https:\/\/localhost:\* https:\/\/127\.0\.0\.1:\*;/, 'cadres : maquettes (lib/mockups.js) et serveurs locaux seulement'); assert.match(csp, /frame-ancestors 'none'/, 'Kalyxo lui-même : dans aucun cadre');
+});
+
+test('maquettes du dossier : page rendue avec ses styles, scripts et images, à une adresse d’une minute, enfermée ; rien hors du dossier, rien de caché', async () => {
+  const dir = path.join(TMP, 'maquettes'), put = (f, v) => { fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true }); fs.writeFileSync(path.join(dir, f), v); };
+  put('site/accueil.html', '<html><head><link rel="stylesheet" href="css/a.css"><link rel=stylesheet href="https://exemple.test/x.css"></head><body><img src="img/p.png"><img src="../../secret.png"><img src=\'../.cache/z.png\'><script src="a.js?v=1"></script><script src="../.env.js"></script></body></html>');
+  put('site/css/a.css', 'body { background: url(../img/p.png) } /* </style> */'); put('site/a.js', 'window.ok = "</script>$&";'); put('site/img/p.png', 'PNG'); put('.cache/z.png', 'CACHÉ'); put('.env.js', 'SECRET=1'); put('.cache/x.html', 'non'); put('node_modules/m/i.html', 'non'); put('notes.txt', 'non'); fs.writeFileSync(path.join(TMP, 'secret.png'), 'DEHORS');
+  fs.utimesSync(path.join(dir, 'site/accueil.html'), new Date(), new Date(Date.now() - 60e3)); put('vieille.htm', 'x'); fs.utimesSync(path.join(dir, 'vieille.htm'), new Date(), new Date(Date.now() - 3600e3));
+  const S = await api('POST', '/api/sessions', { cwd: dir, name: 'maquettes' }), page = file => req('POST', `/api/sessions/${S.id}/preview/page`, { file });
+  try {
+    assert.deepEqual((await api('GET', `/api/sessions/${S.id}/preview/pages`)).map(x => x.file), ['site/accueil.html', 'vieille.htm']);
+    for (const f of ['../secret.png', 'notes.txt', '.cache/x.html', '../' + path.basename(dir) + '/.cache/x.html', '/etc/passwd', '', null]) assert.equal((await page(f)).status, 404, String(f));
+    const { url } = (await page('site/accueil.html')).body; assert.match(url, /^\/maquette\/[0-9a-f]{48}$/);
+    const r = await new Promise((ok, ko) => http.get({ host: '127.0.0.1', port: PORT, path: url }, x => { let b = ''; x.on('data', d => { b += d; }); x.on('end', () => ok({ code: x.statusCode, csp: x.headers['content-security-policy'], text: b })); }).on('error', ko)); // sans jeton : un cadre ne peut pas l'envoyer
+    assert.equal(r.code, 200); assert.match(r.csp, /connect-src 'none'/); assert.match(r.csp, /sandbox allow-scripts allow-forms$/); assert.doesNotMatch(r.csp, /allow-same-origin/);
+    const png = Buffer.from('PNG').toString('base64'); assert.equal(r.text.split(`data:image/png;base64,${png}`).length, 3, 'image, et fond du style'); assert.ok(r.text.includes('window.ok = "<\\/script>$&";')); assert.ok(r.text.includes('https://exemple.test/x.css'));
+    for (const s of ['DEHORS', 'CACHÉ']) assert.ok(!r.text.includes(Buffer.from(s).toString('base64')), s); assert.ok(!r.text.includes('SECRET=1')); assert.ok(!r.text.includes(token));
+    assert.equal((await req('GET', '/maquette/' + '0'.repeat(48))).status, 404); assert.equal((await req('POST', url)).status === 200, false);
+  } finally { await api('DELETE', `/api/sessions/${S.id}`); }
 });
 
 test('tests du projet : reconnaissance de la commande selon le projet', () => {

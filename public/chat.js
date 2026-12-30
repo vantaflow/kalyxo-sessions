@@ -160,7 +160,6 @@
   }
   // ---------------------------------------------------------------- mémoire IA : cartes épinglées à leur heure dans la conversation
   const KINDS = { decision: ['🧭', 'Décision'], fix: ['🔧', 'Correction'], discovery: ['💡', 'Découverte'], change: ['🔄', 'Changement'], todo: ['📌', 'À faire'], preference: ['❤️', 'Préférence'] };
-  const RECALL = /kalyxo-mem__(?:chercher|details|chronologie|savoir)$/;
   const FEW = 12; // souvenirs montrés à l'ouverture d'un paquet
   function deck(view, list) {
     const box = el('details', 'cMem'), sum = el('summary'), pile = el('span', 'cPile');
@@ -178,10 +177,6 @@
       box.append(more);
     }
     return box;
-  }
-  function recall(x) {
-    const what = x.arg && !/^[\w-]+:\d+$/.test(x.arg) ? ' : « ' + x.arg + ' »' : ''; // identifiant d'une fiche : rien à lire
-    return el('p', 'cRecall', `🔎 ${t('Claude fouille sa mémoire')}${what}`);
   }
   // souvenirs retenus ensemble (même analyse) : un seul paquet
   function decksOf(obs) {
@@ -318,7 +313,10 @@
     let group = [], asked = 0; // asked : place de ta dernière demande
     const runs = []; // terminaux de la conversation : remplis à la fin, les deux derniers en direct
     function flush() {
-      if (group.length) { runs.push({ at: out.length, list: group }); out.push(null); }
+      // recherches qui se suivent : une seule ligne (hunt.js) ; les autres actions, dans leur petit terminal
+      const hunt = group.filter(x => csmHunt.placeOf(x.name)), acts = group.filter(x => !csmHunt.placeOf(x.name));
+      if (hunt.length) { runs.push({ at: out.length, list: hunt, hunt: true }); out.push(null); }
+      if (acts.length) { runs.push({ at: out.length, list: acts }); out.push(null); }
       group = [];
     }
     const first = c.items.find(x => x.at)?.at || 0, decks = (c.decks || []).filter(d => !c.more || d.at >= first);
@@ -339,7 +337,7 @@
       if (x.k === 'out' && x.text === said) continue;
       said = x.k === 'out' ? x.text : '';
       if (x.at) pin(x.at);
-      if (x.k === 'tool' && RECALL.test(x.name)) { flush(); out.push(recall(x)); } else if (x.k === 'tool') group.push(x);
+      if (x.k === 'tool') group.push(x);
       else if (x.k !== 'result') {
         flush();
         if (x.k === 'me') asked = out.length;
@@ -348,8 +346,9 @@
     }
     flush(); pin(Infinity);
     // pendant que Claude travaille : les deux derniers restent ouverts, le temps de voir ce qui a changé
-    const live = sessions.get(c.id)?.status === 'working' ? runs.filter(r => r.at > asked).slice(-2) : [];
-    for (const r of runs) out[r.at] = tools(c, r.list, results, live.includes(r));
+    const now = sessions.get(c.id)?.status === 'working' ? runs.filter(r => r.at > asked) : [], live = new Set(now.filter(r => !r.hunt).slice(-2));
+    const searching = now.findLast(r => r.hunt && r.at >= out.length - 2 && (r.at === out.length - 1 || r.list.some(x => !results.has(x.id)))); // la dernière chose qu'il fait
+    for (const r of runs) out[r.at] = r.hunt ? csmHunt.line(c, r.list, r === searching, x => toolLines(x, results.get(x.id), false)) : tools(c, r.list, results, live.has(r));
     const busy = sessions.get(c.id)?.status === 'working';
     for (const x of c.sent) {
       const b = bubbleOf(x, c); b.classList.add('wait'); b.querySelectorAll('.cNow').forEach(old => old.remove()); out.push(b);

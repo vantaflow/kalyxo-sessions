@@ -1575,7 +1575,8 @@ const SECURITY_HEADERS = {
     "img-src 'self' data: blob:", "font-src 'self' data:",
     `connect-src 'self' ws://127.0.0.1:${PORT} ws://localhost:${PORT}`,
     // aperçu de l'application en développement (lib/preview.js) : seulement des serveurs locaux, dans un cadre isolé
-    "frame-src http://localhost:* http://127.0.0.1:* https://localhost:* https://127.0.0.1:*",
+    // 'self' : maquettes du dossier (lib/mockups.js), elles-mêmes sans origine ; les pages de Kalyxo refusent tout cadre
+    "frame-src 'self' http://localhost:* http://127.0.0.1:* https://localhost:* https://127.0.0.1:*",
     "object-src 'none'", "base-uri 'none'", "form-action 'none'", "frame-ancestors 'none'",
   ].join('; '),
   'X-Content-Type-Options': 'nosniff',
@@ -1713,6 +1714,7 @@ const server = http.createServer(async (req, res) => {
     return fs.createReadStream(file).on('error', () => res.destroy()).pipe(res); // lecture impossible : réponse coupée
   }
 
+  if (require('./lib/mockups').handle(req, res, p)) return; // maquette du dossier d'une session, à une adresse d'une minute
   if (process.env.CSM_SERVER === '1' && await require('./lib/serverdrive').handle(req, res, p, readBody)) return; // « Mes fichiers » du serveur
   if (!p.startsWith('/api/')) { res.writeHead(404); return res.end(); }
   const tk = String(req.headers['x-csm-token'] || '');

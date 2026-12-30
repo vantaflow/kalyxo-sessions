@@ -89,12 +89,12 @@ test('plusieurs d’un coup : une proposition contenue dans une autre est signal
   const h = ctx.f(r); assert.match(h, /2 propositions sont prêtes/); assert.match(h, /data-pulls>/); assert.match(h, /Déjà comprise dans la n° 2/); assert.match(h, /data-pull="1" disabled/); assert.doesNotMatch(h, /data-pick="1"/); assert.match(h, /data-pick="2" checked/); assert.match(h, /data-pick="3" checked/);
   const one = ctx.f({ ...r, pulls: r.pulls.slice(0, 2) }); assert.doesNotMatch(one, /data-pulls>|data-pick/, 'une seule à choisir : pas de liste');
 });
-test('page : « Tout mettre en ligne » : cochées seulement, dans l’ordre, une refusée n’arrête pas les suivantes, case à cocher pour les fichiers sensibles', async () => {
+test('page : « Tout mettre en ligne » : cochées seulement, dans l’ordre, une refusée n’arrête pas les suivantes ; aucune case à cocher pour les fichiers sensibles', async () => {
   const i = ADMIN_PAGE.indexOf('var pulls = null'), j = ADMIN_PAGE.indexOf('async function pullPublish()'), sent = [], said = [], x = (n, o) => ({ n, sha: 's' + n, title: 'T' + n, done: [], more: 0, warn: [], state: 'vert', files: { n: 1, risky: n === 5 ? ['package.json'] : [], others: [] }, ...o });
   const all = [x(5), x(4), x(3, { state: 'rouge' }), x(2, { inside: 5 }), x(1)], ctx = { answer: { check: true }, esc: String, when: String, meta: {}, $: () => ({ innerHTML: '', textContent: '' }), toast: m => said.push(m), ask: async o => { ctx.asked = o; return ctx.answer; }, api: async (p, b) => { if (!b) return { pulls: all, drafts: [], release: null }; if (b.n === 4) throw new Error('conflit'); sent.push(b.n); } };
   vm.runInNewContext(ADMIN_PAGE.slice(i, j) + '\nthis.o = { load: pullsLoad, go: pullMergeAll, drop: n => { dropped[n] = true; } };', ctx);
-  await ctx.o.load(); ctx.answer = { check: false }; await ctx.o.go(); assert.deepEqual(sent, [], 'fichiers sensibles pas regardés'); assert.match(ctx.asked.check, /package\.json/); ctx.answer = null; await ctx.o.go(); assert.deepEqual(sent, []);
-  ctx.answer = { check: true }; await ctx.o.go(); assert.deepEqual(sent, [1, 5]); assert.match(said.at(-1), /^2 sur 3 acceptées\. n° 4 : conflit$/); assert.doesNotMatch(ctx.asked.text, /n° (2|3)</);
+  await ctx.o.load(); ctx.answer = null; await ctx.o.go(); assert.equal(ctx.asked.check, undefined, 'choix de l’utilisateur : pas de case'); assert.deepEqual(sent, []);
+  ctx.answer = {}; await ctx.o.go(); assert.deepEqual(sent, [1, 5]); assert.match(said.at(-1), /^2 sur 3 acceptées\. n° 4 : conflit$/); assert.doesNotMatch(ctx.asked.text, /n° (2|3)</);
   sent.length = 0; ctx.o.drop(4); await ctx.o.go(); assert.deepEqual(sent, [1, 5]); assert.match(said.at(-1), /Les 2 sont acceptées/);
 });
 test('refus de GitHub dit clairement ; réglages absents : fonction éteinte', async t => {

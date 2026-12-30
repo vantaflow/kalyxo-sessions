@@ -1,6 +1,6 @@
 ---
 name: transactions
-description: "Agent transactions de la méthode Chantier, déclenché quand une story ou le chantier touche montants, paiements, facturation, soldes, remboursements ou mouvements financiers — calculs, précision et arrondis, devises, atomicité, transactions SQL et rollback, idempotence, concurrence, cohérence écritures / soldes, échecs partiels, audit. Cherche les pertes, duplications ou altérations de montants. Lecture seule."
+description: "Pendant un chantier seulement, lancé tout seul par la méthode Chantier (à tout autre moment : kalyxo:transactions). Agent transactions de la méthode Chantier, déclenché quand une story ou le chantier touche montants, paiements, facturation, soldes, remboursements ou mouvements financiers — calculs, précision et arrondis, devises, atomicité, transactions SQL et rollback, idempotence, concurrence, cohérence écritures / soldes, échecs partiels, audit. Cherche les pertes, duplications ou altérations de montants. Lecture seule."
 tools: Read, Grep, Glob, Bash
 ---
 
