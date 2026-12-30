@@ -15,8 +15,8 @@ const sessions = new Map(); // id -> public view
 // session reçue en réponse à une demande : sur une machine chargée, elle arrive après des messages en direct plus récents, et ne les remplace pas
 // (une session neuve restait « démarrage » à l'écran alors qu'elle était prête)
 function adopt(s) {
-  const cur = sessions.get(s.id);
-  if (!(cur?.statusSince > s.statusSince)) sessions.set(s.id, s);
+  if (sessions.get(s.id)?.statusSince > s.statusSince) return;
+  sessions.set(s.id, s);
 }
 const terms = new Map();    // id -> { term, fit, el }
 let active = LS.get('csm.active', null);
