@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import vm from 'node:vm';
-import { list, merge, news, approveReady } from '../src/approve.js';
+import { list, merge, news, publish, approveReady } from '../src/approve.js';
 import { ADMIN_PAGE as page } from '../src/admin-page.js';
 const ADMIN_PAGE = page(true, false, true, true);
 import { memoryDb } from './helpers-db.mjs';
@@ -12,8 +12,8 @@ import worker from './worker-node.mjs';
 const REPO = 'moi/depot', { privateKey, publicKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 }), hex = () => crypto.randomBytes(20).toString('hex');
 const BODY = 'Tests verts.\n\n⚠️ **Publie la version 9.9.9 sur tes ordinateurs.**\n\n### Ce qui a été fait\n- Première chose\n- Seconde <b>chose</b>\n\n### Fichiers changés\n```\n- pas ça\n```\n';
 let id = 0;
-function github(t, { pulls = [], runs = {}, refs = [], refuse = 0, main = hex(), notes = {}, files = ['lib/a.js'] } = {}) {
-  const env = { APPROVE_REPO: REPO, APPROVE_APP_ID: String(++id), APPROVE_KEY: privateKey.export({ type: 'pkcs8', format: 'der' }).toString('base64') }, merged = [], real = globalThis.fetch;
+function github(t, { pulls = [], runs = {}, refs = [], refuse = 0, main = hex(), notes = {}, files = ['lib/a.js'], version = '', tags = [], log = '', deny = 0 } = {}) {
+  const env = { APPROVE_REPO: REPO, APPROVE_APP_ID: String(++id), APPROVE_KEY: privateKey.export({ type: 'pkcs8', format: 'der' }).toString('base64') }, merged = [], released = [], real = globalThis.fetch;
   globalThis.fetch = async (u, o) => {
     const p = new URL(u).pathname, ok = v => new Response(JSON.stringify(v)), auth = o.headers.authorization.slice(7);
     if (p.endsWith('/installation')) { const [h, b, s] = auth.split('.'); assert.ok(crypto.verify('RSA-SHA256', Buffer.from(`${h}.${b}`), publicKey, Buffer.from(s, 'base64url'))); return ok({ id: 7 }); }
@@ -23,12 +23,15 @@ function github(t, { pulls = [], runs = {}, refs = [], refuse = 0, main = hex(),
     if (/\/pulls\/\d+$/.test(p)) { const x = pulls.find(y => y.number === Number(p.split('/').pop())); return x ? ok(x) : new Response('{}', { status: 404 }); }
     if (/\/pulls\/\d+\/files$/.test(p)) return files ? ok(new URL(u).searchParams.get('page') === '1' ? files.map(filename => ({ filename })) : []) : new Response('{}', { status: 500 });
     if (p.endsWith('/pulls')) return ok(pulls);
+    if (p.includes('/matching-refs/tags/')) return ok(tags.map(x => ({ ref: 'refs/tags/' + x })).filter(x => x.ref.startsWith('refs/tags/' + p.split('/tags/')[1])));
+    if (p.includes('/contents/')) { assert.equal(new URL(u).searchParams.get('ref'), main, 'lu au commit affiché'); return version ? new Response(p.endsWith('package.json') ? JSON.stringify({ version }) : log) : new Response('{}', { status: 404 }); }
+    if (p.endsWith('/releases')) { if (deny) return new Response('{}', { status: deny }); released.push(JSON.parse(o.body)); return ok({ id: 1 }); }
     if (p.includes('/matching-refs/')) return ok(refs);
     if (p.endsWith('/git/ref/heads/main')) return ok({ object: { sha: main } });
     if (p.endsWith('/annotations')) return ok(notes[p.split('/').at(-2)] || []);
     return ok({ check_runs: runs[p.split('/').at(-2)] || [] });
   };
-  t.after(() => { globalThis.fetch = real; }); return { env, merged };
+  t.after(() => { globalThis.fetch = real; }); return { env, merged, released };
 }
 const run = (name, conclusion, slug = 'github-actions') => ({ name, conclusion, app: { slug } }), GREEN = [run('tests', 'success'), run('proposition', 'success')];
 const pull = (n, o = {}) => ({ number: n, state: 'open', title: 'Titre', body: BODY, created_at: '2026-12-26T10:00:00Z', base: { ref: 'main', repo: { full_name: REPO } }, head: { ref: 'vps/essai', sha: hex(), repo: { full_name: REPO } }, ...o });
@@ -52,6 +55,28 @@ test('fusionnée : le commit affiché, tests verts ; tout le reste est refusé',
   const g = github(t, { pulls: [a, wait, red, fake, fork, shut], runs: { [a.head.sha]: GREEN, [wait.head.sha]: [run('tests', null)], [red.head.sha]: [...GREEN, run('tests', 'failure')], [fake.head.sha]: [run('proposition', 'success', 'autre-application')], [fork.head.sha]: GREEN, [shut.head.sha]: GREEN } });
   for (const [n, s] of [[1, hex()], [2, wait.head.sha], [3, red.head.sha], [4, fake.head.sha], [5, fork.head.sha], [6, shut.head.sha], [0, a.head.sha], ['1', a.head.sha], [1, 'x']]) assert.ok((await merge(g.env, n, s)).error, String(n));
   assert.deepEqual(g.merged, []); assert.equal((await merge(g.env, 1, a.head.sha)).ok, true); assert.deepEqual(g.merged, [{ sha: a.head.sha, merge_method: 'merge' }]);
+});
+const LOG = '# Journal\n\n## [Non publié]\n- pas encore\n\n## [9.9.9] — 2026\n### Ajouté\n- Bouton <b>\n- Autre\n\n## [9.9.8] — 2026\n- ancienne\n', OUT = [run('tests', 'success'), run('publication', 'success')];
+test('version à publier : celle du code officiel, sans étiquette, avec ses nouveautés ; publiée une fois verte, au commit affiché', async t => {
+  const main = hex(), g = github(t, { main, version: '9.9.9', log: LOG, tags: ['v9.9.8', 'v9.9.90'], runs: { [main]: OUT } }), r = (await list(g.env)).release;
+  assert.deepEqual(r, { tag: 'v9.9.9', sha: main, done: ['Bouton <b>', 'Autre'], more: 0, state: 'vert' });
+  for (const [tag, sha] of [['v9.9.8', main], ['9.9.9', main], ['v9.9.9/../x', main], ['v9.9.9', hex()], ['v9.9.9', 'x'], ['', main]]) assert.ok((await publish(g.env, tag, sha)).error, tag);
+  assert.deepEqual(g.released, []); assert.equal((await publish(g.env, 'v9.9.9', main)).ok, true); assert.deepEqual(g.released, [{ tag_name: 'v9.9.9', target_commitish: main, name: 'v9.9.9', prerelease: true, draft: false }]);
+  assert.deepEqual((await news(g.env, async () => true)).filter(x => x.key.startsWith('version')).map(x => x.key), [`version v9.9.9 ${main}`]);
+});
+test('version pas prête, déjà publiée ou illisible : jamais publiée, et le reste de la page marche', async t => {
+  const main = hex(), a = pull(1), one = o => github(t, { main, version: '9.9.9', log: LOG, pulls: [a], ...o });
+  for (const [runs, state] of [[[run('tests', null)], 'en cours'], [[...OUT, run('tests', 'failure')], 'rouge'], [[run('publication', 'success', 'autre-application')], 'en cours'], [[run('tests', 'success'), run('publication', 'skipped')], 'en cours']]) {
+    const g = one({ runs: { [main]: runs } }); assert.equal((await list(g.env)).release.state, state); assert.ok((await publish(g.env, 'v9.9.9', main)).error); assert.deepEqual(g.released, []); assert.ok(!(await news(g.env, async () => true)).some(x => x.key.startsWith('version')));
+  }
+  const old = one({ tags: ['v9.9.9'], runs: { [main]: OUT } }); assert.equal((await list(old.env)).release, null); assert.match((await publish(old.env, 'v9.9.9', main)).error, /déjà publiée/); assert.deepEqual(old.released, []);
+  for (const version of ['', '9.9', '9.9.9-beta', '../9.9.9']) { const r = await list(one({ version }).env); assert.equal(r.release, null, version); assert.equal(r.pulls.length, 1); }
+  const no = one({ deny: 403, runs: { [main]: OUT } }); assert.match((await publish(no.env, 'v9.9.9', main)).error, /GitHub refuse/);
+});
+test('page : carte « Publier », textes échappés, bouton fermé tant que ce n’est pas vert', () => {
+  const a = ADMIN_PAGE.indexOf('function filesHtml('), b = ADMIN_PAGE.indexOf('function pullsDraw('), ctx = { esc: s => String(s).replace(/</g, '&lt;'), when: () => 'hier' }; vm.runInNewContext(ADMIN_PAGE.slice(a, b) + '\nthis.f = pullsHtml;', ctx);
+  const v = { tag: 'v9.9.9', sha: 'x', done: ['<img src=x>'], more: 3, state: 'vert' }, h = ctx.f({ pulls: [], drafts: [], release: v }); assert.match(h, /Publier la version 9\.9\.9/); assert.match(h, /Ce qui change \(4\)/); assert.doesNotMatch(h, /<img|data-publish="v9\.9\.9" disabled|Rien à approuver/);
+  assert.match(ctx.f({ pulls: [], drafts: [], release: { ...v, state: 'en cours' } }), /data-publish="v9\.9\.9" disabled/); assert.match(ctx.f({ pulls: [], drafts: [], release: null }), /Rien à approuver/);
 });
 test('refus de GitHub dit clairement ; réglages absents : fonction éteinte', async t => {
   const a = pull(1), g = github(t, { pulls: [a], runs: { [a.head.sha]: GREEN }, refuse: 405 }); assert.match((await merge(g.env, 1, a.head.sha)).error, /GitHub refuse/);

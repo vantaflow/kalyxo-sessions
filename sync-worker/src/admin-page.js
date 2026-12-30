@@ -158,7 +158,7 @@ dialog{width:calc(100vw - 24px)}
       <section class="box"><div id="audit"></div></section><div class="more-b" style="text-align:center"><button class="btn sm" id="auditMore" hidden>Voir plus ancien</button></div>
     </div>
     <div class="view" data-view="approuver" hidden>
-      <p class="lead">Ce que les sessions du serveur ont préparé. Rien n’est mis en ligne sans toi.</p>
+      <p class="lead">Ce que les sessions du serveur ont préparé. Rien n’est mis en ligne ni publié sans toi.</p>
       <div id="pulls" class="stack" aria-live="polite"></div>
     </div>
     <div class="view" data-view="raccourcis" hidden>
@@ -398,10 +398,13 @@ function pullsHtml(p) {
       + '<p class="muted small" style="margin:0">Proposition n° ' + x.n + ' · ' + esc(when(x.at)) + '</p>'
       + '<div class="duo" style="margin-top:0"><button class="btn" data-go="accueil">Pas maintenant</button><button class="btn pri" data-pull="' + x.n + '"' + (x.state === 'vert' && x.files ? '' : ' disabled') + '>Mettre en ligne</button></div></div></section>';
   }).join('');
+  var v = p.release, out = v ? '<section class="box"><h2><span class="grow">Publier la version ' + esc(v.tag.slice(1)) + '</span>' + tag(v.state) + '</h2><div class="pad stack"><p class="muted" style="margin:0">Tout ce que tu as déjà approuvé. Publier l’envoie sur tes ordinateurs, et chez tous ceux qui utilisent Kalyxo.</p>'
+    + (v.done.length ? '<details><summary>Ce qui change (' + (v.done.length + v.more) + ')</summary><ul style="margin:4px 0 0;padding-left:20px">' + v.done.map(function (l) { return '<li>' + esc(l) + '</li>'; }).join('') + '</ul></details>' : '')
+    + '<div class="duo" style="margin-top:0"><button class="btn" data-go="accueil">Pas maintenant</button><button class="btn pri" data-publish="' + esc(v.tag) + '"' + (v.state === 'vert' ? '' : ' disabled') + '>Publier</button></div></div></section>' : '';
   var next = p.drafts.length ? '<section class="box"><h2><span class="grow">En préparation</span></h2><div>' + p.drafts.map(function (x) { return '<div class="dev"><div class="grow"><b>' + esc(x.name.replace(/-/g, ' ')) + '</b></div>' + tag(x.state) + '</div>'; }).join('') + '</div></section>' : '';
-  return (cards || '<section class="box"><div class="empty">Rien à approuver pour l’instant.</div></section>') + next;
+  return out + (cards || (out ? '' : '<section class="box"><div class="empty">Rien à approuver pour l’instant.</div></section>')) + next;
 }
-function pullsDraw() { $('#pulls').innerHTML = pullsHtml(pulls); var n = pulls ? pulls.pulls.filter(function (x) { return x.state === 'vert'; }).length : 0, b = $('#nb-approuver'); b.textContent = n || ''; b.hidden = !n; }
+function pullsDraw() { $('#pulls').innerHTML = pullsHtml(pulls); var n = pulls ? pulls.pulls.filter(function (x) { return x.state === 'vert'; }).length + (pulls.release && pulls.release.state === 'vert' ? 1 : 0) : 0, b = $('#nb-approuver'); b.textContent = n || ''; b.hidden = !n; }
 // quiet : au chargement de l'espace, pour le nombre dans le menu ; une panne de GitHub ne dérange pas
 async function pullsLoad(quiet) {
   if (pullsBusy) return; pullsBusy = true;
@@ -417,7 +420,14 @@ async function pullMerge(n) {
   try { await api('pull-merge', { n: x.n, sha: x.sha }); toast('Accepté : le serveur s’en occupe'); } catch (e) { if (e.message === 'session') return; toast(e.message, 'bad'); }
   await pullsLoad();
 }
-document.addEventListener('click', function (e) { var b = e.target.closest('[data-pull]'); if (b) pullMerge(Number(b.dataset.pull)); });
+async function pullPublish() {
+  var v = pulls && pulls.release; if (!v) return;
+  var r = await ask({ title: 'Publier la ' + esc(v.tag.slice(1)) + ' ?', text: 'Elle sera proposée à tous les ordinateurs qui utilisent Kalyxo, dans environ 30 minutes.<br><br>Une version publiée ne se reprend pas : pour corriger, il faut en publier une autre.', ok: 'Publier' });
+  if (!r) return;
+  try { await api('publish', { tag: v.tag, sha: v.sha }); toast('Publiée : les installateurs arrivent dans environ 30 minutes'); } catch (e) { if (e.message === 'session') return; toast(e.message, 'bad'); }
+  await pullsLoad();
+}
+document.addEventListener('click', function (e) { var b = e.target.closest('[data-pull]'); if (b) pullMerge(Number(b.dataset.pull)); if (e.target.closest('[data-publish]')) pullPublish(); });
 // raccourcis : pages du serveur (même adresse que l'administration) et du même domaine (servie sur admin.<domaine> seulement)
 function linksHtml(host, m) {
   if (!/^admin\.[a-z0-9.-]+$/.test(host)) return '';

@@ -29,7 +29,7 @@ import { WIPE_FAILS } from './wipe-labels.js';
 import { DEV, devOf, identify, mayLoosen, LOOSEN, ALONE, ALONE_BLOCK, isAlone, approveDevice, APPROVE, refuseDevice, mayAct, shortCode, cutSockets, dropBrowsers, whoIs, full } from './devices.js';
 import { listBilling, billingCode, offerInfo, attachCode, billingOn, overUntil } from './billing.js';
 import { ownerEntry, takeTicket, entryReady, entryOnly, entryUsable, linkSession, sessionStands, forgetBrowsers, isOwnerSpace, trustedBrowser } from './owner-entry.js';
-import { approveReady, list as pullList, merge as pullMerge } from './approve.js';
+import { approveReady, list as pullList, merge as pullMerge, publish as pullPublish } from './approve.js';
 import { policy, overStop, isOwner as signupOwner, signupState, accountsState, listInvitations, goneAccounts, adminSignup, modeOf, planOf, SLOT_USED, contactOf } from './signup.js';
 
 const json = (body, status = 200, headers = {}) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', ...headers } });
@@ -838,6 +838,12 @@ export async function adminRoutes(req, env, url, { clearSpace, spaceLimit, defau
     let r; try { r = await pullMerge(env, b.n, String(b.sha || '')); } catch (e) { console.error('fusion :', e.message); r = { status: 502, error: GH_DOWN }; }
     if (!r.ok) return json({ error: r.error }, r.status, sec);
     void log(`proposition ${b.n} mise en ligne`, {}); void alert(env, ctx, `proposition ${b.n} approuvée depuis l’administration`);
+    return json({ ok: true }, 200, sec);
+  }
+  if (url.pathname === '/admin/api/publish' && approveReady(env)) {
+    let r; try { r = await pullPublish(env, String(b.tag || ''), String(b.sha || '')); } catch (e) { console.error('publication :', e.message); r = { status: 502, error: GH_DOWN }; }
+    if (!r.ok) return json({ error: r.error }, r.status, sec);
+    void log(`version ${b.tag} publiée`, {}); void alert(env, ctx, `version ${b.tag} publiée depuis l’administration`);
     return json({ ok: true }, 200, sec);
   }
   if (url.pathname === '/admin/api/billing-code') {
