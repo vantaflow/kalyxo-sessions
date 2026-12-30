@@ -2,7 +2,7 @@
 require('../lib/tz').alignTimezone(); // même fuseau que l'app testée (qui suit celui du système)
 // Tests de bout en bout du serveur avec un faux claude (aucun appel à l'API, profil utilisateur temporaire).
 // Lancer : npm test
-const { test, before, after } = require('node:test');
+const { test, part, before, after } = require('./tools/part');
 const assert = require('node:assert/strict');
 const fs = require('fs');
 const os = require('os');
@@ -123,6 +123,7 @@ test('session : démarrage, hooks, échange, état', async () => {
   c.ws.close();
 });
 
+part(1);
 test('mémoire des sessions : résumé capté, puis donné à la session suivante du même dossier', async () => {
   const s = await session(S.id);
   const m = await waitFor(async () => { const r = await api('GET', '/api/memory'); return r.items.find(e => e.id === s.claudeSessionId && e.last) ? r : null; }, 15000, 'fiche mémoire');
@@ -3816,6 +3817,7 @@ test('synchro : mémoire claude-mem envoyée chiffrée et chargée depuis les au
   }
 });
 
+part(2);
 // quelle que soit la réponse du serveur, seule la clé d'accès dérivée du code part
 test('synchro : serveur hostile (401, 403, 404, 410, 5xx, redirections) : jamais le code brut, rien vers un autre hôte', async () => {
   const { encodeCode, authKey } = require('../lib/sync');
@@ -6283,6 +6285,7 @@ test('synchro : relance datée juste après la version reçue, conversation effa
   }
 });
 
+part(3);
 test('synchro : liste des sessions refusée, les conversations passent ; espace plein : nouvel essai espacé', async () => {
   const { encodeCode } = require('../lib/sync');
   const KEY = 'h'.repeat(32);

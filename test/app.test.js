@@ -2,7 +2,7 @@
 require('../lib/tz').alignTimezone(); // même fuseau que l'app testée (qui suit celui du système)
 // Test de bout en bout de l'application Electron (Playwright) avec le faux claude.
 // Lancer : npm run test:app
-const { test, before, after } = require('node:test');
+const { test, part, before, after } = require('./tools/part');
 const assert = require('node:assert/strict');
 const fs = require('fs');
 const os = require('os');
@@ -131,6 +131,7 @@ test('créer une session depuis l’interface et échanger', async () => {
   assert.ok(await win.evaluate(() => [...sessions.values()].some(s => s.name === 'e2e')), 'session créée');
 });
 
+part(1);
 test('clic droit sur une session : « Réduire dans la zone de notification » présent et range la fenêtre', async () => {
   const wasVisible = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isVisible());
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].show());
@@ -967,6 +968,7 @@ test('serveur mort pendant que la fenêtre est ouverte : bandeau, relance automa
   assert.match(line, /NO_COLOR=-\|TERM=xterm-256color\|COLORTERM=truecolor/, 'couleurs malgré NO_COLOR hérité');
 });
 
+part(2);
 // Sauté sur les machines Windows de GitHub seulement : il y échoue à chaque fois depuis le 07/12 (le faux claude ne
 // reçoit jamais la demande), alors qu'il passe sur un vrai Windows (suite complète 71/71 sur le PC le 08/12), sur macOS et
 // en local. Cause à trouver (hooks par curl.exe lents sur ces machines ?) : voir AMELIORATIONS.md.
@@ -1829,6 +1831,7 @@ test('mode chat : la discussion qui change pendant un clic ne fait pas perdre ce
     await said('pendant'); assert.equal(await win.evaluate(i => terms.get(i).el.querySelector('.cMem').open, id), true, 'clic pris');
   } finally { await win.mouse.up().catch(() => { }); await win.unroute(url); await win.evaluate(i => api('DELETE', `/api/sessions/${i}`), id); }
 });
+part(3);
 test('savoir et aperçu : ce que tu fais pendant un chargement lent n’est pas défait', async () => {
   const slow = async r => { await new Promise(z => setTimeout(z, 900)); await r.continue(); }, pages = r => r.fulfill({ json: { auto: false, running: '', error: '', memory: true, topics: [] } });
   const sid = await win.evaluate(async cwd => (await api('POST', '/api/sessions', { cwd, name: 'lent' })).id, WORK), list = `**/api/sessions/${sid}/preview`;
