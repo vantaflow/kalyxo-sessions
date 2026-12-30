@@ -1,5 +1,6 @@
 'use strict';
 require('./lib/tz').alignTimezone(); // avant tout usage de Date : suivre le fuseau du système
+const { answered } = require('./lib/answered');
 // Kalyxo Sessions — serveur local : héberge N sessions Claude Code (PTY) et les expose à une UI web.
 require('./lib/testenv').dropTestEnv(__dirname); // application livrée : variables de test ignorées
 const http = require('http');
@@ -1211,6 +1212,13 @@ function splitInput(d) {
 }
 // Claude attend-il vraiment une réponse ? (bilan de fin de tour : non)
 const asking = s => s.status === 'attention' && !(s.note && s.note === s.message);
+// accord donné (ou refusé) et action finie : Claude a repris, sans l'annoncer (lib/answered.js)
+setInterval(() => {
+  for (const s of sessions.values()) {
+    if (!s.pty || s.ask || !asking(s) || !/permission/i.test(s.message || '') || !answered(s, transcriptPath(s.claudeSessionId))) continue;
+    if (lastTurnInterrupted(s.claudeSessionId)) { setStatus(s, 'idle', 'interrompu'); ctx.bgTurnEnd?.(s); } else setStatus(s, 'working', '');
+  }
+}, 1000).unref();
 function ptyInput(s, d) {
   s.inputAt = Date.now(); // saisie récente : pas de relance pour réglages qui couperait le message (on('idle') plus bas)
   if (!asking(s)) s.draft = draftEdit(s.draft || emptyDraft(), d); // réponse à une question de Claude : pas un brouillon
