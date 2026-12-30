@@ -75,13 +75,18 @@ after(async () => {
 });
 
 test('mémoire IA : message d’accueil une seule fois, « Compris » le ferme pour de bon', async () => {
-  await win.waitForSelector('.memAiBanner', { timeout: 15000 });
-  const box = await win.locator('.memAiBanner').boundingBox();
-  assert.ok(box.y < 300, 'en haut (ne couvre pas les barres du bas)');
-  await win.click('.memAiBanner [data-a=ok]');
-  await win.waitForFunction(() => !document.querySelector('.memAiBanner'));
-  await win.waitForFunction(() => SETTINGS.memoryAIWelcomed === true);
-  assert.equal((await win.evaluate(() => api('GET', '/api/memory/ai/status'))).welcome, false);
+  try {
+    await win.waitForSelector('.memAiBanner', { timeout: 60000 }); // Windows de GitHub : plus de 15 s au premier démarrage
+    const box = await win.locator('.memAiBanner').boundingBox();
+    assert.ok(box.y < 300, 'en haut (ne couvre pas les barres du bas)');
+    await win.click('.memAiBanner [data-a=ok]');
+    await win.waitForFunction(() => !document.querySelector('.memAiBanner'));
+    await win.waitForFunction(() => SETTINGS.memoryAIWelcomed === true);
+    assert.equal((await win.evaluate(() => api('GET', '/api/memory/ai/status'))).welcome, false);
+  } finally {
+    // en cas d'échec, le bandeau resterait à l'écran et recevrait les clics des tests suivants (vu le 30/12 : « souvenirs », « savoir »)
+    await win.evaluate(() => { if (!SETTINGS.memoryAIWelcomed) saveSettings({ memoryAIWelcomed: true }).catch(() => { }); document.querySelector('.memAiBanner')?.remove(); });
+  }
 });
 
 test('icône Windows : un vrai raccourci est corrigé par Windows et garde sa cible', { skip: process.platform !== 'win32' }, async () => {
@@ -1843,6 +1848,8 @@ test('mode chat : souvenirs ouverts puis refermés, la discussion reste où elle
   const say = async text => { await win.evaluate(([i, v]) => api('POST', `/api/sessions/${i}/chat`, { text: v }), [id, text]); await win.waitForFunction(([i, v]) => sessions.get(i).status === 'idle' && [...terms.get(i).el.querySelectorAll('.cMsg.me:not(.wait)')].some(x => x.textContent.includes(v)), [id, text.slice(0, 9)], { timeout: 40000 }); };
   const long = n => `message ${n} ` + 'mot '.repeat(400), look = () => win.evaluate(i => { const L = terms.get(i).el.querySelector('.cList'), s = L.querySelector('.cMem summary'); return { top: Math.round(s.getBoundingClientRect().top - L.getBoundingClientRect().top), scroll: Math.round(L.scrollTop), open: s.parentElement.open, end: L.scrollHeight - L.scrollTop - L.clientHeight < 80 }; }, id);
   const click = async () => { const b = await win.evaluate(i => { const r = terms.get(i).el.querySelector('.cMem summary').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }, id); await win.mouse.click(...b); };
+  // le paquet s'ouvre ou se ferme un peu après le clic : on attend son état, puis on mesure sa place
+  const toggle = async open => { await click(); await win.waitForFunction(([i, o]) => terms.get(i).el.querySelector('.cMem summary').parentElement.open === o, [id, open], { timeout: 15000 }); await win.waitForTimeout(300); };
   let at = 0;
   await win.route(url, r => r.fulfill({ json: { topic: null, obs: at ? Array.from({ length: 12 }, (_, n) => ({ id: 'o' + n, at, type: 'fix', title: 'Souvenir ' + n, body: 'texte '.repeat(40) })) : [] } }));
   try {
@@ -1851,12 +1858,12 @@ test('mode chat : souvenirs ouverts puis refermés, la discussion reste où elle
     await win.evaluate(() => { window.csmFeatures.toggleChat(); window.csmFeatures.toggleChat(); }); // mémoire relue à l'ouverture
     await win.waitForFunction(i => terms.get(i).el.querySelector('.cMem'), id, { timeout: 5000 });
     // tout en bas : la suite de la conversation ne doit pas emporter le paquet que tu lis
-    const a = await look(); await click(); await win.waitForTimeout(300); const b = await look(); await say('court'); await win.waitForTimeout(400); const c = await look();
+    const a = await look(); await toggle(true); const b = await look(); await say('court'); await win.waitForTimeout(400); const c = await look();
     assert.equal(b.open && c.open, true); for (const x of [b, c]) assert.ok(Math.abs(x.top - a.top) <= 2, JSON.stringify([a, b, c]));
-    await click(); await win.waitForTimeout(300); const d = await look(); assert.equal(d.open, false); assert.ok(d.top >= 0, JSON.stringify(d));
+    await toggle(false); const d = await look(); assert.equal(d.open, false); assert.ok(d.top >= 0, JSON.stringify(d));
     // remonté dans la conversation
     await say(long(3)); await say(long(4)); await win.evaluate(i => { const L = terms.get(i).el.querySelector('.cList'); L.dispatchEvent(new WheelEvent('wheel')); L.scrollTop = L.querySelector('.cMem').offsetTop - L.offsetTop - 120; }, id); await win.waitForTimeout(1700);
-    const e = await look(); await click(); await win.waitForTimeout(300); const g = await look(); await say('encore'); await win.waitForTimeout(400); const h = await look();
+    const e = await look(); await toggle(true); const g = await look(); await say('encore'); await win.waitForTimeout(400); const h = await look();
     for (const x of [g, h]) assert.ok(Math.abs(x.top - e.top) <= 2 && x.open, JSON.stringify([e, g, h]));
   } finally { await win.unroute(url); await win.evaluate(i => api('DELETE', `/api/sessions/${i}`), id); }
 });

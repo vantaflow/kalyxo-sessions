@@ -22,7 +22,7 @@ test('valeurs : enregistrées hors des métadonnées, relues, retirées', async 
   await again.removeTarget({ env: 'MON_JETON_TEST' });
   assert.equal(await again.readTarget({ env: 'MON_JETON_TEST' }), null);
   await assert.rejects(again.writeTarget({ env: 'PATH' }, 'x'), /refus/);
-  fs.rmSync(dir, { recursive: true, force: true });
+  fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
 });
 
 const { orgOf, verify } = require('../lib/vault/azure');
@@ -48,7 +48,7 @@ test('organisation Azure DevOps : https, ssh, visualstudio.com, worktree, sans r
   fs.writeFileSync(path.join(wt, '.git'), `gitdir: ${wtGit}\n`);
   assert.equal(orgOf(wt), 'Org-Une');
   assert.equal(orgOf(path.join(root, 'introuvable')), '');
-  fs.rmSync(root, { recursive: true, force: true });
+  fs.rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
 });
 
 test('vérification d’un PAT : accepté, refusé (401, 203 vers la connexion), réseau coupé', async () => {
@@ -102,7 +102,7 @@ test('sessions : secrets du coffre donnés par variable (PAT rangé en « secret
     assert.match(ctx.csmContext(az), /partagée avec un autre utilisateur, le coffre de Kalyxo ne lui est pas donné/);
   } finally {
     if (prev === undefined) delete process.env.CSM_SECRETS_FILE_ONLY; else process.env.CSM_SECRETS_FILE_ONLY = prev;
-    fs.rmSync(dir, { recursive: true, force: true });
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   }
 });
 
@@ -133,7 +133,7 @@ test('coffre : valeurs relues après un premier échec au démarrage (PowerShell
     assert.notEqual(res.code, 404, JSON.stringify(res.body));
   } finally {
     if (prev === undefined) delete process.env.CSM_SECRETS_FILE_ONLY; else process.env.CSM_SECRETS_FILE_ONLY = prev;
-    fs.rmSync(dir, { recursive: true, force: true });
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   }
 });
 
@@ -175,5 +175,5 @@ test('coffre d’un serveur : chiffré avec la clé de systemd, anciennes valeur
     const f = JSON.parse(read('vault-values.json')); f.dddd4444 = f.aaaa1111; fs.writeFileSync(path.join(dir, 'vault-values.json'), JSON.stringify(f)); assert.deepEqual((await b.load(['dddd4444'])).failed, ['dddd4444'], 'valeur déplacée : refusée');
     for (const k of [null, autre]) { seal.useKey(k); const c = open(dir, { fileOnly: true }), r = await c.load(['aaaa1111']); assert.equal(r.has('aaaa1111'), false); assert.deepEqual(r.failed, ['aaaa1111']); assert.deepEqual(r.absent, []); }
     seal.useKey(null); b = open(dir, { fileOnly: true }); await assert.rejects(b.put('eeee5555', 'x'), /clé absente/); await assert.rejects(b.writeTarget({ env: 'KALYXO_ESSAI_A' }, 'y', { overwrite: true }), /clé absente/); assert.ok(!all().includes(plain('x')));
-  } finally { seal.useKey(null); if (old === undefined) delete process.env.KALYXO_ESSAI_A; else process.env.KALYXO_ESSAI_A = old; fs.rmSync(dir, { recursive: true, force: true }); }
+  } finally { seal.useKey(null); if (old === undefined) delete process.env.KALYXO_ESSAI_A; else process.env.KALYXO_ESSAI_A = old; fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); }
 });

@@ -49,13 +49,13 @@ test('chantier suivi depuis une session ouverte dans un autre dossier : affiché
     k.on.working(s, { cwd: s.cwd, dirs: [doc] }); assert.deepEqual(await k.list(), [['zap', 'suite', 's'], ['zap', 'tv', 's']]); assert.equal(k.ctx.chantierOf(s), 'tv'); assert.deepEqual(await k.one('s'), ['tv'], 'seulement celui où elle travaille');
     k = boot(); assert.equal((await k.list()).length, 2, 'gardé'); k.on.working(s, { tool_input: { file_path: path.join(out, 'journal.md') } }); assert.deepEqual(await k.list(), [['zap', 'suite', 's'], ['zap', 'tv', 's']], 'pas en double'); assert.deepEqual(await k.one('s'), ['suite', 'tv'], 'le dernier d’abord'); assert.deepEqual(await k.one('c'), []); k.on.working(s, { cwd: path.join(base, 'zap', 'docs', 'chantiers', 'absent') }); assert.equal(k.ctx.chantierOf(s), 'suite', 'dossier sans journal : pas un chantier');
     k.on.removed(s); assert.deepEqual(await k.list(), []);
-  } finally { if (old === undefined) delete process.env.CSM_CHANTIERS_HOME; else process.env.CSM_CHANTIERS_HOME = old; fs.rmSync(base, { recursive: true, force: true }); }
+  } finally { if (old === undefined) delete process.env.CSM_CHANTIERS_HOME; else process.env.CSM_CHANTIERS_HOME = old; fs.rmSync(base, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); }
 });
 
 test('chantier suivi dans des copies de travail (worktrees) effacées depuis : toujours retrouvé dans le projet d’origine', async () => {
   const fs = require('node:fs'), path = require('node:path'), os = require('node:os'), base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'csm-copies-'))), DATA = path.join(base, 'donnees'), FILE = path.join(DATA, 'chantiers-suivis.json'), old = process.env.CSM_CHANTIERS_HOME;
   const doc = (root, slug) => path.join(base, root, 'docs', 'chantiers', slug), put = (root, slug, step = 'cadrer') => { fs.mkdirSync(doc(root, slug), { recursive: true }); fs.writeFileSync(path.join(doc(root, slug), 'journal.md'), `# Zap — journal\n\nformat: 2\n\n| date | étape | état | fait | preuve |\n|---|---|---|---|---|\n| 2026-12-27 | ${step} | fait | x | y |\n`); };
-  const copy = name => { put(name, 'tv'); fs.mkdirSync(path.join(base, 'zap', '.git', 'worktrees', name), { recursive: true }); fs.writeFileSync(path.join(base, name, '.git'), `gitdir: ${path.join(base, 'zap', '.git', 'worktrees', name)}\n`); }, drop = name => fs.rmSync(path.join(base, name), { recursive: true, force: true });
+  const copy = name => { put(name, 'tv'); fs.mkdirSync(path.join(base, 'zap', '.git', 'worktrees', name), { recursive: true }); fs.writeFileSync(path.join(base, name, '.git'), `gitdir: ${path.join(base, 'zap', '.git', 'worktrees', name)}\n`); }, drop = name => fs.rmSync(path.join(base, name), { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   try {
     process.env.CSM_CHANTIERS_HOME = path.join(base, 'dehors'); fs.mkdirSync(DATA);
     for (const d of ['autre', 'zap', 'zapping']) fs.mkdirSync(path.join(base, d, '.git'), { recursive: true });
@@ -70,7 +70,7 @@ test('chantier suivi dans des copies de travail (worktrees) effacées depuis : t
     // suivi noté avant cette correction : seulement des copies, effacées ; un dossier au nom voisin n'est pas pris pour le projet
     fs.writeFileSync(FILE, JSON.stringify({ s: ['zap-s27', 'zap-s26'].map(n => ({ root: path.join(base, n), slug: 'tv' })) })); k = boot(); assert.deepEqual(await k.one(), [['zap', 'tv']]);
     fs.writeFileSync(FILE, JSON.stringify({ s: [{ root: path.join(base, 'zappingx'), slug: 'tv' }, { root: path.join(base, 'inconnu-s1'), slug: 'tv' }] })); k = boot(); assert.deepEqual(await k.one(), []);
-  } finally { if (old === undefined) delete process.env.CSM_CHANTIERS_HOME; else process.env.CSM_CHANTIERS_HOME = old; fs.rmSync(base, { recursive: true, force: true }); }
+  } finally { if (old === undefined) delete process.env.CSM_CHANTIERS_HOME; else process.env.CSM_CHANTIERS_HOME = old; fs.rmSync(base, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); }
 });
 
 test('chantier demandé : suivi dès le lancement, avant le premier document ; journal écrit par une commande retrouvé à la fin du tour', async () => {
@@ -86,5 +86,5 @@ test('chantier demandé : suivi dès le lancement, avant le premier document ; j
     await fire('idle', s); assert.equal(ctx.chantierView(s), 'en préparation', 'rien d’écrit : on attend');
     const d = path.join(s.cwd, 'docs', 'chantiers', 'box'); fs.mkdirSync(d, { recursive: true }); fs.writeFileSync(path.join(d, 'journal.md'), '# Box — journal\n\nformat: 2\n\n| date | étape | état | fait | preuve |\n|---|---|---|---|---|\n| 2026-12-28 | cadrer | fait | x | y |\n');
     await fire('idle', s); assert.equal(ctx.chantierView(s), 'box');
-  } finally { if (old === undefined) delete process.env.CSM_CHANTIERS_HOME; else process.env.CSM_CHANTIERS_HOME = old; fs.rmSync(base, { recursive: true, force: true }); }
+  } finally { if (old === undefined) delete process.env.CSM_CHANTIERS_HOME; else process.env.CSM_CHANTIERS_HOME = old; fs.rmSync(base, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); }
 });

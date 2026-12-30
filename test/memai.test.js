@@ -85,7 +85,7 @@ test('fiches : une fiche mal formée (autre version) ne casse ni la recherche ni
   assert.equal(st.search('sans').length, 1);
   assert.equal(st.get('abcdef01').summary.state, '');
   assert.deepEqual(st.get('abcdef01').obs[0].keywords, []);
-  fs.rmSync(dir, { recursive: true, force: true });
+  fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
 });
 
 // Caractérisation (chantier « mémoire IA centralisée », S-01) : la recherche, le détail et la chronologie des routes
@@ -461,7 +461,7 @@ test('mémoire centrale : index local par le sens repéré sur le disque (hasInd
     assert.equal(s.exists(), true);
     assert.equal(semantic.hasIndex(dir), true);
     s.stop();
-  } finally { fs.rmSync(DATA, { recursive: true, force: true }); }
+  } finally { fs.rmSync(DATA, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); }
 });
 
 // Revue sécurité S-04, SEC-1 : en-têtes refaits en temps linéaire (texte du serveur non fiable), lignes longues
@@ -476,9 +476,9 @@ test('mémoire centrale : relabel en temps linéaire sur un texte piégé, ligne
     Array.from({ length: 300 }, () => 'Session ' + ' · id x'.repeat(280)).join('\n'),
   ];
   for (const [i, trap] of traps.entries()) {
-    const t0 = process.hrtime.bigint();
-    const out = format.relabel(trap, lab);
-    const ms = Number(process.hrtime.bigint() - t0) / 1e6;
+    // meilleur temps sur 5 : une machine chargée ralentit un passage, un temps non linéaire les ralentit tous
+    let out, ms = Infinity;
+    for (let n = 0; n < 5 && ms >= 50; n++) { const t0 = process.hrtime.bigint(); out = format.relabel(trap, lab); ms = Math.min(ms, Number(process.hrtime.bigint() - t0) / 1e6); }
     assert.ok(ms < 50, `charge ${i} : ${ms.toFixed(1)} ms`);
     assert.equal(out, trap, 'aucun en-tête valide : inchangé');
   }
@@ -679,7 +679,7 @@ test('recherche par mots : ajouts, modifications, oublis et retraits rendent exa
   } finally { Date.now = now; }
   // relu du disque : mêmes résultats que l'ancien aussi
   assert.deepEqual(storeLib.open(dir).search('certificat serveur').map(h => h.id).sort(), st.search('certificat serveur').map(h => h.id).sort());
-  fs.rmSync(dir, { recursive: true, force: true });
+  fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
 });
 test('recherche par mots : une fiche écrite ne fait pas relire les autres', () => {
   const fs = require('fs'), os = require('os'), path = require('path'), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'memai-bm25-'));
@@ -691,7 +691,7 @@ test('recherche par mots : une fiche écrite ne fait pas relire les autres', () 
   st.save(card('fiche-2000', 'Certificat neuf'));
   assert.equal(st.search('neuf')[0].id, 'fiche-2000');
   assert.equal(reads, 0);
-  fs.rmSync(dir, { recursive: true, force: true });
+  fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
 });
 test('recherche par mots : découpage rapide identique au découpage Unicode d’origine (accents, autres écritures, ponctuation, emoji)', () => {
   const { words, norm } = require('../lib/memai/bm25'), slow = q => norm(q).split(/[^\p{L}\p{N}_./-]+/u).filter(w => w.length > 1);
