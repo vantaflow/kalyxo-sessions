@@ -402,7 +402,7 @@ function picked() { return pulls ? pulls.pulls.filter(function (x) { return read
 function filesHtml(f) {
   if (!f) return '<p class="muted" style="margin:0"><b>Fichiers changés : liste indisponible.</b> Réessaie dans un instant avant d’approuver.</p>';
   var list = function (l) { return '<ul style="margin:4px 0 0;padding-left:20px;overflow-wrap:anywhere">' + l.map(function (x) { return '<li><code>' + esc(x) + '</code></li>'; }).join('') + '</ul>'; };
-  return (f.risky.length ? '<div><b>Fichiers sensibles à regarder</b>' + list(f.risky) + '</div>' : '')
+  return (f.risky.length ? '<div><b>Fichiers sensibles</b>' + list(f.risky) + '</div>' : '')
     + (f.others.length ? '<details><summary>' + (f.risky.length ? 'Autres fichiers' : 'Fichiers changés') + ' (' + (f.n - f.risky.length) + ')</summary>' + list(f.others) + '</details>' : '');
 }
 var dropped = {}; // propositions décochées
@@ -439,18 +439,17 @@ async function pullsLoad(quiet) {
 }
 async function pullMerge(n) {
   var x = pulls && pulls.pulls.find(function (p) { return p.n === n; }); if (!x) return;
-  var risky = x.files ? x.files.risky : [], r = await ask({ title: 'Mettre en ligne ?', check: risky.length ? 'J’ai regardé les fichiers sensibles : ' + risky.slice(0, 3).join(', ') + (risky.length > 3 ? '… (' + risky.length + ')' : '') : '', text: esc(x.done[0] || x.title) + (x.done.length + x.more > 1 ? ' (et ' + (x.done.length + x.more - 1) + ' autres changements)' : '') + '<br><br>Le serveur l’installe dans environ 30 minutes, après un dernier passage des tests, quand aucune session ne travaille.', ok: 'Mettre en ligne' });
-  if (!r) return; if (risky.length && !r.check) { toast('Coche d’abord la case : ces fichiers sont sensibles', 'bad'); return; }
+  var r = await ask({ title: 'Mettre en ligne ?', text: esc(x.done[0] || x.title) + (x.done.length + x.more > 1 ? ' (et ' + (x.done.length + x.more - 1) + ' autres changements)' : '') + '<br><br>Le serveur l’installe dans environ 30 minutes, après un dernier passage des tests, quand aucune session ne travaille.', ok: 'Mettre en ligne' });
+  if (!r) return;
   try { await api('pull-merge', { n: x.n, sha: x.sha }); toast('Accepté : le serveur s’en occupe'); } catch (e) { if (e.message === 'session') return; toast(e.message, 'bad'); }
   await pullsLoad();
 }
 // toutes celles qui sont cochées, l'une après l'autre, de la plus ancienne à la plus récente ; une refusée n'arrête pas les suivantes
 async function pullMergeAll() {
   var list = picked().slice().sort(function (a, b) { return a.n - b.n; }); if (!list.length) return; if (list.length === 1) return pullMerge(list[0].n);
-  var risky = list.reduce(function (o, x) { return o.concat(x.files.risky); }, []).filter(function (f, i, l) { return l.indexOf(f) === i; });
-  var r = await ask({ title: 'Mettre en ligne ' + list.length + ' propositions ?', check: risky.length ? 'J’ai regardé les fichiers sensibles : ' + risky.slice(0, 3).join(', ') + (risky.length > 3 ? '… (' + risky.length + ')' : '') : '',
+  var r = await ask({ title: 'Mettre en ligne ' + list.length + ' propositions ?',
     text: list.map(function (x) { return '<b>n° ' + x.n + '</b> ' + esc(x.done[0] || x.title); }).join('<br>') + '<br><br>Chacune a ses tests verts. GitHub les reteste ensemble, puis le serveur les installe quand aucune session ne travaille.', ok: 'Tout mettre en ligne' });
-  if (!r) return; if (risky.length && !r.check) { toast('Coche d’abord la case : ces fichiers sont sensibles', 'bad'); return; }
+  if (!r) return;
   var done = 0, bad = [];
   for (var i = 0; i < list.length; i++) {
     toast('Mise en ligne ' + (i + 1) + ' sur ' + list.length + '…');
