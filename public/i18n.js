@@ -1561,9 +1561,11 @@ const EN = {
 
 let LANG = 'fr';
 const PAGE_LANG = document.querySelector('meta[name="csm-lang"]')?.content; // langue choisie dans les réglages, écrite par le serveur ; vide : automatique
-try { LANG = /^(fr|en)$/.test(PAGE_LANG) ? PAGE_LANG : localStorage.getItem('csm.lang') || (/^fr/i.test(navigator.language) ? 'fr' : 'en'); } catch { }
+const NAV_LANG = /^fr/i.test(navigator.language) ? 'fr' : 'en';
+if (/^(fr|en)$/.test(PAGE_LANG)) LANG = PAGE_LANG;
+else try { LANG = localStorage.getItem('csm.lang') || NAV_LANG; } catch { }
 function setLang(pref) {
-  const l = pref === 'fr' || pref === 'en' ? pref : (/^fr/i.test(navigator.language) ? 'fr' : 'en');
+  const l = pref === 'fr' || pref === 'en' ? pref : NAV_LANG;
   const was = LANG; LANG = l;
   let kept = false; try { localStorage.setItem('csm.lang', l); kept = localStorage.getItem('csm.lang') === l; } catch { }
   if (l !== was && kept) location.reload(); // pas gardée (stockage du navigateur plein ou bloqué) : recharger recommencerait sans fin

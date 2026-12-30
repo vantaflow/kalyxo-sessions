@@ -170,7 +170,8 @@ function systemLanguage() {
     if (!l && IS_WIN) l = ((require('child_process').execFileSync(path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'reg.exe'), ['query', 'HKCU\\Control Panel\\International', '/v', 'LocaleName'], { encoding: 'utf8', timeout: 3000, windowsHide: true }).match(/LocaleName\s+REG_SZ\s+([a-z]{2})/i) || [])[1] || '');
   } catch { }
   if (!l) l = process.env.LC_ALL || process.env.LC_MESSAGES || process.env.LANG || '';
-  return (SYS_LANG = localeLang(l));
+  SYS_LANG = localeLang(l);
+  return SYS_LANG;
 }
 // Astuces de CSM sous le message d'attente de Claude Code (réglage csmTips ; réglage spinnerTipsOverride de Claude
 // Code), mêlées à ses propres astuces : ce que CSM sait faire et qu'on ne découvre pas seul
