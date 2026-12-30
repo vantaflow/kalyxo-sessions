@@ -13,6 +13,7 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; ve
 - Kalyxo en ligne : les boutons en bas de la barre latérale ne sont plus coupés.
 - Mode chat : quand tu remontes dans la discussion sur une machine chargée, tu n'es plus ramené en bas.
 - Au démarrage, la page ne se charge plus deux fois quand la langue choisie n'est pas celle du navigateur, et ne peut plus se recharger sans fin.
+- Le bandeau « Ta connexion à Claude expire » n'est plus effacé par une réponse arrivée en retard.
 
 ## [3.157.0] — 2026-12-29
 ### Ajouté

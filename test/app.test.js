@@ -45,12 +45,20 @@ before(async () => {
   await new Promise(r => setTimeout(r, 500));
   win = await readyWindow();
 });
+// délai dépassé : l'erreur dit où en étaient les sessions et le chat à cet instant (avant le nettoyage du test)
+function telling(w) {
+  if (w.telling) return w;
+  const wait = w.waitForFunction.bind(w); w.telling = true;
+  const state = () => ({ sessions: [...sessions.values()].slice(-3).map(s => [s.name, s.status, s.message, `file ${s.queue?.length || 0}`, `${Math.round((Date.now() - s.statusSince) / 1000)} s`].join(' | ')), chat: (terms.get(active)?.el.querySelector('.chatView')?.innerText || '').replace(/\s+/g, ' ').slice(-200) });
+  w.waitForFunction = (...a) => wait(...a).catch(async e => { throw new Error(`${e.message.split('\n')[0]} État : ${JSON.stringify(await w.evaluate(state).catch(x => x.message))} Attendu : ${String(a[0]).slice(0, 160)}`); });
+  return w;
+}
 // fenêtre prête : sur une machine lente (CI Windows), une page encore inachevée est recréée par l'app (garde-fou
 // « page restée inachevée ») ; l'ancienne fenêtre se ferme, on suit la nouvelle
 async function readyWindow(ms = 120000) {
   const end = Date.now() + ms;
   for (;;) {
-    for (const w of app.windows()) if (!w.isClosed() && await w.evaluate(() => document.documentElement.dataset.ready === '1').catch(() => false)) return w;
+    for (const w of app.windows()) if (!w.isClosed() && await w.evaluate(() => document.documentElement.dataset.ready === '1').catch(() => false)) return telling(w);
     if (Date.now() > end) throw new Error('aucune fenêtre prête');
     await new Promise(r => setTimeout(r, 250));
   }
@@ -1017,6 +1025,10 @@ test('connexion Claude : bandeau avant expiration, renouvellement dans l’app',
   await win.evaluate(() => api('GET', '/api/auth').then(s => window.dispatchEvent(new CustomEvent('csm:auth', { detail: { status: s } }))));
   await win.waitForSelector('#authBanner:not([hidden])');
   assert.match(await win.textContent('#authText'), /expire dans 2 jours/);
+  // relecture lente, dépassée par un état plus récent : elle n'efface pas le bandeau
+  await win.route('**/api/auth', async r => { await new Promise(x => setTimeout(x, 600)); await r.fulfill({ json: { enabled: true, warn: false } }); }, { times: 1 });
+  await win.evaluate(async () => { const st = window.csmFeatures.authState(); window.dispatchEvent(new Event('csm:ready')); await new Promise(r => setTimeout(r, 100)); window.dispatchEvent(new CustomEvent('csm:auth', { detail: { status: st } })); await new Promise(r => setTimeout(r, 1000)); });
+  assert.equal(await win.isVisible('#authBanner'), true, 'bandeau gardé');
   // même fond que la barre du dessous (et que les boutons de Windows) ; pendant le renouvellement, « Continuer » au lieu de « Renouveler »
   const look = () => win.evaluate(() => { const c = s => getComputedStyle(document.querySelector(s)).backgroundColor, b = document.querySelector('#authRenew'); return [c('#authBanner') === c('#bar'), b.textContent, b.classList.contains('primary')]; });
   assert.deepEqual(await look(), [true, 'Renouveler', true]);

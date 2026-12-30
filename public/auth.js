@@ -36,7 +36,9 @@
     }
   }
 
-  async function load() { try { st = await api('GET', '/api/auth'); render(); } catch { } }
+  // réponse arrivée après un état plus récent (message en direct) : ignorée, elle effacerait le bandeau
+  let turn = 0;
+  async function load() { const mine = ++turn; try { const x = await api('GET', '/api/auth'); if (mine === turn) { st = x; render(); } } catch { } }
   async function renew() {
     const dlg = $('#dlgAuth');
     if (!dlg.open) { dlg.returnValue = ''; dlg.showModal(); }
@@ -82,7 +84,7 @@
   }
   function apply(next, done) {
     if (!next) return;
-    st = next;
+    st = next; turn++;
     const e = { detail: { done } };
     // fin d'un renouvellement réussi : fenêtre fermée (même si le message « done » s'est perdu)
     const ok = e.detail.done || (wasRenewing && !st.renewing && !st.error && st.renewedAt);
