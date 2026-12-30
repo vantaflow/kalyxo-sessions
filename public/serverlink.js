@@ -84,8 +84,8 @@
     marks.push({ at: now, done }); marks = marks.filter(m => now - m.at < 10000 || m === marks.at(-1));
     const text = `${t('Envoi :')} ${mo(done)} ${t('Mo sur')} ${mo(size)}`, first = marks[0], speed = now > first.at ? (done - first.done) / ((now - first.at) / 1000) : 0;
     if (now - first.at < 1500 || !speed) return text;
-    const left = (size - done) / speed;
-    return `${text} · ${mo(speed)} ${t('Mo/s')} · ${left < 60 ? t('moins d’une minute') : `${t('encore')} ${Math.ceil(left / 60)} min`}`;
+    const left = (size - done) / speed, rest = left < 60 ? t('moins d’une minute') : `${t('encore')} ${Math.ceil(left / 60)} min`;
+    return `${text} · ${mo(speed)} ${t('Mo/s')} · ${rest}`;
   }
   const broughtBack = r => toast([r.branches.length ? `${t('Session revenue. Code du serveur dans une branche à part :')} ${r.branches.map(b => b.branch).join(', ')}` : t('Session revenue.'), ...(r.files || []).filter(f => f.added.length).map(f => `${f.added.length} ${t('fichier(s) dans')} ${f.dir}.`), t('Appuie sur Entrée pour donner la suite à Claude.'), ...r.failed.map(f => `${t('non intégré :')} ${f.name}`), r.rest.length ? `${t('resté sur le serveur :')} ${r.rest.join(', ')}` : ''].filter(Boolean).join(' '));
   async function bring(id) {
