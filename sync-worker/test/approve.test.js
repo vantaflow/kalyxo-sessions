@@ -104,3 +104,14 @@ test('minuterie : chaque annonce part une seule fois', async t => {
   for (let i = 0; i < 3; i++) await worker.scheduled({ cron: '*/5 * * * *' }, env, {});
   assert.equal(sent.length, 1); assert.match(sent[0].body, /n° 1 à approuver/); assert.equal(sent[0].headers.title, 'Kalyxo');
 });
+
+// place d'un compte (même page) : saisie en Go, alerte à 85 %
+test('place d’un compte : Go lus avec virgule ou point, bornes, vide pour la valeur par défaut ; compte presque plein signalé', () => {
+  const a = ADMIN_PAGE.indexOf('function use('), b = ADMIN_PAGE.indexOf('function detailHtml('), c = ADMIN_PAGE.indexOf('function todoHtml('), d = ADMIN_PAGE.indexOf('var drawn = [];'), G = 1073741824;
+  const ctx = { meta: { defaultMax: 0.9 * G, latest: '1' }, data: [], esc: s => String(s).replace(/</g, '&lt;'), size: n => (n / G).toFixed(2) + ' Go', titleOf: s => s.name, toApprove: () => [], endSoon: () => false, pending: () => [], isOld: () => false, plural: n => String(n), day: String };
+  vm.runInNewContext(ADMIN_PAGE.slice(a, b) + ADMIN_PAGE.slice(c, d) + '\nthis.o = { use, toMb, toGo, todoHtml };', ctx); const { use, toMb, toGo, todoHtml } = ctx.o;
+  assert.deepEqual(['2', '1,5', '1.5', ' 10 Go', '0,001'].map(toMb), [2048, 1536, 1536, 10240, 1]); assert.equal(toMb(''), null); assert.equal(toMb('  '), null);
+  for (const v of ['0', '-1', '11', '10,1', 'deux', '1e3', '1,2,3']) assert.ok(Number.isNaN(toMb(v)), v); assert.equal(toGo(1.5 * G), '1,5'); assert.equal(toMb(toGo(2 * G)), 2048);
+  const s = (name, bytes, quota) => ({ name, space: 'x', bytes: bytes * G, quota: quota && quota * G, devices: [], account: {} }); assert.equal(use(s('a', 0.45)).pct, 50); assert.equal(use(s('a', 0.45, 4.5)).pct, 10, 'place réglée à la main');
+  ctx.data.push(s('Large', 0.5), s('Plein <b>', 0.8), s('Agrandi', 0.8, 5)); const h = todoHtml(); assert.match(h, /Plein &lt;b> : stockage rempli à 89 %/); assert.match(h, /data-a="quota" data-i="1"/); assert.doesNotMatch(h, /Large|Agrandi/);
+});
