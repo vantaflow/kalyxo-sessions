@@ -1,4 +1,4 @@
-# Kalyxo d'une autre personne : son compte Linux, son dossier, son réseau, son coffre. /srv, /opt et /var/lib ne montrent que ce qui la concerne ;
+# Kalyxo d'une autre personne : son compte Linux, son dossier, son réseau, son coffre. elle ne voit du serveur que le strict nécessaire ;
 # aucun réglage, jeton ou dossier du propriétaire. Pas de mise en service au démarrage : la prise du relais la lance à la première ouverture.
 [Unit]
 Description=Kalyxo - espace %i
@@ -10,33 +10,43 @@ Slice=kalyxo-espaces.slice
 User=kalyxo-e%i
 Group=kalyxo-e%i
 NetworkNamespacePath=/run/netns/kalyxo-e%i
-TemporaryFileSystem=/run/systemd/resolve:ro /srv:ro /opt:ro /var/lib:ro
-BindReadOnlyPaths=/opt/kalyxo/resolv.conf:/run/systemd/resolve/stub-resolv.conf /opt/kalyxo /opt/kalyxo-claude
+# vue minimale : ces dossiers sont vides, sauf ce qui est nommé ensuite. Une nouvelle application du serveur n'y apparaît donc jamais seule
+TemporaryFileSystem=/etc:ro /run:ro /var:ro /srv:ro /opt:ro /usr/local:ro /mnt:ro /media:ro /boot:ro
+TemporaryFileSystem=/dev/shm:mode=1777,size=64M,nosuid,nodev
+BindReadOnlyPaths=/opt/kalyxo /opt/kalyxo-claude /opt/kalyxo/resolv.conf:/etc/resolv.conf
+BindReadOnlyPaths=/etc/passwd /etc/group /etc/nsswitch.conf /etc/hosts /etc/ssl /etc/ld.so.cache /etc/localtime /etc/os-release -/etc/ca-certificates -/etc/alternatives -/etc/bash.bashrc -/etc/profile -/etc/mime.types -/etc/protocols -/etc/services -/etc/host.conf -/etc/gai.conf -/etc/terminfo
 BindPaths=/srv/kalyxo-espaces/%i
+# fichiers temporaires sur le disque de 10 Go de cette personne, vidés à chaque démarrage : jamais sur celui du serveur
+BindPaths=/srv/kalyxo-espaces/%i/.tmp:/tmp /srv/kalyxo-espaces/%i/.tmp-var:/var/tmp
 WorkingDirectory=/srv/kalyxo-espaces/%i
 EnvironmentFile=/etc/kalyxo-espaces/%i.env
 LoadCredentialEncrypted=kalyxo-coffre:/etc/kalyxo-espaces/coffre/%i.cred
 # Claude Code : celui posé par root, tenu à jour avec le serveur
 Environment=CSM_SERVER=1 HOME=/srv/kalyxo-espaces/%i CSM_DATA=/srv/kalyxo-espaces/%i/donnees DISABLE_AUTOUPDATER=1 LANG=C.UTF-8 TERM=xterm-256color SHELL=/bin/bash
 Environment=PATH=/srv/kalyxo-espaces/%i/.local/bin:/opt/kalyxo-claude/bin:/usr/local/bin:/usr/bin:/bin
+# trop peu de mémoire libre sur le serveur : il reste endormi, sans être compté comme une panne
+ExecCondition=/usr/bin/awk '/^MemAvailable:/ { exit $$2 < 1331200 }' /proc/meminfo
+ExecStartPre=-/usr/bin/find /tmp /var/tmp -xdev -mindepth 1 -delete
 ExecStart=/usr/bin/node --disable-sigusr1 /opt/kalyxo/courant/server.js --port=7890
 Restart=always
 RestartSec=5
 TimeoutStopSec=30
 UMask=0077
-MemoryHigh=920M
+# pas de seuil souple (MemoryHigh) : à la limite, il fige l'espace pendant des minutes au lieu d'arrêter le programme trop gourmand (vu à l'essai)
 MemoryMax=1G
 MemorySwapMax=0
 OOMPolicy=continue
+# mémoire du serveur épuisée : ces espaces s'arrêtent avant le propriétaire
+OOMScoreAdjust=500
+LogRateLimitIntervalSec=30s
+LogRateLimitBurst=300
 CPUQuota=100%
 TasksMax=512
 LimitCORE=0
 ProtectSystem=strict
 ReadWritePaths=/srv/kalyxo-espaces/%i
-ProtectHome=yes
-PrivateTmp=yes
+ProtectHome=tmpfs
 PrivateDevices=yes
-InaccessiblePaths=-/etc/csm -/etc/csm-sync -/etc/csm-memoire -/etc/caddy -/etc/kalyxo-porte -/etc/kalyxo-espaces -/etc/kalyxo-brouillons -/etc/kalyxo-coffre -/etc/kalyxo-cockpit -/etc/kalyxo-dns -/etc/kalyxo-instabox -/etc/kalyxo-mail -/usr/local/lib -/usr/local/sbin -/run/dbus -/run/systemd/private -/run/caddy -/run/netns
 NoNewPrivileges=yes
 CapabilityBoundingSet=
 ProtectKernelTunables=yes
@@ -49,3 +59,10 @@ ProtectProc=invisible
 RestrictRealtime=yes
 LockPersonality=yes
 RemoveIPC=yes
+PrivateIPC=yes
+RestrictNamespaces=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+KeyringMode=private

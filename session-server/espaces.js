@@ -29,8 +29,9 @@ function createEspaces(o) {
   // réponse d'un espace : programme lancé dans son réseau, sous le compte « personne »
   const probe = (n, what = '') => sh('nsenter', [`--net=/run/netns/${user(n)}`, '--', 'setpriv', '--reuid=65534', '--regid=65534', '--clear-groups', '--no-new-privs', process.execPath, '--max-old-space-size=64', path.join(__dirname, 'sonde.js'), ...(what ? [what] : [])], { timeout: what ? 90e3 : 20e3 }).trim();
 
-  async function ask(p, body, auth) {
-    const r = await fetch(o.sync + p, { method: 'POST', headers: { 'content-type': 'application/json', ...(auth ? { authorization: `Bearer ${o.key}` } : {}) }, body: JSON.stringify(body), redirect: 'error', signal: AbortSignal.timeout(10000) });
+  // second essai : pendant une création (tout est arrêté ici), la synchro a pu fermer la connexion gardée ouverte
+  async function ask(p, body, auth, again = true) {
+    let r; try { r = await fetch(o.sync + p, { method: 'POST', headers: { 'content-type': 'application/json', ...(auth ? { authorization: `Bearer ${o.key}` } : {}) }, body: JSON.stringify(body), redirect: 'error', signal: AbortSignal.timeout(10000) }); } catch (e) { if (again) return ask(p, body, auth, false); throw e; }
     if (!r.ok) throw new Error(`synchro : ${p} ${r.status}`);
     return r.json();
   }
@@ -66,11 +67,12 @@ function createEspaces(o) {
   }
   const stop = n => { quit(n); quiet('systemctl', ['stop', unit.disk(n)]); };
   function exists(u) { try { sh('getent', ['passwd', u]); return true; } catch { return false; } }
+  // mkfs : nodiscard, sinon il rend au disque du serveur les 10 Go qui viennent d'être réservés
   // chaque étape de la création avec sa marche arrière ; celle-ci supporte qu'il n'y ait rien à défaire
   const gone = p => fs.rmSync(p, { force: true });
   const steps = [
     { go: n => sh('useradd', ['--system', '--user-group', '--no-create-home', '--home-dir', home(n), '--shell', '/usr/sbin/nologin', user(n)]), undo: n => { if (exists(user(n))) quiet('userdel', [user(n)]); } },
-    { go: n => { sh('fallocate', ['-l', `${DISK_GB}G`, image(n)]); fs.chmodSync(image(n), 0o600); sh('mkfs.ext4', ['-q', '-F', '-m', '0', image(n)]); }, undo: n => gone(image(n)) },
+    { go: n => { sh('fallocate', ['-l', `${DISK_GB}G`, image(n)]); fs.chmodSync(image(n), 0o600); sh('mkfs.ext4', ['-q', '-F', '-m', '0', '-E', 'nodiscard', image(n)]); }, undo: n => gone(image(n)) },
     { go: n => {
       fs.mkdirSync(home(n), { mode: 0o700 }); ctl('start', unit.disk(n));
       for (const d of ['', 'donnees', 'projets', 'fichiers', '.claude', '.tmp', '.tmp-var']) sh('install', ['-d', '-m', '700', '-o', user(n), '-g', user(n), path.join(home(n), d)]);
