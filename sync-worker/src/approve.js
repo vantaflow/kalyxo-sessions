@@ -69,9 +69,9 @@ async function release(token, repo) {
   if (!VERSION.test(version || '')) return null;
   const tag = 'v' + version, tags = await gh(token, 'GET', `/repos/${repo}/git/matching-refs/tags/${tag}`);
   if (tags.some(r => r.ref === `refs/tags/${tag}`)) return null;
-  const runs = await runsOf(token, repo, sha), ready = runs.some(r => r.name === 'publication' && r.conclusion === 'success');
+  const runs = await runsOf(token, repo, sha), ready = runs.some(r => r.name === 'publication' && r.conclusion === 'success') ? 'vert' : 'en cours';
   const text = (await file('CHANGELOG.md')).split(`\n## [${version}]`)[1]?.split('\n## [')[0] || '', done = text.split('\n').filter(l => l.startsWith('- ')).map(l => l.slice(2, 302));
-  return { tag, sha, done: done.slice(0, DONE_MAX), more: Math.max(0, done.length - DONE_MAX), state: runs.some(broken) ? 'rouge' : ready ? 'vert' : 'en cours' };
+  return { tag, sha, done: done.slice(0, DONE_MAX), more: Math.max(0, done.length - DONE_MAX), state: runs.some(broken) ? 'rouge' : ready };
 }
 // publiée sur les ordinateurs : étiquette sur le commit affiché, exactement comme le lien de GitHub. Tout est relu ici
 export async function publish(env, tag, sha) {
