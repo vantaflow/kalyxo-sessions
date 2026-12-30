@@ -320,6 +320,7 @@ export async function activate(req, env, ctx, space, root) {
     env.DB.prepare(`UPDATE csm_accounts SET ${RIGHTS}, owner = CASE WHEN ?5 <> '' AND trusted > 0 AND (prev = ?5 OR ${ROOT('owner')} = ?5) THEN ?5 ELSE '' END, act = ?3, line = ${LINE('?2')}
       WHERE space = ?1 AND prev = ?2 AND hold > ?4 AND NOT EXISTS (SELECT 1 FROM csm_blocked WHERE space = ?2) AND ${USABLE('?2')}`).bind(space, root, act, managed(env) ? now : -1, ownerOf(env)),
     env.DB.prepare(`INSERT INTO csm_quota (space, bytes) SELECT ?1, bytes FROM csm_quota WHERE space = ?2 AND ${on} ON CONFLICT(space) DO UPDATE SET bytes = excluded.bytes`).bind(space, root, act),
+    env.DB.prepare(`UPDATE csm_places SET space = ?1 WHERE space = ?2 AND ${on} AND NOT EXISTS (SELECT 1 FROM csm_places WHERE space = ?1)`).bind(space, root, act), // espace en ligne : il suit le compte
     env.DB.prepare(`DELETE FROM csm_accounts WHERE space = ?2 AND gone IS NOT NULL AND ${on}`).bind(space, root, act),
     env.DB.prepare(`INSERT INTO csm_accounts (space, replaced, next, at, line) SELECT ?2, ?4, ?1, ?4, ${LINE('?1')} WHERE ${on} AND NOT EXISTS (SELECT 1 FROM csm_revoked WHERE h = ?2) ON CONFLICT(space) DO UPDATE SET replaced = excluded.replaced, next = excluded.next, line = excluded.line`).bind(space, root, act, now),
     env.DB.prepare(`UPDATE csm_accounts SET prev = '' WHERE space = ?1 AND ?2 = ?2 AND act = ?3`).bind(space, root, act),

@@ -150,6 +150,7 @@ dialog{width:calc(100vw - 24px)}
     <div class="view" data-view="accueil">
       <section class="box"><h2><span class="grow" id="todoTitle">À traiter</span></h2><div id="todo"></div></section>
       <div class="stats" id="stats"></div>
+      <section class="box" id="placeBox" hidden><h2><span class="grow">Kalyxo en ligne</span></h2><div class="pad stack" id="place"></div></section>
       <section class="box"><h2><span class="grow">Dernière activité</span><button class="btn ghost sm" data-go="securite">Tout voir</button></h2><ul class="log" id="logShort"></ul></section>
     </div>
     <div class="view" data-view="machines" hidden>
@@ -698,6 +699,15 @@ function linksHtml(host, owner, entry, dns, approve) {
     + one(base + '/sessions/aide/', 'Aide', 'Une page courte par besoin') + one(base + '/sessions/', 'Site', 'Présentation et téléchargement')
     + one(base + '/sessions/roadmap', 'Feuille de route', 'Ce qui arrive bientôt') + one('status.' + base + '/', 'État du service', 'La synchro fonctionne-t-elle ?');
 }
+// espace sur le Kalyxo en ligne de la personne qui gère ce serveur (src/places.js) : demandé ici, accordé par elle seule
+function placeHtml(p) {
+  var note = function (t) { return '<p class="muted" style="margin:0">' + t + '</p>'; };
+  if (p.state === 'demande') return '<p style="margin:0"><b>Demande envoyée</b> au nom de ' + esc(p.name) + ', ' + esc(when(p.at)) + '.</p>'
+    + note('Donne ce code à la personne qui gère le serveur, de vive voix ou par téléphone. Elle voit le même : <b class="code" style="white-space:nowrap">' + esc(p.code) + '</b>') + note('Rien n’est ouvert avant son accord. Sans réponse, la demande s’efface au bout de 14 jours.') + '<div><button type="button" class="btn sm" data-a="placecancel">Annuler la demande</button></div>';
+  if (p.state === 'oui') return '<p style="margin:0"><b>Demande acceptée.</b></p>' + note('Ton espace est en préparation. Tu y entreras avec ton code de synchro, et tu y connecteras ton propre compte Claude.');
+  if (p.state === 'non') return note('Tu n’as pas d’espace sur ce serveur. Tu pourras en redemander un à partir du ' + esc(when(p.again)) + '.');
+  return note('Tes sessions Claude peuvent tourner sur le serveur, ordinateurs éteints, dans un espace à toi. La personne qui gère le serveur accepte chaque demande elle-même. Elle peut techniquement lire ce que contient son serveur.') + '<div><button type="button" class="btn pri" data-a="placeask">Demander un espace</button></div>';
+}
 var ACTOR = { admin: 'Administrateur', compte: 'Page Mon compte', machine: 'Une machine', serveur: 'Serveur' };
 function render() {
   if (document.body.classList.contains('seul') !== isSolo(data)) { solo(isSolo(data)); show(view, true); }
@@ -707,6 +717,7 @@ function render() {
   if (Object.hasOwn(INADMIN, toApp)) { toApp = ''; setTimeout(passGo, 0); }
   $('#links').innerHTML = linksHtml(location.hostname, d.owner === true, d.entry === true, d.dns === true, d.approve === true); $('#entryBox').hidden = !(d.owner && d.entry);
   $('#navLinks').hidden = !$('#links').innerHTML; if (view === 'raccourcis' && $('#navLinks').hidden) show('accueil');
+  $('#placeBox').hidden = !d.place; $('#place').innerHTML = d.place ? placeHtml(d.place) : '';
   $('#who').textContent = d.user ? 'Espace de ' + d.user : 'Mon espace';
   var off = d.blocked && d.blocked.by === 'admin' && document.body.classList.contains('seul');
   $('#banner').innerHTML = off ? '<div class="banner"><div class="grow"><b>Accès à ta mémoire coupé</b> par la personne qui gère ce serveur, le ' + esc(when(d.blocked.at)) + '. Ni cette page ni Claude Code ne peuvent plus la lire ou y enregistrer. Tes résumés ne sont pas effacés : pour les retrouver, contacte la personne qui t’a envoyé l’invitation. Tu peux aussi tout supprimer, dans Sécurité.</div></div>' : d.blocked ? '<div class="banner"><div class="grow"><b>Espace bloqué</b> ' + (d.blocked.by === 'admin' ? 'par l’administrateur du serveur' : 'depuis cette page') + ' le ' + esc(when(d.blocked.at)) + '. Aucune de tes machines ne se synchronise.' + (d.blocked.by === 'admin' ? ' Contacte l’administrateur pour le lever.' : '') + '</div>'
@@ -1152,6 +1163,8 @@ document.addEventListener('click', async function (e) {
     }
     if (a === 'block') { if (!(await ask({ title: 'Bloquer tout ton espace ?', text: 'Toutes tes machines perdent aussitôt l’accès au serveur (synchro, salons). Rien n’est effacé ; tu pourras débloquer ici avec ton code.', ok: 'Bloquer', danger: true }))) return; await api('/block', { blocked: true }); toast('Espace bloqué'); }
     if (a === 'unblock') { await api('/block', { blocked: false }); toast('Espace débloqué'); }
+    if (a === 'placeask') { var pn = await askText('Demander un espace en ligne', 'Ton nom, tel que la personne qui gère le serveur le connaît.', data.user || ''); if (!pn) return; await api('/place', { name: pn }); toast('Demande envoyée'); }
+    if (a === 'placecancel') { await api('/place', { cancel: true }); toast('Demande annulée'); }
     if (a === 'rename') { var nn = await askText('Renommer « ' + name + ' »', 'Visible ici, dans Kalyxo (Réglages › Sécurité) et pour l’administrateur. Vide : nom d’origine.', (x && x.label) || ''); if (nn === null) return; await api('/device-name', { dev: dev, name: nn }); toast('Machine renommée'); }
     if (a === 'gdconnect') { await storageBusy(mirrorConnect); return; }
     if (a === 'gdstop') { var o = $('#gdopt'); if (o && o.hidden) { o.hidden = false; b.textContent = 'Confirmer l’arrêt'; return; } await mirrorStop(); return; }

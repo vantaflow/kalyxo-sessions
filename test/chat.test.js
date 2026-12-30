@@ -147,6 +147,15 @@ test('demande d’accord refusée par son numéro : la session redevient prête 
   await key(id, '2'); await until(async () => (await S()).status === 'idle', 'prête après le refus'); assert.equal((await S()).message, 'interrompu');
   assert.equal((await say('autre chose')).status, 200); await until(async () => (await api('GET', `/api/sessions/${id}/chat`)).body.items.some(x => x.k === 'me' && x.text === 'autre chose'), 'message reçu');
 });
+// 30/12 : brouillon créé, Claude réfléchit encore : une seconde demande vide restait à l'écran
+test('accord donné et action finie : la session travaille de nouveau, sans attendre la suivante ; tant qu’une action attend, elle attend', async () => {
+  const { settled } = require('../lib/answered'), at = Date.now(), L = (kind, id, ms, more = {}) => JSON.stringify({ type: kind === 'use' ? 'assistant' : 'user', timestamp: new Date(at + ms).toISOString(), message: { content: [kind === 'use' ? { type: 'tool_use', id } : { type: 'tool_result', tool_use_id: id }] }, ...more });
+  assert.equal(settled([L('use', 'a', -100), L('fin', 'a', 900)].join('\n'), at), true); assert.equal(settled(['{"coupée', L('use', 'a', -100), L('use', 'b', -90), L('fin', 'a', 900)].join('\n'), at), false, 'la seconde attend encore');
+  assert.equal(settled([L('use', 'a', -90e3), L('fin', 'a', -60e3)].join('\n'), at), false, 'action pas encore écrite'); assert.equal(settled('', at), false); assert.equal(settled([L('use', 'a', -100), L('fin', 'a', 900), L('use', 'c', 950, { isSidechain: true })].join('\n'), at), true);
+  const id = (await api('POST', '/api/sessions', { cwd: REPO, name: 'Brouillon' })).body.id, S = async () => (await api('GET', '/api/sessions')).body.find(s => s.id === id);
+  await until(async () => (await S()).status === 'idle' && (await S()).claudeSessionId, 'prête'); await api('POST', `/api/sessions/${id}/chat`, { text: 'accord-brouillon' }); await until(async () => (await S()).status === 'attention', 'demande'); await sleep(3500); assert.equal((await S()).status, 'attention', 'sans réponse : elle attend');
+  await key(id, '1'); const from = Date.now(); await until(async () => (await S()).status === 'working', 'reprise'); assert.ok(Date.now() - from < 6000, 'sans attendre la fin du tour'); await until(async () => (await S()).status === 'idle', 'finie');
+});
 // 29/12 : un message envoyé à une session en pause ou arrêtée était refusé ; pendant le démarrage, il partait dans un terminal pas encore prêt
 test('message envoyé à une session arrêtée, puis pendant son démarrage : elle repart toute seule et les reçoit, dans l’ordre', async () => {
   const id = (await api('POST', '/api/sessions', { cwd: REPO, name: 'Reprise' })).body.id, S = async () => (await api('GET', '/api/sessions')).body.find(s => s.id === id), say = text => api('POST', `/api/sessions/${id}/chat`, { text });

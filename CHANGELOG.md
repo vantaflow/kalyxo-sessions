@@ -7,6 +7,9 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; ve
 - Messages laissés par ton Kalyxo en ligne : tous ceux d'une même session s'affichent dans une seule fenêtre, et se donnent d'un clic. Un par un, la fenêtre semblait revenir sans fin.
 - Réglages › Synchronisation : l'explication de l'identifiant de cette machine passe sous l'identifiant.
 
+### Corrigé
+- Mode chat : après ton accord, une seconde demande vide ne s'affiche plus quand l'action est finie. La session repasse à « travaille » sans attendre l'action suivante.
+
 ## [3.157.0] — 2026-12-29
 ### Ajouté
 - Mode chat : quand Claude appelle une autre machine, un téléphone vibre au-dessus d'« Envoyer », avec le nom de la machine.

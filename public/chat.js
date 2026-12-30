@@ -684,12 +684,19 @@
     if (!out.length && (q.ask || q.message)) out.push(el('p', '', q.ask || t(q.message)));
     return out;
   }
+  // plus rien à autoriser : ni choix ni question à l'écran, et aucune action sans résultat dans la conversation
+  const over = c => menuOf(c.id).length < 2 && !waitingTools(c).length && !screenLines(c.id, 12).some(l => /Do you want|Would you like/i.test(l));
   function wantsYou(c) {
     const q = F.askOf?.(c.id) || { kind: 'question', message: '', ask: '', tool: '', cmd: '' }, menu = menuOf(c.id), box = el('section', 'cAsk'), row = el('div', 'cRow');
     box.append(el('b', '', q.kind === 'perm' ? t('Claude demande ton accord') : t('Claude attend ta réponse')));
     box.append(...about(c, q));
-    const say = d => { box.classList.add('done'); row.querySelectorAll('button').forEach(b => { b.disabled = true; }); send({ t: 'input', id: c.id, d }); };
-    let list = q.kind === 'perm' ? [[t('Autoriser'), '1', ''], [t('Refuser'), '\x1b', '']] : [];
+    // déjà traitée entre-temps (autre fenêtre, terminal) : rien n'est tapé, un « 1 » irait dans le message suivant
+    const say = d => {
+      box.classList.add('done'); row.querySelectorAll('button').forEach(b => { b.disabled = true; });
+      if (q.kind === 'perm' && over(c)) return;
+      c.told = sessions.get(c.id)?.statusSince; send({ t: 'input', id: c.id, d });
+    };
+    let list = q.kind === 'perm' && !over(c) ? [[t('Autoriser'), '1', ''], [t('Refuser'), '\x1b', '']] : [];
     if (menu.length > 1) list = menu.map((v, n) => [sayChoice(v), String(n + 1), v]);
     for (const [label, d, full] of list) { const b = button(label, d === '1' ? 'primary' : '', () => say(d)); b.title = full; row.append(b); }
     row.append(seeTerminal(c)); box.append(row);
@@ -721,15 +728,16 @@
     drawQuota(c);
     const menu = !!s.alive && s.status === 'idle' && menuUp(c.id), slow = s.status === 'starting' && Date.now() - (s.statusSince || 0) > 12e3; // connexion à Claude demandée dans le terminal…
     const what = s.status === 'attention' ? askedTool(c, shownAbove(c.id))?.id || '' : ''; // l'action demandée arrive parfois après la question
-    const key = `${what} ${menu} ${slow} ${c.ask?.at || ''} ${s.status} ${s.statusSince} ${s.message} ${!!s.alive} ${!!s.sleeping} ${s.liveOn || ''}`;
+    const past = s.status === 'attention' && !c.ask && c.told === s.statusSince && over(c); // ta réponse est partie, l'action est finie : Claude a repris
+    const key = `${what} ${menu} ${slow} ${past} ${c.ask?.at || ''} ${s.status} ${s.statusSince} ${s.message} ${!!s.alive} ${!!s.sleeping} ${s.liveOn || ''}`;
     if (c.state === key) return;
     c.state = key;
     const end = atEnd(c), kids = [];
     const info = s.status === 'attention' && s.note && s.note === s.message;
     if (c.ask) kids.push(askForm(c));
     else if (info) kids.push(el('span', 'cInfo', 'ℹ ' + t(s.message)));
-    else if (s.status === 'attention') kids.push(wantsYou(c));
-    else if (s.status === 'working') kids.push(dots(), el('span', 'cWork', t('Claude travaille…')));
+    else if (s.status === 'attention' && !past) kids.push(wantsYou(c));
+    else if (past || s.status === 'working') kids.push(dots(), el('span', 'cWork', t('Claude travaille…')));
     else if (s.sleeping && !s.liveOn) kids.push(el('span', '', t('En veille : ton message la réveille.')));
     else if (!s.alive) kids.push(stopped(c, s));
     else if (s.status === 'starting') kids.push(dots(), el('span', '', t(s.message || 'Claude démarre…')), ...(slow ? [seeTerminal(c)] : []));
