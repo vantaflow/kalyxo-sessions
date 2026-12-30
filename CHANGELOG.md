@@ -20,6 +20,7 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; ve
 - Au démarrage, la page ne se charge plus deux fois quand la langue choisie n'est pas celle du navigateur, et ne peut plus se recharger sans fin.
 - Le bandeau « Ta connexion à Claude expire » n'est plus effacé par une réponse arrivée en retard.
 - Machine chargée : une session neuve ne reste plus affichée « démarrage » alors qu'elle est prête.
+- Long message envoyé depuis le chat, la file d'attente ou une autre session : écrit par petits morceaux, comme un collage. D'un coup, il pouvait arriver abîmé sous Windows.
 
 ## [3.157.0] — 2026-12-29
 ### Ajouté
