@@ -2875,12 +2875,12 @@ test('une session s’ouvre en discussion : saisie, raccourci, skill, menu du te
 
 test('barre du chat : modèle, mode, commandes en fond, contexte et limites ; menu du modèle au-dessus de son bouton', async () => {
   const was = await win.evaluate(() => active), id = await win.evaluate(async w => { const s = await api('POST', '/api/sessions', { cwd: w, name: 'barre-chat', args: '--model opus' }); sessions.set(s.id, s); ensureTerm(s.id); select(s.id); return s.id; }, WORK);
-  const read = () => win.evaluate(i => terms.get(i)?.el.querySelector('.cQuota')?.innerText.replace(/\s+/g, ' ') || '', id), bar = async re => { const end = Date.now() + 20000; let v = ''; while (Date.now() < end) { v = await read(); if (new RegExp(re).test(v)) return; await win.waitForTimeout(200); } throw new Error(`barre attendue : ${re}, lue : ${v}`); };
+  const read = () => win.evaluate(i => terms.get(i)?.el.querySelector('.cQuota')?.innerText.replace(/\s+/g, ' ') || '', id), bar = async (re, each) => { const end = Date.now() + 20000; let v = ''; while (Date.now() < end) { await each?.(); v = await read(); if (new RegExp(re).test(v)) return; await win.waitForTimeout(200); } throw new Error(`barre attendue : ${re}, lue : ${v}`); };
   try {
     await win.waitForFunction(i => sessions.get(i)?.status === 'idle', id, { timeout: 60000 }); await win.evaluate(i => { if (!window.csmFeatures.chatOn(i)) window.csmFeatures.toggleChat(); }, id);
     await bar('Opus ▾.*Demande avant d’agir ▾'); await win.evaluate(i => api('POST', '/api/hook', { csm: i, event: 'quota', data: { pct: 37, resetAt: Date.now() + 17 * 60e3, model: 'Opus 5.6', ctx: 42 } }), id); await bar('Opus 5.6 ▾.*contexte 42 %');
     // très grande fenêtre : une session neuve n'écrit qu'en haut, le mode y est lu quand même
-    await win.setViewportSize({ width: 1280, height: 1500 }); await win.waitForTimeout(800); await win.evaluate(i => terms.get(i).term.write('\r\n  auto mode on\r\n'), id); await bar('Automatique ▾'); await win.setViewportSize({ width: 1280, height: 800 });
+    await win.setViewportSize({ width: 1280, height: 1500 }); await win.waitForTimeout(800); await bar('Automatique ▾', () => win.evaluate(i => terms.get(i).term.write('\r\n  auto mode on\r\n'), id)); /* réécrit : Windows redessine l'écran après un changement de taille, et l'efface */ await win.setViewportSize({ width: 1280, height: 800 });
     await win.evaluate(i => terms.get(i).el.querySelector('.cChip').click(), id); await win.waitForSelector('#ctx:popover-open');
     assert.ok(await win.evaluate(i => document.querySelector('#ctx').getBoundingClientRect().bottom <= terms.get(i).el.querySelector('.cChip').getBoundingClientRect().top, id), 'au-dessus du bouton');
     assert.deepEqual(await win.evaluate(() => [...document.querySelectorAll('#ctx button span')].map(x => x.textContent)), ['✓ Opus', 'Sonnet', 'Haiku', 'Par défaut de Claude Code']);
