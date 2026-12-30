@@ -1858,6 +1858,21 @@ test('mode chat : souvenirs sans message entre eux, un seul paquet ; les dernier
   } finally { await win.unroute(url); await win.evaluate(i => api('DELETE', `/api/sessions/${i}`), id); }
 });
 
+// 29/12 : cinq messages montrés un par un, dans des fenêtres identiques : « je donne et ça ne disparaît pas »
+test('messages du Kalyxo en ligne : tous ceux d’une session dans une seule fenêtre, donnés ensemble dans l’ordre ; une seule fenêtre ensuite pour une autre session', async () => {
+  const url = '**/api/courrier/answer', sent = [], letter = (n, session) => ({ id: String(n).repeat(24), session, name: session, from: 'En ligne', at: 1e12 + n, text: 'texte ' + n });
+  const all = [letter(1, 'a'), letter(2, 'b'), letter(3, 'a'), letter(4, 'a')], tell = list => win.evaluate(l => window.dispatchEvent(new CustomEvent('csm:ws', { detail: { t: 'mail', list: l } })), list);
+  const look = () => win.evaluate(() => [...document.querySelectorAll('dialog.openAsk[open]')].map(d => [d.querySelector('h3').textContent, [...d.querySelectorAll('blockquote')].map(b => b.textContent), d.querySelector('.primary').textContent]));
+  await win.route('**/api/courrier', r => r.fulfill({ json: [] }));
+  await win.route(url, async r => { const b = r.request().postDataJSON(); sent.push([b.id[0], b.ok]); await tell(all.filter(l => !sent.some(s => s[0] === l.id[0]))); await r.fulfill({ json: { given: true } }); });
+  try {
+    await tell(all); assert.deepEqual(await look(), [['3 messages de ton Kalyxo en ligne', ['texte 1', 'texte 3', 'texte 4'], 'Donner à la session (3)']]);
+    await win.waitForTimeout(1300); await win.click('dialog.openAsk[open] .primary'); await win.waitForFunction(() => document.querySelector('dialog.openAsk[open] blockquote')?.textContent === 'texte 2', null, { timeout: 10000 });
+    for (let i = 0; i < 100 && sent.length < 3; i++) await win.waitForTimeout(50); // la fenêtre suivante s'ouvre pendant que les derniers partent encore
+    assert.deepEqual(sent, [['1', true], ['3', true], ['4', true]], 'chacun une fois, dans l’ordre'); assert.deepEqual(await look(), [['Message de ton Kalyxo en ligne', ['texte 2'], 'Donner à la session']]);
+  } finally { await tell([]); await win.unroute(url); await win.unroute('**/api/courrier'); }
+});
+
 // 29/12 : une session à mot de passe n'avait jamais de mode chat, même déverrouillée
 test('mode chat : session à mot de passe, une fois déverrouillée ; verrouillée, plus rien à l’écran ni en mémoire, texte commencé rendu ensuite', async () => {
   const id = await win.evaluate(async w => { const s = await api('POST', '/api/sessions', { cwd: w, name: 'chat-verrou' }); sessions.set(s.id, s); ensureTerm(s.id); select(s.id); return s.id; }, WORK);

@@ -3,6 +3,8 @@
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; versions [SemVer](https://semver.org/lang/fr/).
 
 ## [Non publié]
+### Modifié
+- Messages laissés par ton Kalyxo en ligne : tous ceux d'une même session s'affichent dans une seule fenêtre, et se donnent d'un clic. Un par un, la fenêtre semblait revenir sans fin.
 
 ## [3.157.0] — 2026-12-29
 ### Ajouté
