@@ -1,6 +1,6 @@
 ---
 name: transactions
-description: "À tout moment, quand tu veux vérifier un travail (pendant un chantier, chantier:transactions s'en charge). Garde-fou des changements transactionnels (paiement, débit/crédit, solde, virement, facture, écriture comptable, SQL qui modifie des montants) : vérifie atomicité, idempotence, montants, concurrence, reprise. Bloque tant qu'un point critique reste. Lecture seule."
+description: "À tout moment, quand tu veux vérifier un travail (pendant un chantier, chantier:transactions fait le même contrôle tout seul). Garde-fou des changements transactionnels (paiement, débit/crédit, solde, virement, facture, écriture comptable, SQL qui modifie des montants) : vérifie atomicité, idempotence, montants, concurrence, reprise. Bloque tant qu'un point critique reste. Lecture seule."
 tools: Read, Grep, Glob
 ---
 

@@ -435,6 +435,9 @@ test('skills : fenêtre Skills disponibles (Ctrl+Alt+K, barre latérale), Lancer
   await win.waitForSelector('#dlgSkills[open] li[data-c="/revue-e2e"]');
   assert.match(await win.textContent('#dlgSkills li[data-c="/revue-e2e"] .ptext'), /Relit le diff/);
   const heads = await win.$$eval('#dlgSkills li.skHead', l => l.map(x => x.textContent));
+  // agents et étapes que la méthode Chantier lance elle-même : repliés à part, jamais mêlés à ceux de l'utilisateur
+  const seen = await win.evaluate(() => { const all = [...document.querySelectorAll('#dlgSkills li[data-c]')], inside = x => !!x.closest('.skAuto'); return { out: all.filter(x => !inside(x)).map(x => x.dataset.c).filter(c => c.includes('chantier:')), auto: all.filter(inside).map(x => x.dataset.c), open: !!document.querySelector('#dlgSkills .skAuto details')?.open }; });
+  assert.deepEqual(seen.out.sort((x, y) => x.localeCompare(y)), ['/chantier:chantier', '/chantier:documenter']); assert.ok(seen.auto.includes('@chantier:securite') && seen.auto.includes('/chantier:cadrer')); assert.equal(seen.open, false);
   assert.ok(/Fournis par Kalyxo/.test(heads[0]) && heads.some(h => /Personnels/.test(h)) && heads.some(h => /Dossier de la session active · e2e/.test(h)), heads.join('|'));
   assert.ok(!(await win.$('#panel [data-tab=skills]')), 'plus d’onglet dans le panneau de la session');
   // Lancer : écrit /revue-e2e dans la saisie, Entrée l'envoie
