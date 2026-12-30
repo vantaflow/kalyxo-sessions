@@ -51,7 +51,7 @@ import { ipOf, jsonBody, count, room, NO_ROOM, spaceMax, totalMax, spaceLimit, E
 import { readBody } from './read-body.js';
 import { salonRoutes } from './salon.js';
 import { approveReady, news } from './approve.js';
-import { hasPlace } from './places.js';
+import { hasPlace, serverKnown, serverReport } from './places.js';
 import { actionRoutes, dropOpens, isOwnerSpace, takeOpens } from './owner-entry.js';
 import { gate, wipeRoutes, wipeDone, wipeAnswer, wipeReport, adminRoutes, accountRoutes, audit, alert, blockedStop, eachSalon, ownerAlone, OWNER_KEEPS } from './security.js';
 import { whoIs, devOf, deviceKeyRoute, browserSession, cutSockets } from './devices.js';
@@ -725,6 +725,7 @@ export default {
     env = { ...withDb(env), _url: url };
     if (url.pathname === '/health') return json({ ok: true });
     if (url.pathname === '/porte/compte') return req.method === 'POST' ? gateAccount(req, env) : json({ error: 'method not allowed' }, 405);
+    if (url.pathname === '/porte/espaces') return req.method === 'POST' && await serverKnown(env, req) ? json(await serverReport(env, (await jsonBody(req, 16384)).b)) : json({ error: 'not found' }, 404); // programme des espaces (session-server/espaces.js)
     if (url.pathname === '/spaces') return req.method === 'POST' ? createSpace(req, env, ctx) : json({ error: 'method not allowed' }, 405);
     if (url.pathname === '/signup') return req.method === 'GET' ? signupInfo(env) : json({ error: 'method not allowed' }, 405); // mode d'inscription (3.129)
     if (url.pathname === '/spaces/link') return json({ error: 'mets à jour l’application (3.8 ou plus récent)' }, 410);

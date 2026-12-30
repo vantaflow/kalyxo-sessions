@@ -1,0 +1,51 @@
+# Kalyxo d'une autre personne : son compte Linux, son dossier, son réseau, son coffre. /srv, /opt et /var/lib ne montrent que ce qui la concerne ;
+# aucun réglage, jeton ou dossier du propriétaire. Pas de mise en service au démarrage : la prise du relais la lance à la première ouverture.
+[Unit]
+Description=Kalyxo - espace %i
+Requires=kalyxo-espace-reseau@%i.service kalyxo-espace-disque@%i.service
+After=kalyxo-espace-reseau@%i.service kalyxo-espace-disque@%i.service
+
+[Service]
+Slice=kalyxo-espaces.slice
+User=kalyxo-e%i
+Group=kalyxo-e%i
+NetworkNamespacePath=/run/netns/kalyxo-e%i
+TemporaryFileSystem=/run/systemd/resolve:ro /srv:ro /opt:ro /var/lib:ro
+BindReadOnlyPaths=/opt/kalyxo/resolv.conf:/run/systemd/resolve/stub-resolv.conf /opt/kalyxo /opt/kalyxo-claude
+BindPaths=/srv/kalyxo-espaces/%i
+WorkingDirectory=/srv/kalyxo-espaces/%i
+EnvironmentFile=/etc/kalyxo-espaces/%i.env
+LoadCredentialEncrypted=kalyxo-coffre:/etc/kalyxo-espaces/coffre/%i.cred
+# Claude Code : celui posé par root, tenu à jour avec le serveur
+Environment=CSM_SERVER=1 HOME=/srv/kalyxo-espaces/%i CSM_DATA=/srv/kalyxo-espaces/%i/donnees DISABLE_AUTOUPDATER=1 LANG=C.UTF-8 TERM=xterm-256color SHELL=/bin/bash
+Environment=PATH=/srv/kalyxo-espaces/%i/.local/bin:/opt/kalyxo-claude/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=/usr/bin/node --disable-sigusr1 /opt/kalyxo/courant/server.js --port=7890
+Restart=always
+RestartSec=5
+TimeoutStopSec=30
+UMask=0077
+MemoryHigh=920M
+MemoryMax=1G
+MemorySwapMax=0
+OOMPolicy=continue
+CPUQuota=100%
+TasksMax=512
+LimitCORE=0
+ProtectSystem=strict
+ReadWritePaths=/srv/kalyxo-espaces/%i
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+InaccessiblePaths=-/etc/csm -/etc/csm-sync -/etc/csm-memoire -/etc/caddy -/etc/kalyxo-porte -/etc/kalyxo-espaces -/etc/kalyxo-brouillons -/etc/kalyxo-coffre -/etc/kalyxo-cockpit -/etc/kalyxo-dns -/etc/kalyxo-instabox -/etc/kalyxo-mail -/usr/local/lib -/usr/local/sbin -/run/dbus -/run/systemd/private -/run/caddy -/run/netns
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+RestrictRealtime=yes
+LockPersonality=yes
+RemoveIPC=yes

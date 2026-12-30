@@ -1,0 +1,11 @@
+# Tous les espaces d'autres personnes ensemble : 2 Go, et une part de processeur qui laisse toujours passer le propriétaire
+[Unit]
+Description=Kalyxo - espaces d'autres personnes
+[Slice]
+MemoryHigh=1900M
+MemoryMax=2G
+MemorySwapMax=0
+CPUQuota=150%
+CPUWeight=25
+IOWeight=25
+TasksMax=1024

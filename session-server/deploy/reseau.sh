@@ -27,7 +27,7 @@ case "${1:-}" in
     sysctl -qw net.ipv4.ip_forward=1
     ;;
   fermer)
-    sysctl -qw net.ipv4.ip_forward=0
+    # ip_forward n'est pas remis à 0 : il couperait aussi le VPN et les espaces d'autres personnes (FORWARD reste fermé par défaut)
     unrule nat POSTROUTING -s 10.77.0.2/32 -o "$OUT" -j MASQUERADE
     unrule filter FORWARD -i "$OUT" -o vkalyxo -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
     unrule filter FORWARD -i vkalyxo -o "$OUT" -j ACCEPT

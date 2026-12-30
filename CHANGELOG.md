@@ -4,6 +4,7 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; ve
 
 ## [Non publié]
 ### Ajouté
+- Kalyxo en ligne pour d'autres personnes, éteint au départ. Un interrupteur dans l'administration l'allume et règle le nombre de places ; tu acceptes chaque personne toi-même. Chacune a son espace à part, à sa propre adresse. Les places libres sont affichées, et les nouveaux venus voient « Places épuisées » quand tout est pris.
 - Aperçu : les maquettes et les pages dessinées par Claude dans le dossier de la session s'affichent sans rien lancer, sur l'ordinateur, en ligne et sur le téléphone. Elles se mettent à jour à la fin de chaque réponse, et se voient comme sur téléphone ou sur ordinateur. Bouton « Ouvrir Claude Design ».
 
 ### Modifié

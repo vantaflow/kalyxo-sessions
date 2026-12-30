@@ -1,0 +1,8 @@
+# Disque d'un espace : fichier de 10 Go réservé d'avance, jamais plus ; il ne peut pas remplir celui des autres
+[Unit]
+Description=Kalyxo - disque de l'espace %i
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/mount -o loop,nodev,nosuid,noatime /srv/kalyxo-espaces/images/%i.img /srv/kalyxo-espaces/%i
+ExecStop=/usr/bin/umount /srv/kalyxo-espaces/%i

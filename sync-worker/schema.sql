@@ -156,6 +156,12 @@ CREATE TABLE IF NOT EXISTS csm_places (
   state   TEXT NOT NULL,              -- demande, oui, non
   decided INTEGER NOT NULL DEFAULT 0  -- date de l'accord, du refus ou du retrait
 );
+-- Espaces en ligne : réglage du propriétaire (k = 'reglage', éteint tant que la ligne n'existe pas) et dernier signe du serveur (k = 'serveur').
+CREATE TABLE IF NOT EXISTS csm_online (
+  k   TEXT PRIMARY KEY,
+  v   TEXT NOT NULL,                  -- JSON
+  at  INTEGER NOT NULL
+);
 -- Salons créés (depuis la 3.94) : espace créateur et date, pour la liste du backoffice.
 CREATE TABLE IF NOT EXISTS csm_salons (
   id    TEXT PRIMARY KEY,

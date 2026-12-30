@@ -1,0 +1,178 @@
+'use strict';
+// Espaces d'autres personnes (session-server/) : porte à plusieurs adresses, programme qui crée et ferme les espaces, attente des mises à jour.
+const { test, before, after } = require('node:test');
+const assert = require('node:assert/strict');
+const http = require('http'), fs = require('fs'), os = require('os'), path = require('path'), crypto = require('crypto');
+const { spawnSync } = require('child_process');
+const { WebSocketServer, WebSocket } = require('ws');
+const { createPorte, readSpaces } = require('../session-server/porte');
+const { createEspaces, IDLE_MS } = require('../session-server/espaces');
+const { othersOf } = require('../session-server/enligne');
+
+const LOGIN = 'https://compte.exemple.test', APP = 'https://app.exemple.test', APP2 = 'https://app2.exemple.test', APP3 = 'https://app3.exemple.test';
+const MOI = 'a'.repeat(64), LEA = 'b'.repeat(64), SAM = 'd'.repeat(64), SANS = 'e'.repeat(64), sha = s => crypto.createHash('sha256').update(s).digest('hex');
+const listen = s => new Promise(r => s.listen(0, '127.0.0.1', () => r(s.address().port))), sleep = ms => new Promise(r => { setTimeout(r, ms); });
+let dir, sync, porte, port, ports, servers, accounts, down = false, table, opts;
+const kalyxo = name => { const s = http.createServer((q, r) => r.end(name)); new WebSocketServer({ server: s }).on('connection', ws => ws.on('message', m => ws.send(name + ' ' + m))); return s; };
+const reset = () => { accounts = { [sha(MOI)]: { on: true, owner: true }, [sha(LEA)]: { on: true, owner: false, place: true }, [sha(SAM)]: { on: true, owner: false, place: true }, [sha(SANS)]: { on: true, owner: false, place: false } }; };
+const espace = (key, app, p) => ({ k: sha(key), app, host: '127.0.0.1', port: p });
+const write = l => fs.writeFileSync(table, JSON.stringify({ espaces: l }));
+
+before(async () => {
+  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'espaces-')); table = path.join(dir, 'espaces.json'); reset();
+  servers = ['moi', 'lea', 'sam'].map(kalyxo); ports = await Promise.all(servers.map(listen));
+  sync = http.createServer((q, r) => { let b = ''; q.on('data', c => { b += c; }); q.on('end', () => { if (down) return r.writeHead(500).end(); if (q.url === '/porte/compte') { const a = accounts[JSON.parse(b).space]; r.writeHead(a ? 200 : 404); return r.end(JSON.stringify(a || {})); } r.writeHead([MOI, LEA, SAM, SANS].includes(String(q.headers.authorization).slice(7)) ? 200 : 401); return r.end('{}'); }); });
+  fs.writeFileSync(path.join(dir, 'cles'), sha(MOI) + '\n'); write([espace(LEA, APP2, ports[1]), espace(SAM, APP3, ports[2])]);
+  opts = { loginUrl: LOGIN, appUrl: APP, checkUrl: `http://127.0.0.1:${await listen(sync)}/memory/status`, keysFile: path.join(dir, 'cles'), spacesFile: table, stateFile: path.join(dir, 'acces.json'), upstreamHost: '127.0.0.1', upstreamPort: ports[0], sweepMs: 40 };
+  porte = createPorte(opts); port = await listen(porte);
+});
+after(() => { for (const s of [porte, sync, ...servers]) { s.closeAllConnections(); s.close(); } fs.rmSync(dir, { recursive: true, force: true }); });
+
+const ask = (base, method, p, { headers = {}, body } = {}) => new Promise((resolve, reject) => {
+  const r = http.request({ host: '127.0.0.1', port, method, path: p, headers: { host: new URL(base).host, ...headers } }, res => { let b = ''; res.on('data', c => { b += c; }); res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body: b })); });
+  r.on('error', reject); r.end(body);
+});
+let ip = 0;
+const post = (action, key, from = `192.0.2.${++ip % 250}`) => ask(LOGIN, 'POST', '/serveur/' + action, { headers: { origin: LOGIN, 'x-real-ip': from }, body: JSON.stringify({ key }) });
+const ticket = async key => new URL(JSON.parse((await post('entrer', key)).body).url);
+const enter = async key => { const u = await ticket(key), e = await ask(u.origin, 'GET', u.pathname + u.search); return e.headers['set-cookie'][0].split(';')[0]; };
+const get = async (base, cookie, p = '/', headers = {}) => { const r = await ask(base, 'GET', p, { headers: { cookie, ...headers } }); return r.status === 200 ? r.body : r.status; };
+const socket = (base, cookie, origin = base) => new Promise(resolve => { const ws = new WebSocket(`ws://127.0.0.1:${port}/ws?token=x`, { headers: { host: new URL(base).host, cookie }, origin }); ws.on('open', () => resolve(ws)); ws.on('error', () => resolve(null)); });
+const closed = ws => new Promise(r => { ws.once('close', r); });
+
+test('deux codes : chacun arrive dans son espace, à son adresse ; cookie et billet ne valent rien ailleurs', async () => {
+  for (const [key, base, name] of [[MOI, APP, 'moi'], [LEA, APP2, 'lea'], [SAM, APP3, 'sam']]) {
+    assert.equal((await ticket(key)).origin, base); const c = await enter(key); assert.equal(await get(base, c), name);
+    for (const other of [APP, APP2, APP3].filter(x => x !== base)) { assert.equal(await get(other, c, '/api/sessions'), 401, `${name} → ${other}`); assert.equal(await socket(other, c), null); }
+    const u = await ticket(key), wrong = base === APP ? APP2 : APP; const r = await ask(wrong, 'GET', u.pathname + u.search); assert.equal(r.status, 302); assert.equal(r.headers['set-cookie'], undefined); assert.ok(r.headers.location.startsWith(LOGIN));
+    assert.equal((await ask(base, 'GET', u.pathname + u.search)).headers['set-cookie'], undefined, 'billet usé par l’essai');
+  }
+});
+test('temps réel : seulement chez soi, et depuis sa propre adresse', async () => {
+  const c = await enter(LEA); assert.equal(await socket(APP2, c, APP), null); assert.equal(await socket(APP2, c, APP3), null);
+  const ws = await socket(APP2, c); ws.send('ici'); assert.equal(String(await new Promise(r => { ws.once('message', r); })), 'lea ici'); ws.close();
+});
+test('« fermer tous les accès » : ceux de cette personne seulement, connexions et billets compris', async () => {
+  const mine = await enter(MOI), hers = await enter(LEA), his = await enter(SAM), a = await socket(APP, mine), b = await socket(APP2, hers), pending = await ticket(LEA), kept = await ticket(MOI), end = closed(b);
+  assert.equal((await post('fermer', LEA)).status, 200); await end; assert.equal(await get(APP2, hers, '/api/x'), 401); assert.equal((await ask(APP2, 'GET', pending.pathname + pending.search)).headers['set-cookie'], undefined);
+  assert.equal(await get(APP, mine), 'moi'); assert.equal(await get(APP3, his), 'sam'); assert.equal(a.readyState, WebSocket.OPEN); assert.ok((await ask(APP, 'GET', kept.pathname + kept.search)).headers['set-cookie']);
+  const again = await enter(LEA), end2 = closed(a); await post('fermer', MOI); await end2; assert.equal(await get(APP, mine, '/api/x'), 401); assert.equal(await get(APP2, again), 'lea'); assert.equal(await get(APP3, his), 'sam');
+});
+test('autre adresse du serveur : ni lecture en douce, ni écriture, ni cadre ; un lien ouvert marche', async () => {
+  for (const [key, base, name, sister] of [[MOI, APP, 'moi', APP2], [LEA, APP2, 'lea', APP]]) {
+    const c = await enter(key), from = (site, mode, dest) => ({ 'sec-fetch-site': site, 'sec-fetch-mode': mode, 'sec-fetch-dest': dest });
+    for (const s of ['same-site', 'cross-site']) { assert.equal(await get(base, c, '/api/sessions', from(s, 'no-cors', 'image')), 403); assert.equal(await get(base, c, '/', from(s, 'navigate', 'iframe')), 403); assert.equal(await get(base, c, '/', from(s, 'navigate', 'document')), name); }
+    assert.equal(await get(base, c, '/fichiers', from('same-site', 'navigate', 'iframe')), name, 'cadre de Mon compte'); assert.equal(await get(base, c, '/api/sessions', from('same-origin', 'cors', 'empty')), name);
+    assert.equal((await ask(base, 'POST', '/api/x', { headers: { cookie: c, ...from('same-site', 'cors', 'empty') } })).status, 403); assert.equal((await ask(base, 'POST', '/api/x', { headers: { cookie: c, origin: sister } })).status, 403); assert.equal((await ask(base, 'POST', '/api/x', { headers: { cookie: c, origin: base } })).status, 200);
+  }
+});
+test('sans place : refusée ; place accordée mais espace pas prêt : « préparation », jamais chez le propriétaire', async () => {
+  assert.equal((await post('entrer', SANS)).status, 403); assert.equal((await post('entrer', 'c'.repeat(64))).status, 403, 'inconnu');
+  write([espace(SAM, APP3, ports[2])]); const r = await post('entrer', LEA); assert.equal(r.status, 409); assert.equal(JSON.parse(r.body).error, 'preparation'); assert.equal((await ask(APP2, 'GET', '/')).status, 421);
+  write([espace(LEA, APP2, ports[1]), espace(SAM, APP3, ports[2])]); down = true; try { assert.equal((await post('entrer', LEA)).status, 503); } finally { down = false; }
+});
+test('place retirée, option éteinte, code changé ou espace réattribué : accès et connexions fermés, celui du propriétaire jamais', async () => {
+  const mine = await enter(MOI), steps = [() => { accounts[sha(LEA)].place = false; }, () => write([espace(SAM, APP3, ports[2])]), () => write([espace(SANS, APP2, ports[1])]), () => { accounts[sha(LEA)] = { on: false, owner: false, place: false }; }, () => { accounts[sha(LEA)] = { on: true, owner: true, place: true }; }];
+  for (const go of steps) { const c = await enter(LEA), ws = await socket(APP2, c), end = closed(ws); await sleep(100); assert.equal(await get(APP2, c), 'lea'); go(); await end; assert.notEqual(await get(APP2, c, '/api/x'), 'lea'); assert.equal(await get(APP, mine), 'moi'); reset(); write([espace(LEA, APP2, ports[1]), espace(SAM, APP3, ports[2])]); }
+  const c = await enter(LEA); down = true; await sleep(150); down = false; assert.equal(await get(APP2, c), 'lea', 'synchro muette : rien n’est fermé');
+});
+test('table des espaces : doublon, clé ou adresse du propriétaire, ligne illisible : refus, jamais l’espace du propriétaire', () => {
+  const ok = { k: '1'.repeat(64), app: APP2, host: '10.77.1.2', port: 7892 }, two = { k: '2'.repeat(64), app: APP3, host: '10.77.2.2', port: 7892 }, r = (l, ...a) => readSpaces(JSON.stringify({ espaces: l }), ...a).map(x => x.name);
+  assert.deepEqual(r([ok, two]), ['app2.exemple.test', 'app3.exemple.test']);
+  assert.deepEqual(r([ok, { ...two, k: ok.k }]), []); assert.deepEqual(r([ok, { ...two, app: ok.app }]), []); assert.deepEqual(r([ok, { ...two, host: ok.host }]), []);
+  assert.deepEqual(r([ok, two], [ok.k]), ['app3.exemple.test']); assert.deepEqual(r([ok, two], [], ['app2.exemple.test']), ['app3.exemple.test']);
+  for (const bad of [{ k: 'x' }, { app: 'http://app2.exemple.test' }, { app: APP2 + '/x' }, { host: '192.0.2.1' }, { host: '10.77.1.999' }, { host: 'exemple.test' }, { port: 0 }, { port: '7892' }]) assert.deepEqual(r([{ ...ok, ...bad }]), [], JSON.stringify(bad));
+  for (const t of ['', '{', '[]', 'null', '{"espaces":{}}', '{"espaces":[null,1]}']) assert.deepEqual(readSpaces(t), [], t);
+});
+test('le code du propriétaire mène chez lui même si la table le cite ; ses 50 accès et ceux d’une autre personne ne se poussent pas', async () => {
+  write([espace(MOI, APP2, ports[1]), espace(SAM, APP3, ports[2])]); assert.equal((await ticket(MOI)).origin, APP); assert.equal((await ask(APP2, 'GET', '/')).status, 421);
+  write([espace(LEA, APP2, ports[1]), espace(SAM, APP3, ports[2])]); const mine = await enter(MOI); let first = ''; for (let i = 0; i < 52; i++) { const c = await enter(LEA); first ||= c; }
+  assert.equal(await get(APP, mine), 'moi'); assert.equal(await get(APP2, first, '/api/x'), 401);
+});
+test('essais comptés par adresse Internet : partagés dans une même maison', async () => { for (let i = 0; i < 10; i++) await post('entrer', 'c'.repeat(64), '198.51.100.7'); assert.equal((await post('entrer', LEA, '198.51.100.7')).status, 429); assert.equal((await post('entrer', LEA, '198.51.100.8')).status, 200); });
+test('sans fichier d’espaces : comme avant, y compris pour une lecture venue d’une adresse voisine', async () => {
+  const old = createPorte({ ...opts, spacesFile: undefined, stateFile: path.join(dir, 'acces-seul.json') }), keep = port; port = await listen(old);
+  try { const c = await enter(MOI); assert.equal(await get(APP, c, '/api/x', { 'sec-fetch-site': 'same-site', 'sec-fetch-mode': 'no-cors' }), 'moi'); assert.equal((await post('entrer', LEA)).status, 409); assert.equal((await ask(APP2, 'GET', '/')).status, 421); assert.doesNotMatch(fs.readFileSync(path.join(dir, 'acces-seul.json'), 'utf8'), /"h"/); } finally { old.closeAllConnections(); old.close(); port = keep; }
+});
+
+// ---------------------------------------------------------------- programme des espaces : faux système, vraies décisions
+async function bench({ mem = 5000, disk = 40, addresses = [APP2, APP3], fail = () => false } = {}) {
+  const base = fs.mkdtempSync(path.join(dir, 'prog-')), p = n => path.join(base, n), B = { calls: [], users: new Set(), active: new Set(), busy: new Set(), clock: 1e12, mem, disk, fail, on: true, list: [], accounts: {}, reports: [], muet: false };
+  for (const d of ['etat', 'root/images', 'etc/coffre', 'porte']) fs.mkdirSync(p(d), { recursive: true }); fs.writeFileSync(p('claude'), ''); fs.writeFileSync(p('cles'), sha(MOI));
+  const srv = http.createServer((q, r) => { let b = ''; q.on('data', c => { b += c; }); q.on('end', () => { b = JSON.parse(b); if (q.url === '/porte/espaces') { if (B.muet || q.headers.authorization !== 'Bearer cle') return r.writeHead(500).end(); B.reports.push(b); return r.end(JSON.stringify(B.on ? { on: true, max: 2, list: B.list } : { on: false, max: 2, list: [] })); } const a = B.accounts[b.space]; r.writeHead(a === undefined ? 500 : 200); return r.end(JSON.stringify(a || {})); }); });
+  const sh = (cmd, args) => {
+    const line = [cmd, ...args].join(' '); B.calls.push(line); if (B.fail(line)) throw new Error('raté : ' + line.slice(0, 60));
+    if (cmd === 'getent') { if (!B.users.has(args[1])) throw new Error('absent'); return ''; } if (cmd === 'useradd') B.users.add(args.at(-1)); if (cmd === 'userdel') B.users.delete(args[0]);
+    if (cmd === 'fallocate') fs.writeFileSync(args[2], 'disque'); if (cmd === 'systemd-creds') fs.writeFileSync(args.at(-1), 'x');
+    if (cmd === 'systemctl') { const units = args.filter(x => x.startsWith('kalyxo-')); if (args[0] === 'is-active') { if (!B.active.has(units[0])) throw new Error('inactive'); return 'active\n'; } for (const u of units) if (['start', 'enable', 'restart'].includes(args[0])) B.active.add(u); else B.active.delete(u); }
+    if (cmd === 'nsenter') return args.at(-1) === 'attendre' ? 'pret' : B.busy.has(args[0].split('kalyxo-e')[1]) ? 'oui' : 'non';
+    return '';
+  };
+  const url = `http://127.0.0.1:${await listen(srv)}`, prog = createEspaces({ state: p('etat'), sync: url, key: 'cle', keysFile: p('cles'), table: p('porte/espaces.json'), loginUrl: LOGIN, addresses, root: p('root'), etc: p('etc'), claude: p('claude'), gateGroup: 'porte', sh, now: () => B.clock, freeMb: () => B.mem, diskGb: () => B.disk });
+  Object.assign(B, { p, pass: prog.pass, state: prog.read, table: () => { try { return JSON.parse(fs.readFileSync(p('porte/espaces.json'), 'utf8')).espaces; } catch { return null; } }, stop: () => { srv.closeAllConnections(); srv.close(); },
+    add: (space, ref) => { B.list.push({ space, ref }); B.accounts[space] = { on: true, owner: false, place: true }; } });
+  return B;
+}
+const R1 = '1'.repeat(24), R2 = '2'.repeat(24), R3 = '3'.repeat(24), K = n => String(n).repeat(64);
+test('création : compte, disque, réseau, coffre et service à elle ; la porte ne l’apprend qu’à la fin ; rien refait au passage suivant', async t => {
+  const B = await bench(); t.after(B.stop); B.add(K(4), R1); let early; B.fail = l => { if (/^nsenter.*attendre/.test(l)) early = B.table(); return false; };
+  await B.pass(); assert.equal(early, null, 'table écrite après la réponse de Kalyxo'); assert.deepEqual(B.table(), [{ k: K(4), app: APP2, host: '10.77.1.2', port: 7892 }]); assert.ok(B.users.has('kalyxo-e1')); assert.equal(fs.readFileSync(B.p('etc/1.env'), 'utf8'), `KALYXO_URL=${APP2}\nKALYXO_COMPTE=${LOGIN}/\n`);
+  assert.ok(B.calls.some(l => /^fallocate -l 10G/.test(l))); assert.ok(B.calls.filter(l => l.startsWith('nsenter')).every(l => l.includes('--reuid=65534') && l.includes('--no-new-privs')), 'jamais interrogé avec les droits de root'); assert.deepEqual(B.reports.at(-1).spaces, [{ ref: R1, state: 'pret' }]);
+  const n = B.calls.length; await B.pass(); assert.ok(!B.calls.slice(n).some(l => /^(useradd|fallocate|mkfs|systemd-creds|userdel)/.test(l)));
+});
+test('création ratée à chaque étape : tout est défait, l’erreur est dite, nouvel essai plus tard', async t => {
+  for (const step of [/^useradd/, /^fallocate/, /^mkfs/, /start kalyxo-espace-disque/, /^install/, /^systemd-creds/, /enable --now kalyxo-espace-reseau/, /enable --now kalyxo-espace-relais/, /start kalyxo-espace@/, /^nsenter.*attendre/]) {
+    const B = await bench({ fail: l => step.test(l) }); t.after(B.stop); B.add(K(4), R1); await B.pass();
+    assert.deepEqual(B.state().slots, [], String(step)); assert.equal(B.users.size, 0, String(step)); assert.deepEqual(fs.readdirSync(B.p('root/images')), []); assert.deepEqual(fs.readdirSync(B.p('root')), ['images']); assert.deepEqual(fs.readdirSync(B.p('etc')), ['coffre']); assert.deepEqual(fs.readdirSync(B.p('etc/coffre')), []); assert.equal([...B.active].filter(u => !u.includes('is-active')).length, 0, String(step)); assert.deepEqual(B.table(), []);
+    assert.equal(B.reports.at(-1).spaces[0].state, 'erreur'); const n = B.calls.length; await B.pass(); assert.ok(!B.calls.slice(n).some(l => l.startsWith('useradd')), 'pas tout de suite'); B.fail = () => false; B.clock += 6 * 60e3; await B.pass(); assert.equal(B.state().slots[0].state, 'pret');
+  }
+});
+test('coupé en pleine création : défait au passage suivant, puis refait', async t => {
+  const B = await bench(); t.after(B.stop); B.users.add('kalyxo-e1'); fs.writeFileSync(B.p('root/images/1.img'), 'à moitié'); fs.writeFileSync(B.p('etat/etat.json'), JSON.stringify({ slots: [{ n: 1, ref: R1, space: K(4), app: APP2, state: 'creation' }], failed: [] })); B.add(K(4), R1);
+  await B.pass(); assert.ok(B.calls.includes('userdel kalyxo-e1')); assert.equal(B.state().slots[0].state, 'pret'); assert.equal(B.table().length, 1);
+});
+test('retirée ou option éteinte : fermée, données gardées ; rouverte au même endroit ; jamais donnée à quelqu’un d’autre', async t => {
+  const B = await bench(); t.after(B.stop); B.add(K(4), R1); await B.pass(); fs.writeFileSync(B.p('root/images/1.img'), 'travail de Léa'); B.on = false; await B.pass();
+  assert.deepEqual(B.table(), []); assert.equal(B.active.size, 0); assert.equal(fs.readFileSync(B.p('root/images/1.img'), 'utf8'), 'travail de Léa'); assert.ok(B.users.has('kalyxo-e1')); assert.equal(B.reports.at(-1).kept, 1); assert.ok(!B.calls.some(l => /^(userdel|rm|mkfs.*1\.img.*){2}/.test(l)));
+  B.on = true; const n = B.calls.length; await B.pass(); assert.equal(B.table()[0].host, '10.77.1.2'); assert.ok(!B.calls.slice(n).some(l => /^(useradd|fallocate|mkfs)/.test(l))); assert.equal(fs.readFileSync(B.p('root/images/1.img'), 'utf8'), 'travail de Léa');
+  B.list = []; B.add(K(5), R2); await B.pass(); assert.equal(B.state().slots.find(x => x.ref === R1).state, 'ferme'); assert.equal(B.table()[0].host, '10.77.2.2', 'autre numéro'); assert.equal(fs.readFileSync(B.p('root/images/1.img'), 'utf8'), 'travail de Léa');
+});
+test('ne croit pas la liste : propriétaire, compte fermé ou sans place, doublon, forme douteuse ; deux espaces au plus', async t => {
+  const B = await bench(); t.after(B.stop); for (const [k, r] of [[sha(MOI), R1], [K(4), R1], [K(5), R2], [K(6), R3], ['../x', R1], [K(7), 'x; rm -rf /']]) B.add(k, r); B.accounts[K(4)] = { on: true, owner: true, place: true }; B.accounts[K(5)] = { on: false, owner: false, place: true };
+  await B.pass(); assert.deepEqual(B.table().map(x => x.k), [K(6)]); assert.ok(!B.calls.some(l => l.includes('rm -rf')));
+  B.list = []; for (const [k, r] of [[K(6), R3], [K(8), R1], [K(9), R2]]) B.add(k, r); await B.pass(); assert.equal(B.table().length, 2);
+});
+test('synchro muette ou réponse incertaine : rien n’ouvre, rien ne ferme ; code de synchro changé : l’espace suit', async t => {
+  const B = await bench(); t.after(B.stop); B.add(K(4), R1); await B.pass(); const was = B.table(); B.muet = true; await B.pass(); assert.deepEqual(B.table(), was); B.muet = false; delete B.accounts[K(4)]; await B.pass(); assert.deepEqual(B.table(), was);
+  B.list = []; B.add(K(5), R1); await B.pass(); assert.deepEqual(B.table(), [{ ...was[0], k: K(5) }]); assert.equal(B.state().slots.length, 1);
+});
+test('pas assez de mémoire ou de disque : pas créée, avec l’explication', async t => {
+  for (const [o, re] of [[{ mem: 900 }, /mémoire insuffisante : 900 Mo/], [{ disk: 12 }, /disque insuffisant : 12 Go/]]) { const B = await bench(o); t.after(B.stop); B.add(K(4), R1); await B.pass(); assert.match(B.reports.at(-1).spaces[0].error, re); assert.equal(B.users.size, 0); }
+});
+test('au repos : endormie après 30 minutes sans connexion ni travail, relancée par sa prise', async t => {
+  const B = await bench(); t.after(B.stop); B.add(K(4), R1); await B.pass(); const app = 'kalyxo-espace@1.service', later = async ms => { B.clock += ms; await B.pass(); };
+  B.busy.add('1'); await later(IDLE_MS * 2); assert.ok(B.active.has(app), 'une session travaille'); B.busy.clear(); B.active.add('kalyxo-espace-relais@1.service'); await later(IDLE_MS * 2); assert.ok(B.active.has(app), 'page ouverte'); B.active.delete('kalyxo-espace-relais@1.service');
+  await later(1000); await later(IDLE_MS - 1000); assert.ok(B.active.has(app)); await later(2000); assert.ok(!B.active.has(app)); assert.ok(B.active.has('kalyxo-espace-relais@1.socket'), 'prise gardée'); assert.equal(B.table().length, 1, 'toujours connue de la porte');
+});
+test('état du programme illisible : il s’arrête au lieu de tout recréer', async t => { const B = await bench(); t.after(B.stop); B.add(K(4), R1); fs.writeFileSync(B.p('etat/etat.json'), '{'); await assert.rejects(B.pass()); assert.equal(B.calls.length, 0); });
+
+test('mise à jour : attend les autres personnes, six heures au plus, puis les relance ; un espace muet ne bloque personne', () => {
+  let state = {}, clock = 0, busy = 'oui', back = ''; const calls = [], said = [], sh = (c, a) => { calls.push([c, ...a].join(' ')); if (a[0] === 'list-units') return 'kalyxo-espace@1.service loaded active running x\nkalyxo-espace@12.service loaded active running x\n'; if (c === 'nsenter') return a.at(-1) === 'attendre' ? back : busy; return ''; };
+  const o = othersOf({ sh, read: () => state, save: s => { state = s; }, say: (...a) => said.push(a), now: () => clock });
+  assert.equal(o.othersBusy('v1'), true); clock = 5 * 3600e3; assert.equal(o.othersBusy('v1'), true); clock = 6 * 3600e3; assert.equal(o.othersBusy('v1'), false); assert.equal(o.othersBusy('v2'), true, 'nouveau commit : nouvelle attente'); busy = 'non'; assert.equal(o.othersBusy('v2'), false);
+  o.restartOthers(); assert.ok(calls.includes('systemctl restart kalyxo-espace@1') && calls.includes('systemctl restart kalyxo-espace@12')); assert.equal(said.length, 2); back = 'pret'; o.restartOthers(); assert.equal(said.length, 2);
+  assert.equal(othersOf({ sh: () => { throw new Error('pas de systemd'); }, read: () => ({}), save() { }, say() { } }).othersBusy('v'), false, 'aucun espace : rien ne change');
+});
+const DEPLOY = path.join(__dirname, '..', 'session-server', 'deploy'), unitOf = n => fs.readFileSync(path.join(DEPLOY, n), 'utf8');
+test('services : rien du propriétaire, dossier et projets à elle seule, limites posées', () => {
+  const u = unitOf('kalyxo-espace@.service'), env = u.match(/^Environment=.*$/gm).join(' ');
+  assert.match(env, /HOME=\/srv\/kalyxo-espaces\/%i /); assert.match(env, /CSM_DATA=\/srv\/kalyxo-espaces\/%i\/donnees/); assert.match(u, /^User=kalyxo-e%i$/m); assert.match(u, /^TemporaryFileSystem=.*\/srv:ro \/opt:ro \/var\/lib:ro$/m); assert.match(u, /^BindPaths=\/srv\/kalyxo-espaces\/%i$/m); assert.match(u, /^MemoryMax=1G$/m);
+  assert.doesNotMatch(u, /\/srv\/kalyxo\b(?!-)/); assert.doesNotMatch(env, /TOKEN|ACTION_KEY|HUB/); assert.deepEqual(u.match(/^EnvironmentFile=.*$/gm), ['EnvironmentFile=/etc/kalyxo-espaces/%i.env']); assert.match(unitOf('kalyxo-espaces.slice'), /^MemoryMax=2G$/m);
+  for (const f of ['reseau.sh', 'reseau-espace.sh']) assert.doesNotMatch(unitOf(f), /ip_forward=0/);
+});
+test('dossiers de projets : tirés du dossier de chaque compte, donc copies et ménage (.ordinateur, .anciens, .recu-*) jamais communs', () => {
+  const homes = ['1', '2'].map(n => { const h = path.join(dir, 'maison', n); fs.mkdirSync(path.join(h, 'projets', '.recu-reste'), { recursive: true }); return h; });
+  const run = `const os=require('os');os.homedir=()=>process.argv[1];const R={};require('./lib/serverfolders')({route:(m,b,f)=>R[m]=f,json:(r,c,v)=>console.log(v.dir),readBody:async q=>q});R.GET({url:new URL('http://x/?dir=')})`;
+  const got = homes.map(h => spawnSync(process.execPath, ['-e', run, h], { cwd: path.join(__dirname, '..'), env: { ...process.env, CSM_SERVER: '1' }, encoding: 'utf8' }).stdout.trim()); assert.deepEqual(got, homes.map(h => path.join(fs.realpathSync(h), 'projets')).map((x, i) => (got[i] === path.join(homes[i], 'projets') ? got[i] : x)));
+  const lib = path.join(__dirname, '..', 'lib'); for (const f of fs.readdirSync(lib).filter(n => /^server.*\.js$/.test(n))) assert.doesNotMatch(fs.readFileSync(path.join(lib, f), 'utf8'), /['"`]\/srv\//, `${f} : aucun dossier du serveur écrit en dur`);
+});

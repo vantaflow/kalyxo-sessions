@@ -7,6 +7,8 @@
 //   admises (KEYS_FILE), ou au compte du propriétaire si son code a changé depuis, puis vérifiée auprès du serveur de synchro (code retiré :
 //   refusé) ; elle n'est jamais gardée. Son empreinte l'est : le code change, les accès ouverts avec l'ancien se ferment dans la minute.
 // - APP_URL : les sessions. Ouvertes par un billet à usage unique, puis un cookie HttpOnly dont seule l'empreinte est écrite.
+// - SPACES_FILE (facultatif) : espaces d'autres personnes, écrit par root seul (espaces.js). Une empreinte → un espace et son adresse à lui.
+//   Le propriétaire n'entre que dans le sien, les autres jamais dans le sien ; au moindre doute (doublon, ligne illisible) : refus.
 // Kalyxo ne voit ni la clé, ni le cookie. Autre compte Linux que Kalyxo : ce que Claude exécute là-bas ne peut pas la modifier.
 const http = require('node:http');
 const net = require('node:net');
@@ -29,6 +31,19 @@ function forbidden(method, rawPath) {
   let p; try { p = decodeURIComponent(rawPath).toLowerCase().replace(/\/{2,}/g, '/'); } catch { return true; }
   if (/^\/api\/(shutdown|wipe|transfer)/.test(p)) return true; // transfer : un export complet amènerait toutes les sessions, travail compris
   return !['GET', 'HEAD'].includes(method) && /^\/api\/(sync|claude-sync|remote|share)(\/|$)/.test(p);
+}
+
+// espaces d'autres personnes : lignes entières et sans ambiguïté seulement. taken : empreintes du propriétaire ; hosts : adresses déjà prises
+const LOCAL_NET = /^(10|127)\.\d{1,3}\.\d{1,3}\.\d{1,3}$/;
+function readSpaces(text, taken = [], hosts = []) {
+  let l; try { l = JSON.parse(text).espaces; } catch { return []; }
+  const good = (Array.isArray(l) ? l : []).flatMap(x => {
+    if (!x || typeof x !== 'object' || !HEX64.test(x.k) || !LOCAL_NET.test(x.host) || !net.isIPv4(x.host) || !Number.isInteger(x.port) || x.port < 1 || x.port > 65535) return [];
+    let u; try { u = new URL(x.app); } catch { return []; }
+    return u.protocol === 'https:' && u.origin === x.app ? [{ k: x.k, origin: u.origin, name: u.host, up: { host: x.host, port: x.port } }] : [];
+  });
+  const twice = (x, f) => good.filter(y => f(y) === f(x)).length > 1;
+  return good.filter(x => !twice(x, y => y.k) && !twice(x, y => y.name) && !twice(x, y => `${y.up.host}:${y.up.port}`) && !taken.includes(x.k) && !hosts.includes(x.name));
 }
 
 function createPorte(o) {
@@ -55,6 +70,14 @@ function createPorte(o) {
   // page Mon compte : clé gardée dans ce navigateur, rien à taper ; sinon le code, puis retour ici
   const ask = to => `${login.origin}/compte?vers=${encodeURIComponent(to)}`;
   const allowed = () => fs.readFileSync(o.keysFile, 'utf8').split(/\s+/).filter(k => HEX64.test(k));
+  // où mène une adresse : l'espace du propriétaire (name ''), ou celui d'une autre personne. Relu à chaque fois : un retrait compte tout de suite
+  const mine = { name: '', k: '', origin: app.origin, up };
+  function spaces() {
+    if (!o.spacesFile) return [];
+    let text; try { text = fs.readFileSync(o.spacesFile, 'utf8'); } catch { return []; }
+    return readSpaces(text, allowed(), [app.host, oldApp, ...logins.keys(), `${up.host}:${up.port}`]).filter(x => x.up.host !== up.host || x.up.port !== up.port);
+  }
+  const destOf = host => (host === app.host ? mine : spaces().find(x => x.name === host));
   // IPv6 : tout le /64 compte pour une adresse (écriture développée d'abord : « :: » peut être n'importe où)
   const ipOf = req => {
     const ip = String(req.headers['x-real-ip'] || req.socket.remoteAddress || '');
@@ -74,33 +97,43 @@ function createPorte(o) {
   async function account(print) {
     try {
       const r = await fetch(stateUrl, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ space: print }), redirect: 'error', signal: AbortSignal.timeout(8000) }), j = r.ok ? await r.json() : null;
-      return typeof j?.on === 'boolean' ? { on: j.on, owner: j.owner === true } : null;
+      return typeof j?.on === 'boolean' ? { on: j.on, owner: j.owner === true, place: j.place === true } : null;
     } catch { return null; }
   }
-  // ferme tout ce qui a été ouvert avec cette empreinte, connexions en direct comprises
-  function closeKey(k) {
-    for (const [id, v] of Object.entries(open)) if (v.k === k) { delete open[id]; cut(id); }
-    for (const [id, v] of tickets) if (v.k === k) tickets.delete(id);
-    save();
+  // ferme tout ce qui répond à la condition, connexions en direct et billets compris (h : adresse de l'espace d'une autre personne)
+  function closeAll(which) {
+    let n = 0;
+    for (const [id, v] of Object.entries(open)) if (which(v)) { delete open[id]; cut(id); n++; }
+    for (const [id, v] of tickets) if (which(v)) tickets.delete(id);
+    if (n) save();
   }
   // accès ouverts avec un code changé, retiré ou bloqué depuis : fermés
   async function sweep() {
-    const keys = allowed();
-    for (const v of Object.values(open)) if (!v.k && keys.length === 1) v.k = keys[0]; // ouverts avant cette version
-    const used = [...new Set(Object.values(open).map(v => v.k).filter(Boolean))];
+    const keys = allowed(), list = spaces();
+    // espace retiré, ou passé à une autre empreinte : fermé sans attendre la synchro. Accès sans empreinte (versions de 2026) : plus admis
+    closeAll(v => !v.k || (v.h && !list.some(x => x.name === v.h && x.k === v.k)));
+    const used = [...new Set(Object.values(open).map(v => v.k))];
     await Promise.all(used.map(async k => {
-      const a = await account(k);
-      if (a && !(a.on && (keys.includes(k) || a.owner))) closeKey(k);
+      const a = await account(k); if (!a) return;
+      closeAll(v => v.k === k && !(a.on && (v.h ? a.place && !a.owner : keys.includes(k) || a.owner)));
     }));
   }
-  // true : compte admis ; false : refusé ; null : serveur de synchro injoignable
+  // espace où mène cette clé ; false : refusée ; null : serveur de synchro injoignable ; 'attente' : place accordée, espace pas encore prêt
   async function known(key) {
     if (!HEX64.test(key)) return false;
-    if (!allowed().includes(sha(key)) && !(await account(sha(key)))?.owner) return false;
+    const k = sha(key); let dest = mine;
+    if (!allowed().includes(k)) {
+      const own = spaces().find(x => x.k === k), a = await account(k);
+      if (!a?.owner) {
+        if (!a) return own ? null : false;
+        if (!a.on || !a.place) return false;
+        dest = own || 'attente';
+      }
+    }
     try {
       const r = await fetch(o.checkUrl, { headers: { Authorization: `Bearer ${key}` }, redirect: 'error', signal: AbortSignal.timeout(8000) });
       await r.arrayBuffer();
-      if (r.ok) return true;
+      if (r.ok) return dest;
       return r.status === 401 || r.status === 403 ? false : null;
     } catch { return null; }
   }
@@ -115,35 +148,35 @@ function createPorte(o) {
     t.n++; tries.set(ip, t); // compté avant la vérification : des essais lancés ensemble ne passent pas à travers
     let b; try { b = await body(req); } catch { return res.destroyed ? undefined : reply(res, 400, { error: 'demande' }); }
     const ok = await known(String(b.key || ''));
+    if (ok === 'attente') return reply(res, 409, { error: 'preparation' });
     if (ok === null) return reply(res, 503, { error: 'synchro' });
     if (!ok) return reply(res, 403, { error: 'code' });
     tries.delete(ip);
     if (p === '/serveur/fermer') {
-      Object.keys(open).forEach(cut);
-      open = {};
-      tickets.clear();
-      save();
+      closeAll(v => (v.h || '') === ok.name); // les accès de cet espace, jamais ceux d'un autre
       return reply(res, 200, { ok: true });
     }
     const ticket = crypto.randomBytes(32).toString('hex');
-    tickets.set(sha(ticket), { until: now() + TICKET_MS, days: b.remember === true ? 30 : 0, k: sha(String(b.key)) });
-    return reply(res, 200, { url: `${app.origin}/__porte?t=${ticket}${NEXT.test(String(b.next || '')) ? '&vers=' + encodeURIComponent(b.next) : ''}` });
+    tickets.set(sha(ticket), { until: now() + TICKET_MS, days: b.remember === true ? 30 : 0, k: sha(String(b.key)), ...(ok.name ? { h: ok.name } : {}) });
+    return reply(res, 200, { url: `${ok.origin}/__porte?t=${ticket}${NEXT.test(String(b.next || '')) ? '&vers=' + encodeURIComponent(b.next) : ''}` });
   }
-  const sessionOf = req => {
+  // accès ouvert pour cette adresse-là seulement : un cookie copié sur l'adresse d'un autre espace n'y vaut rien
+  const sessionOf = (req, dest) => {
     const m = String(req.headers.cookie || '').split(/;\s*/).find(c => c.startsWith(COOKIE + '='));
     const v = m ? m.slice(COOKIE.length + 1) : '';
     const id = HEX64.test(v) ? sha(v) : '';
-    return id && Object.hasOwn(open, id) && open[id].until > now() ? id : '';
+    const s = id && Object.hasOwn(open, id) ? open[id] : null;
+    return s && s.until > now() && (s.h || '') === dest.name && (!dest.name || s.k === dest.k) ? id : '';
   };
   // billet échangé contre un cookie : 30 jours si demandé, sinon 12 h et oublié à la fermeture du navigateur
-  function enter(res, url) {
+  function enter(res, url, dest) {
     const k = sha(String(url.searchParams.get('t') || '')), t = tickets.get(k);
     tickets.delete(k);
-    if (!t || t.until <= now()) { res.writeHead(302, { Location: ask('/'), 'Cache-Control': 'no-store' }); return res.end(); }
+    if (!t || t.until <= now() || (t.h || '') !== dest.name || (dest.name && t.k !== dest.k)) { res.writeHead(302, { Location: ask('/'), 'Cache-Control': 'no-store' }); return res.end(); }
     const v = crypto.randomBytes(32).toString('hex'), ms = t.days ? t.days * DAY : DAY / 2;
-    const old = Object.entries(open).sort((a, b) => a[1].at - b[1].at);
+    const old = Object.entries(open).filter(([, v]) => (v.h || '') === dest.name).sort((a, b) => a[1].at - b[1].at);
     while (old.length >= SESSIONS_MAX) { const [id] = old.shift(); delete open[id]; cut(id); }
-    open[sha(v)] = { at: now(), until: now() + ms, k: t.k }; save();
+    open[sha(v)] = { at: now(), until: now() + ms, k: t.k, ...(t.h ? { h: t.h } : {}) }; save();
     const age = t.days ? `; Max-Age=${ms / 1000}` : '';
     const next = String(url.searchParams.get('vers') || '');
     res.writeHead(302, { Location: NEXT.test(next) ? next : '/', 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer', 'Set-Cookie': `${COOKIE}=${v}; Path=/; Secure; HttpOnly; SameSite=Lax${age}` });
@@ -156,9 +189,9 @@ function createPorte(o) {
     return { ...h, host: kalyxoHost };
   };
   const back = headers => Object.fromEntries(Object.entries(headers).filter(([k]) => !HOP.has(k) && !['set-cookie', 'service-worker-allowed', 'clear-site-data'].includes(k)));
-  function proxy(req, res) {
-    // adresse et port fixés par la configuration (up) : le visiteur ne choisit que le chemin, qui commence par « / » (vérifié plus haut)
-    const r = http.request({ ...up, method: req.method, path: req.url, headers: { ...forward(req), ...(req.headers['transfer-encoding'] ? { 'transfer-encoding': 'chunked' } : {}) } }, u => { // NOSONAR destination fixe, pas choisie par le visiteur
+  function proxy(req, res, dest) {
+    // adresse et port fixés par la configuration ou par la table des espaces (root) : le visiteur ne choisit que le chemin, qui commence par « / » (vérifié plus haut)
+    const r = http.request({ ...dest.up, method: req.method, path: req.url, headers: { ...forward(req), ...(req.headers['transfer-encoding'] ? { 'transfer-encoding': 'chunked' } : {}) } }, u => { // NOSONAR destination fixe, pas choisie par le visiteur
       u.on('error', () => res.destroy());
       try { res.writeHead(u.statusCode, back(u.headers)); } catch { u.destroy(); return reply(res, 502, { error: 'réponse illisible de Kalyxo' }); }
       return u.pipe(res);
@@ -167,7 +200,14 @@ function createPorte(o) {
     res.on('close', () => r.destroy());
     req.pipe(r);
   }
-  const foreign = req => (req.headers.origin && req.headers.origin !== app.origin) || req.headers['sec-fetch-site'] === 'cross-site';
+  const foreign = (req, dest) => (req.headers.origin && req.headers.origin !== dest.origin) || req.headers['sec-fetch-site'] === 'cross-site';
+  // plusieurs espaces : leurs adresses sont sœurs, et le cookie part aussi pour une lecture venue de l'autre. Seule une vraie navigation (barre
+  // d'adresse, lien) vient d'ailleurs ; jamais dans un cadre, sauf « Mes fichiers », qui n'accepte que celui de Mon compte (lib/serverdrive.js)
+  const sideways = (req, dest) => {
+    const site = req.headers['sec-fetch-site'];
+    if (!['same-site', 'cross-site'].includes(site) || !(dest.name || spaces().length)) return false;
+    return !['GET', 'HEAD'].includes(req.method) || req.headers['sec-fetch-mode'] !== 'navigate' || (['iframe', 'frame', 'embed', 'object'].includes(req.headers['sec-fetch-dest']) && req.url !== '/fichiers');
+  };
 
   const handle = (req, res) => {
     prune();
@@ -176,20 +216,22 @@ function createPorte(o) {
     const host = String(req.headers.host || '').toLowerCase();
     if (logins.has(host)) return void loginRoute(req, res, url.pathname).catch(e => { console.error('porte', e.message); if (!res.headersSent) reply(res, 500, { error: 'interne' }); });
     if (host === oldApp && req.method === 'GET' && !req.url.startsWith('//')) { res.writeHead(301, { Location: app.origin + req.url, 'Cache-Control': 'no-store' }); return res.end(); }
-    if (host !== app.host) return reply(res, 421, { error: 'adresse' });
+    const dest = destOf(host);
+    if (!dest) return reply(res, 421, { error: 'adresse' });
     // script de service worker : installé par une page piégée, il lirait les billets d'entrée suivants (Kalyxo n'en a aucun)
     if (req.headers['service-worker'] || req.headers['sec-fetch-dest'] === 'serviceworker') return reply(res, 403, { error: 'service worker' });
-    if (req.method === 'GET' && url.pathname === '/__porte') return enter(res, url);
+    if (req.method === 'GET' && url.pathname === '/__porte') return enter(res, url, dest);
     // lien direct vers un fichier (lib/serverdrive.js) : adresse impossible à deviner, 24 h, créée par l'utilisateur ou à sa demande
-    if (req.method === 'GET' && /^\/partage\/[0-9a-f]{48}$/.test(req.url)) return proxy(req, res);
-    if (req.method === 'GET' && req.url === '/icon.png') return proxy(req, res); // icône de l'écran d'accueil : demandée sans cookie par les téléphones
-    if (!sessionOf(req)) {
+    if (req.method === 'GET' && /^\/partage\/[0-9a-f]{48}$/.test(req.url)) return proxy(req, res, dest);
+    if (req.method === 'GET' && req.url === '/icon.png') return proxy(req, res, dest); // icône de l'écran d'accueil : demandée sans cookie par les téléphones
+    if (!sessionOf(req, dest)) {
       if (req.method === 'GET' && (url.pathname === '/' || NEXT.test(url.pathname))) { res.writeHead(302, { Location: ask(url.pathname), 'Cache-Control': 'no-store' }); return res.end(); }
       return reply(res, 401, { error: 'porte' });
     }
-    if (!['GET', 'HEAD'].includes(req.method) && foreign(req)) return reply(res, 403, { error: 'origine' });
+    if (!['GET', 'HEAD'].includes(req.method) && foreign(req, dest)) return reply(res, 403, { error: 'origine' });
+    if (sideways(req, dest)) return reply(res, 403, { error: 'origine' });
     if (forbidden(req.method, url.pathname)) return reply(res, 403, { error: 'Impossible sur le serveur : la synchro et l’arrêt se règlent sur ton ordinateur.' });
-    return proxy(req, res);
+    return proxy(req, res, dest);
   };
   const server = http.createServer((req, res) => {
     // une erreur (disque plein, réponse invalide) ne ferme jamais la porte
@@ -198,9 +240,9 @@ function createPorte(o) {
   server.on('upgrade', (req, sock, head) => {
     prune();
     sock.on('error', () => sock.destroy());
-    const id = sessionOf(req);
-    if (String(req.headers.host || '').toLowerCase() !== app.host || !id || req.headers.origin !== app.origin || !req.url.startsWith('/ws?')) { sock.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n'); return; }
-    const u = net.connect(up, () => {
+    const dest = destOf(String(req.headers.host || '').toLowerCase()), id = dest && sessionOf(req, dest);
+    if (!id || req.headers.origin !== dest.origin || !req.url.startsWith('/ws?')) { sock.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n'); return; }
+    const u = net.connect(dest.up, () => {
       const h = { ...forward(req), connection: 'Upgrade', upgrade: 'websocket' };
       const lines = Object.entries(h).map(([k, v]) => `${k}: ${v}`);
       u.write([`GET ${req.url} HTTP/1.1`, ...lines, '', ''].join('\r\n'));
@@ -218,11 +260,11 @@ function createPorte(o) {
   return server;
 }
 
-module.exports = { createPorte, forbidden, COOKIE };
+module.exports = { createPorte, forbidden, readSpaces, COOKIE };
 
 if (require.main === module) {
   const e = process.env;
   for (const k of ['LOGIN_URL', 'APP_URL', 'CHECK_URL', 'KEYS_FILE', 'UPSTREAM_HOST', 'UPSTREAM_PORT']) if (!e[k]) { console.error(`variable manquante : ${k}`); process.exit(1); }
-  createPorte({ loginUrl: e.LOGIN_URL, loginAlso: e.LOGIN_ALSO, appUrl: e.APP_URL, appOld: e.APP_OLD, checkUrl: e.CHECK_URL, keysFile: e.KEYS_FILE, upstreamHost: e.UPSTREAM_HOST, upstreamPort: e.UPSTREAM_PORT, stateFile: path.join(e.STATE_DIRECTORY || '.', 'acces.json') })
+  createPorte({ loginUrl: e.LOGIN_URL, loginAlso: e.LOGIN_ALSO, appUrl: e.APP_URL, appOld: e.APP_OLD, checkUrl: e.CHECK_URL, keysFile: e.KEYS_FILE, spacesFile: e.SPACES_FILE, upstreamHost: e.UPSTREAM_HOST, upstreamPort: e.UPSTREAM_PORT, stateFile: path.join(e.STATE_DIRECTORY || '.', 'acces.json') })
     .listen(Number(e.PORT) || 7891, '127.0.0.1', () => console.log('porte prête'));
 }

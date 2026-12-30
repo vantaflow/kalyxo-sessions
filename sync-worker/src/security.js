@@ -29,7 +29,7 @@ import { WIPE_FAILS } from './wipe-labels.js';
 import { DEV, devOf, identify, mayLoosen, LOOSEN, ALONE, ALONE_BLOCK, isAlone, approveDevice, APPROVE, refuseDevice, mayAct, shortCode, cutSockets, dropBrowsers, whoIs, full } from './devices.js';
 import { listBilling, billingCode, offerInfo, attachCode, billingOn, overUntil } from './billing.js';
 import { ownerEntry, takeTicket, entryReady, entryOnly, entryUsable, linkSession, sessionStands, forgetBrowsers, isOwnerSpace, trustedBrowser } from './owner-entry.js';
-import { askPlace, cancelPlace, decidePlace, placeOf, placesList, placesReady } from './places.js';
+import { askPlace, cancelPlace, decidePlace, placeOf, placeSeen, placesList, placesOpen, setPlaces } from './places.js';
 import { approveReady, list as pullList, merge as pullMerge, publish as pullPublish } from './approve.js';
 import { policy, overStop, isOwner as signupOwner, signupState, accountsState, listInvitations, goneAccounts, adminSignup, modeOf, planOf, SLOT_USED, contactOf } from './signup.js';
 
@@ -436,7 +436,7 @@ export async function accountRoutes(req, env, url, space, ctx, { spaceLimit, usa
         log: log.results.map(r => ({ ...r, detail: r.actor === 'admin' ? '' : r.detail })),
         access: whoIs(req).access || undefined, plan: await planInfo(env, space), wipeHere: !wipeStop(req), ...await rescueInfo(env, space), // effacer : pas au code seul si le compte a une clé
         mirror, browsers, pending: await pendingOf(env, space), ...(extraBytes ? await extraBytes(env, space) : {}),
-        place: placesReady(env) && !(await isOwnerSpace(env, space)) ? await placeOf(env, space) : undefined, // espace en ligne à demander
+        place: await isOwnerSpace(env, space) ? undefined : await placeSeen(env, space), // espace en ligne à demander
         memory: memoryAccount ? await memoryAccount(env, url, space) : undefined, // carte Mémoire IA (absente sans la fonction)
       }, 200, sec);
     }
@@ -459,8 +459,8 @@ export async function accountRoutes(req, env, url, space, ctx, { spaceLimit, usa
   const b = body.b && typeof body.b === 'object' ? body.b : {};
   const who = plain(await spaceName(env, space));
   if (url.pathname === '/account/place') {
-    if (!placesReady(env)) return json({ error: 'not found' }, 404, sec);
-    if (b.cancel === true) { await cancelPlace(env, space); return json({ ok: true, place: await placeOf(env, space) }, 200, sec); }
+    if (!await placesOpen(env)) return json({ error: 'not found' }, 404, sec);
+    if (b.cancel === true) { await cancelPlace(env, space); return json({ ok: true, place: await placeSeen(env, space) }, 200, sec); }
     if (await env.DB.prepare('SELECT 1 AS x FROM csm_blocked WHERE space = ?').bind(space).first()) return json({ error: 'compte bloqué' }, 403, sec);
     const r = await askPlace(env, space, { name: b.name, ip: ipOf(req), owner: await isOwnerSpace(env, space) });
     if (!r.ok) return json({ error: r.error }, r.status, sec);
@@ -764,7 +764,7 @@ export async function adminRoutes(req, env, url, { clearSpace, spaceLimit, defau
     if (url.pathname === '/admin/api/pulls' && approveReady(env)) {
       try { return json(await pullList(env), 200, sec); } catch (e) { console.error('propositions :', e.message); return json({ error: GH_DOWN }, 502, sec); }
     }
-    if (url.pathname === '/admin/api/places' && placesReady(env)) return json(await placesList(env), 200, sec);
+    if (url.pathname === '/admin/api/places') return json(await placesList(env), 200, sec);
     if (url.pathname === '/admin/api/spaces') {
       const { results } = await env.DB.prepare(`SELECT s.space, s.createdAt,
           (SELECT bytes FROM csm_usage u WHERE u.space = s.space) AS bytes,
@@ -786,7 +786,7 @@ export async function adminRoutes(req, env, url, { clearSpace, spaceLimit, defau
       const accOf = s => { const a = st.accounts.find(r => r.space === s.space); return { ...a, owner: signupOwner(env, s.space, a), kind: a?.kind || 'existant' }; };
       return json({
         approve: approveReady(env), dns: env.DNS_PAGE === '1', // rubrique « À approuver » et raccourci DNS
-        defaultMax: defaultLimit ? defaultLimit(env) : null, serverMax: totalMax(env), places: placesReady(env),
+        defaultMax: defaultLimit ? defaultLimit(env) : null, serverMax: totalMax(env),
         latest: devices.reduce((v, d) => newer(d.ver, v) ? d.ver : v, ''), signup,
         spaces: results.map(s => ({ ...s, account: accOf(s), waiting: of(waiting, s), dropped: of(st.dropped, s)[0]?.n || 0, machines: of(st.machines, s), devices: of(devices, s), wipes: of(wipes, s), deviceBlocks: of(blocks, s) })),
       }, 200, sec);
@@ -863,6 +863,12 @@ export async function adminRoutes(req, env, url, { clearSpace, spaceLimit, defau
     if (code) void log('code d’abonnement affiché', {});
     return code ? json({ code }, 200, sec) : json({ error: 'code déjà utilisé, ou abonnement terminé' }, 409, sec);
   }
+  if (url.pathname === '/admin/api/places') { // interrupteur des espaces en ligne
+    const r = await setPlaces(env, b);
+    if (!r.ok) return json({ error: r.error }, r.status, sec);
+    void log(r.on ? 'espaces en ligne allumés' : 'espaces en ligne éteints', { detail: r.on ? `${r.max} place(s)` : '' }); void alert(env, ctx, r.on ? 'espaces en ligne pour d’autres personnes : allumés' : 'espaces en ligne pour d’autres personnes : éteints');
+    return json({ ok: true, on: r.on, max: r.max }, 200, sec);
+  }
   const did = await adminSignup(env, url.pathname.slice('/admin/api/'.length), b, log, sec); // invitations, fin d'accès, nombre de machines
   if (did) return did;
   const space = String(b.space || '');
@@ -903,7 +909,6 @@ export async function adminRoutes(req, env, url, { clearSpace, spaceLimit, defau
     return json({ ok: true }, 200, sec);
   }
   if (url.pathname === '/admin/api/place') {
-    if (!placesReady(env)) return json({ error: 'not found' }, 404, sec);
     const r = await decidePlace(env, space, b.action, b.code);
     if (!r.ok) return json({ error: r.error }, r.status, sec);
     void log({ oui: 'espace en ligne accordé', non: 'espace en ligne refusé', retirer: 'espace en ligne retiré' }[b.action], { space, detail: await spaceName(env, space) });

@@ -1,0 +1,13 @@
+# Prise toujours ouverte : la première connexion relance l'espace s'il dormait (kalyxo-espace-relais@.service)
+[Unit]
+Description=Kalyxo - relais de l'espace %i
+Requires=kalyxo-espace-reseau@%i.service
+After=kalyxo-espace-reseau@%i.service
+DefaultDependencies=no
+Conflicts=shutdown.target
+Before=shutdown.target
+[Socket]
+NetworkNamespacePath=/run/netns/kalyxo-e%i
+ListenStream=10.77.%i.2:7892
+[Install]
+WantedBy=multi-user.target

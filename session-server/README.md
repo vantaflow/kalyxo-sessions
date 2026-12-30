@@ -8,6 +8,28 @@ Kalyxo sans écran sur un serveur Linux, ouvert depuis un navigateur avec le cod
 
 `/etc/kalyxo-porte/cles` contient les empreintes (SHA-256) des clés d'accès admises, une par ligne. Après un changement de code, y mettre la nouvelle.
 
+## D'autres personnes sur le même serveur
+
+Éteint au départ. Chaque personne a son propre Kalyxo : compte Linux, disque de 10 Go, réseau, Coffre, adresse et compte Claude. Deux places au plus, 1 Go chacune (environ 2 sessions éveillées), 2 Go pour toutes ensemble.
+
+1. `sync-worker/src/places.js` : la personne demande depuis Mon compte, le propriétaire accepte dans l'administration. `PLACES_MAX` est la limite haute de l'installation ; l'interrupteur et le nombre de places se règlent ensuite dans l'administration. Il ne s'allume que si `kalyxo-espaces` s'est signalé dans les 10 minutes et s'il reste 1,3 Go de mémoire.
+2. `espaces.js` (root, chaque minute) demande les places accordées à `/porte/espaces` avec `PLACES_KEY`, revérifie chaque compte, crée l'espace étape par étape et défait tout en cas d'échec. Il l'inscrit ensuite dans `espaces.json`. Il le ferme si la place est retirée ou l'option éteinte, l'endort après 30 minutes sans connexion ni travail, et n'efface jamais rien.
+3. `porte.js` lit `espaces.json` (`SPACES_FILE`) : une empreinte mène à un seul espace, à son adresse. Doublon ou ligne douteuse : refus. Un cookie ou un billet ne vaut que pour l'adresse où il a été ouvert.
+4. `enligne.js` attend les sessions des autres personnes six heures au plus avant une mise à jour, puis relance leurs espaces.
+
+Un espace retiré garde son disque (`/srv/kalyxo-espaces/images/<n>.img`) et son numéro ; l'effacer est un geste à la main, avec l'accord de la personne. Un compte Linux sépare des proches, pas des inconnus : pour eux, un autre serveur.
+
+### Installer
+Dans cet ordre ; l'option reste éteinte jusqu'au dernier point.
+
+1. DNS et serveur web : une adresse par place (`app2.…`, `app3.…`), chacune avec le même bloc que l'adresse des sessions (`deploy/Caddyfile.exemple`).
+2. Claude Code posé par root dans `/opt/kalyxo-claude/bin/claude`, lisible par tous.
+3. `/opt/kalyxo-espaces/` : `espaces.js`, `sonde.js`, `deploy/reseau-espace.sh`. `/opt/kalyxo/reseau.sh` : version sans `ip_forward=0`. Services et tranche de `deploy/kalyxo-espace*` dans `/etc/systemd/system/`.
+4. Dossiers, en 700 pour root : `/srv/kalyxo-espaces/images`, `/etc/kalyxo-espaces/coffre`. `/srv/kalyxo-espaces` lui-même en 755. Réglages : `deploy/espaces.env.exemple` → `/etc/kalyxo-espaces/env`. Clé partagée avec la synchro : `head -c 48 /dev/urandom | base64 -w0 | tr -d '/+=' > /etc/kalyxo-espaces/cle` (600), la même valeur dans `PLACES_KEY`.
+5. Sauvegarde complète : exclure `/srv/kalyxo-espaces` et `/etc/kalyxo-espaces`. Sans cela, les données des autres personnes partent chez le propriétaire.
+6. Service du propriétaire : `InaccessiblePaths=-/srv/kalyxo-espaces -/etc/kalyxo-espaces -/var/lib/kalyxo-espaces`.
+7. `SPACES_FILE` dans `porte.env`, nouvelles `porte.js` et `page.js`, relance de la porte. Puis la synchro (`schema.sql`, `PLACES_MAX`, `PLACES_KEY`), et enfin `kalyxo-espaces.timer`.
+
 ## Travailler sur Kalyxo depuis le serveur
 
 Une session du serveur peut développer Kalyxo lui-même, ordinateurs éteints, sans jamais détenir de clé :

@@ -1,0 +1,14 @@
+# Ouvre, ferme et endort les espaces accordés dans l'administration (session-server/espaces.js)
+[Unit]
+Description=Kalyxo - espaces d'autres personnes
+After=network.target
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/kalyxo-espaces/env
+LoadCredential=cle:/etc/kalyxo-espaces/cle
+StateDirectory=kalyxo-espaces
+StateDirectoryMode=0700
+ExecStart=/usr/bin/node /opt/kalyxo-espaces/espaces.js
+TimeoutStartSec=15min
+UMask=0077
+CPUWeight=30

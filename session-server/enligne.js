@@ -2,6 +2,8 @@
 // Mise en ligne automatique, en root sur le serveur : quand main avance (proposition approuvée par l'utilisateur) et que les tests
 // GitHub de ce commit précis sont verts, installe l'application à côté de l'ancienne, puis la page « Mon compte » de la synchro.
 // Attend qu'aucune session ne travaille ; l'ancienne version revient si la nouvelle ne répond pas. Le code vient d'un seul dépôt
+// Espaces d'autres personnes (espaces.js) : même programme ; on attend aussi leurs sessions, six heures au plus, puis on les relance. Un espace qui
+// ne répond plus est signalé, sans retour en arrière : sinon une seule personne pourrait bloquer les correctifs de toutes les autres.
 // (SOURCE), en avance rapide, et chaque commit doit être de vantaflow. La porte et ces programmes ne sont jamais touchés.
 const fs = require('node:fs');
 const path = require('node:path');
@@ -9,7 +11,7 @@ const { execFileSync } = require('node:child_process');
 
 const GIT = process.platform === 'win32' ? 'git' : '/usr/bin/git'; // chemin complet : jamais un autre « git » du PATH
 const APP = ['bin', 'lib', 'public', 'scripts', 'plugin', 'server.js', 'hook.js', 'statusline.js', 'package.json', 'package-lock.json', 'session-server'];
-const PAGE = 'sync-worker/src/account-page.js', KEEP = 5, LATER = 'plus tard';
+const PAGE = 'sync-worker/src/account-page.js', KEEP = 5, LATER = 'plus tard', OTHERS_WAIT = 6 * 3600e3;
 const sleep = ms => new Promise(r => { setTimeout(r, ms); });
 
 // lignes « auteur committer » : vantaflow, ou GitHub qui fusionne une proposition approuvée
@@ -32,6 +34,26 @@ async function alive(url, ok) {
   return false;
 }
 
+// espaces d'autres personnes : wait, délai maximal
+function othersOf({ sh, read, save, say, wait, now = Date.now }) {
+  // espaces éveillés, et ceux où une session travaille (programme lancé dans leur réseau, sans aucun droit)
+  const others = () => { try { return [...sh('systemctl', ['list-units', '--state=active', '--plain', '--no-legend', '--no-pager', 'kalyxo-espace@*.service']).matchAll(/^kalyxo-espace@(\d{1,3})\.service\s/gm)].map(m => m[1]); } catch { return []; } };
+  const probe = (n, what) => { try { return sh('nsenter', [`--net=/run/netns/kalyxo-e${n}`, '--', 'setpriv', '--reuid=65534', '--regid=65534', '--clear-groups', '--no-new-privs', process.execPath, '/opt/kalyxo-espaces/sonde.js', ...what], { timeout: what.length ? 90e3 : 20e3 }).trim(); } catch { return ''; } };
+  function othersBusy(sha) {
+    if (!others().some(n => probe(n, []) === 'oui')) return false;
+    const s = read(), at = s.attente?.sha === sha ? s.attente.at : now();
+    if (s.attente?.sha !== sha) save({ ...s, attente: { sha, at } });
+    return now() - at < (wait ?? OTHERS_WAIT);
+  }
+  function restartOthers() {
+    for (const n of others()) {
+      try { sh('systemctl', ['restart', `kalyxo-espace@${n}`]); } catch (e) { console.error('espace', n, e.message); }
+      if (probe(n, ['attendre']) !== 'pret') say('Kalyxo : un espace ne répond plus', `L’espace n° ${n} n’a pas redémarré avec la nouvelle version. Le tien marche.`);
+    }
+  }
+  return { othersBusy, restartOthers };
+}
+
 function deployer(o) {
   const sh = (cmd, args, opt = {}) => execFileSync(cmd, args, { encoding: 'utf8', maxBuffer: 256e6, timeout: 180e3, ...opt });
   const depot = path.join(o.state, 'depot.git'), git = (...a) => sh(GIT, ['-C', depot, ...a]).trim(), stateFile = path.join(o.state, 'etat.json');
@@ -49,6 +71,7 @@ function deployer(o) {
     if (!r.ok) throw new Error(`sessions illisibles (${r.status})`);
     return (await r.json()).some(s => ['working', 'starting'].includes(s.status));
   }
+  const { othersBusy, restartOthers } = othersOf({ sh, read, save, say, wait: o.othersWait });
   async function green(sha) {
     const r = await fetch(`${o.api}/actions/workflows/brouillon.yml/runs?head_sha=${sha}&branch=main&event=push`, { headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'kalyxo-serveur' }, signal: AbortSignal.timeout(15000) });
     if (!r.ok) return '';
@@ -66,9 +89,9 @@ function deployer(o) {
       sh('chown', ['-R', 'root:root', tmp]); sh('chmod', ['-R', 'go-w,a+rX', tmp]);
       fs.renameSync(tmp, dir);
     }
-    if (await busy()) return LATER;
+    if (await busy() || othersBusy(sha)) return LATER;
     point(`versions/${name}`);
-    if (await alive(o.app + '/', async r => (await r.text()).includes('<html'))) return '';
+    if (await alive(o.app + '/', async r => (await r.text()).includes('<html'))) { restartOthers(); return ''; }
     point(old);
     return 'la nouvelle version ne répondait pas : l’ancienne est revenue';
   }
@@ -137,7 +160,7 @@ function deployer(o) {
   };
   return () => pass().then(() => { const s = read(); if (s.echecs) save({ ...s, echecs: 0 }); }, failed);
 }
-module.exports = { deployer, strangers, touches };
+module.exports = { deployer, othersOf, strangers, touches };
 
 if (require.main === module) {
   const e = process.env;

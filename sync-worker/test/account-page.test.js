@@ -314,7 +314,7 @@ function filesPage({ entrer = { url: 'https://sessions.exemple.test/__porte?t=1&
   const nodes = {}, asked = [], frames = [], timers = [], on = {}, shown = [], went = [], said = [];
   const node = () => ({ hidden: true, style: {}, attrs: {}, setAttribute(k, v) { this.attrs[k] = v; }, replaceChildren(...k) { this.kids = k; }, innerHTML: '' });
   const ctx = {
-    URLSearchParams, until, toast: t => said.push(t), location: { search, assign: u => went.push(u) },
+    URL, URLSearchParams, until, toast: t => said.push(t), location: { search, assign: u => went.push(u) },
     key: 'k'.repeat(64), view: 'fichiers', show: v => { shown.push(v); ctx.view = v; }, esc: s => s, $: s => (nodes[s] ||= node()),
     document: { createElement: () => { const f = { ...node(), contentWindow: {} }; frames.push(f); return f; }, addEventListener: (n, f) => { on[n] = f; } },
     window: { addEventListener: (n, f) => { on[n] = f; } }, setTimeout: f => timers.push(f),
