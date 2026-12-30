@@ -1,6 +1,7 @@
 'use strict';
 require('./lib/tz').alignTimezone(); // avant tout usage de Date : suivre le fuseau du système
 const { answered } = require('./lib/answered');
+const { localeLang, replyLanguage } = require('./lib/locale');
 // Kalyxo Sessions — serveur local : héberge N sessions Claude Code (PTY) et les expose à une UI web.
 require('./lib/testenv').dropTestEnv(__dirname); // application livrée : variables de test ignorées
 const http = require('http');
@@ -157,7 +158,6 @@ const STATUS_RELAY = { type: 'command', command: `${nodeRunner('statusline.js')}
 // « model » : Claude Code borne la valeur à la fenêtre du modèle (min), donc 1M = fenêtre complète, et cette
 // valeur prime sur un CLAUDE_CODE_AUTO_COMPACT_WINDOW trop bas dans ~/.claude/settings.json (compactage en boucle).
 const COMPACT_WINDOW = { model: '1000000', '200000': '200000', '400000': '400000' };
-const REPLY_LANGS = { fr: 'french', en: 'english', es: 'spanish', ar: 'arabic', de: 'german', it: 'italian', pt: 'portuguese' };
 // Langue du système : celle transmise par l'app (Electron), sinon les langues préférées de macOS / Windows, sinon
 // LANG. Pas Intl : Node lancé hors d'un terminal répond « en-US » quelle que soit la langue du système.
 let SYS_LANG = null;
@@ -169,18 +169,8 @@ function systemLanguage() {
     // Windows : langue des formats (= Get-Culture) lue dans le registre ; PowerShell figeait le serveur 2 à 20 s au lancement
     if (!l && IS_WIN) l = ((require('child_process').execFileSync(path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'reg.exe'), ['query', 'HKCU\\Control Panel\\International', '/v', 'LocaleName'], { encoding: 'utf8', timeout: 3000, windowsHide: true }).match(/LocaleName\s+REG_SZ\s+([a-z]{2})/i) || [])[1] || '');
   } catch { }
-  if (!l) l = (process.env.LC_ALL || process.env.LC_MESSAGES || process.env.LANG || '').slice(0, 2);
-  return (SYS_LANG = l.toLowerCase());
-}
-function replyLanguage(st) {
-  const v = st.replyLanguage || 'app';
-  if (v === 'claude') return ''; // laisser le réglage de Claude Code
-  if (v !== 'app') return REPLY_LANGS[v] || '';
-  // « Celle de l'interface » : même règle que l'interface (public/i18n.js : français si le système est en français,
-  // anglais sinon) ; langue du système inconnue → rien imposé (réglage de Claude Code)
-  const sys = systemLanguage();
-  const ui = st.lang && st.lang !== 'auto' ? st.lang : sys ? (sys === 'fr' ? 'fr' : 'en') : '';
-  return REPLY_LANGS[ui] || '';
+  if (!l) l = process.env.LC_ALL || process.env.LC_MESSAGES || process.env.LANG || '';
+  return (SYS_LANG = localeLang(l));
 }
 // Astuces de CSM sous le message d'attente de Claude Code (réglage csmTips ; réglage spinnerTipsOverride de Claude
 // Code), mêlées à ses propres astuces : ce que CSM sait faire et qu'on ne découvre pas seul
@@ -488,7 +478,7 @@ function settingsObject(withStatusLine, collab, s, rtk) {
   if (!collab) allow.push(...(ctx.typeAllow?.(s) || [])); // affichage d'une session d'extension
   if (allow.length) o.permissions = { allow };
   // Langue des réponses de Claude (réglage « language » de Claude Code) : par défaut celle de l'app
-  const lang = replyLanguage(st);
+  const lang = replyLanguage(st, systemLanguage());
   if (lang) o.language = lang;
   // signature de Claude dans les commits et les PR (Co-Authored-By, « Generated with Claude Code », lien de
   // session) : retirée sauf si l'utilisateur la veut (Réglages › Général) ; includeCoAuthoredBy pour les anciennes versions

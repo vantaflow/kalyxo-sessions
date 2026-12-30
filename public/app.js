@@ -1960,6 +1960,7 @@ $('#btnHistory').onclick = openHistory;
     if (foot.scrollWidth > foot.clientWidth + 1) foot.classList.add('tight');
   };
   new ResizeObserver(fit).observe(foot);
+  new MutationObserver(fit).observe(foot, { subtree: true, attributeFilter: ['hidden'] }); // boutons de la version en ligne, montrés après coup
   fit();
 })();
 $('#histClose').onclick = () => $('#dlgHistory').close();
