@@ -135,6 +135,8 @@ dialog{width:calc(100vw - 24px)}
             <li><b>Pour arrêter.</b> « Retirer » ferme son accès en une à deux minutes. Éteindre l’interrupteur ferme tous les espaces, sauf le tien. Rien n’est effacé : 30 jours après un retrait, tu reçois un rappel que ses données sont encore là.</li>
           </ol>
           <p><b>Ce qu’elle voit :</b> ses sessions, ses fichiers et son Coffre. <b>Ce qu’elle ne voit pas :</b> tes sessions, tes projets, tes clés, ton compte Claude.</p>
+          <p><b>Elle ne peut pas parler à tes sessions, ni chercher dans tes discussions ou ta mémoire.</b> Toi non plus : ses sessions n’apparaissent ni dans ta liste, ni dans tes recherches. Les contacts et les sessions partagées n’existent que dans l’application d’ordinateur, jamais en ligne ; accepter un espace n’en crée aucun.</p>
+          <p><b>Avec ses propres ordinateurs,</b> tout marche comme pour toi : messages entre ses sessions, envoi en ligne et retour. Une seule chose reste fermée : ouvrir une nouvelle session sur son ordinateur depuis son espace.</p>
           <p><b>Dis-lui avant :</b> la personne qui gère un serveur peut techniquement lire ce qu’il contient. Ce qu’elle fait sort sur Internet avec l’adresse de ton serveur.</p>
           <p><b>Limites :</b> 1 Go de mémoire par personne, soit environ 2 sessions éveillées, et 10 Go de disque. Un espace s’endort après 30 minutes sans activité et se réveille à l’ouverture ; ses tâches programmées ne partent pas pendant ce temps. Réserve ces places à des proches de confiance.</p>
         </details></section>

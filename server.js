@@ -1764,6 +1764,8 @@ const server = http.createServer(async (req, res) => {
 
   try {
     if (p === '/api/version' && req.method === 'GET') return json(res, 200, { version: VERSION, pid: process.pid, runtime: process.versions.electron ? 'electron' : 'node' });
+    // contacts et sessions partagées : application d'ordinateur seulement, jamais dans le Kalyxo en ligne
+    if (process.env.CSM_SERVER === '1' && /^\/api\/salons(\/|$)/.test(p)) { req.resume(); return json(res, 403, { error: 'Les contacts s’utilisent dans l’application d’ordinateur.' }); }
     if (p === '/api/upload' && req.method === 'POST') {
       const file = await saveUpload(req, String(req.headers['x-filename'] || ''));
       return json(res, 200, { path: file });
