@@ -365,8 +365,8 @@
   }
   // en bas tant que tu n'es pas remonté toi-même : retenu, car changer de session (terminal déplacé dans la page) ou charger une image remet la
   // liste en haut ou l'allonge sans que tu y sois pour rien
-  const atEnd = c => c.pin;
-  const toEnd = c => { c.pin = true; if (!c.press) c.list.scrollTop = c.list.scrollHeight; };
+  const atEnd = c => { c.look(); return c.pin; };
+  const toEnd = c => { c.pin = true; if (!c.press) { c.list.scrollTop = c.list.scrollHeight; c.at = c.list.scrollTop; } };
   // ouvert ou refermé par toi pour lire : la discussion reste là, et ne suit de nouveau la fin que si elle est encore à l'écran
   function stayOnOpen(c, box, sum) {
     let mine = false;
@@ -387,36 +387,40 @@
       removeEventListener('pointerup', free, true); removeEventListener('pointercancel', free, true); removeEventListener('blur', free);
       c.freeing = setTimeout(() => { // après le clic lui-même, et ce qu'il ouvre
         const missed = c.missed; c.press = c.missed = false;
-        if (missed) redraw(c); else if (c.pin) toEnd(c);
+        if (missed) redraw(c); else if (atEnd(c)) toEnd(c);
       }, 60);
     };
     c.list.addEventListener('pointerdown', () => { clearTimeout(c.freeing); c.press = true; addEventListener('pointerup', free, true); addEventListener('pointercancel', free, true); addEventListener('blur', free); });
   }
   const stay = c => { c.put(); for (const p of c.tails.values()) p.put?.(); };
-  // liste ou petit terminal suivi jusqu'en bas. p : { pin, top, touched } ; seul un geste de l'utilisateur (molette, doigt, souris, clavier, puis le
+  // liste ou petit terminal suivi jusqu'en bas. p : { pin, top, touched, at (dernière place mise ici, en bas) } ; seul un geste de l'utilisateur (molette, doigt, souris, clavier, puis le
   // défilement qui s'enchaîne) change sa place ; le reste (déplacé dans la page, redessiné, allongé) la remet où elle était
   function follow(L, p, seen, near) {
+    const byHand = () => Date.now() - p.touched <= 1500, read = () => { p.top = L.scrollTop; p.pin = L.scrollHeight - L.scrollTop - L.clientHeight < near; };
+    // remonté à l'instant, mais le navigateur ne l'a pas encore annoncé (machine chargée) : lu ici, sinon on te ramènerait en bas
+    p.look = () => { if (p.pin && L.clientHeight && byHand() && L.scrollTop && L.scrollTop < p.at - 1) read(); };
     // place perdue seulement : écrire pendant l'élan du doigt l'arrêterait (iPhone)
     p.put = () => {
       if (p.press) return;
-      if (p.pin) L.scrollTop = L.scrollHeight;
+      p.look();
+      if (p.pin) { L.scrollTop = L.scrollHeight; p.at = L.scrollTop; }
       else if (!L.scrollTop && p.top) L.scrollTop = p.top;
     };
     for (const e of ['wheel', 'touchmove', 'pointerdown', 'keydown']) L.addEventListener(e, () => { p.touched = Date.now(); }, { passive: true });
     L.addEventListener('scroll', () => {
       if (!L.clientHeight || !seen()) return; // cachée, ou rangée hors de l'écran
-      if (Date.now() - p.touched > 1500) {
+      if (!byHand()) {
         if (p.pin || !L.scrollTop) p.put(); else p.top = L.scrollTop;
         return;
       }
-      p.touched = Date.now(); p.top = L.scrollTop; p.pin = L.scrollHeight - L.scrollTop - L.clientHeight < near;
+      p.touched = Date.now(); read();
     });
     new ResizeObserver(() => { if (L.clientHeight) p.put(); }).observe(L);
   }
   function followScroll(c) {
     follow(c.list, c, () => visibleIds().includes(c.id), NEAR);
     holdWhilePressed(c);
-    c.list.addEventListener('load', () => { if (c.pin) toEnd(c); }, true); // image arrivée après le texte
+    c.list.addEventListener('load', () => { if (atEnd(c)) toEnd(c); }, true); // image arrivée après le texte
   }
 
   // ---------------------------------------------------------------- lecture

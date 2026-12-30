@@ -33,6 +33,11 @@ for (const k of ['AZURE_DEVOPS_PAT', 'AZURE_DEVOPS_EXT_PAT', 'SYSTEM_ACCESSTOKEN
 let app, win;
 // disposition (3.99.3) : un bouton qui ouvre les 4 choix
 const layoutTo = async l => { await win.click('#btnLayout'); await win.click(`#layoutPop [data-layout="${l}"]`); };
+// condition qui interroge le serveur : waitForFunction n'attend pas une fonction async (sa promesse compte comme « vrai »)
+async function until(fn, arg, ms = 30000) {
+  for (const end = Date.now() + ms; Date.now() < end; await new Promise(r => setTimeout(r, 300))) if (await win.evaluate(fn, arg)) return;
+  throw new Error('délai dépassé : ' + String(fn).slice(0, 120));
+}
 before(async () => {
   app = await electron.launch({ args: [ROOT], env, timeout: 60000 });
   win = await readyWindow();
@@ -1052,7 +1057,7 @@ test('savoir : accueil, aperçu d’un dossier, recherche, détail, question ave
     assert.match(await win.textContent('#hubPreview'), /1 documents seront lus.*recette\.md.*Pas lus : 1 d’un type non lu/s);
     await win.click('#hubAdd');
     await win.waitForSelector('#hubQ');
-    await win.waitForFunction(async () => (await api('GET', '/api/hub/search?q=semoule&src=file')).length > 0);
+    await until(async () => (await api('GET', '/api/hub/search?q=semoule&src=file')).length > 0);
     await win.fill('#hubQ', 'semoule');
     await win.waitForSelector('.hubHit');
     assert.match(await win.textContent('.hubHit'), /recette\.md › Couscous.*<b>vapeur<\/b>/s, 'texte, jamais du HTML');
@@ -1724,8 +1729,8 @@ test('mode chat : en bas à l’ouverture et au retour, sauf si on est remonté 
     await win.waitForFunction(i => { const l = terms.get(i).el.querySelector('.cList'); return l && l.scrollHeight > l.clientHeight * 1.5; }, a, { timeout: 30000 }); await idle(a); await win.waitForTimeout(500);
     assert.ok((await gap())[0] < 80, 'en bas : ' + await gap());
     await go(b); await go(a); assert.ok((await gap())[0] < 80, 'en bas au retour : ' + await gap());
-    // refait si un rafraîchissement tombe dans la même image que ce défilement : une vraie molette, elle, continue
-    await win.waitForFunction(async i => { const l = terms.get(i).el.querySelector('.cList'), seen = new Promise(r => l.addEventListener('scroll', r, { once: true })); if (l.scrollTop !== 200) { l.dispatchEvent(new WheelEvent('wheel')); l.scrollTop = 200; await seen; } await new Promise(r => setTimeout(r, 200)); return l.scrollTop === 200; }, a, { timeout: 10000 });
+    // machine chargée : la page se redessine avant que le navigateur ait annoncé ton défilement ; elle ne te ramène pas en bas
+    assert.equal(await win.evaluate(async i => { const l = terms.get(i).el.querySelector('.cList'), seen = new Promise(r => l.addEventListener('scroll', r, { once: true })); l.dispatchEvent(new WheelEvent('wheel')); l.scrollTop = 200; window.dispatchEvent(new Event('csm:settings')); await seen; await new Promise(r => setTimeout(r, 200)); return l.scrollTop; }, a), 200, 'remonté : jamais ramené en bas');
     await go(b); await go(a); assert.equal((await gap())[1], 200, 'remonté exprès : place gardée');
     // petit terminal des actions : dernière ligne visible, au retour aussi ; remonté dedans, sa place est gardée même redessiné
     const term = () => win.evaluate(i => { const s = [...terms.get(i).el.querySelectorAll('.tScreen')].findLast(x => x.clientHeight); return s && [Math.round(s.scrollHeight - s.scrollTop - s.clientHeight), Math.round(s.scrollTop), s.scrollHeight > s.clientHeight + 40]; }, a);
@@ -1826,7 +1831,7 @@ test('mode chat : la discussion qui change pendant un clic ne fait pas perdre ce
     await win.waitForFunction(i => terms.get(i).el.querySelector('.cMem'), id, { timeout: 10000 }); await win.waitForTimeout(500);
     const at = await win.evaluate(i => { const r = terms.get(i).el.querySelector('.cMem summary').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }, id);
     await win.mouse.move(...at); await win.mouse.down();
-    await win.evaluate(i => api('POST', `/api/sessions/${i}/chat`, { text: 'pendant' }), id); await win.waitForFunction(async i => (await api('GET', `/api/sessions/${i}/chat`)).items.some(x => x.text === 'echo: pendant'), id, { timeout: 40000, polling: 300 }); await win.waitForTimeout(1500);
+    await win.evaluate(i => api('POST', `/api/sessions/${i}/chat`, { text: 'pendant' }), id); await until(async i => (await api('GET', `/api/sessions/${i}/chat`)).items.some(x => x.text === 'echo: pendant'), id, 40000); await win.waitForTimeout(1500);
     assert.equal(await has('pendant'), false, 'pas redessinée sous le doigt'); await win.mouse.up();
     await said('pendant'); assert.equal(await win.evaluate(i => terms.get(i).el.querySelector('.cMem').open, id), true, 'clic pris');
   } finally { await win.mouse.up().catch(() => { }); await win.unroute(url); await win.evaluate(i => api('DELETE', `/api/sessions/${i}`), id); }
