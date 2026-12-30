@@ -2941,7 +2941,9 @@ test('barre du chat : modèle, mode, commandes en fond, contexte et limites ; me
     await win.waitForFunction(i => sessions.get(i)?.status === 'idle', id, { timeout: 60000 }); await win.evaluate(i => { if (!window.csmFeatures.chatOn(i)) window.csmFeatures.toggleChat(); }, id);
     await bar('Opus ▾.*Demande avant d’agir ▾'); await win.evaluate(i => api('POST', '/api/hook', { csm: i, event: 'quota', data: { pct: 37, resetAt: Date.now() + 17 * 60e3, model: 'Opus 5.6', ctx: 42 } }), id); await bar('Opus 5.6 ▾.*contexte 42 %');
     // très grande fenêtre : une session neuve n'écrit qu'en haut, le mode y est lu quand même
-    await win.setViewportSize({ width: 1280, height: 1500 }); await win.waitForTimeout(800); await bar('Automatique ▾', () => win.evaluate(i => terms.get(i).term.write('\r\n  auto mode on\r\n'), id)); /* réécrit : Windows redessine l'écran après un changement de taille, et l'efface */ await win.setViewportSize({ width: 1280, height: 800 });
+    await win.setViewportSize({ width: 1280, height: 1500 }); await win.waitForTimeout(800); await bar('Automatique ▾', () => win.evaluate(i => terms.get(i).term.write('\r\n  auto mode on\r\n'), id)); /* réécrit : Windows redessine l'écran après un changement de taille, et l'efface */
+    // un changement de taille referme les menus : son annonce doit être passée avant d'ouvrir celui-ci (Mac de GitHub : elle arrivait après le clic)
+    await win.setViewportSize({ width: 1280, height: 800 }); await win.waitForFunction(() => innerHeight === 800); await win.evaluate(() => new Promise(ok => { requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(ok, 200))); }));
     await win.evaluate(i => terms.get(i).el.querySelector('.cChip').click(), id); await win.waitForSelector('#ctx:popover-open');
     assert.ok(await win.evaluate(i => document.querySelector('#ctx').getBoundingClientRect().bottom <= terms.get(i).el.querySelector('.cChip').getBoundingClientRect().top, id), 'au-dessus du bouton');
     assert.deepEqual(await win.evaluate(() => [...document.querySelectorAll('#ctx button span')].map(x => x.textContent)), ['✓ Opus', 'Sonnet', 'Haiku', 'Par défaut de Claude Code']);
