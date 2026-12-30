@@ -3,6 +3,8 @@
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; versions [SemVer](https://semver.org/lang/fr/).
 
 ## [Non publié]
+
+## [3.158.0] — 2026-12-30
 ### Ajouté
 - Sessions entre elles : « active la session X et dis-lui… » marche aussi quand X attend ton accord. Sa demande en attente est refusée, jamais acceptée, puis X reçoit le message et repart. Une session ne le fait que si tu le lui demandes, et jamais deux fois en une minute.
 

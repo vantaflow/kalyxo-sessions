@@ -1,4 +1,10 @@
 {
+  "3.158.0": [
+    "Between sessions: “activate session X and tell it…” also works when X is waiting for your approval. Its pending request is refused, never accepted, then X gets the message and carries on. A session only does this if you ask it to, and never twice within a minute.",
+    "Messages left by your online Kalyxo: all those for the same session appear in a single window and are given with one click.",
+    "Settings › Sync: the explanation of this computer’s identifier now sits below the identifier.",
+    "Chat mode: after your approval, a second, empty request no longer appears once the action is done. The session goes back to “working” without waiting for the next action."
+  ],
   "3.157.0": [
     "Chat mode: when Claude calls another computer, a phone vibrates above “Send”, with the name of that computer.",
     "Sync: when the connection is slow, Kalyxo says so and retries on its own, instead of showing an error.",
