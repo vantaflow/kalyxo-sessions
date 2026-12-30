@@ -7,11 +7,18 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; ve
 - Aperçu : les maquettes et les pages dessinées par Claude dans le dossier de la session s'affichent sans rien lancer, sur l'ordinateur, en ligne et sur le téléphone. Elles se mettent à jour à la fin de chaque réponse, et se voient comme sur téléphone ou sur ordinateur. Bouton « Ouvrir Claude Design ».
 
 ### Modifié
+- « Continuer sur le serveur » : une session reprise sur l'ordinateur reste dans la liste du Kalyxo en ligne, en veille, et sa discussion y suit. « Reprendre ici » depuis le web : l'ordinateur finit sa réponse, s'endort et la rend, avec le code changé. Ordinateur éteint : Kalyxo le dit et te laisse choisir. Un fichier secret, un mot à garder ou un dépôt d'entreprise que tu n'as pas déjà accepté arrête l'envoi, et la carte de la session le dit. Verrouillée, elle quitte le Kalyxo en ligne avec sa discussion. Session née en ligne : pareil ; à son retour, le code de l'ordinateur est rangé à côté et le dossier du serveur n'est pas touché.
+- « Continuer sur le serveur » : envoi bien plus rapide, en plusieurs morceaux à la fois, et jusqu'à 10 Go. La fenêtre montre le poids de chaque dossier, puis la quantité envoyée, la vitesse et le temps restant. Un morceau perdu est renvoyé seul.
+- Mode chat : le téléphone sonne aussi quand Claude écrit à une autre session par sa messagerie intégrée.
 - Mode chat : les recherches de Claude qui se suivent tiennent sur une seule ligne, avec une image animée qui change selon l'endroit : sa mémoire, tes documents, le web, les fichiers du projet, tes mails. Fini, elle se résume ; le détail s'ouvre d'un clic.
 - Fenêtre Skills : ce que la méthode Chantier lance toute seule est rangé à part et replié. « Sécurité » et « transactions » n'apparaissent plus en double.
 - Agent @kalyxo:securite : il vérifie maintenant les mêmes points que celui des chantiers. Les descriptions disent quand se servir de chacun.
 
 ### Corrigé
+- « Renouveler » la connexion à Claude, sur une machine chargée : le lien et le champ du code ne disparaissent plus un instant.
+- Mémoire commune : une connexion coupée une seule fois n'arrête plus pendant cinq minutes l'arrivée des fiches du Kalyxo en ligne.
+- Deux messages envoyés presque en même temps à une session (toi et une autre session, ou la file d'attente) arrivent l'un après l'autre. Avant, ils pouvaient se coller en un seul.
+- Aperçu : une maquette ne charge plus d'image ni de fichier du web, sauf les bibliothèques et polices publiques connues. Une page piégée aurait pu envoyer ainsi le contenu de ses fichiers voisins.
 - Windows à court de ressources : une lecture de git interrompue est relancée. Avant, Kalyxo pouvait dire « pas un dépôt git » à tort.
 
 ## [3.158.0] — 2026-12-30

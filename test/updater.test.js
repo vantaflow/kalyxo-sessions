@@ -35,7 +35,7 @@ test('mises à jour : le module démarre sans la section build de package.json e
   } finally {
     Module._load = realLoad;
     Object.defineProperty(process, 'platform', plat);
-    fs.rmSync(tmp, { recursive: true, force: true });
+    fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   }
 });
 
@@ -65,7 +65,7 @@ test('mises à jour : deux demandes d’installation simultanées n’en lancent
     assert.equal(stops + quits, 0);
   } finally {
     Module._load = realLoad;
-    fs.rmSync(tmp, { recursive: true, force: true });
+    fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   }
 });
 
@@ -103,7 +103,7 @@ test('mises à jour macOS : coupure réseau pendant le téléchargement, nouvel 
     Module._load = realLoad;
     Object.defineProperty(process, 'platform', plat); process.execPath = exe;
     delete process.env.CSM_UPDATE_RETRY_MS;
-    fs.rmSync(tmp, { recursive: true, force: true });
+    fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   }
 });
 
@@ -136,7 +136,7 @@ test('mises à jour : installation qui n’a pas pris reconnue au lancement (pas
     assert.ok(!fs.existsSync(file), 'trace effacée après réussite');
   } finally {
     Module._load = realLoad;
-    fs.rmSync(tmp, { recursive: true, force: true });
+    fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   }
 });
 
@@ -180,6 +180,6 @@ test('mises à jour (Windows) : fenêtre avant l’arrêt des sessions, installe
     assert.deepEqual(steps, ['sessions arrêtées', 'installeur true true']);
   } finally {
     Object.defineProperty(process, 'platform', plat); Module._load = realLoad; Object.assign(wininstall, real);
-    fs.rmSync(tmp, { recursive: true, force: true });
+    fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   }
 });

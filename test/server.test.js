@@ -86,7 +86,10 @@ function wsClient() {
   const ws = new WebSocket(`ws://127.0.0.1:${PORT}/ws?token=${token}`, { headers: { Host: `127.0.0.1:${PORT}` } });
   const out = {};
   ws.on('message', raw => { const m = JSON.parse(raw); if (m.t === 'out' || m.t === 'replay') out[m.id] = (out[m.id] || '') + m.d; });
-  return new Promise(r => ws.on('open', () => r({ ws, out, input: (id, d) => ws.send(JSON.stringify({ t: 'input', id, d })) })));
+  const input = (id, d) => ws.send(JSON.stringify({ t: 'input', id, d }));
+  // répond dès que la sortie contient `re`, sans attendre le prochain tour de waitFor (150 ms, bien plus sur une machine chargée)
+  const answer = (id, re, d) => { const on = () => { if (re.test(out[id] || '')) { ws.off('message', on); input(id, d); } }; ws.on('message', on); };
+  return new Promise(r => ws.on('open', () => r({ ws, out, input, answer })));
 }
 const session = async id => (await api('GET', '/api/sessions')).find(s => s.id === id);
 // ticket à usage unique, comme l'app (lib/wipe.js)
@@ -578,7 +581,7 @@ test('maquettes du dossier : page rendue avec ses styles, scripts et images, à 
     for (const f of ['../secret.png', 'notes.txt', '.cache/x.html', '../' + path.basename(dir) + '/.cache/x.html', '/etc/passwd', '', null]) assert.equal((await page(f)).status, 404, String(f));
     const { url } = (await page('site/accueil.html')).body; assert.match(url, /^\/maquette\/[0-9a-f]{48}$/);
     const r = await new Promise((ok, ko) => http.get({ host: '127.0.0.1', port: PORT, path: url }, x => { let b = ''; x.on('data', d => { b += d; }); x.on('end', () => ok({ code: x.statusCode, csp: x.headers['content-security-policy'], text: b })); }).on('error', ko)); // sans jeton : un cadre ne peut pas l'envoyer
-    assert.equal(r.code, 200); assert.match(r.csp, /connect-src 'none'/); assert.match(r.csp, /sandbox allow-scripts allow-forms$/); assert.doesNotMatch(r.csp, /allow-same-origin/);
+    assert.equal(r.code, 200); assert.match(r.csp, /connect-src 'none'/); assert.match(r.csp, /sandbox allow-scripts allow-forms$/); assert.doesNotMatch(r.csp, /allow-same-origin/); assert.match(r.csp, /img-src data: blob:;/, 'image du web : son adresse emporterait des données'); assert.doesNotMatch(r.csp, /https:[ ;]/, 'pas de site au choix de la page');
     const png = Buffer.from('PNG').toString('base64'); assert.equal(r.text.split(`data:image/png;base64,${png}`).length, 3, 'image, et fond du style'); assert.ok(r.text.includes('window.ok = "<\\/script>$&";')); assert.ok(r.text.includes('https://exemple.test/x.css'));
     for (const s of ['DEHORS', 'CACHÉ']) assert.ok(!r.text.includes(Buffer.from(s).toString('base64')), s); assert.ok(!r.text.includes('SECRET=1')); assert.ok(!r.text.includes(token));
     assert.equal((await req('GET', '/maquette/' + '0'.repeat(48))).status, 404); assert.equal((await req('POST', url)).status === 200, false);
@@ -4098,8 +4101,8 @@ test('relance pour réglages en fin de tour : un message tapé juste après n’
     await waitFor(async () => (await session(S.id)).status === 'working', 5000, 'au travail');
     await api('PUT', '/api/settings', { replyLanguage: 'en' });
     assert.ok((await api('POST', '/api/apply-settings')).later >= 1, 'relance remise à la fin du tour');
+    c.answer(S.id, /echo: travail-long/, 'travail-long-bis\r'); // dans les 800 ms qui précèdent la relance ; tour de 2,4 s qu'elle couperait
     await waitFor(() => /echo: travail-long/.test(c.out[S.id] || ''), 10000, 'fin du long tour');
-    c.input(S.id, 'travail-long-bis\r'); // dans les 800 ms qui précèdent la relance ; tour de 2,4 s qu'elle couperait
     await waitFor(() => /echo: travail-long-bis/.test(c.out[S.id] || ''), 10000, 'message traité, pas coupé par la relance');
     await waitFor(() => /LANGUE:english/.test(c.out[S.id] || ''), 15000, 'relancée à la fin de ce tour-là');
   } finally { c.ws.close(); await api('PUT', '/api/settings', { replyLanguage: 'app' }); await api('DELETE', `/api/sessions/${S.id}`); }
@@ -6036,20 +6039,25 @@ test('audit : hooks d’un claude arrêté ignorés ; modèle d’un sous-agent 
 });
 
 test('audit : texte collé sans Échap ni contrôles ; messages WebSocket invalides ignorés', async () => {
-  const S = await api('POST', '/api/sessions', { cwd: WORK, name: 'collage' });
-  await idle(S.id);
-  const c = await wsClient();
   const log = path.join(DATA, 'server.log'), before = fs.statSync(log).size;
-  try {
-    await api('POST', `/api/sessions/${S.id}/prompt`, { text: 'colle-a\x1b[201~b\x07c' });
-    await waitFor(() => (c.out[S.id] || '').includes('echo: colle-a[201~bc'), 10000, 'collage nettoyé');
-    for (const raw of ['null', '5', '[]', '"x"', JSON.stringify({ t: 'input', id: S.id, d: 42 })]) c.ws.send(raw);
-    await sleep(300);
-    c.input(S.id, 'apres\r');
-    await waitFor(() => (c.out[S.id] || '').includes('echo: apres'), 10000, 'saisie toujours reçue')
-      .catch(async e => { throw new Error(`${e.message}\nstatut : ${(await session(S.id))?.status}\nfin de la sortie : ${JSON.stringify((c.out[S.id] || '').slice(-600))}`); });
-    assert.ok(!fs.readFileSync(log, 'utf8').slice(before).includes('uncaught'), 'aucune exception');
-  } finally { c.ws.close(); await api('DELETE', `/api/sessions/${S.id}`); }
+  const run = async () => {
+    const S = await api('POST', '/api/sessions', { cwd: WORK, name: 'collage' });
+    await idle(S.id);
+    const c = await wsClient();
+    try {
+      await api('POST', `/api/sessions/${S.id}/prompt`, { text: 'colle-a\x1b[201~b\x07c' });
+      await waitFor(() => (c.out[S.id] || '').includes('echo: colle-a[201~bc'), 10000, 'collage nettoyé');
+      for (const raw of ['null', '5', '[]', '"x"', JSON.stringify({ t: 'input', id: S.id, d: 42 })]) c.ws.send(raw);
+      await sleep(300);
+      c.input(S.id, 'apres\r');
+      await waitFor(() => (c.out[S.id] || '').includes('echo: apres'), 10000, 'saisie toujours reçue')
+        .catch(async e => { const status = (await session(S.id))?.status; throw Object.assign(new Error(`${e.message}\nstatut : ${status}\nfin de la sortie : ${JSON.stringify((c.out[S.id] || '').slice(-600))}`), { died: status === 'exited' && /session terminée \(code undefined\)/.test(c.out[S.id] || '') }); });
+    } finally { c.ws.close(); await api('DELETE', `/api/sessions/${S.id}`); }
+  };
+  // Windows de GitHub : le système arrête parfois un programme sans code de sortie (vu aussi avec git). Tout est alors refait une fois ;
+  // si les messages invalides en étaient la cause, l'essai refait échouerait de même.
+  await run().catch(e => { if (!e.died) throw e; console.log('faux Claude arrêté par le système, essai refait'); return run(); });
+  assert.ok(!fs.readFileSync(log, 'utf8').slice(before).includes('uncaught'), 'aucune exception');
 });
 
 test('audit : discussion d’avant compaction — présélection sans analyser le JSON', async () => {
@@ -6705,7 +6713,9 @@ test('courrier, sur l’ordinateur : lettre donnée seule à une session au repo
     // courrier coupé le temps de changer le mode : sinon, sur une machine lente, la lettre partait avant la touche, et était acceptée à raison
     for (const x of [A, B]) await idle(x.id); await api('PUT', '/api/settings', { serverMail: false }); await stopServer();
     const l = (n, s, text) => ({ id: String(n).repeat(24), session: s.id, to: s.name, from: 'en-ligne', at: Date.now(), text }); fs.writeFileSync(path.join(DATA, 'courrier-recu.json'), JSON.stringify({ letters: [l(1, A, 'lettre-pour-a'), l(2, B, 'lettre-pour-b')], got: [] }));
-    await startServer(); c = await wsClient(); c.ws.send(JSON.stringify({ t: 'shown', ids: [A.id, B.id] })); await idle(A.id); await idle(B.id); c.input(B.id, '\x1b[Z'); await sleep(500);
+    await startServer(); c = await wsClient(); c.ws.send(JSON.stringify({ t: 'shown', ids: [A.id, B.id] })); await idle(A.id); await idle(B.id);
+    // le faux Claude traite ses touches dans l'ordre : sa réponse à /rename (sans tour ni signal) prouve que le mode a déjà changé
+    c.input(B.id, '\x1b[Z'); c.input(B.id, '/rename touche\r'); await waitFor(() => (c.out[B.id] || '').includes('RENOMMÉE:touche'), 15000, 'mode changé au clavier');
     await api('PUT', '/api/settings', { serverMail: true }); await api('POST', `/api/sessions/${A.id}/restart`).catch(() => { }); // un événement de session relance la remise
     const given = x => (c.out[x.id] || '').includes('Do you want to proceed?'), kept = () => JSON.parse(fs.readFileSync(path.join(DATA, 'courrier-recu.json'), 'utf8')).letters.map(x => x.text); // le faux Claude répond ainsi à « demande l’accord »
     await waitFor(() => given(A), 20000, 'donnée seule'); await waitFor(() => (c.out[B.id] || '').includes('REFUSÉ:Kalyxo : message de ton Kalyxo en ligne retenu'), 20000, 'refusée par Kalyxo, avant d’être lue'); assert.deepEqual(kept(), ['lettre-pour-b']); assert.equal((await session(B.id)).status, 'idle');

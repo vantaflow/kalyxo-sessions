@@ -12,9 +12,16 @@
   setInterval(refresh, 10 * 60e3);
 
   const pickDir = async () => (window.csmNative ? window.csmNative.pickFolder('') : (await api('POST', '/api/pick-folder', { initial: '' }).catch(() => ({}))).path);
+  // poids lisible ; gros : signalé, c'est lui qui fait durer l'envoi
+  const weight = n => {
+    if (!n) return '';
+    const big = n >= 1024 ** 3, v = (n / (big ? 1024 ** 3 : 1048576)).toLocaleString(LANG === 'en' ? 'en-GB' : 'fr-FR', { maximumFractionDigits: big ? 1 : 0 });
+    return `${n < 1048576 ? '< 1' : v} ${t(big ? 'Go' : 'Mo')}`;
+  };
   const noteOf = r => {
-    if (r.company) return `· ${t('dépôt d’entreprise')}`;
-    return r.plain ? `· ${t('dossier')} · ${r.dir}` : r.dir;
+    const w = r.size ? `${weight(r.size)} · ` : '';
+    if (r.company) return `· ${w}${t('dépôt d’entreprise')}`;
+    return r.plain ? `· ${w}${t('dossier')} · ${r.dir}` : `· ${w}${r.dir}`;
   };
   // un avertissement en une ligne : projet, raison, fichiers (les premiers, puis le nombre total)
   function warningText(w) {
@@ -70,8 +77,22 @@
         if (e.confirm) { accept = e.confirm; ok.textContent = t('Envoyer quand même'); }
       } finally { ok.disabled = no.disabled = false; }
     };
-    dlg.addEventListener('close', () => dlg.remove());
+    const onStep = e => { if (e.detail.id === id && ok.disabled) msg.textContent = progress(e.detail); };
+    window.addEventListener('csm:sending', onStep);
+    dlg.addEventListener('close', () => { window.removeEventListener('csm:sending', onStep); dlg.remove(); });
     document.body.append(dlg); dlg.showModal();
+  }
+  // avancée de l'envoi : quantité, vitesse et temps restant, mesurés sur les dix dernières secondes
+  let marks = [];
+  function progress({ step, done, size }) {
+    if (step === 'pack') { marks = []; return t('Préparation de la copie…'); }
+    if (step === 'open') return t('Tout est arrivé. Ouverture sur le serveur…');
+    const now = Date.now(), mo = v => (v / 1048576).toLocaleString(LANG === 'en' ? 'en-GB' : 'fr-FR', { maximumFractionDigits: v < 10485760 ? 1 : 0 });
+    marks.push({ at: now, done }); marks = marks.filter(m => now - m.at < 10000 || m === marks.at(-1));
+    const text = `${t('Envoi :')} ${mo(done)} ${t('Mo sur')} ${mo(size)}`, first = marks[0], speed = now > first.at ? (done - first.done) / ((now - first.at) / 1000) : 0;
+    if (now - first.at < 1500 || !speed) return text;
+    const left = (size - done) / speed, rest = left < 60 ? t('moins d’une minute') : `${t('encore')} ${Math.ceil(left / 60)} min`;
+    return `${text} · ${mo(speed)} ${t('Mo/s')} · ${rest}`;
   }
   const broughtBack = r => toast([r.branches.length ? `${t('Session revenue. Code du serveur dans une branche à part :')} ${r.branches.map(b => b.branch).join(', ')}` : t('Session revenue.'), ...(r.files || []).filter(f => f.added.length).map(f => `${f.added.length} ${t('fichier(s) dans')} ${f.dir}.`), t('Appuie sur Entrée pour donner la suite à Claude.'), ...r.failed.map(f => `${t('non intégré :')} ${f.name}`), r.rest.length ? `${t('resté sur le serveur :')} ${r.rest.join(', ')}` : ''].filter(Boolean).join(' '));
   async function bring(id) {
@@ -125,11 +146,31 @@
     try { await api('POST', '/api/courrier/allow', { session: id, ok }); toast(t(ok ? 'Permis pour cette session' : 'Elle demandera de nouveau')); } catch (e) { fail(e); }
   }
   F.allowBring = allowBring;
+  // une session gardée des deux côtés a changé d'état : toujours dit ici
+  const MOVED = {
+    kept: 'Elle reste aussi en veille sur ton Kalyxo en ligne, et la discussion y suit. Pour arrêter : menu de la session.',
+    away: 'Reprise sur ton Kalyxo en ligne : elle dort ici, et la discussion suit.',
+    late: 'Elle avait déjà repris en ligne : le dernier code changé ici n’y est pas.',
+    split: 'Relancée en ligne pendant qu’elle avançait ici : les deux discussions ne se suivent plus. Rien n’est effacé.',
+    held: 'La discussion ne part plus en ligne, à confirmer dans le menu de la session :',
+  };
+  F.serverMoved = m => {
+    if (!MOVED[m.what]) return;
+    const why = m.what === 'held' ? ' ' + t(sessions.get(m.id)?.serverCopy?.held || '') : '';
+    toast(`« ${m.name} » · ${t(MOVED[m.what])}${why}`, m.what === 'split' || m.what === 'held');
+  };
+  // copie endormie sur le Kalyxo en ligne : la discussion y suit
+  function copyItems(id, s) {
+    const o = s.serverCopy; if (!o) return [];
+    const send = b => api('POST', `/api/serverlink/${id}/copy`, b).catch(fail);
+    return [...(o.held ? [[`⚠ ${t('Discussion plus envoyée :')} ${t(o.held)}. ${t('Envoyer quand même')}`, () => send({ allow: true })]] : []),
+      [t('Ne plus garder de copie en veille sur le serveur'), () => { if (confirm(t('La session quitte la liste du Kalyxo en ligne. Tu continues ici, rien n’est effacé.'))) void send({}); }]]; // l'erreur est déjà dite par send
+  }
   F.serverItems = id => {
     const s = sessions.get(id);
     if (!s || (!link.app && !s.onServer)) return [];
     if (!s.onServer) return ['-', [t('Continuer sur le serveur…'), () => open(id), { disabled: !!s.locked || s.status === 'working' || s.status === 'attention' }],
-      [`${s.bringOk === s.cwd ? '✓ ' : ''}${t('Mon Kalyxo en ligne peut la ramener sans demander')}`, () => allowBring(id, s.bringOk !== s.cwd), { disabled: !!s.locked }]];
+      ...copyItems(id, s), [`${s.bringOk === s.cwd ? '✓ ' : ''}${t('Mon Kalyxo en ligne peut la ramener sans demander')}`, () => allowBring(id, s.bringOk !== s.cwd), { disabled: !!s.locked }]];
     return ['-', [t('Reprendre ici (depuis le serveur)'), () => bring(id)], [t('Voir sur le serveur'), () => window.open(link.login || '', '_blank', 'noopener'), { disabled: !link.login }],
       [t('Abandonner la copie du serveur…'), () => { if (confirm(t('Abandonner le travail fait sur le serveur ? La session y est retirée de la liste, et tu continues ici sans lui. Pour le ramener, choisis plutôt « Reprendre ici ».'))) api('POST', `/api/serverlink/${id}/forget`).catch(fail); }]];
   };

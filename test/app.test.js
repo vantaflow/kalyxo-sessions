@@ -2,7 +2,8 @@
 require('../lib/tz').alignTimezone(); // même fuseau que l'app testée (qui suit celui du système)
 // Test de bout en bout de l'application Electron (Playwright) avec le faux claude.
 // Lancer : npm run test:app
-const { test, part, before, after } = require('./tools/part');
+const { test, part, before, after, onFail } = require('./tools/part');
+onFail(() => win?.evaluate(() => { for (const d of document.querySelectorAll('dialog[open]')) d.close('cancel'); }));
 const assert = require('node:assert/strict');
 const fs = require('fs');
 const os = require('os');
@@ -74,13 +75,18 @@ after(async () => {
 });
 
 test('mémoire IA : message d’accueil une seule fois, « Compris » le ferme pour de bon', async () => {
-  await win.waitForSelector('.memAiBanner', { timeout: 15000 });
-  const box = await win.locator('.memAiBanner').boundingBox();
-  assert.ok(box.y < 300, 'en haut (ne couvre pas les barres du bas)');
-  await win.click('.memAiBanner [data-a=ok]');
-  await win.waitForFunction(() => !document.querySelector('.memAiBanner'));
-  await win.waitForFunction(() => SETTINGS.memoryAIWelcomed === true);
-  assert.equal((await win.evaluate(() => api('GET', '/api/memory/ai/status'))).welcome, false);
+  try {
+    await win.waitForSelector('.memAiBanner', { timeout: 60000 }); // Windows de GitHub : plus de 15 s au premier démarrage
+    const box = await win.locator('.memAiBanner').boundingBox();
+    assert.ok(box.y < 300, 'en haut (ne couvre pas les barres du bas)');
+    await win.click('.memAiBanner [data-a=ok]');
+    await win.waitForFunction(() => !document.querySelector('.memAiBanner'));
+    await win.waitForFunction(() => SETTINGS.memoryAIWelcomed === true);
+    assert.equal((await win.evaluate(() => api('GET', '/api/memory/ai/status'))).welcome, false);
+  } finally {
+    // en cas d'échec, le bandeau resterait à l'écran et recevrait les clics des tests suivants (vu le 30/12 : « souvenirs », « savoir »)
+    await win.evaluate(() => { if (!SETTINGS.memoryAIWelcomed) saveSettings({ memoryAIWelcomed: true }).catch(() => { }); document.querySelector('.memAiBanner')?.remove(); });
+  }
 });
 
 test('icône Windows : un vrai raccourci est corrigé par Windows et garde sa cible', { skip: process.platform !== 'win32' }, async () => {
@@ -1044,8 +1050,12 @@ test('connexion Claude : bandeau avant expiration, renouvellement dans l’app',
   // même fond que la barre du dessous (et que les boutons de Windows) ; pendant le renouvellement, « Continuer » au lieu de « Renouveler »
   const look = () => win.evaluate(() => { const c = s => getComputedStyle(document.querySelector(s)).backgroundColor, b = document.querySelector('#authRenew'); return [c('#authBanner') === c('#bar'), b.textContent, b.classList.contains('primary')]; });
   assert.deepEqual(await look(), [true, 'Renouveler', true]);
+  await win.evaluate(() => saveSettings({ authAutoRenew: false })); // joué seul, dans la minute du lancement, Kalyxo renouvellerait avant le clic
+  // réponse du clic lente, dépassée par le lien reçu en direct : elle ne l'efface pas, ni le champ du code
+  let late; const shown = new Promise(ok => { late = ok; }); await win.route('**/api/auth/renew', async r => { const x = await r.fetch(); await shown; await r.fulfill({ response: x }); }, { times: 1 });
   await win.click('#authRenew');
-  await win.waitForSelector('#dlgAuth[open] #authCodeRow:not([hidden])', { timeout: 20000 });
+  await win.waitForSelector('#dlgAuth[open] #authCodeRow:not([hidden])', { timeout: 20000 }); setTimeout(late, 300);
+  const blink = await win.evaluate(async () => { let n = 0; for (const end = Date.now() + 1500; Date.now() < end;) { if (document.querySelector('#authLink').hidden || document.querySelector('#authCodeRow').hidden) n++; await new Promise(r => setTimeout(r, 20)); } return n; }); assert.equal(blink, 0, 'lien et champ du code toujours là');
   assert.equal(await win.isVisible('#authLink'), true, 'lien de connexion proposé');
   assert.deepEqual(await look(), [true, 'Continuer', false]);
   await win.fill('#authCode', 'CODE-OK');
@@ -1056,6 +1066,7 @@ test('connexion Claude : bandeau avant expiration, renouvellement dans l’app',
     const diag = await win.evaluate(async () => ({ auth: await api('GET', '/api/auth'), open: document.querySelector('#dlgAuth').open, banner: !document.querySelector('#authBanner').hidden, step: document.querySelector('#authStep').textContent, text: document.querySelector('#authText').textContent, ui: window.csmFeatures.authState?.() }));
     throw new Error(e.message + ' — ' + JSON.stringify(diag));
   }
+  await win.evaluate(() => saveSettings({ authAutoRenew: true }));
   fs.rmSync(f, { force: true });
 });
 
@@ -1837,6 +1848,8 @@ test('mode chat : souvenirs ouverts puis refermés, la discussion reste où elle
   const say = async text => { await win.evaluate(([i, v]) => api('POST', `/api/sessions/${i}/chat`, { text: v }), [id, text]); await win.waitForFunction(([i, v]) => sessions.get(i).status === 'idle' && [...terms.get(i).el.querySelectorAll('.cMsg.me:not(.wait)')].some(x => x.textContent.includes(v)), [id, text.slice(0, 9)], { timeout: 40000 }); };
   const long = n => `message ${n} ` + 'mot '.repeat(400), look = () => win.evaluate(i => { const L = terms.get(i).el.querySelector('.cList'), s = L.querySelector('.cMem summary'); return { top: Math.round(s.getBoundingClientRect().top - L.getBoundingClientRect().top), scroll: Math.round(L.scrollTop), open: s.parentElement.open, end: L.scrollHeight - L.scrollTop - L.clientHeight < 80 }; }, id);
   const click = async () => { const b = await win.evaluate(i => { const r = terms.get(i).el.querySelector('.cMem summary').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }, id); await win.mouse.click(...b); };
+  // le paquet s'ouvre ou se ferme un peu après le clic : on attend son état, puis on mesure sa place
+  const toggle = async open => { await click(); await win.waitForFunction(([i, o]) => terms.get(i).el.querySelector('.cMem summary').parentElement.open === o, [id, open], { timeout: 15000 }); await win.waitForTimeout(300); };
   let at = 0;
   await win.route(url, r => r.fulfill({ json: { topic: null, obs: at ? Array.from({ length: 12 }, (_, n) => ({ id: 'o' + n, at, type: 'fix', title: 'Souvenir ' + n, body: 'texte '.repeat(40) })) : [] } }));
   try {
@@ -1845,12 +1858,12 @@ test('mode chat : souvenirs ouverts puis refermés, la discussion reste où elle
     await win.evaluate(() => { window.csmFeatures.toggleChat(); window.csmFeatures.toggleChat(); }); // mémoire relue à l'ouverture
     await win.waitForFunction(i => terms.get(i).el.querySelector('.cMem'), id, { timeout: 5000 });
     // tout en bas : la suite de la conversation ne doit pas emporter le paquet que tu lis
-    const a = await look(); await click(); await win.waitForTimeout(300); const b = await look(); await say('court'); await win.waitForTimeout(400); const c = await look();
+    const a = await look(); await toggle(true); const b = await look(); await say('court'); await win.waitForTimeout(400); const c = await look();
     assert.equal(b.open && c.open, true); for (const x of [b, c]) assert.ok(Math.abs(x.top - a.top) <= 2, JSON.stringify([a, b, c]));
-    await click(); await win.waitForTimeout(300); const d = await look(); assert.equal(d.open, false); assert.ok(d.top >= 0, JSON.stringify(d));
+    await toggle(false); const d = await look(); assert.equal(d.open, false); assert.ok(d.top >= 0, JSON.stringify(d));
     // remonté dans la conversation
     await say(long(3)); await say(long(4)); await win.evaluate(i => { const L = terms.get(i).el.querySelector('.cList'); L.dispatchEvent(new WheelEvent('wheel')); L.scrollTop = L.querySelector('.cMem').offsetTop - L.offsetTop - 120; }, id); await win.waitForTimeout(1700);
-    const e = await look(); await click(); await win.waitForTimeout(300); const g = await look(); await say('encore'); await win.waitForTimeout(400); const h = await look();
+    const e = await look(); await toggle(true); const g = await look(); await say('encore'); await win.waitForTimeout(400); const h = await look();
     for (const x of [g, h]) assert.ok(Math.abs(x.top - e.top) <= 2 && x.open, JSON.stringify([e, g, h]));
   } finally { await win.unroute(url); await win.evaluate(i => api('DELETE', `/api/sessions/${i}`), id); }
 });
@@ -2928,7 +2941,9 @@ test('barre du chat : modèle, mode, commandes en fond, contexte et limites ; me
     await win.waitForFunction(i => sessions.get(i)?.status === 'idle', id, { timeout: 60000 }); await win.evaluate(i => { if (!window.csmFeatures.chatOn(i)) window.csmFeatures.toggleChat(); }, id);
     await bar('Opus ▾.*Demande avant d’agir ▾'); await win.evaluate(i => api('POST', '/api/hook', { csm: i, event: 'quota', data: { pct: 37, resetAt: Date.now() + 17 * 60e3, model: 'Opus 5.6', ctx: 42 } }), id); await bar('Opus 5.6 ▾.*contexte 42 %');
     // très grande fenêtre : une session neuve n'écrit qu'en haut, le mode y est lu quand même
-    await win.setViewportSize({ width: 1280, height: 1500 }); await win.waitForTimeout(800); await bar('Automatique ▾', () => win.evaluate(i => terms.get(i).term.write('\r\n  auto mode on\r\n'), id)); /* réécrit : Windows redessine l'écran après un changement de taille, et l'efface */ await win.setViewportSize({ width: 1280, height: 800 });
+    await win.setViewportSize({ width: 1280, height: 1500 }); await win.waitForTimeout(800); await bar('Automatique ▾', () => win.evaluate(i => terms.get(i).term.write('\r\n  auto mode on\r\n'), id)); /* réécrit : Windows redessine l'écran après un changement de taille, et l'efface */
+    // un changement de taille referme les menus : son annonce doit être passée avant d'ouvrir celui-ci (Mac de GitHub : elle arrivait après le clic)
+    await win.setViewportSize({ width: 1280, height: 800 }); await win.waitForFunction(() => innerHeight === 800); await win.evaluate(() => new Promise(ok => { requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(ok, 200))); }));
     await win.evaluate(i => terms.get(i).el.querySelector('.cChip').click(), id); await win.waitForSelector('#ctx:popover-open');
     assert.ok(await win.evaluate(i => document.querySelector('#ctx').getBoundingClientRect().bottom <= terms.get(i).el.querySelector('.cChip').getBoundingClientRect().top, id), 'au-dessus du bouton');
     assert.deepEqual(await win.evaluate(() => [...document.querySelectorAll('#ctx button span')].map(x => x.textContent)), ['✓ Opus', 'Sonnet', 'Haiku', 'Par défaut de Claude Code']);

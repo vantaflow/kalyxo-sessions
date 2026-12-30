@@ -18,7 +18,7 @@ function outsideHome(name) {
     .find(b => { const rel = path.relative(home, b.toLowerCase()); return rel.startsWith('..') || path.isAbsolute(rel); });
   if (!base) return null;
   const d = fs.realpathSync.native(fs.mkdtempSync(path.join(base, name)));
-  test.after?.(() => fs.rmSync(d, { recursive: true, force: true }));
+  test.after?.(() => fs.rmSync(d, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }));
   return d;
 }
 const tmp = name => fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), name)));
@@ -832,7 +832,7 @@ test('Environnement : route — session partagée refusée, machine seule sans d
     assert.equal(calls.at(-1).o.refresh, false);
     ctx.envintel = { report: async () => { throw new Error('secret /chemin'); } };
     assert.deepEqual(await call('?cwd=' + encodeURIComponent(proj)), { code: 500, body: { error: 'environnement indisponible' } });
-  } finally { fs.rmSync(proj, { recursive: true, force: true }); }
+  } finally { fs.rmSync(proj, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); }
 });
 
 // ---------------------------------------------------------------- survivants du 2e passage de mutation
@@ -968,5 +968,5 @@ test('envintel : hasCommand — catalogue via machine(), sinon présence sur le 
   assert.deepEqual(calls, [], 'hors catalogue : rien lancé');
   for (const bad of ['.cache', '..', '.', '', 'a/b', 'a\\b', 'x'.repeat(41), 42, null, undefined]) assert.equal(await ei.hasCommand(bad), false, JSON.stringify(bad));
   assert.deepEqual(calls, []);
-  fs.rmSync(dir, { recursive: true, force: true });
+  fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
 });

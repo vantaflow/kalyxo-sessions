@@ -604,7 +604,10 @@ ${c.h.slice(0, 10)}">
     try {
       const { url } = await api('POST', `/api/sessions/${id}/preview/page`, { file }); if (id !== active || previewUrl !== 'page:' + file || !box.isConnected) return;
       const f = document.createElement('iframe'); f.className = 'pvFrame'; f.setAttribute('sandbox', 'allow-scripts allow-forms'); f.referrerPolicy = 'no-referrer'; f.title = file;
-      f.dataset.url = previewUrl; f.dataset.at = previewPages.find(x => x.file === file)?.at || ''; f.src = url; box.replaceChildren(f); fitWide.disconnect(); fitWide.observe(box);
+      f.dataset.url = previewUrl; f.dataset.at = previewPages.find(x => x.file === file)?.at || ''; f.src = url;
+      // la page ne quitte pas sa propre adresse : un second chargement serait une autre page (serveur local…)
+      let loads = 0; f.addEventListener('load', () => { loads++; if (loads > 1) box.innerHTML = `<p class="hint">${esc(t('Cette page a voulu en ouvrir une autre : arrêtée.'))}</p>`; });
+      box.replaceChildren(f); fitWide.disconnect(); fitWide.observe(box);
     } catch (e) { box.innerHTML = `<p class="err">${esc(t(e.message))}</p>`; }
   }
   async function loadPreview(force) {

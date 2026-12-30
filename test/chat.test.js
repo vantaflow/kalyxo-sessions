@@ -163,12 +163,18 @@ test('accord donné et action finie : la session travaille de nouveau, sans atte
 test('long message envoyé depuis le chat : écrit par morceaux, dans l’ordre, jamais coupé dans un emoji ou une touche, Entrée seulement à la fin ; reçu en entier', async () => {
   const { send, type } = require('../lib/typing'), long = 'é😀mot '.repeat(1500), wrote = [], pty = { write: d => { wrote.push(d); } }, s = { pty };
   send(s, long); type(s, 'x'); await sleep(900);
-  assert.ok(wrote.length > 15 && wrote.every(d => d.length <= 512), 'petits morceaux'); assert.equal(wrote.join(''), `\x1b[200~${long}\x1b[201~x\r`); assert.ok(wrote.every(d => !/[\ud800-\udbff]$/.test(d) && !/\x1b\[?\d*$/.test(d))); assert.equal(wrote.at(-1), '\r');
+  assert.ok(wrote.length > 15 && wrote.every(d => d.length <= 512), 'petits morceaux'); assert.equal(wrote.join(''), `\x1b[200~${long}\x1b[201~\rx`, 'touche tapée pendant l’envoi : après le message, jamais dedans'); assert.ok(wrote.every(d => !/[\ud800-\udbff]$/.test(d) && !/\x1b\[?\d*$/.test(d))); assert.equal(wrote.at(-1), 'x');
   wrote.length = 0; send(s, 'court'); assert.deepEqual(wrote, ['\x1b[200~court\x1b[201~'], 'court : tout de suite'); await sleep(250); assert.equal(wrote.at(-1), '\r');
   wrote.length = 0; send(s, long); s.pty = { write: () => { wrote.push('AUTRE'); } }; await sleep(500); assert.ok(!wrote.includes('AUTRE') && !wrote.includes('\r'), 'Claude relancé entre-temps : ni suite ni Entrée dans le nouveau');
   const id = (await api('POST', '/api/sessions', { cwd: REPO, name: 'Long' })).body.id, S = async () => (await api('GET', '/api/sessions')).body.find(x => x.id === id), text = Array.from({ length: 1800 }, (_, n) => 'mot' + n).join(' ');
   await until(async () => (await S()).status === 'idle' && (await S()).claudeSessionId, 'prête'); assert.equal((await api('POST', `/api/sessions/${id}/chat`, { text })).status, 200);
   await until(async () => (await api('GET', `/api/sessions/${id}/chat`)).body.items.some(x => x.k === 'me' && x.text === text), 'reçu en entier'); await api('DELETE', `/api/sessions/${id}`);
+});
+test('téléphone : la messagerie intégrée de Claude Code compte aussi comme un appel ; pas ses assistants', () => {
+  const one = (name, input) => itemsOf({ type: 'assistant', timestamp: new Date().toISOString(), message: { role: 'assistant', content: [{ type: 'tool_use', id: 't', name, input }] } }).find(x => x.k === 'tool').call;
+  assert.deepEqual(one('SendMessage', { to: 'KALYXO [84953f]', message: 'x' }), { to: 'KALYXO', who: '' }); assert.deepEqual(one('SendMessage', { to: 'bridge:session_01A3', message: 'x' }), { to: 'une autre session', who: '' });
+  for (const to of ['main', 'a1b2c3d4-x', '*', undefined]) assert.equal(one('SendMessage', { to, message: 'x' }), undefined, String(to)); assert.equal(one('SendMessage', { to: 'UTV' }), undefined, 'simple attente, sans message');
+  assert.deepEqual(one('mcp__kalyxo-mem__reveiller', { session: 'UTV', machine: 'PC' }), { to: 'PC', who: 'UTV' });
 });
 // 29/12 : un message envoyé à une session en pause ou arrêtée était refusé ; pendant le démarrage, il partait dans un terminal pas encore prêt
 test('message envoyé à une session arrêtée, puis pendant son démarrage : elle repart toute seule et les reçoit, dans l’ordre', async () => {

@@ -720,7 +720,12 @@
   }
   function stopped(c, s) {
     const box = el('section', 'cAsk'), row = el('div', 'cRow'), why = s.message && !/^code 0$/.test(s.message) ? ` (${t(s.message)})` : '';
-    row.append(button(t(s.claudeSessionId ? 'Reprendre' : 'Relancer'), 'primary', () => { api('POST', `/api/sessions/${c.id}/restart`).catch(e => toast(t(e.message), true)); }), seeTerminal(c));
+    row.append(button(t(s.claudeSessionId ? 'Reprendre' : 'Relancer'), 'primary', () => { Promise.resolve(resume(c.id)).catch(e => toast(t(e.message), true)); }), seeTerminal(c));
+    if (s.home) {
+      row.firstChild.textContent = t(s.home.want ? 'Annuler la demande' : 'Reprendre ici');
+      box.append(el('b', '', homeText(s.home)), el('p', '', t('La discussion suit ici. « Reprendre ici » : elle s’endort sur l’ordinateur et continue ici.')), row);
+      return box;
+    }
     if (s.liveOn) box.append(el('b', '', `${t('Session ouverte sur')} « ${s.liveOn} »`), el('p', '', t('S’il est éteint, ton message la relance ici.')), row);
     else box.append(el('b', '', t('Session arrêtée.') + why), el('p', '', t('Ton message la relance tout seul.')), row);
     return box;
@@ -732,7 +737,7 @@
     const menu = !!s.alive && s.status === 'idle' && menuUp(c.id), slow = s.status === 'starting' && Date.now() - (s.statusSince || 0) > 12e3; // connexion à Claude demandée dans le terminal…
     const what = s.status === 'attention' ? askedTool(c, shownAbove(c.id))?.id || '' : ''; // l'action demandée arrive parfois après la question
     const past = s.status === 'attention' && !c.ask && c.told === s.statusSince && over(c); // ta réponse est partie, l'action est finie : Claude a repris
-    const key = `${what} ${menu} ${slow} ${past} ${c.ask?.at || ''} ${s.status} ${s.statusSince} ${s.message} ${!!s.alive} ${!!s.sleeping} ${s.liveOn || ''}`;
+    const key = `${what} ${menu} ${slow} ${past} ${c.ask?.at || ''} ${s.status} ${s.statusSince} ${s.message} ${!!s.alive} ${!!s.sleeping} ${s.liveOn || ''} ${s.home ? homeText(s.home) : ''}`;
     if (c.state === key) return;
     c.state = key;
     const end = atEnd(c), kids = [];
