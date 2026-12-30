@@ -12,9 +12,16 @@
   setInterval(refresh, 10 * 60e3);
 
   const pickDir = async () => (window.csmNative ? window.csmNative.pickFolder('') : (await api('POST', '/api/pick-folder', { initial: '' }).catch(() => ({}))).path);
+  // poids lisible ; gros : signalé, c'est lui qui fait durer l'envoi
+  const weight = n => {
+    if (!n) return '';
+    const big = n >= 1024 ** 3, v = (n / (big ? 1024 ** 3 : 1048576)).toLocaleString(LANG === 'en' ? 'en-GB' : 'fr-FR', { maximumFractionDigits: big ? 1 : 0 });
+    return `${n < 1048576 ? '< 1' : v} ${t(big ? 'Go' : 'Mo')}`;
+  };
   const noteOf = r => {
-    if (r.company) return `· ${t('dépôt d’entreprise')}`;
-    return r.plain ? `· ${t('dossier')} · ${r.dir}` : r.dir;
+    const w = r.size ? `${weight(r.size)} · ` : '';
+    if (r.company) return `· ${w}${t('dépôt d’entreprise')}`;
+    return r.plain ? `· ${w}${t('dossier')} · ${r.dir}` : `· ${w}${r.dir}`;
   };
   // un avertissement en une ligne : projet, raison, fichiers (les premiers, puis le nombre total)
   function warningText(w) {
@@ -139,11 +146,18 @@
     try { await api('POST', '/api/courrier/allow', { session: id, ok }); toast(t(ok ? 'Permis pour cette session' : 'Elle demandera de nouveau')); } catch (e) { fail(e); }
   }
   F.allowBring = allowBring;
+  // copie endormie sur le Kalyxo en ligne : la discussion y suit
+  function copyItems(id, s) {
+    const o = s.serverCopy; if (!o) return [];
+    const send = b => api('POST', `/api/serverlink/${id}/copy`, b).catch(fail);
+    return [...(o.held ? [[`⚠ ${t('Discussion plus envoyée :')} ${t(o.held)}. ${t('Envoyer quand même')}`, () => send({ allow: true })]] : []),
+      [t('Ne plus garder de copie en veille sur le serveur'), () => { if (confirm(t('La session quitte la liste du Kalyxo en ligne. Tu continues ici, rien n’est effacé.'))) send({}); }]];
+  }
   F.serverItems = id => {
     const s = sessions.get(id);
     if (!s || (!link.app && !s.onServer)) return [];
     if (!s.onServer) return ['-', [t('Continuer sur le serveur…'), () => open(id), { disabled: !!s.locked || s.status === 'working' || s.status === 'attention' }],
-      [`${s.bringOk === s.cwd ? '✓ ' : ''}${t('Mon Kalyxo en ligne peut la ramener sans demander')}`, () => allowBring(id, s.bringOk !== s.cwd), { disabled: !!s.locked }]];
+      ...copyItems(id, s), [`${s.bringOk === s.cwd ? '✓ ' : ''}${t('Mon Kalyxo en ligne peut la ramener sans demander')}`, () => allowBring(id, s.bringOk !== s.cwd), { disabled: !!s.locked }]];
     return ['-', [t('Reprendre ici (depuis le serveur)'), () => bring(id)], [t('Voir sur le serveur'), () => window.open(link.login || '', '_blank', 'noopener'), { disabled: !link.login }],
       [t('Abandonner la copie du serveur…'), () => { if (confirm(t('Abandonner le travail fait sur le serveur ? La session y est retirée de la liste, et tu continues ici sans lui. Pour le ramener, choisis plutôt « Reprendre ici ».'))) api('POST', `/api/serverlink/${id}/forget`).catch(fail); }]];
   };

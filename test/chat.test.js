@@ -170,6 +170,12 @@ test('long message envoyé depuis le chat : écrit par morceaux, dans l’ordre,
   await until(async () => (await S()).status === 'idle' && (await S()).claudeSessionId, 'prête'); assert.equal((await api('POST', `/api/sessions/${id}/chat`, { text })).status, 200);
   await until(async () => (await api('GET', `/api/sessions/${id}/chat`)).body.items.some(x => x.k === 'me' && x.text === text), 'reçu en entier'); await api('DELETE', `/api/sessions/${id}`);
 });
+test('téléphone : la messagerie intégrée de Claude Code compte aussi comme un appel ; pas ses assistants', () => {
+  const one = (name, input) => itemsOf({ type: 'assistant', timestamp: new Date().toISOString(), message: { role: 'assistant', content: [{ type: 'tool_use', id: 't', name, input }] } }).find(x => x.k === 'tool').call;
+  assert.deepEqual(one('SendMessage', { to: 'KALYXO [84953f]', message: 'x' }), { to: 'KALYXO', who: '' }); assert.deepEqual(one('SendMessage', { to: 'bridge:session_01A3', message: 'x' }), { to: 'une autre session', who: '' });
+  for (const to of ['main', 'a1b2c3d4-x', '*', undefined]) assert.equal(one('SendMessage', { to, message: 'x' }), undefined, String(to)); assert.equal(one('SendMessage', { to: 'UTV' }), undefined, 'simple attente, sans message');
+  assert.deepEqual(one('mcp__kalyxo-mem__reveiller', { session: 'UTV', machine: 'PC' }), { to: 'PC', who: 'UTV' });
+});
 // 29/12 : un message envoyé à une session en pause ou arrêtée était refusé ; pendant le démarrage, il partait dans un terminal pas encore prêt
 test('message envoyé à une session arrêtée, puis pendant son démarrage : elle repart toute seule et les reçoit, dans l’ordre', async () => {
   const id = (await api('POST', '/api/sessions', { cwd: REPO, name: 'Reprise' })).body.id, S = async () => (await api('GET', '/api/sessions')).body.find(s => s.id === id), say = text => api('POST', `/api/sessions/${id}/chat`, { text });

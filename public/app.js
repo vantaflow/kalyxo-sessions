@@ -1096,6 +1096,7 @@ function serverText(o) {
 }
 function stateText(s, sep) {
   if (!s.alive && s.liveOn) return `${t('ouverte sur')} ${s.liveOn}`; // copie d'une session qui tourne sur une autre machine
+  if (s.home) return homeText(s.home); // ouverte sur un ordinateur, endormie ici (public/serverhome.js)
   if (!s.alive && (s.onServer || s.awayOn)) return serverText(s.onServer || {});
   if (!s.alive && s.sleeping) return t('en veille');
   if (!s.alive && s.paused) return /^en pause sur /.test(s.message || '') ? t('en pause sur') + ' ' + s.message.slice(13) : t('en pause');
@@ -1195,7 +1196,7 @@ function renderBar() {
   document.body.classList.toggle('stopped', !s.alive); // téléphone : « Reprendre » dans la barre (public/mobile.css)
   $('#btnPause').hidden = !s.alive; // en pause / arrêtée : « Reprendre » à la place
   $('#btnRestart .lbl').textContent = s.alive ? t('Relancer') : (s.claudeSessionId ? t('Reprendre') : t('Relancer'));
-  if (s.onServer) $('#btnRestart .lbl').textContent = t('Reprendre ici');
+  if (s.onServer || s.home) $('#btnRestart .lbl').textContent = t(s.home?.want ? 'Annuler la demande' : 'Reprendre ici');
   $('#btnRestart').title = $('#btnRestart .lbl').textContent + ' : ' + t('relancer / reprendre la conversation');
   window.csmFeatures?.renderTypeBar?.(s); // type de session d'une extension (public/extensions.js)
   renderSonarBadge(s);
@@ -1449,7 +1450,7 @@ function sessionItems(id) {
   if (HOSTED) return hostedItems(id, s);
   return [
     ['Renommer', () => renameSession(id), { kbd: id === active ? `${CTRL_ALT}R` : '' }],
-    ...(s.onServer ? [] : [[s.alive ? 'Relancer' : 'Reprendre', () => api('POST', `/api/sessions/${id}/restart`)]]),
+    ...(s.onServer ? [] : [[s.home ? (s.home.want ? 'Annuler la demande' : 'Reprendre ici') : (s.alive ? 'Relancer' : 'Reprendre'), () => resume(id)]]),
     ['Arrêter', () => api('POST', `/api/sessions/${id}/kill`), { disabled: !s.alive }],
     [t('Ouvrir dans…'), () => showMenu(openItems(id), ...lastMenuPos)],
     ['Copier le chemin', () => clip.copy(s.cwd)],
@@ -1545,7 +1546,11 @@ window.addEventListener('resize', hideMenu);
 for (const d of document.querySelectorAll('dialog')) d.addEventListener('close', hideMenu);
 
 // « Reprendre » : une session partie sur le serveur en revient (public/serverlink.js), au lieu d'être refusée
-const resume = id => (sessions.get(id)?.onServer ? window.csmFeatures.serverBring(id) : api('POST', `/api/sessions/${id}/restart`));
+const resume = id => {
+  const s = sessions.get(id);
+  if (s?.home) return window.csmFeatures.homeTake(id);
+  return s?.onServer ? window.csmFeatures.serverBring(id) : api('POST', `/api/sessions/${id}/restart`);
+};
 $('#btnRestart').onclick = () => active && resume(active);
 function openItems(id) {
   return [
