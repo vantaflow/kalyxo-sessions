@@ -43,7 +43,11 @@
     const dlg = $('#dlgAuth');
     if (!dlg.open) { dlg.returnValue = ''; dlg.showModal(); render(); } // déjà lancé tout seul : le lien est là tout de suite
     const mine = ++turn; // réponse arrivée après le lien et le champ du code (message en direct) : elle les effacerait une seconde
-    try { const x = await api('POST', '/api/auth/renew'); if (mine === turn) st = x; wasRenewing = !!st.renewing; watch(); } catch (e) { toast(e.message, true); }
+    try {
+      const x = await api('POST', '/api/auth/renew');
+      if (mine === turn) st = x;
+      wasRenewing = !!st.renewing; watch();
+    } catch (e) { toast(e.message, true); }
     render();
   }
   $('#authRenew').onclick = renew;

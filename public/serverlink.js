@@ -154,7 +154,11 @@
     split: 'Relancée en ligne pendant qu’elle avançait ici : les deux discussions ne se suivent plus. Rien n’est effacé.',
     held: 'La discussion ne part plus en ligne, à confirmer dans le menu de la session :',
   };
-  F.serverMoved = m => { if (MOVED[m.what]) toast(`« ${m.name} » · ${t(MOVED[m.what])}${m.what === 'held' ? ` ${t(sessions.get(m.id)?.serverCopy?.held || '')}` : ''}`, m.what === 'split' || m.what === 'held'); };
+  F.serverMoved = m => {
+    if (!MOVED[m.what]) return;
+    const why = m.what === 'held' ? ' ' + t(sessions.get(m.id)?.serverCopy?.held || '') : '';
+    toast(`« ${m.name} » · ${t(MOVED[m.what])}${why}`, m.what === 'split' || m.what === 'held');
+  };
   // copie endormie sur le Kalyxo en ligne : la discussion y suit
   function copyItems(id, s) {
     const o = s.serverCopy; if (!o) return [];
