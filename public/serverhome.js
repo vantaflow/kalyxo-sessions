@@ -1,6 +1,7 @@
 'use strict';
 // Kalyxo en ligne : session ouverte sur un ordinateur, endormie ici (lib/serverkeep.js). « Reprendre ici » la demande : l'ordinateur finit sa réponse,
 // s'endort et la rend. Éteint : relancée ici seulement si l'utilisateur le veut, avec ce qui était arrivé.
+const BUSY = { works: 'il finit sa réponse', asks: 'Claude y attend ta réponse', types: 'un texte y est commencé', bg: 'une commande y tourne encore' }; // ce qui la retient là-bas
 (() => {
   if (!('serveur' in document.documentElement.dataset)) return;
   const F = window.csmFeatures = window.csmFeatures || {};
@@ -17,18 +18,30 @@
     dlg.addEventListener('close', () => dlg.remove());
     document.body.append(dlg); dlg.showModal();
   }
+  // elle est au milieu de quelque chose là-bas : l'utilisateur choisit d'attendre ou de couper
+  function confirmBusy(id, busy, name) {
+    const wait = el('button', { type: 'button', textContent: t('Attendre') }), now = el('button', { type: 'button', className: 'primary', textContent: t('La prendre maintenant') });
+    const dlg = el('dialog', { className: 'slDlg' }, el('h2', { textContent: `« ${name} » : ${t(BUSY[busy])}` }),
+      el('p', { textContent: t('Elle arrivera seule dès que ce sera fini. La prendre maintenant arrête ce qui est en cours là-bas ; la discussion et les fichiers viennent quand même.') }), el('menu', {}, wait, now));
+    wait.onclick = () => dlg.close();
+    now.onclick = async () => { now.disabled = true; try { await ask(id, { sure: true }); toast(t('Elle arrive')); } catch (e) { toast(t(e.message), true); } dlg.close(); };
+    dlg.addEventListener('close', () => dlg.remove());
+    document.body.append(dlg); dlg.showModal();
+  }
   F.homeTake = async id => {
     const s = sessions.get(id);
+    if (s?.home?.moving) { toast(t('Elle arrive')); return; }
     try {
       if (s?.home?.want) { await ask(id, { cancel: true }); toast(t('Demande annulée')); return; }
       const r = await ask(id, {});
-      if (r.off) confirmOff(id, r); else toast(`${t('Demandé à')} « ${s?.home?.name || ''} » : ${t('elle arrive dès que sa réponse en cours est finie')}`);
+      if (r.off) confirmOff(id, r); else if (r.busy && r.busy !== 'works') confirmBusy(id, r.busy, s?.home?.name || ''); else toast(`${t('Demandé à')} « ${s?.home?.name || ''} » : ${t('elle arrive dès que sa réponse en cours est finie')}`);
     } catch (e) { toast(t(e.message), true); }
   };
 })();
 // état d'une session ouverte sur un ordinateur, en une ligne
 function homeText(h) { // eslint-disable-line no-unused-vars -- app.js
-  if (h.want) return h.busy ? `${t('demandée à')} ${h.name} · ${t('il finit sa réponse')}` : `${t('demandée à')} ${h.name}…`;
+  if (h.moving) return `${t('arrive de')} ${h.name}…`;
+  if (h.want) return h.busy ? `${t('demandée à')} ${h.name} · ${t(BUSY[h.busy])}` : `${t('demandée à')} ${h.name}…`;
   if (h.why) return `${t('ouverte sur')} ${h.name} · ⚠ ${h.why}`;
   return `${t('en veille')} · ${t('ouverte sur')} ${h.name}${h.on ? '' : ` (${t('éteint')})`}`;
 }

@@ -667,6 +667,7 @@ function publicView(s) {
     statusSince: s.statusSince, alive: !!s.pty, bgShells: s.pty && s.bgShells || undefined, order: s.order, ...extra(s),
     // copie d'une session ouverte ou partagée sur une autre machine (lib/sync.js) : affichée comme telle ici
     liveOn: !s.pty && s.liveOn && ctx.machineFresh?.(s.liveOn) ? s.liveOn : undefined, sharedOn: s.sharedOn || undefined, awayOn: !s.onServer && s.awayOn || undefined,
+    leaving: s.leaving ? true : undefined, // en train de partir sur le serveur (lib/serverpc.js)
     home: ctx.homeView?.(s), // ouverte sur un ordinateur, endormie ici (lib/serverkeep.js)
     chantier: ctx.chantierView?.(s), // chantier où elle travaille : onglet « Affichage » (lib/chantiers.js)
     typeInfo: s.type ? ctx.typeInfo?.(s) || null : undefined, // type de session d'une extension (lib/extensions.js)
@@ -965,7 +966,7 @@ function endShare(s) {
 }
 function spawnSession(s, { resume, fork, restored, prepared } = {}, waitedSince = 0) {
   if (ctx.isWiping?.()) return; // effacement en cours (lib/wipe.js) : aucun claude n'est relancé
-  if (s.homeOn) return; // l'ordinateur a la main (lib/serverkeep.js)
+  if (s.homeOn || s.onServer || s.leaving) return; // jamais deux Claude : l'autre côté a la main, ou la prend (lib/serverkeep.js, lib/serverpc.js)
   // attendre la fin de la mise à jour de Claude Code : nouvel essai toutes les 3 s, au plus CLAUDE_WAIT_MS
   const waitClaude = () => {
     const since = waitedSince || Date.now();
@@ -1929,6 +1930,7 @@ const server = http.createServer(async (req, res) => {
     if (s && m[2] === 'restart' && req.method === 'POST') {
       if (s.onServer) return json(res, 409, { error: 'cette session continue sur le serveur : « Reprendre ici » la ramène' }); // jamais deux Claude sur la même
       if (s.homeOn) return json(res, 409, { error: `cette session est ouverte sur « ${s.homeOn} » : « Reprendre ici » la demande` });
+      if (s.leaving) return json(res, 409, { error: 'cette session est en train de partir sur le serveur' });
       if (s.awayOn && !s.pty) return json(res, 409, { error: `cette session continue sur le serveur : reprends-la depuis « ${s.awayOn} »` });
       await restartSession(s);
       return json(res, 200, publicView(s));
@@ -2051,6 +2053,7 @@ const restarting = new Map();
 const PREPARE_MAX_MS = Number(process.env.CSM_PREPARE_MAX_MS) || 20000;
 function restartSession(s) {
   if (s.homeOn) return Promise.reject(Object.assign(new Error(`cette session est ouverte sur « ${s.homeOn} »`), { code: 409 })); // jamais deux Claude à la fois (lib/serverkeep.js)
+  if (s.onServer || s.leaving) return Promise.reject(Object.assign(new Error('cette session continue sur le serveur : « Reprendre ici » la ramène'), { code: 409 }));
   if (restarting.has(s.id)) return restarting.get(s.id);
   const run = (async () => {
     // conversation modifiée sur une autre machine (lib/sync) ; un échec n'empêche pas la relance

@@ -146,6 +146,15 @@
     try { await api('POST', '/api/courrier/allow', { session: id, ok }); toast(t(ok ? 'Permis pour cette session' : 'Elle demandera de nouveau')); } catch (e) { fail(e); }
   }
   F.allowBring = allowBring;
+  // une session gardée des deux côtés a changé d'état : toujours dit ici
+  const MOVED = {
+    kept: 'Elle reste aussi en veille sur ton Kalyxo en ligne, et la discussion y suit. Pour arrêter : menu de la session.',
+    away: 'Reprise sur ton Kalyxo en ligne : elle dort ici, et la discussion suit.',
+    late: 'Elle avait déjà repris en ligne : le dernier code changé ici n’y est pas.',
+    split: 'Relancée en ligne pendant qu’elle avançait ici : les deux discussions ne se suivent plus. Rien n’est effacé.',
+    held: 'La discussion ne part plus en ligne, à confirmer dans le menu de la session :',
+  };
+  F.serverMoved = m => { if (MOVED[m.what]) toast(`« ${m.name} » · ${t(MOVED[m.what])}${m.what === 'held' ? ` ${t(sessions.get(m.id)?.serverCopy?.held || '')}` : ''}`, m.what === 'split' || m.what === 'held'); };
   // copie endormie sur le Kalyxo en ligne : la discussion y suit
   function copyItems(id, s) {
     const o = s.serverCopy; if (!o) return [];

@@ -669,6 +669,8 @@ function connect() {
       window.dispatchEvent(new CustomEvent(`csm:${m.t}`, { detail: m })); // party mode (public/party.js)
     } else if (m.t === 'templates' || m.t === 'prompts') {
       window.dispatchEvent(new CustomEvent(`csm:${m.t}`, { detail: m[m.t] }));
+    } else if (m.t === 'serverMoved') {
+      window.csmFeatures?.serverMoved?.(m); // a changé de côté (public/serverlink.js)
     } else if (m.t === 'sending') {
       window.dispatchEvent(new CustomEvent('csm:sending', { detail: m }));
     } else if (m.t === 'preview') {
@@ -1096,13 +1098,15 @@ function serverText(o) {
 }
 function stateText(s, sep) {
   if (!s.alive && s.liveOn) return `${t('ouverte sur')} ${s.liveOn}`; // copie d'une session qui tourne sur une autre machine
+  if (s.leaving) return t('part sur le serveur…');
   if (s.home) return homeText(s.home); // ouverte sur un ordinateur, endormie ici (public/serverhome.js)
   if (!s.alive && (s.onServer || s.awayOn)) return serverText(s.onServer || {});
   if (!s.alive && s.sleeping) return t('en veille');
   if (!s.alive && s.paused) return /^en pause sur /.test(s.message || '') ? t('en pause sur') + ' ' + s.message.slice(13) : t('en pause');
   const sh = s.alive && s.bgShells > 0 && s.status !== 'working' ? `${sep}${s.bgShells} ${t(s.bgShells > 1 ? 'shells en cours' : 'shell en cours')}` : '';
   const label = STATUS_LABEL[s.status] || s.status, msg = s.message && s.status !== 'working' && t(s.message) !== label ? sep + t(s.message) : ''; // « arrêtée · arrêtée » évité
-  return `${label}${msg}${sh}`;
+  const held = s.serverCopy?.held ? `${sep}⚠ ${t('ne suit plus en ligne :')} ${t(s.serverCopy.held)}` : ''; // copie du Kalyxo en ligne arrêtée (lib/serverpc.js)
+  return `${label}${msg}${sh}${held}`;
 }
 // Analyse Sonar (lib/sonar.js) : activée pour la session (choix de la session, sinon réglage général)
 const sonarOn = s => (s.sonar === true || s.sonar === false ? s.sonar : !!SETTINGS.sonar);
