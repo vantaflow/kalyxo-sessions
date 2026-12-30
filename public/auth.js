@@ -25,7 +25,7 @@
       $('#authRenew').classList.toggle('primary', !st.renewing);
       $('#authLater').hidden = !!st.expired || st.renewing;
     }
-    if (dlg.open) {
+    if (dlg.open && st) { // état pas encore reçu : la fenêtre se remplit à la réponse
       $('#authStep').textContent = st.renewing
         ? t('Le navigateur s’est ouvert sur la page de connexion de Claude : connecte-toi et autorise. Si une page affiche un code, colle-le ci-dessous.')
         : st.error ? `${t('Échec')} : ${st.error}` : t('Lance la connexion : le navigateur s’ouvre sur la page de Claude.');
