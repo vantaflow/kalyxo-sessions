@@ -112,7 +112,7 @@
     if (!r) return;
     try {
       const v = await api('POST', `/api/sessions/${id}/lock`, r);
-      sessions.set(id, v); purge(id);
+      adopt(v); purge(id);
       toast(t('Session verrouillée'));
     } catch (e) { toast(e.message, true); }
   };
@@ -120,7 +120,7 @@
     const s = sessions.get(id); if (!s?.locked) return;
     const r = await askPassword({ title: `${t('Retirer le mot de passe')} — ${s.name}`, needCurrent: true, confirmNew: false, hintField: false });
     if (!r) return;
-    try { const v = await api('POST', `/api/sessions/${id}/unlock-remove`, { password: r.current }); sessions.set(id, v); render(); overlays(); toast(t('Mot de passe retiré')); }
+    try { const v = await api('POST', `/api/sessions/${id}/unlock-remove`, { password: r.current }); adopt(v); render(); overlays(); toast(t('Mot de passe retiré')); }
     catch (e) { toast(t(e.message) || e.message, true); }
   };
   F.lockItems = id => {

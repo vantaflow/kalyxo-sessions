@@ -2,7 +2,7 @@
 require('../lib/tz').alignTimezone(); // même fuseau que l'app testée (qui suit celui du système)
 // Tests de bout en bout du serveur avec un faux claude (aucun appel à l'API, profil utilisateur temporaire).
 // Lancer : npm test
-const { test, before, after } = require('node:test');
+const { test, part, before, after } = require('./tools/part');
 const assert = require('node:assert/strict');
 const fs = require('fs');
 const os = require('os');
@@ -123,6 +123,7 @@ test('session : démarrage, hooks, échange, état', async () => {
   c.ws.close();
 });
 
+part(1);
 test('mémoire des sessions : résumé capté, puis donné à la session suivante du même dossier', async () => {
   const s = await session(S.id);
   const m = await waitFor(async () => { const r = await api('GET', '/api/memory'); return r.items.find(e => e.id === s.claudeSessionId && e.last) ? r : null; }, 15000, 'fiche mémoire');
@@ -3816,6 +3817,7 @@ test('synchro : mémoire claude-mem envoyée chiffrée et chargée depuis les au
   }
 });
 
+part(2);
 // quelle que soit la réponse du serveur, seule la clé d'accès dérivée du code part
 test('synchro : serveur hostile (401, 403, 404, 410, 5xx, redirections) : jamais le code brut, rien vers un autre hôte', async () => {
   const { encodeCode, authKey } = require('../lib/sync');
@@ -4100,8 +4102,10 @@ test('langue des réponses : transmise à Claude Code (réglage language), par d
   };
   try {
     assert.equal(await langOf({ lang: 'fr', replyLanguage: 'app' }), 'french');
+    const pageLang = async () => /<meta name="csm-lang" content="(\w*)">/.exec((await req('GET', '/')).text)?.[1]; assert.equal(await pageLang(), 'fr', 'écrite dans la page');
     // interface en « Automatique » sur un système en français (transmis par l'app) : français, pas l'anglais de Node
     assert.equal(await langOf({ lang: 'auto', replyLanguage: 'app' }), 'french');
+    assert.equal(await pageLang(), '', 'automatique : au navigateur de choisir');
     assert.equal(await langOf({ lang: 'en', replyLanguage: 'app' }), 'english');
     assert.equal(await langOf({ replyLanguage: 'en' }), 'english');
     assert.equal(await langOf({ replyLanguage: 'claude' }), undefined, 'réglage de Claude Code laissé tel quel');
@@ -6283,6 +6287,7 @@ test('synchro : relance datée juste après la version reçue, conversation effa
   }
 });
 
+part(3);
 test('synchro : liste des sessions refusée, les conversations passent ; espace plein : nouvel essai espacé', async () => {
   const { encodeCode } = require('../lib/sync');
   const KEY = 'h'.repeat(32);
@@ -6795,6 +6800,37 @@ test('sessions entre elles : une session arrêtée est relancée par une autre q
   }
 });
 
+test('sessions entre elles : une session qui attend l’utilisateur est débloquée par une autre ; sa demande est refusée, jamais acceptée, puis elle reçoit le message', async () => {
+  const c = await wsClient(), A = await api('POST', '/api/sessions', { cwd: WORK, name: 'debloqueuse' }), B = await api('POST', '/api/sessions', { cwd: WORK, name: 'en-attente' });
+  try {
+    await idle(A.id); await idle(B.id); c.input(B.id, 'accord-refus\r'); await waitFor(async () => (await session(B.id)).status === 'attention', 15000, 'demande à l’écran');
+    const hook = await tokenOf(A.id), wake = body => req('POST', '/api/peers/wake', { session: 'en-attente', ...body }, { headers: { 'X-CSM-Token': hook, 'X-CSM-From': A.id } });
+    // sans le demander : le message attend la réponse de l'utilisateur, et la session qui écrit sait pourquoi
+    const w = await wake({ message: 'la-securite-a-repondu' }); assert.equal(w.status, 200, w.text); assert.match(w.body.text, /attend une réponse de l’utilisateur : ton message lui sera donné après/); assert.match(w.body.text, /debloquer: true/);
+    await sleep(1500); assert.equal((await session(B.id)).status, 'attention'); assert.doesNotMatch(c.out[B.id], /la-securite-a-repondu/, 'jamais tapé dans la question');
+    const f = await wake({ debloquer: true }); assert.equal(f.status, 200, f.text); assert.match(f.body.text, /débloquée : sa demande en attente a été refusée/);
+    await waitFor(() => (c.out[B.id] || '').includes('la-securite-a-repondu'), 15000, 'message donné'); assert.match(c.out[B.id], /Message de la session « debloqueuse »/); assert.match(c.out[B.id], /Interrupted/); assert.doesNotMatch(c.out[B.id], /AUTORISATION:/, 'rien d’accepté'); await idle(B.id);
+    // pas en boucle : la demande suivante reste à l'utilisateur
+    c.input(B.id, 'accord-refus\r'); await waitFor(async () => (await session(B.id)).status === 'attention', 15000, 'seconde demande'); const again = await wake({ message: 'encore', debloquer: true }); assert.match(again.body.text, /Pas débloquée : déjà débloquée il y a moins d’une minute/); assert.equal((await session(B.id)).status, 'attention');
+    // demandé du premier coup, avec le message : la session sait que ce n'est pas un refus de l'utilisateur
+    const D = await api('POST', '/api/sessions', { cwd: WORK, name: 'en-attente-bis' });
+    try {
+      await idle(D.id); c.input(D.id, 'accord-refus\r'); await waitFor(async () => (await session(D.id)).status === 'attention', 15000, 'demande'); const d = await wake({ session: 'en-attente-bis', message: 'nouvelle-consigne', debloquer: true }); assert.match(d.body.text, /débloquée .* Ton message lui est donné maintenant/);
+      await waitFor(() => /nouvelle-consigne[\s\S]*Kalyxo l’a refusée pour te donner ce message/.test(c.out[D.id] || ''), 15000, 'message et explication');
+    } finally { await api('DELETE', `/api/sessions/${D.id}`); }
+  } finally { c.ws.close(); for (const x of [A, B]) await api('DELETE', `/api/sessions/${x.id}`); }
+});
+test('débloquer : seulement une demande en cours de travail ; seconde demande derrière la première, ou écran figé : rien n’est tapé dedans', async () => {
+  process.env.CSM_UNBLOCK_MS = '900'; delete require.cache[require.resolve('../lib/unblock')];
+  const keys = [], make = require('../lib/unblock'), asking = s => s.status === 'attention', S = o => ({ pty: {}, status: 'attention', message: 'Claude needs your permission', buf: 'Do you want to proceed? ❯ 1. Yes', ...o }); delete process.env.CSM_UNBLOCK_MS;
+  const G = after => make({ asking, escape: s => { keys.push(s.id); after?.(s); }, setStatus: (s, st) => { s.status = st; } });
+  for (const s of [S({ id: 'lancement', message: 'question de Claude au lancement' }), S({ id: 'prete', status: 'idle' }), S({ id: 'arretee', pty: null })]) { assert.equal(G().waiting(s), false); assert.match(await G().unblock(s), /que par l’utilisateur/); }
+  assert.deepEqual(keys, [], 'Échap au lancement arrêterait Claude');
+  assert.equal(await G(s => { s.status = 'idle'; s.buf += '\r\nInterrupted\r\n❯ '; }).unblock(S({ id: 'a' })), ''); assert.equal(await G(s => { s.status = 'idle'; }).unblock(S({ id: 'q', message: '', ask: { questions: [1] } })), '');
+  const two = S({ id: 'b' }); assert.match(await G(s => { s.status = 'idle'; s.buf += '\r\nDo you want to proceed?\r\n❯ 1. Yes'; }).unblock(two), /une autre demande/); assert.equal(two.status, 'attention', 'la file attend');
+  assert.match(await G().unblock(S({ id: 'c' })), /encore à l’écran/); assert.match(await G(s => { s.pty = null; }).unblock(S({ id: 'd' })), /arrêtée/); assert.deepEqual(keys, ['a', 'q', 'b', 'c', 'd']);
+});
+
 test('coffre depuis une session : l’outil coffre range un secret donné par l’utilisateur (ajout seul, jamais relu), donné aux sessions suivantes', async () => {
   const A = await api('POST', '/api/sessions', { cwd: WORK, name: 'range-secret' });
   let mcp; const ids = [];
@@ -6984,20 +7020,20 @@ test('salons entre utilisateurs : invitation, empreintes, message livré dans la
     assert.equal((await req('POST', '/api/salons/send', { message: 'x' }, { headers: { 'X-CSM-From': S2.id } })).status, 404);
     assert.equal((await B.call('POST', '/api/salons/send', { message: 'x', session: S2.id }, { 'X-CSM-From': SB.id })).status, 404);
     // son Claude écrit (outil ami : route du jeton des hooks, session d'origine) → mis de côté, pas livré
-    const w = await B.call('POST', '/api/salons/send', { message: 'corrige-le-test-du-panier', session: 'projet-commun' }, { 'X-CSM-From': SB.id });
-    assert.equal(w.status, 200, w.text);
+    const w = await B.call('POST', '/api/salons/send', { message: 'corrige-le-calcul-du-panier', session: 'projet-commun' }, { 'X-CSM-From': SB.id });
+    assert.equal(w.status, 200, `${w.text} Sessions de Karim : ${(await B.call('GET', '/api/sessions')).body?.map?.(x => x.name).join(', ')}`);
     await waitFor(async () => (await api('GET', '/api/salons')).list[0].held === 1, 15000, 'message mis de côté');
-    assert.doesNotMatch(c.out[S.id] || '', /corrige-le-test-du-panier/, 'jamais livré sans autorisation');
+    assert.doesNotMatch(c.out[S.id] || '', /corrige-le-calcul-du-panier/, 'jamais livré sans autorisation');
     // l'utilisateur autorise Karim → le message mis de côté est livré dans la session liée
     await api('POST', '/api/salons/contacts', { fp: karimFp });
-    await waitFor(() => (c.out[S.id] || '').includes('corrige-le-test-du-panier'), 60000, 'message livré dans la session liée');
+    await waitFor(() => (c.out[S.id] || '').includes('corrige-le-calcul-du-panier'), 60000, 'message livré dans la session liée');
     assert.match(c.out[S.id], /autre utilisateur, empreinte [0-9A-F-]+, NON vérifiée/);
     assert.match(c.out[S.id], /depuis sa session « chez-karim »/);
     // vue du salon : les deux côtés, l'activité de Karim (trames éphémères signées), le fil des échanges
     const feed = await waitFor(async () => { const f = await api('GET', `/api/salons/${mine.id}/feed`); return f.theirs[0]?.state ? f : null; }, 20000, 'activité de Karim reçue');
     assert.deepEqual(feed.mine.map(x => x.name), ['projet-commun']);
     assert.deepEqual(feed.theirs.map(x => x.name), ['chez-karim']);
-    assert.ok(feed.log.some(e => e.dir === 'in' && e.from === 'chez-karim' && e.to === 'projet-commun' && e.text === 'corrige-le-test-du-panier'), JSON.stringify(feed.log));
+    assert.ok(feed.log.some(e => e.dir === 'in' && e.from === 'chez-karim' && e.to === 'projet-commun' && e.text === 'corrige-le-calcul-du-panier'), JSON.stringify(feed.log));
     // usurpation : quelqu'un qui a le code mais pas la clé de Karim écrit en se faisant passer pour lui → refusé
     const k = decodeInvite(inv.code), token = crypto.createHmac('sha256', Buffer.from(k.key, 'base64url')).update('csm-salon-auth').digest('hex');
     const enc = crypto.createHmac('sha256', Buffer.from(k.key, 'base64url')).update('csm-salon-enc').digest();
@@ -7554,19 +7590,20 @@ const valuesFile = () => { try { return JSON.parse(fs.readFileSync(path.join(DAT
 test('accès : clé de cette machine demandée une fois, gardée dans le stockage sûr, envoyée partout, reprise après un redémarrage', { timeout: 90000 }, async () => {
   const { encodeCode } = require('../lib/sync'), KEY = 'k1'.repeat(16), fake = await fakeSyncServer([KEY]);
   fake.device.on = true;
+  const withKey = () => fake.device.seen.filter(x => !['/device', '/serveur/info'].includes(x.p)); // /serveur/info : question publique, posée sans clé
   try {
     await api('PUT', '/api/settings', { syncCode: encodeCode(fake.url, KEY), syncMachine: 'mac-cle', remoteControl: true });
     await api('POST', '/api/sync/now');
     const dev = fs.readFileSync(path.join(DATA, 'machine-id'), 'utf8').trim(), key = fake.device.keys.get(dev);
     assert.match(key || '', /^[0-9a-f]{64}$/); assert.equal(fake.device.asked.length, 1);
     await waitFor(() => ['/live', '/relay', '/sessions', '/transcripts'].every(p => fake.device.seen.some(x => x.p === p)), 15000, 'toutes les connexions');
-    for (const x of fake.device.seen.filter(x => x.p !== '/device')) assert.deepEqual([x.dev, x.key], [dev, key], x.p);
+    for (const x of withKey()) assert.deepEqual([x.dev, x.key], [dev, key], x.p);
     assert.match(Buffer.from(valuesFile().csmdevicekey, 'base64').toString(), new RegExp(key));
     for (const f of fs.readdirSync(DATA)) if (!/^vault-values/.test(f) && fs.statSync(path.join(DATA, f)).isFile()) assert.ok(!fs.readFileSync(path.join(DATA, f), 'utf8').includes(key), 'absente de ' + f);
     await stopServer(); fake.device.seen.length = 0; await startServer();
     await api('POST', '/api/sync/now');
     assert.equal(fake.device.asked.length, 1, 'pas redemandée');
-    assert.ok(fake.device.seen.length && fake.device.seen.every(x => x.key === key));
+    assert.ok(withKey().length && withKey().every(x => x.key === key));
   } finally { await api('PUT', '/api/settings', { remoteControl: false }); await sync0(); fake.srv.close(); }
 });
 

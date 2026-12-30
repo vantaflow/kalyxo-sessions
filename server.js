@@ -1,6 +1,7 @@
 'use strict';
 require('./lib/tz').alignTimezone(); // avant tout usage de Date : suivre le fuseau du système
 const { answered } = require('./lib/answered');
+const { localeLang, replyLanguage } = require('./lib/locale');
 // Kalyxo Sessions — serveur local : héberge N sessions Claude Code (PTY) et les expose à une UI web.
 require('./lib/testenv').dropTestEnv(__dirname); // application livrée : variables de test ignorées
 const http = require('http');
@@ -157,7 +158,6 @@ const STATUS_RELAY = { type: 'command', command: `${nodeRunner('statusline.js')}
 // « model » : Claude Code borne la valeur à la fenêtre du modèle (min), donc 1M = fenêtre complète, et cette
 // valeur prime sur un CLAUDE_CODE_AUTO_COMPACT_WINDOW trop bas dans ~/.claude/settings.json (compactage en boucle).
 const COMPACT_WINDOW = { model: '1000000', '200000': '200000', '400000': '400000' };
-const REPLY_LANGS = { fr: 'french', en: 'english', es: 'spanish', ar: 'arabic', de: 'german', it: 'italian', pt: 'portuguese' };
 // Langue du système : celle transmise par l'app (Electron), sinon les langues préférées de macOS / Windows, sinon
 // LANG. Pas Intl : Node lancé hors d'un terminal répond « en-US » quelle que soit la langue du système.
 let SYS_LANG = null;
@@ -169,18 +169,9 @@ function systemLanguage() {
     // Windows : langue des formats (= Get-Culture) lue dans le registre ; PowerShell figeait le serveur 2 à 20 s au lancement
     if (!l && IS_WIN) l = ((require('child_process').execFileSync(path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'reg.exe'), ['query', 'HKCU\\Control Panel\\International', '/v', 'LocaleName'], { encoding: 'utf8', timeout: 3000, windowsHide: true }).match(/LocaleName\s+REG_SZ\s+([a-z]{2})/i) || [])[1] || '');
   } catch { }
-  if (!l) l = (process.env.LC_ALL || process.env.LC_MESSAGES || process.env.LANG || '').slice(0, 2);
-  return (SYS_LANG = l.toLowerCase());
-}
-function replyLanguage(st) {
-  const v = st.replyLanguage || 'app';
-  if (v === 'claude') return ''; // laisser le réglage de Claude Code
-  if (v !== 'app') return REPLY_LANGS[v] || '';
-  // « Celle de l'interface » : même règle que l'interface (public/i18n.js : français si le système est en français,
-  // anglais sinon) ; langue du système inconnue → rien imposé (réglage de Claude Code)
-  const sys = systemLanguage();
-  const ui = st.lang && st.lang !== 'auto' ? st.lang : sys ? (sys === 'fr' ? 'fr' : 'en') : '';
-  return REPLY_LANGS[ui] || '';
+  if (!l) l = process.env.LC_ALL || process.env.LC_MESSAGES || process.env.LANG || '';
+  SYS_LANG = localeLang(l);
+  return SYS_LANG;
 }
 // Astuces de CSM sous le message d'attente de Claude Code (réglage csmTips ; réglage spinnerTipsOverride de Claude
 // Code), mêlées à ses propres astuces : ce que CSM sait faire et qu'on ne découvre pas seul
@@ -488,7 +479,7 @@ function settingsObject(withStatusLine, collab, s, rtk) {
   if (!collab) allow.push(...(ctx.typeAllow?.(s) || [])); // affichage d'une session d'extension
   if (allow.length) o.permissions = { allow };
   // Langue des réponses de Claude (réglage « language » de Claude Code) : par défaut celle de l'app
-  const lang = replyLanguage(st);
+  const lang = replyLanguage(st, systemLanguage());
   if (lang) o.language = lang;
   // signature de Claude dans les commits et les PR (Co-Authored-By, « Generated with Claude Code », lien de
   // session) : retirée sauf si l'utilisateur la veut (Réglages › Général) ; includeCoAuthoredBy pour les anciennes versions
@@ -1738,6 +1729,7 @@ const server = http.createServer(async (req, res) => {
     const html = fs.readFileSync(path.join(ROOT, 'public', 'index.html'), 'utf8').replace('__CSM_TOKEN__', TOKEN)
       .replace('<html ', process.env.CSM_SERVER === '1' ? `<html data-serveur data-compte="${ACCOUNT_PAGE}" ` : '<html ') // hébergé (session-server/) : sans la page Synchronisation
       // version des fichiers sur disque (relue à chaque fois) : diffère de VERSION si le code a changé depuis le démarrage
+      .replace('__CSM_LANG__', /^(fr|en)$/.exec(ctx.getSettings?.().lang)?.[0] || '') // langue choisie : connue dès le départ, sans recharger la page
       .replace('__CSM_VERSION__', (() => { try { return JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version; } catch { return ''; } })());
     res.writeHead(200, { 'Content-Type': MIME['.html'], 'Cache-Control': 'no-store', ...SECURITY_HEADERS });
     return res.end(html);
@@ -2284,7 +2276,7 @@ ctx.relaunchForArgs = s => {
   restartSession(s).catch(e => console.error('relance (modèle changé ailleurs)', s.name, e.message));
 };
 // session lancée avec d'autres réglages que ceux qu'elle doit avoir maintenant (ex. garde-fous de collaboration, lib/salons.js)
-ctx.collabOf = collabOf; ctx.asking = asking;
+ctx.collabOf = collabOf; ctx.asking = asking; ctx.pressEscape = s => { ptyInput(s, '\x1b'); watchInterrupt(s); };
 // Partage avec un contact : seulement là où le bac à sable existe (décision de l'utilisateur, 27/12/2026) ; '' : possible, sinon la raison.
 // CSM_SHARE_CONFIRM=1 : tests seulement (sans bac à sable, chaque commande est demandée : une commande acceptée peut sortir du projet)
 ctx.shareBlocked = () => (process.env.CSM_SHARE_CONFIRM === '1' || plannedIsolation() === 'sandbox' ? '' : `partage impossible ici : le bac à sable qui protège tes autres fichiers n'est pas disponible (${isolationReason()})`);

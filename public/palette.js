@@ -489,7 +489,7 @@
     });
   }
   async function saveQueue(q) {
-    try { const v = await api('PUT', `/api/sessions/${qId}/queue`, q); sessions.set(qId, v); renderQueue(); render(); } catch (e) { toast(e.message, true); }
+    try { const v = await api('PUT', `/api/sessions/${qId}/queue`, q); adopt(v); renderQueue(); render(); } catch (e) { toast(e.message, true); }
   }
   $('#qAdd').onclick = () => {
     const text = $('#qNew').value.trim(); if (!text) return;

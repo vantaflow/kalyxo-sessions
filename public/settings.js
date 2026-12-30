@@ -903,7 +903,7 @@
     saveSettings({ onboarded: true }).catch(() => { });
     if (choice === 'ok') {
       const cwd = $('#welcomeCwd').value.trim();
-      if (cwd) { try { const s = await api('POST', '/api/sessions', { cwd, args: SETTINGS.defaultModel ? `--model ${SETTINGS.defaultModel}` : '' }); sessions.set(s.id, s); ensureTerm(s.id); select(s.id); } catch (e) { alert(e.message); } }
+      if (cwd) { try { const s = await api('POST', '/api/sessions', { cwd, args: SETTINGS.defaultModel ? `--model ${SETTINGS.defaultModel}` : '' }); adopt(s); ensureTerm(s.id); select(s.id); } catch (e) { alert(e.message); } }
       else openNew();
     }
   }

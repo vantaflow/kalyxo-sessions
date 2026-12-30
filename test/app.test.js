@@ -2,7 +2,7 @@
 require('../lib/tz').alignTimezone(); // même fuseau que l'app testée (qui suit celui du système)
 // Test de bout en bout de l'application Electron (Playwright) avec le faux claude.
 // Lancer : npm run test:app
-const { test, before, after } = require('node:test');
+const { test, part, before, after } = require('./tools/part');
 const assert = require('node:assert/strict');
 const fs = require('fs');
 const os = require('os');
@@ -33,6 +33,11 @@ for (const k of ['AZURE_DEVOPS_PAT', 'AZURE_DEVOPS_EXT_PAT', 'SYSTEM_ACCESSTOKEN
 let app, win;
 // disposition (3.99.3) : un bouton qui ouvre les 4 choix
 const layoutTo = async l => { await win.click('#btnLayout'); await win.click(`#layoutPop [data-layout="${l}"]`); };
+// condition qui interroge le serveur : waitForFunction n'attend pas une fonction async (sa promesse compte comme « vrai »)
+async function until(fn, arg, ms = 30000) {
+  for (const end = Date.now() + ms; Date.now() < end; await new Promise(r => setTimeout(r, 300))) if (await win.evaluate(fn, arg)) return;
+  throw new Error('délai dépassé : ' + String(fn).slice(0, 120));
+}
 before(async () => {
   app = await electron.launch({ args: [ROOT], env, timeout: 60000 });
   win = await readyWindow();
@@ -40,12 +45,20 @@ before(async () => {
   await new Promise(r => setTimeout(r, 500));
   win = await readyWindow();
 });
+// délai dépassé : l'erreur dit où en étaient les sessions et le chat à cet instant (avant le nettoyage du test)
+function telling(w) {
+  if (w.telling) return w;
+  const wait = w.waitForFunction.bind(w); w.telling = true;
+  const state = () => ({ sessions: [...sessions.values()].slice(-3).map(s => [s.name, s.status, s.message, `file ${s.queue?.length || 0}`, `${Math.round((Date.now() - s.statusSince) / 1000)} s`].join(' | ')), chat: (terms.get(active)?.el.querySelector('.chatView')?.innerText || '').replace(/\s+/g, ' ').slice(-200) });
+  w.waitForFunction = (...a) => wait(...a).catch(async e => { throw new Error(`${e.message.split('\n')[0]} État : ${JSON.stringify(await w.evaluate(state).catch(x => x.message))} Attendu : ${String(a[0]).slice(0, 160)}`); });
+  return w;
+}
 // fenêtre prête : sur une machine lente (CI Windows), une page encore inachevée est recréée par l'app (garde-fou
 // « page restée inachevée ») ; l'ancienne fenêtre se ferme, on suit la nouvelle
 async function readyWindow(ms = 120000) {
   const end = Date.now() + ms;
   for (;;) {
-    for (const w of app.windows()) if (!w.isClosed() && await w.evaluate(() => document.documentElement.dataset.ready === '1').catch(() => false)) return w;
+    for (const w of app.windows()) if (!w.isClosed() && await w.evaluate(() => document.documentElement.dataset.ready === '1').catch(() => false)) return telling(w);
     if (Date.now() > end) throw new Error('aucune fenêtre prête');
     await new Promise(r => setTimeout(r, 250));
   }
@@ -131,6 +144,16 @@ test('créer une session depuis l’interface et échanger', async () => {
   assert.ok(await win.evaluate(() => [...sessions.values()].some(s => s.name === 'e2e')), 'session créée');
 });
 
+part(1);
+test('nouvelle session : une réponse en retard ne remet pas « démarrage » sur une session déjà prête', async () => {
+  const seen = await win.evaluate(async cwd => {
+    const s = await api('POST', '/api/sessions', { cwd, name: 'réponse-tardive' }), end = Date.now() + 60000;
+    while (sessions.get(s.id)?.status !== 'idle' && Date.now() < end) await new Promise(r => setTimeout(r, 100));
+    adopt(s); const late = sessions.get(s.id).status; adopt({ ...sessions.get(s.id), name: 'renommée' }); const name = sessions.get(s.id).name;
+    await api('DELETE', `/api/sessions/${s.id}`); return [s.status, late, name];
+  }, WORK);
+  assert.deepEqual(seen, ['starting', 'idle', 'renommée']);
+});
 test('clic droit sur une session : « Réduire dans la zone de notification » présent et range la fenêtre', async () => {
   const wasVisible = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isVisible());
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].show());
@@ -967,6 +990,7 @@ test('serveur mort pendant que la fenêtre est ouverte : bandeau, relance automa
   assert.match(line, /NO_COLOR=-\|TERM=xterm-256color\|COLORTERM=truecolor/, 'couleurs malgré NO_COLOR hérité');
 });
 
+part(2);
 // Sauté sur les machines Windows de GitHub seulement : il y échoue à chaque fois depuis le 07/12 (le faux claude ne
 // reçoit jamais la demande), alors qu'il passe sur un vrai Windows (suite complète 71/71 sur le PC le 08/12), sur macOS et
 // en local. Cause à trouver (hooks par curl.exe lents sur ces machines ?) : voir AMELIORATIONS.md.
@@ -1010,6 +1034,10 @@ test('connexion Claude : bandeau avant expiration, renouvellement dans l’app',
   await win.evaluate(() => api('GET', '/api/auth').then(s => window.dispatchEvent(new CustomEvent('csm:auth', { detail: { status: s } }))));
   await win.waitForSelector('#authBanner:not([hidden])');
   assert.match(await win.textContent('#authText'), /expire dans 2 jours/);
+  // relecture lente, dépassée par un état plus récent : elle n'efface pas le bandeau
+  await win.route('**/api/auth', async r => { await new Promise(x => setTimeout(x, 600)); await r.fulfill({ json: { enabled: true, warn: false } }); }, { times: 1 });
+  await win.evaluate(async () => { const st = window.csmFeatures.authState(); window.dispatchEvent(new Event('csm:ready')); await new Promise(r => setTimeout(r, 100)); window.dispatchEvent(new CustomEvent('csm:auth', { detail: { status: st } })); await new Promise(r => setTimeout(r, 1000)); });
+  assert.equal(await win.isVisible('#authBanner'), true, 'bandeau gardé');
   // même fond que la barre du dessous (et que les boutons de Windows) ; pendant le renouvellement, « Continuer » au lieu de « Renouveler »
   const look = () => win.evaluate(() => { const c = s => getComputedStyle(document.querySelector(s)).backgroundColor, b = document.querySelector('#authRenew'); return [c('#authBanner') === c('#bar'), b.textContent, b.classList.contains('primary')]; });
   assert.deepEqual(await look(), [true, 'Renouveler', true]);
@@ -1050,7 +1078,7 @@ test('savoir : accueil, aperçu d’un dossier, recherche, détail, question ave
     assert.match(await win.textContent('#hubPreview'), /1 documents seront lus.*recette\.md.*Pas lus : 1 d’un type non lu/s);
     await win.click('#hubAdd');
     await win.waitForSelector('#hubQ');
-    await win.waitForFunction(async () => (await api('GET', '/api/hub/search?q=semoule&src=file')).length > 0);
+    await until(async () => (await api('GET', '/api/hub/search?q=semoule&src=file')).length > 0);
     await win.fill('#hubQ', 'semoule');
     await win.waitForSelector('.hubHit');
     assert.match(await win.textContent('.hubHit'), /recette\.md › Couscous.*<b>vapeur<\/b>/s, 'texte, jamais du HTML');
@@ -1693,7 +1721,7 @@ test('réglages : mémoire page par page ; contact désactivé ou supprimé depu
 
 // 29/12 : la carte disait seulement « Do you want to proceed? » ; l'aperçu d'une capture large était coupé des deux côtés
 test('mode chat : la demande d’accord dit quoi, avec l’action et son détail ; aperçu d’image entier', async () => {
-  const id = await win.evaluate(async w => { const s = await api('POST', '/api/sessions', { cwd: w, name: 'accord-clair' }); sessions.set(s.id, s); ensureTerm(s.id); select(s.id); return s.id; }, WORK), card = '.cState .cAsk';
+  const id = await win.evaluate(async w => { const s = await api('POST', '/api/sessions', { cwd: w, name: 'accord-clair' }); adopt(s); ensureTerm(s.id); select(s.id); return s.id; }, WORK), card = '.cState .cAsk';
   try {
     await win.waitForFunction(i => sessions.get(i)?.status === 'idle', id, { timeout: 60000 });
     await win.evaluate(i => { if (!terms.get(i).el.querySelector('.cState')) window.csmFeatures.toggleChat?.(i, true); }, id);
@@ -1712,7 +1740,7 @@ test('mode chat : la demande d’accord dit quoi, avec l’action et son détail
 
 // 29/12 : la discussion restait en haut en revenant sur une session, et la carte d'accord recopiait la valeur d'un secret
 test('mode chat : en bas à l’ouverture et au retour, sauf si on est remonté ; valeur d’un secret jamais dans la carte', async () => {
-  const mk = name => win.evaluate(async ([w, name]) => { const s = await api('POST', '/api/sessions', { cwd: w, name }); sessions.set(s.id, s); ensureTerm(s.id); select(s.id); return s.id; }, [WORK, name]);
+  const mk = name => win.evaluate(async ([w, name]) => { const s = await api('POST', '/api/sessions', { cwd: w, name }); adopt(s); ensureTerm(s.id); select(s.id); return s.id; }, [WORK, name]);
   const a = await mk('chat-long'), b = await mk('chat-autre'), idle = i => win.waitForFunction(x => sessions.get(x)?.status === 'idle', i, { timeout: 60000 });
   const gap = () => win.evaluate(i => { const l = terms.get(i).el.querySelector('.cList'); return [Math.round(l.scrollHeight - l.scrollTop - l.clientHeight), Math.round(l.scrollTop), l.scrollHeight > l.clientHeight * 1.5]; }, a);
   const go = async i => { await win.evaluate(x => select(x), i); await win.waitForTimeout(900); };
@@ -1722,8 +1750,8 @@ test('mode chat : en bas à l’ouverture et au retour, sauf si on est remonté 
     await win.waitForFunction(i => { const l = terms.get(i).el.querySelector('.cList'); return l && l.scrollHeight > l.clientHeight * 1.5; }, a, { timeout: 30000 }); await idle(a); await win.waitForTimeout(500);
     assert.ok((await gap())[0] < 80, 'en bas : ' + await gap());
     await go(b); await go(a); assert.ok((await gap())[0] < 80, 'en bas au retour : ' + await gap());
-    // refait si un rafraîchissement tombe dans la même image que ce défilement : une vraie molette, elle, continue
-    await win.waitForFunction(async i => { const l = terms.get(i).el.querySelector('.cList'), seen = new Promise(r => l.addEventListener('scroll', r, { once: true })); if (l.scrollTop !== 200) { l.dispatchEvent(new WheelEvent('wheel')); l.scrollTop = 200; await seen; } await new Promise(r => setTimeout(r, 200)); return l.scrollTop === 200; }, a, { timeout: 10000 });
+    // machine chargée : la page se redessine avant que le navigateur ait annoncé ton défilement ; elle ne te ramène pas en bas
+    assert.equal(await win.evaluate(async i => { const l = terms.get(i).el.querySelector('.cList'), seen = new Promise(r => l.addEventListener('scroll', r, { once: true })); l.dispatchEvent(new WheelEvent('wheel')); l.scrollTop = 200; window.dispatchEvent(new Event('csm:settings')); await seen; await new Promise(r => setTimeout(r, 200)); return l.scrollTop; }, a), 200, 'remonté : jamais ramené en bas');
     await go(b); await go(a); assert.equal((await gap())[1], 200, 'remonté exprès : place gardée');
     // petit terminal des actions : dernière ligne visible, au retour aussi ; remonté dedans, sa place est gardée même redessiné
     const term = () => win.evaluate(i => { const s = [...terms.get(i).el.querySelectorAll('.tScreen')].findLast(x => x.clientHeight); return s && [Math.round(s.scrollHeight - s.scrollTop - s.clientHeight), Math.round(s.scrollTop), s.scrollHeight > s.clientHeight + 40]; }, a);
@@ -1742,7 +1770,7 @@ test('mode chat : en bas à l’ouverture et au retour, sauf si on est remonté 
 });
 
 test('mode chat : un téléphone vibre au-dessus d’« Envoyer » pendant que Claude appelle une autre machine', async () => {
-  const id = await win.evaluate(async w => { const s = await api('POST', '/api/sessions', { cwd: w, name: 'chat-appel' }); sessions.set(s.id, s); ensureTerm(s.id); select(s.id); return s.id; }, WORK), idle = () => win.waitForFunction(x => sessions.get(x)?.status === 'idle', id, { timeout: 60000 });
+  const id = await win.evaluate(async w => { const s = await api('POST', '/api/sessions', { cwd: w, name: 'chat-appel' }); adopt(s); ensureTerm(s.id); select(s.id); return s.id; }, WORK), idle = () => win.waitForFunction(x => sessions.get(x)?.status === 'idle', id, { timeout: 60000 });
   try {
     await idle(); await win.waitForTimeout(900); await win.evaluate(x => { if (!window.csmFeatures.chatOn(x)) window.csmFeatures.toggleChat(); }, id);
     await win.evaluate(i => api('POST', `/api/sessions/${i}/prompt`, { text: 'appel-machine' }), id);
@@ -1791,7 +1819,7 @@ test('recherche : une seule conversation par nom, la dernière utilisée, même 
 
 // 29/12 : paquet de souvenirs ouvert dans la discussion, la liste redessinée juste après partait ailleurs
 test('mode chat : souvenirs ouverts puis refermés, la discussion reste où elle est, même quand un message arrive', async () => {
-  const id = await win.evaluate(async w => { const s = await api('POST', '/api/sessions', { cwd: w, name: 'souvenirs' }); sessions.set(s.id, s); ensureTerm(s.id); select(s.id); return s.id; }, WORK), url = `**/api/sessions/${id}/chat/memory*`;
+  const id = await win.evaluate(async w => { const s = await api('POST', '/api/sessions', { cwd: w, name: 'souvenirs' }); adopt(s); ensureTerm(s.id); select(s.id); return s.id; }, WORK), url = `**/api/sessions/${id}/chat/memory*`;
   const say = async text => { await win.evaluate(([i, v]) => api('POST', `/api/sessions/${i}/chat`, { text: v }), [id, text]); await win.waitForFunction(([i, v]) => sessions.get(i).status === 'idle' && [...terms.get(i).el.querySelectorAll('.cMsg.me:not(.wait)')].some(x => x.textContent.includes(v)), [id, text.slice(0, 9)], { timeout: 40000 }); };
   const long = n => `message ${n} ` + 'mot '.repeat(400), look = () => win.evaluate(i => { const L = terms.get(i).el.querySelector('.cList'), s = L.querySelector('.cMem summary'); return { top: Math.round(s.getBoundingClientRect().top - L.getBoundingClientRect().top), scroll: Math.round(L.scrollTop), open: s.parentElement.open, end: L.scrollHeight - L.scrollTop - L.clientHeight < 80 }; }, id);
   const click = async () => { const b = await win.evaluate(i => { const r = terms.get(i).el.querySelector('.cMem summary').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }, id); await win.mouse.click(...b); };
@@ -1815,7 +1843,7 @@ test('mode chat : souvenirs ouverts puis refermés, la discussion reste où elle
 
 // 29/12 : trois tests tombaient au hasard sur le Mac de GitHub ; chacun cachait un vrai défaut quand la machine est lente
 test('mode chat : la discussion qui change pendant un clic ne fait pas perdre ce clic', async () => {
-  const id = await win.evaluate(async w => { const s = await api('POST', '/api/sessions', { cwd: w, name: 'clic-lent' }); sessions.set(s.id, s); ensureTerm(s.id); select(s.id); return s.id; }, WORK), url = `**/api/sessions/${id}/chat/memory*`;
+  const id = await win.evaluate(async w => { const s = await api('POST', '/api/sessions', { cwd: w, name: 'clic-lent' }); adopt(s); ensureTerm(s.id); select(s.id); return s.id; }, WORK), url = `**/api/sessions/${id}/chat/memory*`;
   const said = v => win.waitForFunction(([i, v]) => terms.get(i).el.querySelector('.cList')?.innerText.includes('echo: ' + v), [id, v], { timeout: 40000 }), has = v => win.evaluate(([i, v]) => terms.get(i).el.querySelector('.cList').innerText.includes('echo: ' + v), [id, v]);
   await win.route(url, r => r.fulfill({ json: { topic: null, obs: [{ id: 'o1', at: Date.now(), type: 'fix', title: 'Souvenir', body: 'texte' }] } }));
   try {
@@ -1824,13 +1852,14 @@ test('mode chat : la discussion qui change pendant un clic ne fait pas perdre ce
     await win.waitForFunction(i => terms.get(i).el.querySelector('.cMem'), id, { timeout: 10000 }); await win.waitForTimeout(500);
     const at = await win.evaluate(i => { const r = terms.get(i).el.querySelector('.cMem summary').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }, id);
     await win.mouse.move(...at); await win.mouse.down();
-    await win.evaluate(i => api('POST', `/api/sessions/${i}/chat`, { text: 'pendant' }), id); await win.waitForFunction(async i => (await api('GET', `/api/sessions/${i}/chat`)).items.some(x => x.text === 'echo: pendant'), id, { timeout: 40000, polling: 300 }); await win.waitForTimeout(1500);
+    await win.evaluate(i => api('POST', `/api/sessions/${i}/chat`, { text: 'pendant' }), id); await until(async i => (await api('GET', `/api/sessions/${i}/chat`)).items.some(x => x.text === 'echo: pendant'), id, 40000); await win.waitForTimeout(1500);
     assert.equal(await has('pendant'), false, 'pas redessinée sous le doigt'); await win.mouse.up();
     await said('pendant'); assert.equal(await win.evaluate(i => terms.get(i).el.querySelector('.cMem').open, id), true, 'clic pris');
   } finally { await win.mouse.up().catch(() => { }); await win.unroute(url); await win.evaluate(i => api('DELETE', `/api/sessions/${i}`), id); }
 });
+part(3);
 test('savoir et aperçu : ce que tu fais pendant un chargement lent n’est pas défait', async () => {
-  const slow = async r => { await new Promise(z => setTimeout(z, 900)); await r.continue(); }, pages = r => r.fulfill({ json: { auto: false, running: '', error: '', memory: true, topics: [] } });
+  const slow = async r => { await new Promise(z => setTimeout(z, 900)); await r.continue().catch(() => { }); /* test fini entre-temps */ }, pages = r => r.fulfill({ json: { auto: false, running: '', error: '', memory: true, topics: [] } });
   const sid = await win.evaluate(async cwd => (await api('POST', '/api/sessions', { cwd, name: 'lent' })).id, WORK), list = `**/api/sessions/${sid}/preview`;
   await win.route('**/api/hub/pages', pages);
   try {
@@ -1845,7 +1874,7 @@ test('savoir et aperçu : ce que tu fais pendant un chargement lent n’est pas 
 
 // 29/12 : longue conversation relue d'un coup : sept paquets de souvenirs à la suite, 192 en tout
 test('mode chat : souvenirs sans message entre eux, un seul paquet ; les derniers d’abord, le reste sur demande', async () => {
-  const id = await win.evaluate(async w => { const s = await api('POST', '/api/sessions', { cwd: w, name: 'paquets' }); sessions.set(s.id, s); ensureTerm(s.id); select(s.id); return s.id; }, WORK), url = `**/api/sessions/${id}/chat/memory*`, from = Date.now() + 60e3;
+  const id = await win.evaluate(async w => { const s = await api('POST', '/api/sessions', { cwd: w, name: 'paquets' }); adopt(s); ensureTerm(s.id); select(s.id); return s.id; }, WORK), url = `**/api/sessions/${id}/chat/memory*`, from = Date.now() + 60e3;
   const obs = [44, 31, 23].flatMap((n, k) => Array.from({ length: n }, (_, i) => ({ id: `p${k}-${i}`, at: from + k * 120e3, type: 'fix', title: `Souvenir ${k}-${i}`, body: 'texte' })));
   await win.route(url, r => r.fulfill({ json: { topic: null, obs } }));
   try {
@@ -1875,7 +1904,7 @@ test('messages du Kalyxo en ligne : tous ceux d’une session dans une seule fen
 
 // 29/12 : une session à mot de passe n'avait jamais de mode chat, même déverrouillée
 test('mode chat : session à mot de passe, une fois déverrouillée ; verrouillée, plus rien à l’écran ni en mémoire, texte commencé rendu ensuite', async () => {
-  const id = await win.evaluate(async w => { const s = await api('POST', '/api/sessions', { cwd: w, name: 'chat-verrou' }); sessions.set(s.id, s); ensureTerm(s.id); select(s.id); return s.id; }, WORK);
+  const id = await win.evaluate(async w => { const s = await api('POST', '/api/sessions', { cwd: w, name: 'chat-verrou' }); adopt(s); ensureTerm(s.id); select(s.id); return s.id; }, WORK);
   const has = q => win.evaluate(([i, q]) => !!terms.get(i)?.el.querySelector(q), [id, q]), open = async () => { await win.fill('.lockov input', 'essai1'); await win.click('.lockov button'); await win.waitForFunction(i => /MOTSECRET/.test(terms.get(i)?.el.querySelector('.chatView')?.innerText || ''), id, { timeout: 15000 }); };
   const left = () => win.evaluate(() => document.body.innerText.includes('MOTSECRET') || Object.values(sessionStorage).concat(Object.values(localStorage)).some(v => /MOTSECRET|brouillon-prive/.test(v)));
   try {
@@ -1896,7 +1925,7 @@ test('mode chat : session à mot de passe, une fois déverrouillée ; verrouill�
 
 // 28/12 : session déverrouillée, puis connexion coupée (veille, mise à jour) : page vide, sans demander le mot de passe
 test('session verrouillée : mot de passe redemandé après une coupure de la connexion, jamais une page vide', async () => {
-  const id = await win.evaluate(async w => { const s = await api('POST', '/api/sessions', { cwd: w, name: 'verrou-coupure' }); sessions.set(s.id, s); ensureTerm(s.id); select(s.id); return s.id; }, WORK);
+  const id = await win.evaluate(async w => { const s = await api('POST', '/api/sessions', { cwd: w, name: 'verrou-coupure' }); adopt(s); ensureTerm(s.id); select(s.id); return s.id; }, WORK);
   const lines = () => win.evaluate(i => { const b = terms.get(i)?.term.buffer.active; let n = 0; for (let y = 0; y < (b?.length || 0); y++) if (b.getLine(y)?.translateToString(true).trim()) n++; return n; }, id);
   const full = () => win.waitForFunction(i => { const b = terms.get(i)?.term.buffer.active; for (let y = 0; y < (b?.length || 0); y++) if (b.getLine(y)?.translateToString(true).trim()) return true; return false; }, id, { timeout: 20000 });
   const open = async () => { await win.fill('.lockov input', 'essai1'); await win.click('.lockov button'); await win.waitForSelector('.lockov', { state: 'detached', timeout: 15000 }); await full(); };
@@ -2074,6 +2103,15 @@ test('bas de la barre latérale : « Mes fichiers » (un lien, Kalyxo hébergé)
     const out = [of(files), of(document.querySelector('#btnVault'))]; files.hidden = was; return out;
   });
   assert.deepEqual(look[0], look[1]);
+});
+test('bas de la barre latérale : les boutons de la version en ligne, montrés après coup, ne coupent rien ; très étroite, à la ligne', async () => {
+  const out = () => win.evaluate(() => { const f = document.querySelector('#side footer').getBoundingClientRect(); return [...document.querySelectorAll('#side footer > *')].filter(b => b.offsetParent).filter(b => { const r = b.getBoundingClientRect(); return r.left < f.left - 1 || r.right > f.right + 1; }).map(b => b.id); });
+  try {
+    await win.evaluate(() => { for (const i of ['btnHostFiles', 'btnHostRestart']) document.getElementById(i).hidden = false; });
+    await win.waitForFunction(() => document.querySelector('#side footer').classList.contains('tight')); assert.deepEqual(await out(), []);
+    await win.evaluate(() => { document.querySelector('#side').style.width = '200px'; }); await win.waitForTimeout(200); assert.deepEqual(await out(), []);
+  } finally { await win.evaluate(() => { document.querySelector('#side').style.width = ''; for (const i of ['btnHostFiles', 'btnHostRestart']) document.getElementById(i).hidden = true; }); }
+  await win.waitForFunction(() => !document.querySelector('#side footer').classList.contains('tight'));
 });
 test('version mobile : tiroir des sessions, saisie et touches, une session à la fois', async () => {
   await win.evaluate(() => select([...sessions.values()].find(s => s.name === 'e2e').id));
@@ -2828,7 +2866,7 @@ test('bulle de mise à jour : « Plus tard » la ferme', async () => {
 test('une session s’ouvre en discussion : saisie, raccourci, skill, menu du terminal ; réglage pour le terminal, choix d’une session gardé', async () => {
   const chat = on => win.waitForFunction(v => [...document.querySelectorAll('.chatView')].some(x => x.offsetParent) === v, on, { timeout: 15000 });
   const at = sel => win.waitForFunction(s => !!document.activeElement?.closest(s), sel, { timeout: 5000 }), was = await win.evaluate(() => active);
-  const make = name => win.evaluate(async ([cwd, n]) => { const s = await api('POST', '/api/sessions', { cwd, name: n }); sessions.set(s.id, s); ensureTerm(s.id); select(s.id); return s.id; }, [WORK, name]);
+  const make = name => win.evaluate(async ([cwd, n]) => { const s = await api('POST', '/api/sessions', { cwd, name: n }); adopt(s); ensureTerm(s.id); select(s.id); return s.id; }, [WORK, name]);
   const ids = [];
   try {
     await win.evaluate(() => { for (const d of document.querySelectorAll('dialog[open]')) d.close('cancel'); return saveSettings({ startView: 'chat' }); });
@@ -2857,13 +2895,13 @@ test('une session s’ouvre en discussion : saisie, raccourci, skill, menu du te
 });
 
 test('barre du chat : modèle, mode, commandes en fond, contexte et limites ; menu du modèle au-dessus de son bouton', async () => {
-  const was = await win.evaluate(() => active), id = await win.evaluate(async w => { const s = await api('POST', '/api/sessions', { cwd: w, name: 'barre-chat', args: '--model opus' }); sessions.set(s.id, s); ensureTerm(s.id); select(s.id); return s.id; }, WORK);
-  const read = () => win.evaluate(i => terms.get(i)?.el.querySelector('.cQuota')?.innerText.replace(/\s+/g, ' ') || '', id), bar = async re => { const end = Date.now() + 20000; let v = ''; while (Date.now() < end) { v = await read(); if (new RegExp(re).test(v)) return; await win.waitForTimeout(200); } throw new Error(`barre attendue : ${re}, lue : ${v}`); };
+  const was = await win.evaluate(() => active), id = await win.evaluate(async w => { const s = await api('POST', '/api/sessions', { cwd: w, name: 'barre-chat', args: '--model opus' }); adopt(s); ensureTerm(s.id); select(s.id); return s.id; }, WORK);
+  const read = () => win.evaluate(i => terms.get(i)?.el.querySelector('.cQuota')?.innerText.replace(/\s+/g, ' ') || '', id), bar = async (re, each) => { const end = Date.now() + 20000; let v = ''; while (Date.now() < end) { await each?.(); v = await read(); if (new RegExp(re).test(v)) return; await win.waitForTimeout(200); } throw new Error(`barre attendue : ${re}, lue : ${v}`); };
   try {
     await win.waitForFunction(i => sessions.get(i)?.status === 'idle', id, { timeout: 60000 }); await win.evaluate(i => { if (!window.csmFeatures.chatOn(i)) window.csmFeatures.toggleChat(); }, id);
     await bar('Opus ▾.*Demande avant d’agir ▾'); await win.evaluate(i => api('POST', '/api/hook', { csm: i, event: 'quota', data: { pct: 37, resetAt: Date.now() + 17 * 60e3, model: 'Opus 5.6', ctx: 42 } }), id); await bar('Opus 5.6 ▾.*contexte 42 %');
     // très grande fenêtre : une session neuve n'écrit qu'en haut, le mode y est lu quand même
-    await win.setViewportSize({ width: 1280, height: 1500 }); await win.waitForTimeout(800); await win.evaluate(i => terms.get(i).term.write('\r\n  auto mode on\r\n'), id); await bar('Automatique ▾'); await win.setViewportSize({ width: 1280, height: 800 });
+    await win.setViewportSize({ width: 1280, height: 1500 }); await win.waitForTimeout(800); await bar('Automatique ▾', () => win.evaluate(i => terms.get(i).term.write('\r\n  auto mode on\r\n'), id)); /* réécrit : Windows redessine l'écran après un changement de taille, et l'efface */ await win.setViewportSize({ width: 1280, height: 800 });
     await win.evaluate(i => terms.get(i).el.querySelector('.cChip').click(), id); await win.waitForSelector('#ctx:popover-open');
     assert.ok(await win.evaluate(i => document.querySelector('#ctx').getBoundingClientRect().bottom <= terms.get(i).el.querySelector('.cChip').getBoundingClientRect().top, id), 'au-dessus du bouton');
     assert.deepEqual(await win.evaluate(() => [...document.querySelectorAll('#ctx button span')].map(x => x.textContent)), ['✓ Opus', 'Sonnet', 'Haiku', 'Par défaut de Claude Code']);
@@ -2894,10 +2932,10 @@ test('Réglages : rien de collé au bord d’un cadre, parties cachées comprise
 });
 
 test('fermer la fenêtre ne coupe pas les sessions', async () => {
+  const token = fs.readFileSync(path.join(DATA, 'token'), 'utf8').trim();
+  const alive = async () => (await (await fetch(`http://127.0.0.1:${PORT}/api/sessions`, { headers: { 'X-CSM-Token': token } })).json()).filter(s => s.alive).map(s => s.id).sort((a, b) => a.localeCompare(b));
+  const before = await alive(); assert.ok(before.length, 'au moins une session active');
   await win.evaluate(() => window.close());
   await new Promise(r => setTimeout(r, 800));
-  const token = fs.readFileSync(path.join(DATA, 'token'), 'utf8').trim();
-  const r = await fetch(`http://127.0.0.1:${PORT}/api/sessions`, { headers: { 'X-CSM-Token': token } });
-  const list = await r.json();
-  assert.ok(list.filter(s => s.alive).length >= 2, 'sessions toujours actives');
+  assert.deepEqual(await alive(), before, 'sessions toujours actives');
 });

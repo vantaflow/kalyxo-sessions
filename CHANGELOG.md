@@ -3,12 +3,21 @@
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; versions [SemVer](https://semver.org/lang/fr/).
 
 ## [Non publié]
+### Ajouté
+- Sessions entre elles : « active la session X et dis-lui… » marche aussi quand X attend ton accord. Sa demande en attente est refusée, jamais acceptée, puis X reçoit le message et repart. Une session ne le fait que si tu le lui demandes, et jamais deux fois en une minute.
+
 ### Modifié
 - Messages laissés par ton Kalyxo en ligne : tous ceux d'une même session s'affichent dans une seule fenêtre, et se donnent d'un clic. Un par un, la fenêtre semblait revenir sans fin.
 - Réglages › Synchronisation : l'explication de l'identifiant de cette machine passe sous l'identifiant.
 
 ### Corrigé
 - Mode chat : après ton accord, une seconde demande vide ne s'affiche plus quand l'action est finie. La session repasse à « travaille » sans attendre l'action suivante.
+- Kalyxo en ligne : Claude ne répond plus en anglais quand aucune langue n'est choisie. Il suit la langue de la discussion.
+- Kalyxo en ligne : les boutons en bas de la barre latérale ne sont plus coupés.
+- Mode chat : quand tu remontes dans la discussion sur une machine chargée, tu n'es plus ramené en bas.
+- Au démarrage, la page ne se charge plus deux fois quand la langue choisie n'est pas celle du navigateur, et ne peut plus se recharger sans fin.
+- Le bandeau « Ta connexion à Claude expire » n'est plus effacé par une réponse arrivée en retard.
+- Machine chargée : une session neuve ne reste plus affichée « démarrage » alors qu'elle est prête.
 
 ## [3.157.0] — 2026-12-29
 ### Ajouté
