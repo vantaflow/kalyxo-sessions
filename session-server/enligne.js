@@ -39,10 +39,12 @@ function othersOf({ sh, read, save, say, wait, now = Date.now }) {
   // espaces éveillés, et ceux où une session travaille (programme lancé dans leur réseau, sans aucun droit)
   const others = () => { try { return [...sh('systemctl', ['list-units', '--state=active', '--plain', '--no-legend', '--no-pager', 'kalyxo-espace@*.service']).matchAll(/^kalyxo-espace@(\d{1,3})\.service\s/gm)].map(m => m[1]); } catch { return []; } };
   const probe = (n, what) => { try { return sh('nsenter', [`--net=/run/netns/kalyxo-e${n}`, '--', 'setpriv', '--reuid=65534', '--regid=65534', '--clear-groups', '--no-new-privs', process.execPath, '/opt/kalyxo-espaces/sonde.js', ...what], { timeout: what.length ? 90e3 : 20e3 }).trim(); } catch { return ''; } };
-  function othersBusy(sha) {
+  function othersBusy() {
     if (!others().some(n => probe(n, []) === 'oui')) return false;
-    const s = read(), at = s.attente?.sha === sha ? s.attente.at : now();
-    if (s.attente?.sha !== sha) save({ ...s, attente: { sha, at } });
+    // date de la première attente, gardée d'un commit à l'autre jusqu'à une installation réussie : sinon, un commit toutes les cinq heures repousserait
+    // les correctifs sans fin
+    const s = read(), at = Number(s.attente) || now();
+    if (!s.attente) save({ ...s, attente: at });
     return now() - at < (wait ?? OTHERS_WAIT);
   }
   function restartOthers() {
@@ -89,7 +91,7 @@ function deployer(o) {
       sh('chown', ['-R', 'root:root', tmp]); sh('chmod', ['-R', 'go-w,a+rX', tmp]);
       fs.renameSync(tmp, dir);
     }
-    if (await busy() || othersBusy(sha)) return LATER;
+    if (await busy() || othersBusy()) return LATER;
     point(`versions/${name}`);
     if (await alive(o.app + '/', async r => (await r.text()).includes('<html'))) { restartOthers(); return ''; }
     point(old);

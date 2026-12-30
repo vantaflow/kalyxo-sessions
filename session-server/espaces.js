@@ -11,14 +11,14 @@ const crypto = require('node:crypto');
 const { execFileSync } = require('node:child_process');
 
 const HEX64 = /^[0-9a-f]{64}$/, REF = /^[0-9a-f]{24}$/, MIN = 60e3;
-const NEED_MB = 1300, DISK_GB = 10, DISK_SPARE_GB = 10, IDLE_MS = 30 * MIN, TOP = 2;
+const NEED_MB = 1300, DISK_GB = 10, DISK_SPARE_GB = 10, IDLE_MS = 30 * MIN, KEPT_MS = 30 * 864e5, TOP = 2;
 
 function createEspaces(o) {
   const now = o.now || Date.now, stateFile = path.join(o.state, 'etat.json');
   const sh = o.sh || ((cmd, args, opt = {}) => execFileSync(cmd, args, { encoding: 'utf8', timeout: 120e3, stdio: ['pipe', 'pipe', 'pipe'], ...opt }));
   const quiet = (...a) => { try { return sh(...a); } catch (e) { console.error('espaces :', String(e.message).split('\n')[0]); return ''; } };
   // état illisible : on s'arrête, sans rien refaire par-dessus
-  const read = () => { let t; try { t = fs.readFileSync(stateFile, 'utf8'); } catch (e) { if (e.code === 'ENOENT') return { slots: [], failed: [] }; throw e; } const s = JSON.parse(t); return { slots: s.slots, failed: s.failed || [] }; };
+  const read = () => { let t; try { t = fs.readFileSync(stateFile, 'utf8'); } catch (e) { if (e.code === 'ENOENT') return { slots: [], failed: [], given: {} }; throw e; } const s = JSON.parse(t); return { slots: s.slots, failed: s.failed || [], given: s.given || {} }; };
   const save = s => { fs.writeFileSync(stateFile + '.tmp', JSON.stringify(s), { mode: 0o600 }); fs.renameSync(stateFile + '.tmp', stateFile); };
   const say = (title, text) => { console.log(title, text); try { sh('/usr/local/sbin/csm-dire', [title, '3', 'house', text]); } catch { /* alerte facultative */ } };
   const home = n => path.join(o.root, String(n)), image = n => path.join(o.root, 'images', `${n}.img`), cred = n => path.join(o.etc, 'coffre', `${n}.cred`), envFile = n => path.join(o.etc, `${n}.env`), user = n => `kalyxo-e${n}`;
@@ -49,7 +49,7 @@ function createEspaces(o) {
 
   // table lue par la porte : espaces prêts seulement ; écrite d'un coup, lisible par elle, modifiable par root seul
   function table(s) {
-    const text = JSON.stringify({ espaces: s.slots.filter(x => x.state === 'pret').map(x => ({ k: x.space, app: x.app, host: `10.77.${x.n}.2`, port: 7892 })) }) + '\n';
+    const text = JSON.stringify({ espaces: s.slots.filter(x => x.state === 'pret').map(x => ({ k: x.space, app: x.app, host: `10.77.${x.n}.2`, port: 7892, ...(x.reused ? { reprise: true } : {}) })) }) + '\n';
     let had = ''; try { had = fs.readFileSync(o.table, 'utf8'); } catch { /* première fois */ }
     if (had === text) return;
     fs.writeFileSync(o.table + '.tmp', text, { mode: 0o640 }); sh('chgrp', [o.gateGroup, o.table + '.tmp']); fs.chmodSync(o.table + '.tmp', 0o640); fs.renameSync(o.table + '.tmp', o.table);
@@ -73,7 +73,7 @@ function createEspaces(o) {
     { go: n => { sh('fallocate', ['-l', `${DISK_GB}G`, image(n)]); fs.chmodSync(image(n), 0o600); sh('mkfs.ext4', ['-q', '-F', '-m', '0', image(n)]); }, undo: n => gone(image(n)) },
     { go: n => {
       fs.mkdirSync(home(n), { mode: 0o700 }); ctl('start', unit.disk(n));
-      for (const d of ['', 'donnees', 'projets', 'fichiers', '.claude']) sh('install', ['-d', '-m', '700', '-o', user(n), '-g', user(n), path.join(home(n), d)]);
+      for (const d of ['', 'donnees', 'projets', 'fichiers', '.claude', '.tmp', '.tmp-var']) sh('install', ['-d', '-m', '700', '-o', user(n), '-g', user(n), path.join(home(n), d)]);
     }, undo: n => { quiet('systemctl', ['stop', unit.disk(n)]); try { fs.rmdirSync(home(n)); } catch (e) { if (e.code !== 'ENOENT') throw e; } } }, // rmdir : jamais un dossier plein
     { go: n => sh('systemd-creds', ['encrypt', '--with-key=host', '--name=kalyxo-coffre', '-', cred(n)], { input: crypto.randomBytes(48).toString('base64') }), undo: n => gone(cred(n)) },
     { go: (n, x) => settings(n, x.app), undo: n => gone(envFile(n)) },
@@ -82,24 +82,41 @@ function createEspaces(o) {
   const undo = n => { for (const st of [...steps].reverse()) st.undo(n); };
   // numéro jamais réutilisé tant qu'il en reste quelque chose : les données d'une personne ne passent pas à une autre
   function number(s) { for (let n = 1; n < 200; n++) if (!s.slots.some(x => x.n === n) && !fs.existsSync(image(n)) && !fs.existsSync(home(n)) && !exists(user(n))) return n; throw new Error('plus de numéro libre'); }
-  const address = s => { const a = o.addresses.find(u => !s.slots.some(x => x.state !== 'ferme' && x.app === u)); if (!a) throw new Error('plus d’adresse libre'); return a; };
+  // adresse : celle que cette personne avait, sinon une que personne n'a eue. Faute de mieux, celle d'une personne partie ; la porte efface alors ce
+  // que le navigateur en gardait (reused). given : adresse → dernier repère qui l'a eue
+  function address(s, ref) {
+    const free = o.addresses.filter(u => !s.slots.some(x => x.state !== 'ferme' && x.app === u)), app = free.find(u => s.given[u] === ref) || free.find(u => !s.given[u]) || free[0];
+    if (!app) throw new Error('plus d’adresse libre');
+    const reused = !!s.given[app] && s.given[app] !== ref; s.given[app] = ref; return { app, reused };
+  }
 
   function create(s, w) {
     room(0);
-    const n = number(s), x = { n, ref: w.ref, space: w.space, app: address(s), state: 'creation', made: now() };
+    const n = number(s), had = { ...s.given }, x = { n, ref: w.ref, space: w.space, ...address(s, w.ref), state: 'creation', made: now() };
     s.slots.push(x); save(s); // écrit avant de commencer : coupé en route, on sait quoi défaire
-    try { for (const st of steps) st.go(n, x); } catch (e) { undo(n); s.slots.splice(s.slots.indexOf(x), 1); save(s); throw e; }
+    try { for (const st of steps) st.go(n, x); } catch (e) { undo(n); s.slots.splice(s.slots.indexOf(x), 1); s.given = had; save(s); throw e; }
     x.state = 'pret'; save(s);
     say('Kalyxo : espace prêt', `Une personne acceptée peut entrer dans son espace (n° ${n}).`);
   }
   function reopen(s, x, w) {
-    room(x.n); const app = address(s);
-    try { ctl('start', unit.disk(x.n)); settings(x.n, app); start(x.n); } catch (e) { stop(x.n); throw e; }
-    Object.assign(x, { state: 'pret', app, space: w.space }); delete x.closed; delete x.idle; save(s);
+    room(x.n); const had = { ...s.given }, a = address(s, x.ref), again = x.app === a.app && x.reused; // l'ancien occupant a pu laisser quelque chose avant elle
+    try { ctl('start', unit.disk(x.n)); settings(x.n, a.app); start(x.n); } catch (e) { stop(x.n); s.given = had; throw e; }
+    Object.assign(x, { state: 'pret', app: a.app, reused: a.reused || again || undefined, space: w.space }); for (const k of ['closed', 'idle', 'told', 'stuck']) delete x[k]; save(s);
   }
   function close(s, x) {
     x.state = 'ferme'; x.closed = now(); delete x.idle; save(s); table(s); // la porte d'abord : plus personne n'entre pendant l'arrêt
     stop(x.n);
+  }
+  // espaces fermés : vraiment arrêtés ? Une étape de l'arrêt a pu échouer. Nouvel essai à chaque passage, dit une fois ; et rappel au bout de 30 jours
+  // que leurs données sont toujours là : les effacer reste un geste à la main
+  function shut(s) {
+    for (const x of s.slots.filter(y => y.state === 'ferme')) {
+      const up = () => Object.values(unit).map(f => f(x.n)).filter(active);
+      if (up().length) stop(x.n);
+      const left = up(); if (left.length && !x.stuck) say('Kalyxo : un espace fermé ne s’arrête pas', `Espace n° ${x.n} : ${left.join(', ')}. Plus personne n’y entre, mais il tourne encore.`);
+      if (left.length) x.stuck = true; else delete x.stuck;
+      if (!x.told && now() - x.closed >= KEPT_MS) { x.told = true; say('Kalyxo : données encore gardées', `L’espace n° ${x.n} est fermé depuis 30 jours. Ses données sont toujours sur le disque ; rien ne sera effacé sans toi.`); }
+    }
   }
   // au repos : ni connexion ouverte (le relais s'arrête seul), ni session qui travaille. La prochaine ouverture le relance (prise du relais)
   function isBusy(n) { if (active(unit.relay(n))) return true; try { return probe(n) === 'oui'; } catch { return false; } } // ne répond plus : compté comme au repos
@@ -110,7 +127,7 @@ function createEspaces(o) {
       if (now() - x.idle >= IDLE_MS) { quiet('systemctl', ['stop', unit.app(x.n)]); delete x.idle; }
     }
   }
-  const report = s => ({ free: freeMb(), total: Math.floor(os.totalmem() / 1048576), kept: s.slots.filter(x => x.state === 'ferme').length,
+  const report = s => ({ free: freeMb(), total: Math.floor(os.totalmem() / 1048576), kept: s.slots.filter(x => x.state === 'ferme').map(x => ({ n: x.n, since: x.closed, ...(x.stuck ? { stuck: true } : {}) })),
     spaces: [...s.failed.map(f => ({ ref: f.ref, state: 'erreur', error: f.error })), ...s.slots.filter(x => !s.failed.some(f => f.ref === x.ref)).map(x => ({ ref: x.ref, state: x.state === 'creation' ? 'attente' : x.state }))] });
   // ouvre ce qui manque ; un échec est retenté de plus en plus tard, et dit une seule fois
   function serve(s, w) {
@@ -126,7 +143,7 @@ function createEspaces(o) {
   async function pass() {
     const s = read();
     for (const x of s.slots.filter(y => y.state === 'creation')) { undo(x.n); s.slots.splice(s.slots.indexOf(x), 1); save(s); }
-    let answer; try { answer = await ask('/porte/espaces', report(s), true); } catch (e) { console.error('espaces :', e.message); rest(s); save(s); return; } // synchro injoignable : rien ne change
+    let answer; try { answer = await ask('/porte/espaces', report(s), true); } catch (e) { console.error('espaces :', e.message); shut(s); rest(s); save(s); return; } // synchro injoignable : rien ne change
     const { out, doubt } = await granted(answer);
     for (const x of s.slots.filter(y => y.state === 'pret')) {
       const w = out.find(y => y.ref === x.ref);
@@ -134,7 +151,7 @@ function createEspaces(o) {
     }
     s.failed = s.failed.filter(f => out.some(w => w.ref === f.ref) || doubt.includes(f.ref));
     for (const w of out) serve(s, w);
-    table(s); rest(s); save(s);
+    table(s); shut(s); rest(s); save(s);
     try { await ask('/porte/espaces', report(s), true); } catch { /* au prochain passage */ }
   }
   return { pass, read, probe };

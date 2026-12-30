@@ -154,7 +154,7 @@ test('coupé en pleine création : défait au passage suivant, puis refait', asy
 });
 test('retirée ou option éteinte : fermée, données gardées ; rouverte au même endroit ; jamais donnée à quelqu’un d’autre', async t => {
   const B = await bench(); t.after(B.stop); B.add(K(4), R1); await B.pass(); fs.writeFileSync(B.p('root/images/1.img'), 'travail de Léa'); B.on = false; await B.pass();
-  assert.deepEqual(B.table(), []); assert.equal(B.active.size, 0); assert.equal(fs.readFileSync(B.p('root/images/1.img'), 'utf8'), 'travail de Léa'); assert.ok(B.users.has('kalyxo-e1')); assert.equal(B.reports.at(-1).kept, 1); assert.ok(!B.calls.some(l => /^(userdel|rm|mkfs.*1\.img.*){2}/.test(l)));
+  assert.deepEqual(B.table(), []); assert.equal(B.active.size, 0); assert.equal(fs.readFileSync(B.p('root/images/1.img'), 'utf8'), 'travail de Léa'); assert.ok(B.users.has('kalyxo-e1')); assert.deepEqual(B.reports.at(-1).kept, [{ n: 1, since: B.clock }]); assert.ok(!B.calls.some(l => /^(userdel|rm|mkfs.*1\.img.*){2}/.test(l)));
   B.on = true; const n = B.calls.length; await B.pass(); assert.equal(B.table()[0].host, '10.77.1.2'); assert.ok(!B.calls.slice(n).some(l => /^(useradd|fallocate|mkfs)/.test(l))); assert.equal(fs.readFileSync(B.p('root/images/1.img'), 'utf8'), 'travail de Léa');
   B.list = []; B.add(K(5), R2); await B.pass(); assert.equal(B.state().slots.find(x => x.ref === R1).state, 'ferme'); assert.equal(B.table()[0].host, '10.77.2.2', 'autre numéro'); assert.equal(fs.readFileSync(B.p('root/images/1.img'), 'utf8'), 'travail de Léa');
 });
@@ -175,20 +175,33 @@ test('au repos : endormie après 30 minutes sans connexion ni travail, relancée
   B.busy.add('1'); await later(IDLE_MS * 2); assert.ok(B.active.has(app), 'une session travaille'); B.busy.clear(); B.active.add('kalyxo-espace-relais@1.service'); await later(IDLE_MS * 2); assert.ok(B.active.has(app), 'page ouverte'); B.active.delete('kalyxo-espace-relais@1.service');
   await later(1000); await later(IDLE_MS - 1000); assert.ok(B.active.has(app)); await later(2000); assert.ok(!B.active.has(app)); assert.ok(B.active.has('kalyxo-espace-relais@1.socket'), 'prise gardée'); assert.equal(B.table().length, 1, 'toujours connue de la porte');
 });
+test('SEC-9 : arrêt à moitié raté : repris à chaque passage, dit une seule fois ; rappel à 30 jours, sans rien effacer', async t => {
+  const B = await bench(); t.after(B.stop); B.add(K(4), R1); await B.pass(); let jam = true; B.fail = l => jam && /^systemctl stop .*kalyxo-espace@1/.test(l); B.on = false; await B.pass(); await B.pass(); await B.pass();
+  const said = re => B.calls.filter(l => l.startsWith('/usr/local/sbin/csm-dire') && re.test(l)).length; assert.deepEqual(B.table(), [], 'la porte l’a oublié tout de suite'); assert.ok(B.active.has('kalyxo-espace@1.service')); assert.equal(said(/ne s’arrête pas/), 1); assert.equal(B.reports.at(-1).kept[0].stuck, true);
+  jam = false; await B.pass(); assert.equal(B.active.size, 0); assert.equal(B.reports.at(-1).kept[0].stuck, undefined); assert.equal(said(/encore gardées/), 0);
+  B.clock += 31 * 864e5; await B.pass(); await B.pass(); assert.equal(said(/encore gardées/), 1); assert.ok(fs.existsSync(B.p('root/images/1.img'))); assert.ok(B.users.has('kalyxo-e1'));
+});
+test('SEC-10 : chaque personne garde son adresse ; une adresse n’est reprise qu’à défaut, et la porte le sait', async t => {
+  const B = await bench(); t.after(B.stop); const now = () => B.table().map(x => [x.app, x.reprise === true]); B.add(K(4), R1); await B.pass(); assert.deepEqual(now(), [[APP2, false]]);
+  B.list = []; B.add(K(5), R2); await B.pass(); assert.deepEqual(now(), [[APP3, false]], 'adresse jamais servie d’abord'); B.list = []; B.add(K(4), R1); await B.pass(); assert.deepEqual(now(), [[APP2, false]], 'elle retrouve la sienne');
+  B.list = []; B.add(K(6), R3); await B.pass(); assert.equal(now().length, 1); assert.equal(now()[0][1], true, 'plus aucune neuve : signalée'); const taken = now()[0][0]; B.on = false; await B.pass(); B.on = true; await B.pass(); assert.deepEqual(now(), [[taken, true]], 'le signal reste');
+});
 test('état du programme illisible : il s’arrête au lieu de tout recréer', async t => { const B = await bench(); t.after(B.stop); B.add(K(4), R1); fs.writeFileSync(B.p('etat/etat.json'), '{'); await assert.rejects(B.pass()); assert.equal(B.calls.length, 0); });
 
 test('mise à jour : attend les autres personnes, six heures au plus, puis les relance ; un espace muet ne bloque personne', () => {
-  let state = {}, clock = 0, busy = 'oui', back = ''; const calls = [], said = [], sh = (c, a) => { calls.push([c, ...a].join(' ')); if (a[0] === 'list-units') return 'kalyxo-espace@1.service loaded active running x\nkalyxo-espace@12.service loaded active running x\n'; if (c === 'nsenter') return a.at(-1) === 'attendre' ? back : busy; return ''; };
+  let state = {}, clock = 1, busy = 'oui', back = ''; const calls = [], said = [], sh = (c, a) => { calls.push([c, ...a].join(' ')); if (a[0] === 'list-units') return 'kalyxo-espace@1.service loaded active running x\nkalyxo-espace@12.service loaded active running x\n'; if (c === 'nsenter') return a.at(-1) === 'attendre' ? back : busy; return ''; };
   const o = othersOf({ sh, read: () => state, save: s => { state = s; }, say: (...a) => said.push(a), now: () => clock });
-  assert.equal(o.othersBusy('v1'), true); clock = 5 * 3600e3; assert.equal(o.othersBusy('v1'), true); clock = 6 * 3600e3; assert.equal(o.othersBusy('v1'), false); assert.equal(o.othersBusy('v2'), true, 'nouveau commit : nouvelle attente'); busy = 'non'; assert.equal(o.othersBusy('v2'), false);
+  clock = 1000; assert.equal(o.othersBusy(), true); clock += 5 * 3600e3; assert.equal(o.othersBusy(), true); state = { ...state, refuse: 'autre commit' }; clock += 3600e3; assert.equal(o.othersBusy(), false, 'SEC-8 : un autre commit ne remet pas l’attente à zéro'); state = { sha: 'installé' }; assert.equal(o.othersBusy(), true, 'après une installation : nouvelle attente'); busy = 'non'; assert.equal(o.othersBusy(), false);
   o.restartOthers(); assert.ok(calls.includes('systemctl restart kalyxo-espace@1') && calls.includes('systemctl restart kalyxo-espace@12')); assert.equal(said.length, 2); back = 'pret'; o.restartOthers(); assert.equal(said.length, 2);
-  assert.equal(othersOf({ sh: () => { throw new Error('pas de systemd'); }, read: () => ({}), save() { }, say() { } }).othersBusy('v'), false, 'aucun espace : rien ne change');
+  assert.equal(othersOf({ sh: () => { throw new Error('pas de systemd'); }, read: () => ({}), save() { }, say() { } }).othersBusy(), false, 'aucun espace : rien ne change');
 });
 const DEPLOY = path.join(__dirname, '..', 'session-server', 'deploy'), unitOf = n => fs.readFileSync(path.join(DEPLOY, n), 'utf8');
 test('services : rien du propriétaire, dossier et projets à elle seule, limites posées', () => {
   const u = unitOf('kalyxo-espace@.service'), env = u.match(/^Environment=.*$/gm).join(' ');
-  assert.match(env, /HOME=\/srv\/kalyxo-espaces\/%i /); assert.match(env, /CSM_DATA=\/srv\/kalyxo-espaces\/%i\/donnees/); assert.match(u, /^User=kalyxo-e%i$/m); assert.match(u, /^TemporaryFileSystem=.*\/srv:ro \/opt:ro \/var\/lib:ro$/m); assert.match(u, /^BindPaths=\/srv\/kalyxo-espaces\/%i$/m); assert.match(u, /^MemoryMax=1G$/m);
+  assert.match(env, /HOME=\/srv\/kalyxo-espaces\/%i /); assert.match(env, /CSM_DATA=\/srv\/kalyxo-espaces\/%i\/donnees/); assert.match(u, /^User=kalyxo-e%i$/m); assert.match(u, /^BindPaths=\/srv\/kalyxo-espaces\/%i$/m); assert.match(u, /^MemoryMax=1G$/m);
   assert.doesNotMatch(u, /\/srv\/kalyxo\b(?!-)/); assert.doesNotMatch(env, /TOKEN|ACTION_KEY|HUB/); assert.deepEqual(u.match(/^EnvironmentFile=.*$/gm), ['EnvironmentFile=/etc/kalyxo-espaces/%i.env']); assert.match(unitOf('kalyxo-espaces.slice'), /^MemoryMax=2G$/m);
+  for (const d of ['/etc', '/run', '/var', '/srv', '/opt', '/usr/local']) assert.match(u, new RegExp(`^TemporaryFileSystem=.*${d}:ro`, 'm'), d); assert.doesNotMatch(u, /PrivateTmp/); assert.match(u, /\.tmp:\/tmp .*\.tmp-var:\/var\/tmp/); assert.match(u, /\/dev\/shm:.*size=64M/); for (const k of ['SystemCallFilter=@system-service', 'SystemCallArchitectures=native', 'RestrictAddressFamilies=', 'OOMScoreAdjust=500', 'LogRateLimitBurst=', 'ExecCondition=']) assert.ok(u.includes('\n' + k), k);
+  const net6 = unitOf('reseau-espace.sh'); assert.match(net6, /disable_ipv6=1/); assert.match(net6, /ip6tables -I/); for (const n of ['100.64.0.0/10', '172.16.0.0/12', '192.168.0.0/16', '169.254.0.0/16']) assert.ok(net6.includes(n), n);
   for (const f of ['reseau.sh', 'reseau-espace.sh']) assert.doesNotMatch(unitOf(f), /ip_forward=0/);
 });
 test('dossiers de projets : tirés du dossier de chaque compte, donc copies et ménage (.ordinateur, .anciens, .recu-*) jamais communs', () => {
