@@ -250,8 +250,11 @@ test('mémoire : une fiche écrite sur le serveur arrive ici ; corrigée ou oubl
   const card = async () => (await mac.api('GET', '/api/memory/ai/cards/fiche-serveur')), change = b => srv.api('PATCH', '/api/memory/ai/cards/fiche-serveur', b);
   assert.equal((await mac.api('PUT', '/api/settings', { memoryAI: true })).status, 200);
   await until(async () => (await card()).body?.title === 'Fait sur le serveur', 'fiche reçue');
+  // une connexion coupée en route : la suivante suffit, la mémoire ne s'arrête pas cinq minutes
+  let cut = 0; const cutter = q => { if (!cut && q.url === '/api/server/cards') { cut++; q.socket.destroy(); } }; porte.prependListener('request', cutter); await until(() => cut, 'coupure');
   assert.equal((await change({ title: 'Titre corrigé' })).status, 200);
   await until(async () => (await card()).body?.title === 'Titre corrigé', 'correction reçue');
+  porte.off('request', cutter);
   assert.equal((await change({ forget: true })).status, 200);
   await until(async () => (await card()).status === 404, 'oubliée ici aussi');
 });

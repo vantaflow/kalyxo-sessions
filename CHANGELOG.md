@@ -15,6 +15,8 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; ve
 - Agent @kalyxo:securite : il vérifie maintenant les mêmes points que celui des chantiers. Les descriptions disent quand se servir de chacun.
 
 ### Corrigé
+- Mémoire commune : une connexion coupée une seule fois n'arrête plus pendant cinq minutes l'arrivée des fiches du Kalyxo en ligne.
+- Deux messages envoyés presque en même temps à une session (toi et une autre session, ou la file d'attente) arrivent l'un après l'autre. Avant, ils pouvaient se coller en un seul.
 - Aperçu : une maquette ne charge plus d'image ni de fichier du web, sauf les bibliothèques et polices publiques connues. Une page piégée aurait pu envoyer ainsi le contenu de ses fichiers voisins.
 - Windows à court de ressources : une lecture de git interrompue est relancée. Avant, Kalyxo pouvait dire « pas un dépôt git » à tort.
 

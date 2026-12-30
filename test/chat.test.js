@@ -163,7 +163,7 @@ test('accord donné et action finie : la session travaille de nouveau, sans atte
 test('long message envoyé depuis le chat : écrit par morceaux, dans l’ordre, jamais coupé dans un emoji ou une touche, Entrée seulement à la fin ; reçu en entier', async () => {
   const { send, type } = require('../lib/typing'), long = 'é😀mot '.repeat(1500), wrote = [], pty = { write: d => { wrote.push(d); } }, s = { pty };
   send(s, long); type(s, 'x'); await sleep(900);
-  assert.ok(wrote.length > 15 && wrote.every(d => d.length <= 512), 'petits morceaux'); assert.equal(wrote.join(''), `\x1b[200~${long}\x1b[201~x\r`); assert.ok(wrote.every(d => !/[\ud800-\udbff]$/.test(d) && !/\x1b\[?\d*$/.test(d))); assert.equal(wrote.at(-1), '\r');
+  assert.ok(wrote.length > 15 && wrote.every(d => d.length <= 512), 'petits morceaux'); assert.equal(wrote.join(''), `\x1b[200~${long}\x1b[201~\rx`, 'touche tapée pendant l’envoi : après le message, jamais dedans'); assert.ok(wrote.every(d => !/[\ud800-\udbff]$/.test(d) && !/\x1b\[?\d*$/.test(d))); assert.equal(wrote.at(-1), 'x');
   wrote.length = 0; send(s, 'court'); assert.deepEqual(wrote, ['\x1b[200~court\x1b[201~'], 'court : tout de suite'); await sleep(250); assert.equal(wrote.at(-1), '\r');
   wrote.length = 0; send(s, long); s.pty = { write: () => { wrote.push('AUTRE'); } }; await sleep(500); assert.ok(!wrote.includes('AUTRE') && !wrote.includes('\r'), 'Claude relancé entre-temps : ni suite ni Entrée dans le nouveau');
   const id = (await api('POST', '/api/sessions', { cwd: REPO, name: 'Long' })).body.id, S = async () => (await api('GET', '/api/sessions')).body.find(x => x.id === id), text = Array.from({ length: 1800 }, (_, n) => 'mot' + n).join(' ');
