@@ -4,5 +4,6 @@ Description=Kalyxo - disque de l'espace %i
 [Service]
 Type=oneshot
 RemainAfterExit=yes
-ExecStart=/usr/bin/mount -o loop,nodev,nosuid,noatime /srv/kalyxo-espaces/images/%i.img /srv/kalyxo-espaces/%i
+# encore monté après un arrêt raté (disque occupé) : gardé tel quel. Monté deux fois, il s'abîmerait
+ExecStart=/bin/sh -c '/usr/bin/mountpoint -q /srv/kalyxo-espaces/%i || exec /usr/bin/mount -o loop,nodev,nosuid,noatime /srv/kalyxo-espaces/images/%i.img /srv/kalyxo-espaces/%i'
 ExecStop=/usr/bin/umount /srv/kalyxo-espaces/%i

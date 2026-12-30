@@ -38,7 +38,7 @@ async function alive(url, ok) {
 function othersOf({ sh, read, save, say, wait, now = Date.now }) {
   // espaces éveillés, et ceux où une session travaille (programme lancé dans leur réseau, sans aucun droit)
   const others = () => { try { return [...sh('systemctl', ['list-units', '--state=active', '--plain', '--no-legend', '--no-pager', 'kalyxo-espace@*.service']).matchAll(/^kalyxo-espace@(\d{1,3})\.service\s/gm)].map(m => m[1]); } catch { return []; } };
-  const probe = (n, what) => { try { return sh('nsenter', [`--net=/run/netns/espace${n}`, '--', 'setpriv', '--reuid=65534', '--regid=65534', '--clear-groups', '--no-new-privs', process.execPath, '/opt/kalyxo-espaces/sonde.js', ...what], { timeout: what.length ? 90e3 : 20e3 }).trim(); } catch { return ''; } };
+  const probe = (n, what) => { try { return sh('nsenter', [`--net=/run/netns/espace${n}`, '--', 'setpriv', '--reuid=65534', '--regid=65534', '--clear-groups', '--no-new-privs', process.execPath, '--max-old-space-size=64', '/opt/kalyxo-espaces/sonde.js', ...what], { timeout: what.length ? 90e3 : 20e3 }).trim(); } catch { return ''; } };
   function othersBusy() {
     if (!others().some(n => probe(n, []) === 'oui')) return false;
     // date de la première attente, gardée d'un commit à l'autre jusqu'à une installation réussie : sinon, un commit toutes les cinq heures repousserait

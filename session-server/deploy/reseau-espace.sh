@@ -32,12 +32,14 @@ case "${1:-}" in
     # 512 connexions à la fois, pas plus : une seule personne ne remplit pas la table de tout le serveur
     rule filter FORWARD -i "$V" -m conntrack --ctstate NEW -m connlimit --connlimit-above 512 --connlimit-mask 32 --connlimit-saddr -j REJECT
     for n in $INTERNES; do rule filter FORWARD -i "$V" -d "$n" -j REJECT; done
-    # le serveur n'est joint par l'espace que comme depuis Internet, jamais par ses adresses internes
+    # nouvelles connexions : 50 par seconde, 200 d'un coup
+    rule filter FORWARD -i "$V" -m conntrack --ctstate NEW -m hashlimit --hashlimit-above 50/sec --hashlimit-burst 200 --hashlimit-mode srcip --hashlimit-name "$NS" -j REJECT
+    # l'espace ne joint jamais le serveur, ni ses sites : il n'en a pas besoin (jamais relié à la synchro). Seules ses réponses à la porte passent
     rule filter INPUT -i "$V" -j REJECT
-    rule filter INPUT -i "$V" -p tcp -m multiport --dports 80,443 -j ACCEPT
-    for n in $INTERNES; do rule filter INPUT -i "$V" -d "$n" -j REJECT; done
-    rule filter INPUT -i "$V" -m conntrack --ctstate NEW -m connlimit --connlimit-above 128 --connlimit-mask 32 --connlimit-saddr -j REJECT
     rule filter INPUT -i "$V" -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
+    # 50 Mbit/s dans chaque sens, pages servies par la porte comprises : le reste de la ligne est au serveur. Posé en root, hors de portée de la personne
+    tc qdisc replace dev "$V" root tbf rate 50mbit burst 256kb latency 200ms
+    tc -n "$NS" qdisc replace dev ens0 root tbf rate 50mbit burst 256kb latency 200ms
     rule nat POSTROUTING -s "$A.2/32" -o "$OUT" -j MASQUERADE
     sysctl -qw net.ipv4.ip_forward=1
     ;;
@@ -48,10 +50,8 @@ case "${1:-}" in
     unrule filter FORWARD -i "$V" -p tcp --dport 25 -j REJECT
     unrule filter FORWARD -i "$V" -m conntrack --ctstate NEW -m connlimit --connlimit-above 512 --connlimit-mask 32 --connlimit-saddr -j REJECT
     for n in $INTERNES; do unrule filter FORWARD -i "$V" -d "$n" -j REJECT; done
+    unrule filter FORWARD -i "$V" -m conntrack --ctstate NEW -m hashlimit --hashlimit-above 50/sec --hashlimit-burst 200 --hashlimit-mode srcip --hashlimit-name "$NS" -j REJECT
     unrule filter INPUT -i "$V" -j REJECT
-    unrule filter INPUT -i "$V" -p tcp -m multiport --dports 80,443 -j ACCEPT
-    for n in $INTERNES; do unrule filter INPUT -i "$V" -d "$n" -j REJECT; done
-    unrule filter INPUT -i "$V" -m conntrack --ctstate NEW -m connlimit --connlimit-above 128 --connlimit-mask 32 --connlimit-saddr -j REJECT
     unrule filter INPUT -i "$V" -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
     undrop6 INPUT -i "$V"; undrop6 FORWARD -i "$V"; undrop6 FORWARD -o "$V"
     ip link del "$V" 2>/dev/null || true

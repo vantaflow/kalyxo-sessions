@@ -22,6 +22,9 @@ const HEX64 = /^[0-9a-f]{64}$/;
 const NEXT = /^\/fichiers(\/d(\/[\w%.~!'()*-]{1,600}){1,12})?$/;
 const COOKIE = '__Host-kalyxo-porte';
 const DAY = 86400e3, TICKET_MS = 60e3, TRY_MS = 15 * 60e3, TRY_MAX = 10, SESSIONS_MAX = 50, TRIES_KEPT = 20000;
+// espace d'une autre personne : sa part, comptée à part de celle du propriétaire, qui garde toujours la sienne. parts : demandes en cours et connexions
+// en direct à la fois, demandes et entrées par minute, billets en attente. IDLE : demande sans un octet dans aucun sens, abandonnée
+const PARTS = { requests: 128, sockets: 32, perMin: 3000, entries: 20, tickets: 10 }, IDLE_MS = 10 * 60e3, IDLE_MINE = 30 * 60e3, BODY_MS = 10e3;
 const sha = s => crypto.createHash('sha256').update(s).digest('hex');
 const WS_GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11', WAKE_MS = 100e3; // un espace endormi met jusqu'à 90 s à répondre
 const HOP = new Set(['connection', 'keep-alive', 'proxy-authenticate', 'proxy-authorization', 'te', 'trailer', 'transfer-encoding', 'upgrade']);
@@ -49,7 +52,20 @@ function readSpaces(text, taken = [], hosts = []) {
 
 function createPorte(o) {
   const login = new URL(o.loginUrl), app = new URL(o.appUrl), logins = new Map([o.loginUrl, o.loginAlso].filter(Boolean).map(u => [new URL(u).host, new URL(u).origin])), oldApp = o.appOld ? new URL(o.appOld).host : '', up = { host: o.upstreamHost, port: Number(o.upstreamPort) }, kalyxoHost = o.kalyxoHost || '127.0.0.1:7890';
-  const now = o.now || Date.now, tickets = new Map(), tries = new Map(), live = new Map();
+  const now = o.now || Date.now, tickets = new Map(), tries = new Map(), live = new Map(), loads = new Map(), parts = { ...PARTS, ...o.parts };
+  // ce qu'un espace occupe : { requests, sockets } en cours, { all, entries } dans la minute. Une ligne par espace connu, jamais par visiteur
+  function load(name) {
+    let l = loads.get(name); if (!l) { l = { requests: 0, sockets: 0, all: 0, entries: 0, until: 0 }; loads.set(name, l); }
+    if (now() >= l.until) { l.all = 0; l.entries = 0; l.until = now() + 60e3; }
+    return l;
+  }
+  // une demande ou une connexion de plus pour cet espace ? Rend la fonction qui la libère, ou null : sa part est prise
+  function hold(dest, kind) {
+    if (!dest.name) return () => { };
+    const l = load(dest.name); if (l.all >= parts.perMin || l[kind] >= parts[kind]) return null;
+    l.all++; l[kind]++; let held = true;
+    return () => { if (held) { held = false; l[kind]--; } };
+  }
   let open = {};
   try { open = JSON.parse(fs.readFileSync(o.stateFile, 'utf8')); } catch { /* premier démarrage */ }
   const stateUrl = new URL('/porte/compte', o.checkUrl).href;
@@ -62,8 +78,10 @@ function createPorte(o) {
     for (const s of live.get(id) || []) s.destroy();
     live.delete(id);
   };
-  const prune = () => {
-    const t = now();
+  let pruned = -1e15;
+  const prune = () => { // au plus une fois par seconde : chaque durée est aussi vérifiée à l'usage
+    const t = now(); if (t - pruned < 1000) return;
+    pruned = t;
     for (const [k, v] of Object.entries(open)) if (v.until <= t) { delete open[k]; cut(k); }
     for (const [k, v] of tickets) if (v.until <= t) tickets.delete(k);
     for (const [k, v] of tries) if (v.until <= t) tries.delete(k);
@@ -89,7 +107,7 @@ function createPorte(o) {
   };
   const reply = (res, code, body, headers = {}) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', ...headers }); res.end(JSON.stringify(body)); };
   const body = req => new Promise((resolve, reject) => {
-    const parts = []; let n = 0;
+    const parts = []; let n = 0; const late = setTimeout(() => { req.destroy(); reject(new Error('trop lent')); }, BODY_MS); req.on('close', () => clearTimeout(late));
     req.on('data', c => { n += c.length; if (n > 2048) { req.destroy(); reject(new Error('trop long')); } else parts.push(c); });
     req.on('end', () => { try { resolve(JSON.parse(Buffer.concat(parts).toString('utf8')) || {}); } catch (e) { reject(e); } });
     req.on('error', reject);
@@ -143,20 +161,25 @@ function createPorte(o) {
     if (req.method === 'GET' && p === '/serveur/info') return reply(res, 200, { app: app.origin }); // l'application y trouve l'adresse des sessions
     if (req.method !== 'POST' || !['/serveur/entrer', '/serveur/fermer'].includes(p)) return reply(res, 404, { error: 'introuvable' });
     if (req.headers.origin !== logins.get(String(req.headers.host).toLowerCase())) return reply(res, 403, { error: 'origine' });
-    const ip = ipOf(req), t = tries.get(ip) || { n: 0, until: now() + TRY_MS };
+    const ip = ipOf(req), was = tries.get(ip), t = was && was.until > now() ? was : { n: 0, until: now() + TRY_MS };
     if (t.n >= TRY_MAX) return reply(res, 429, { error: 'essais' });
     if (tries.size >= TRIES_KEPT) tries.delete(tries.keys().next().value); // la plus ancienne : jamais tout le monde bloqué
     t.n++; tries.set(ip, t); // compté avant la vérification : des essais lancés ensemble ne passent pas à travers
     let b; try { b = await body(req); } catch { return res.destroyed ? undefined : reply(res, 400, { error: 'demande' }); }
+    // déjà trop d'entrées dans cet espace : refusé avant de déranger la synchro
+    const print = sha(String(b.key || '')), own = spaces().find(x => x.k === print), l = own && load(own.name);
+    if (l && l.entries >= parts.entries) { t.n--; return reply(res, 429, { error: 'essais' }); }
+    if (l) l.entries++;
     const ok = await known(String(b.key || ''));
     if (ok === 'attente') return reply(res, 409, { error: 'preparation' });
     if (ok === null) return reply(res, 503, { error: 'synchro' });
     if (!ok) return reply(res, 403, { error: 'code' });
-    tries.delete(ip);
+    t.n--; // un code juste ne compte pas, mais n'efface pas les essais ratés de cette adresse
     if (p === '/serveur/fermer') {
       closeAll(v => (v.h || '') === ok.name); // les accès de cet espace, jamais ceux d'un autre
       return reply(res, 200, { ok: true });
     }
+    const waiting = [...tickets].filter(([, v]) => (v.h || '') === ok.name); if (waiting.length >= parts.tickets) tickets.delete(waiting[0][0]); // le plus ancien, de cet espace seulement
     const ticket = crypto.randomBytes(32).toString('hex');
     tickets.set(sha(ticket), { until: now() + TICKET_MS, days: b.remember === true ? 30 : 0, k: sha(String(b.key)), ...(ok.name ? { h: ok.name } : {}) });
     return reply(res, 200, { url: `${ok.origin}/__porte?t=${ticket}${NEXT.test(String(b.next || '')) ? '&vers=' + encodeURIComponent(b.next) : ''}` });
@@ -191,12 +214,15 @@ function createPorte(o) {
   };
   const back = headers => Object.fromEntries(Object.entries(headers).filter(([k]) => !HOP.has(k) && !['set-cookie', 'service-worker-allowed', 'clear-site-data'].includes(k)));
   function proxy(req, res, dest) {
+    const free = hold(dest, 'requests'); if (!free) return reply(res, 429, { error: 'trop de demandes à la fois' }, { 'Retry-After': '10' });
+    res.on('close', free);
     // adresse et port fixés par la configuration ou par la table des espaces (root) : le visiteur ne choisit que le chemin, qui commence par « / » (vérifié plus haut)
-    const r = http.request({ ...dest.up, method: req.method, path: req.url, headers: { ...forward(req), ...(req.headers['transfer-encoding'] ? { 'transfer-encoding': 'chunked' } : {}) } }, u => { // NOSONAR destination fixe, pas choisie par le visiteur
+    const r = http.request({ ...dest.up, method: req.method, path: req.url, timeout: dest.name ? o.idleMs || IDLE_MS : IDLE_MINE, headers: { ...forward(req), ...(req.headers['transfer-encoding'] ? { 'transfer-encoding': 'chunked' } : {}) } }, u => { // NOSONAR destination fixe, pas choisie par le visiteur
       u.on('error', () => res.destroy());
       try { res.writeHead(u.statusCode, back(u.headers)); } catch { u.destroy(); return reply(res, 502, { error: 'réponse illisible de Kalyxo' }); }
       return u.pipe(res);
     });
+    r.on('timeout', () => r.destroy(new Error('sans réponse')));
     r.on('error', () => { if (res.headersSent) res.destroy(); else reply(res, 502, { error: 'Kalyxo ne répond pas sur le serveur' }); });
     res.on('close', () => r.destroy());
     req.pipe(r);
@@ -252,6 +278,8 @@ function createPorte(o) {
     sock.on('error', () => sock.destroy());
     const dest = destOf(String(req.headers.host || '').toLowerCase()), id = dest && sessionOf(req, dest);
     if (!id || req.method !== 'GET' || String(req.headers.upgrade || '').toLowerCase() !== 'websocket' || req.headers.origin !== dest.origin || !req.url.startsWith('/ws?')) { sock.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n'); return; }
+    const free = hold(dest, 'sockets'); if (!free) { sock.end('HTTP/1.1 429 Too Many Requests\r\nConnection: close\r\nContent-Length: 0\r\n\r\n'); return; }
+    sock.on('close', free);
     // relié seulement après un vrai accord WebSocket. Relier plus tôt laissait un espace hostile répondre 200 : le serveur web gardait alors la
     // connexion pour la demande suivante, celle de quelqu'un d'autre, cookie compris
     const no = (u, why) => { u?.destroy(); if (sock.writable) sock.end(`HTTP/1.1 502 Bad Gateway\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`); sock.destroySoon?.(); if (why) console.error('porte : temps réel refusé,', why); };
@@ -260,7 +288,9 @@ function createPorte(o) {
     r.on('response', u => no(u.socket, `réponse ${u.statusCode}`)); r.on('timeout', () => r.destroy(new Error('trop long'))); r.on('error', e => no(null, e.message));
     r.on('upgrade', (u, up2, first) => {
       up2.on('error', () => sock.destroy());
-      if (u.statusCode !== 101 || String(u.headers.upgrade || '').toLowerCase() !== 'websocket' || u.headers['sec-websocket-accept'] !== wanted || !sessionOf(req, dest)) { no(up2, 'accord invalide'); return; }
+      // l'espace a pu être retiré, ou son adresse donnée à quelqu'un d'autre, pendant l'attente du réveil : relu ici
+      const still = destOf(String(req.headers.host || '').toLowerCase()), same = still?.k === dest.k && still.up.host === dest.up.host && still.up.port === dest.up.port;
+      if (!same || u.statusCode !== 101 || String(u.headers.upgrade || '').toLowerCase() !== 'websocket' || u.headers['sec-websocket-accept'] !== wanted || !sessionOf(req, dest)) { no(up2, 'accord invalide'); return; }
       const lines = ['HTTP/1.1 101 Switching Protocols', 'Upgrade: websocket', 'Connection: Upgrade', `Sec-WebSocket-Accept: ${wanted}`, ...['sec-websocket-protocol', 'sec-websocket-extensions'].filter(k => u.headers[k]).map(k => `${k}: ${u.headers[k]}`)];
       up2.setTimeout(0); sock.write(lines.join('\r\n') + '\r\n\r\n'); if (first.length) sock.write(first); if (head.length) up2.write(head);
       up2.pipe(sock); sock.pipe(up2); up2.on('close', () => sock.destroy()); sock.on('close', () => up2.destroy());
