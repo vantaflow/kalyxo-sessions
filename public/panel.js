@@ -625,7 +625,7 @@ ${c.h.slice(0, 10)}">
     let page = far ? images : frameHtml; if (isPage(previewUrl)) page = '<div class="pvPage' + (previewWide ? ' wide' : '') + '"></div>';
     el.innerHTML = '<div class="pvBar"></div><div class="pvShots"></div>' + (previewUrl ? page : none);
     renderPreviewBar(el, list, typed); if (isPage(previewUrl)) void showPage(el, id);
-    const design = el.querySelector(':scope > [data-pv=design]'); if (design) design.onclick = () => window.open(DESIGN, '_blank');
+    const design = el.querySelector(':scope > [data-pv=design]'); if (design) design.onclick = () => window.open(DESIGN, '_blank', 'noopener');
   }
   // adresse en cours de saisie : gardée quand la liste des serveurs se met à jour
   function typing(el, id) {
@@ -645,7 +645,10 @@ ${c.h.slice(0, 10)}">
       }));
     } catch (e) { toast(t(e.message), true); } finally { btn.disabled = false; btn.textContent = label; }
   }
-  const shotsLabel = onPage => { if (!onPage) return 'Images'; return previewWide ? 'Téléphone' : 'Ordinateur'; };
+  function shotsLabel(onPage) {
+    if (!onPage) return 'Images';
+    return previewWide ? 'Téléphone' : 'Ordinateur';
+  }
   function renderPreviewBar(el, list, typed) {
     const bar = el.querySelector('.pvBar'); if (!bar) return;
     const opt = x => '<option value="' + esc(x.url) + '"' + (x.url === previewUrl ? ' selected' : '') + '>' + (x.alive ? '●' : '○') + ' ' + esc(x.url) + '</option>';
@@ -665,7 +668,7 @@ ${c.h.slice(0, 10)}">
     inp.dataset.session = active;
     if (typed) { sel.hidden = none; inp.hidden = false; inp.defaultValue = typable; inp.value = typed.value; if (typed.on) { inp.focus(); inp.setSelectionRange(typed.at, typed.at); } } else if (none) manual();
     sel.onchange = () => {
-      if (sel.value === 'design') { window.open(DESIGN, '_blank'); sel.value = previewUrl || '-'; } else if (sel.value) go(sel.value); else manual();
+      if (sel.value === 'design') { window.open(DESIGN, '_blank', 'noopener'); sel.value = previewUrl || '-'; } else if (sel.value) go(sel.value); else manual();
     };
     inp.onkeydown = e => {
       if (e.key === 'Enter') go(inp.value.trim());
