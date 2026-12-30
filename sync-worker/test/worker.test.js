@@ -206,6 +206,19 @@ test('accès : clé inconnue refusée, espaces isolés, ancienne création de co
   assert.equal((await fetch(`${U}/transcripts/..%2Fx/${V('d')}/0`, { headers: a.H })).status, 400, 'uid invalide');
 });
 
+test('un compte ne lit, ne modifie ni n’efface rien d’un autre, même avec les mêmes identifiants copiés', async () => {
+  const a = await space(), b = await space(), uid = 'sess-memeid', blob = crypto.randomBytes(500);
+  await a.putPart(uid, V('a'), 0, blob); assert.equal((await a.j('PUT', `/transcripts/${uid}`, { cid: 'c', ver: V('a'), chunks: 1, size: 1, updatedAt: 1 })).status, 200);
+  assert.equal((await a.j('POST', '/sessions', { items: [{ uid, data: { name: 'secret-de-a' }, updatedAt: 5 }] })).status, 200);
+  const sees = async x => JSON.stringify([(await x.j('GET', '/sessions')).body, (await x.j('GET', '/transcripts')).body, (await x.j('GET', '/space')).body]);
+  assert.match(await sees(a), /secret-de-a/); assert.doesNotMatch(await sees(b), /secret-de-a|sess-memeid/, 'ni liste ni conversations');
+  assert.equal((await b.getPart(uid, V('a'), 0)).status, 404);
+  // B écrit puis supprime sous le même identifiant : rien ne bouge chez A
+  await b.j('POST', '/sessions', { items: [{ uid, data: { name: 'de-b' }, updatedAt: 9 }] }); await b.j('POST', '/sessions', { items: [{ uid, data: {}, updatedAt: 10, deleted: true }] });
+  assert.match(await sees(a), /secret-de-a/); assert.doesNotMatch(await sees(a), /de-b/); assert.equal((await a.getPart(uid, V('a'), 0)).status, 200);
+  assert.deepEqual((await b.j('POST', '/open-requests', {})).body?.list || [], [], 'aucune demande d’un autre compte');
+});
+
 test('accès : /spaces/link retiré (410, en-tête ni lu ni journalisé) ; un code brut n’ouvre plus aucun espace, même connu', async () => {
   const s = await space(), raw = 'code-brut-' + crypto.randomBytes(8).toString('hex'), sp = sha(raw);
   for (const m of ['POST', 'GET']) for (const k of [raw, s.key]) {

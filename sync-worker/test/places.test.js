@@ -121,3 +121,6 @@ test('interrupteur par l’administration ouverte : allumé, éteint, refusé av
   const seen = await go(); assert.equal(seen.status, 200, JSON.stringify(seen)); assert.equal(seen.body.on, false); const no = await go({ on: true, max: 2 }); assert.equal(no.status, 409, JSON.stringify(no)); assert.match(no.body.error, /pas encore installés/);
   await serverReport(env, { free: 4000, total: 8000 }); assert.deepEqual((await go({ on: true, max: 2 })).body, { ok: true, on: true, max: 2 }); assert.equal((await go({ on: false }, 'https://app2.exemple.test')).status, 403); assert.equal((await go()).body.on, true); assert.equal((await go({ on: false })).body.on, false);
 });
+test('accepter un espace ne crée aucun contact ni aucun salon', async () => {
+  const env = base(), a = hex(32), n = () => ['csm_salons', 'csm_invites', 'csm_salon_msgs'].map(t => env.DB.raw.prepare(`SELECT COUNT(*) AS c FROM ${t}`).get().c); const before = n(); assert.ok((await decidePlace(env, a, 'oui', (await ask(env, a)).place.code)).ok); assert.deepEqual(n(), before); assert.deepEqual(before, [0, 0, 0]);
+});
