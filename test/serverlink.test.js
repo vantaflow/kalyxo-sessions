@@ -462,3 +462,15 @@ test('« ramène la session ici » : demandée sur le serveur ; question sur l�
   // question acceptée : envoyée par la fenêtre habituelle, la demande est finie
   const r = await mac.api('POST', `/api/serverlink/${pro}/send`, { repos: [], full: false, words: [] }); assert.equal(r.status, 200, JSON.stringify(r.body)); await until(async () => !(await asked()).length && !(await box()).length, 'demande finie par le menu'); assert.equal(await there('Travail'), true);
 });
+
+test('un ordinateur écrit à une session en ligne (machine « serveur ») : reçue, avec de quoi répondre ; projet d’entreprise, réglage coupé ou inconnue : refusé', { timeout: 60000 }, async () => {
+  const dir = path.join(mac.home, 'Projets', 'ecrit'), firm = path.join(mac.home, 'Projets', 'ecrit-firme'), there = path.join(srv.home, 'projets', 'ecrit');
+  for (const d of [dir, firm, there]) { fs.mkdirSync(d, { recursive: true }); git(d, 'init', '-q', '-b', 'main'); } git(firm, 'remote', 'add', 'origin', 'https://dev.azure.com/societe/x/_git/y');
+  const made = async (k, cwd, name) => { const s = (await k.api('POST', '/api/sessions', { cwd, name })).body; await until(async () => (await k.list()).find(x => x.id === s.id)?.status === 'idle', 'prête ' + name); return s.id; };
+  const [me, pro, target] = [await made(mac, dir, 'Ici'), await made(mac, firm, 'Firme'), await made(srv, there, 'Là-bas')];
+  const wake = (from, b) => fetch(`http://127.0.0.1:${P}/api/peers/wake`, { method: 'POST', headers: { 'X-CSM-Token': fs.readFileSync(path.join(mac.home, '.fake-tokens', from), 'utf8'), 'X-CSM-From': from, 'Content-Type': 'application/json' }, body: JSON.stringify(b) }).then(async r => ({ status: r.status, body: await r.json() }));
+  const m = { session: 'Là-bas', machine: 'serveur', message: 'Le mot est framboise' }, r = await wake(me, m); assert.equal(r.status, 200, JSON.stringify(r.body));
+  const got = await until(async () => { const t = JSON.stringify((await srv.api('GET', `/api/sessions/${target}/chat`)).body); return t.includes('framboise') && t; }, 'reçue en ligne'); assert.match(got, /la session « Ici » de l’ordinateur .+ \(pour lui répondre : outil reveiller/);
+  assert.equal((await wake(me, { ...m, session: 'Personne' })).status, 404); const twin = await made(srv, there, 'Là-bas'), two = await wake(me, m); assert.ok(two.status >= 400); assert.match(two.body.error, /plusieurs sessions/); assert.equal((await srv.api('DELETE', `/api/sessions/${twin}`)).status, 200); assert.equal((await wake(me, { ...m, message: '' })).status, 400); assert.equal((await wake(pro, m)).status, 403); assert.equal((await wake(me, { ...m, message: 'voir https://dev.azure.com/x' })).status, 403);
+  assert.equal((await mac.api('PUT', '/api/settings', { serverMail: false })).status, 200); assert.equal((await wake(me, m)).status, 403); await mac.api('PUT', '/api/settings', { serverMail: true });
+});
