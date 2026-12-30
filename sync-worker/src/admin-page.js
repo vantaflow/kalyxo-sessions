@@ -324,16 +324,20 @@ function devHtml(s, d, i, who) {
     + menu([cut ? act('restore', i, 'Rétablir l’accès', 0, d.dev) : act('cut', i, 'Couper l’accès', 0, d.dev)].concat(w ? [] : ['<hr>', act('wipe', i, 'Effacer cette machine', 1, d.dev)])) + '</div>';
 }
 function use(s) { var max = s.quota || meta.defaultMax || 0; return { max: max, pct: max ? Math.min(100, Math.round((s.bytes || 0) / max * 100)) : 0 }; }
+var FULL = 85; // % à partir duquel un compte est signalé
+// place saisie en Go (« 2 », « 1,5 »), en Mo pour le serveur : null, valeur par défaut ; NaN, illisible
+function toMb(v) { v = String(v || '').trim().replace(/\s*go$/i, '').replace(',', '.'); if (!v) return null; return /^\d{1,2}(\.\d{1,3})?$/.test(v) && Number(v) > 0 && Number(v) <= 10 ? Math.max(1, Math.round(Number(v) * 1024)) : NaN; }
+function toGo(b) { return String(Number((b / 1073741824).toFixed(2))).replace('.', ','); }
 function detailHtml(s) {
   var i = data.indexOf(s), a = s.account, u = use(s), priv = meta.signup && meta.signup.mode !== 'open', fact = function (k, v, wide) { return '<div' + (wide ? ' class="wide"' : '') + '><dt>' + k + '</dt><dd>' + v + '</dd></div>'; };
-  var items = [act('label', i, 'Renommer'), act('quota', i, 'Changer la place maximale')];
+  var items = [act('label', i, 'Renommer'), act('quota', i, 'Changer la place')];
   if (priv && !a.owner && !a.replaced) items.push(act('machines', i, 'Nombre de machines'), act('allow', i, 'Admettre une machine d’avance')), a.kind === 'existant' || items.push(act('renew', i, 'Prolonger'), act('until', i, 'Changer la fin d’accès'));
   if (a.replaced) items.push(act('undo', i, 'Annuler le remplacement'));
   items.push('<hr>', s.blocked !== null ? act('unblock', i, 'Débloquer le compte') : act('block', i, 'Bloquer le compte', 1)); if (!a.owner) items.push(act('accdel', i, 'Supprimer le compte…', 1)); if (s.devices.length) items.push(act('wipeall', i, 'Effacer toutes ses machines', 1));
   return '<div style="display:grid;gap:16px"><div><button type="button" class="btn ghost sm" data-back>← Tous les comptes</button></div>'
     + '<section class="box"><h2><span>' + esc(titleOf(s)) + '</span>' + tagsOf(s) + '<span class="grow"></span>' + menu(items) + '</h2><dl class="facts">'
     + (s.blocked ? fact('Raison du blocage', esc(s.blocked), 1) : '') + (s.user && s.label && s.user !== s.label ? fact('Nom choisi dans Kalyxo', esc(s.user)) : '')
-    + fact('Dernière activité', ago(s.seen)) + fact('Créé le', day(s.createdAt)) + fact('Stockage', size(s.bytes) + ' sur ' + size(u.max) + '<div class="gauge"><i style="width:' + u.pct + '%"></i></div>') + fact('Éléments synchronisés', Number(s.sessions || 0).toLocaleString('fr-FR'))
+    + fact('Dernière activité', ago(s.seen)) + fact('Créé le', day(s.createdAt)) + fact('Stockage', size(s.bytes) + ' sur ' + size(u.max) + ' (' + u.pct + ' %)<div class="gauge"><i style="width:' + u.pct + '%"></i></div><button type="button" class="btn sm" style="margin-top:8px" data-a="quota" data-i="' + i + '">Changer la place</button>') + fact('Éléments synchronisés', Number(s.sessions || 0).toLocaleString('fr-FR'))
     + (priv ? fact('Accès', a.owner ? 'Sans limite' : offerName(a.kind, a.machines) + ', ' + (a.until ? 'jusqu’au ' + day(a.until) : 'illimité')) + (a.owner || (a.kind === 'existant' && !a.machines) ? '' : fact('Machines prévues', a.machines)) : '')
     + fact('Empreinte du compte', '<div class="finger"><span class="code">' + esc(s.space) + '</span><button type="button" class="btn sm" data-copy="' + esc(s.space) + '">Copier</button></div>', 1) + '</dl></section>'
     + (s.dropped ? '<section class="box"><div class="pad"><b>' + plural(s.dropped, 'demande retirée', 'demandes retirées') + ' en 7 jours.</b> Plus de 10 machines ont demandé l’accès en même temps : regarde le journal.</div></section>' : '')
@@ -348,6 +352,7 @@ function todoHtml() {
     var n = esc(titleOf(s));
     if (s.dropped) out.push(row('bad', 'Important', n + ' : ' + plural(s.dropped, 'demande retirée', 'demandes retirées'), 'Trop de machines ont demandé l’accès à la fois.', see(s)));
     if (endSoon(s)) out.push(row('warn', 'À faire', n + ' : ' + (s.account.until > Date.now() ? 'accès jusqu’au ' + day(s.account.until) : 'accès terminé'), 'À prolonger, ou à laisser se fermer. Rien n’est effacé.', '<button class="btn pri sm" data-a="renew" data-i="' + data.indexOf(s) + '">Prolonger</button>' + see(s)));
+    if (use(s).pct >= FULL) out.push(row('warn', 'À faire', n + ' : stockage rempli à ' + use(s).pct + ' %', size(s.bytes) + ' sur ' + size(use(s).max) + '. Plein, ce compte ne peut plus rien envoyer ; rien n’est effacé.', '<button class="btn pri sm" data-a="quota" data-i="' + data.indexOf(s) + '">Donner plus de place</button>' + see(s)));
     pending(s).length && out.push(row('', 'En cours', n + ' : ' + plural(pending(s).length, 'effacement', 'effacements') + ' en attente', 'Fait à la prochaine connexion de la machine.', see(s)));
   });
   var old = 0; data.forEach(function (s) { old += s.devices.filter(isOld).length; });
@@ -357,7 +362,7 @@ function todoHtml() {
 var drawn = [];
 function render() {
   var devs = []; data.forEach(function (s) { s.devices.forEach(function (d) { devs.push([d, s]); }); });
-  var n = 0; data.forEach(function (s) { n += toApprove(s).length + (s.dropped ? 1 : 0) + (endSoon(s) ? 1 : 0); });
+  var n = 0; data.forEach(function (s) { n += toApprove(s).length + (s.dropped ? 1 : 0) + (endSoon(s) ? 1 : 0) + (use(s).pct >= FULL ? 1 : 0); });
   $('#nb-accueil').textContent = n; $('#nb-accueil').hidden = !n;
   if (document.querySelector('.more[open]')) return; // menu ouvert : liste gardée jusqu'au prochain passage
   drawn = data; // les boutons visent la liste affichée, jamais celle qui vient d'arriver
@@ -547,8 +552,10 @@ document.querySelector('main').addEventListener('click', async function (e) {
       await api('access', { space: s.space, until: end }); toast(end ? 'Accès jusqu’au ' + day(end) : 'Accès illimité');
     }
     if (a === 'quota') {
-      var r7 = await ask({ title: 'Place maximale de « ' + name + ' »', text: 'Par défaut : ' + size(meta.defaultMax) + '. Laisse vide pour revenir à la valeur par défaut.', input: { label: 'Place en Mo (1 à 10240)', value: s.quota ? String(Math.round(s.quota / 1048576)) : '', placeholder: String(Math.round((meta.defaultMax || 0) / 1048576)) }, ok: 'Enregistrer' });
-      if (!r7) return; await api('quota', { space: s.space, mb: r7.value ? Number(r7.value) : null }); toast('Place enregistrée');
+var u7 = use(s), all7 = data.reduce(function (x, y) { return x + (y.bytes || 0); }, 0);
+      var r7 = await ask({ title: 'Place de « ' + name + ' »', text: 'Ce compte utilise <b>' + size(s.bytes) + '</b> sur ' + size(u7.max) + ' (' + u7.pct + ' %). Par défaut : ' + size(meta.defaultMax) + '.' + (meta.serverMax ? '<br>Tous les comptes ensemble : ' + size(all7) + ' sur ' + size(meta.serverMax) + '.' : '') + '<br>Laisse vide pour revenir à la place par défaut.', input: { label: 'Place en Go (10 au plus)', value: toGo(u7.max), placeholder: toGo(meta.defaultMax || 0) }, ok: 'Enregistrer' });
+      if (!r7) return; var mb7 = toMb(r7.value); if (mb7 !== mb7) { toast('Écris un nombre de Go, par exemple 2 ou 1,5 (10 au plus)', 'bad'); return; }
+      await api('quota', { space: s.space, mb: mb7 }); toast((mb7 === null ? meta.defaultMax : mb7 * 1048576) < (s.bytes || 0) ? 'Enregistré : c’est moins que ce qu’il utilise, il ne pourra plus rien envoyer' : 'Place enregistrée');
     }
     if (a === 'wipeall') {
       var r5 = await ask({ title: 'Effacer toutes les machines de « ' + name + ' » ?', text: 'Chacune de ses ' + s.devices.length + ' machines efface les données de Kalyxo à sa prochaine connexion. <b>Irréversible.</b>', input: { label: 'Tape EFFACER TOUT pour confirmer', placeholder: 'EFFACER TOUT', must: 'EFFACER TOUT' }, check: 'Effacer aussi ses données en ligne (conversations, sessions, coffre chiffrés)', ok: 'Tout effacer', danger: true });

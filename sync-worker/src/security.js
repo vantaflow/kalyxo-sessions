@@ -24,7 +24,7 @@
 
 import { ADMIN_PAGE } from './admin-page.js';
 import { mirrorStatus } from './mirror.js';
-import { ipOf, jsonBody, count, plain } from './limits.js';
+import { ipOf, jsonBody, count, plain, totalMax } from './limits.js';
 import { WIPE_FAILS } from './wipe-labels.js';
 import { DEV, devOf, identify, mayLoosen, LOOSEN, ALONE, ALONE_BLOCK, isAlone, approveDevice, APPROVE, refuseDevice, mayAct, shortCode, cutSockets, dropBrowsers, whoIs, full } from './devices.js';
 import { listBilling, billingCode, offerInfo, attachCode, billingOn, overUntil } from './billing.js';
@@ -774,7 +774,7 @@ export async function adminRoutes(req, env, url, { clearSpace, spaceLimit, defau
       const accOf = s => { const a = st.accounts.find(r => r.space === s.space); return { ...a, owner: signupOwner(env, s.space, a), kind: a?.kind || 'existant' }; };
       return json({
         approve: approveReady(env), dns: env.DNS_PAGE === '1', // rubrique « À approuver » et raccourci DNS
-        defaultMax: defaultLimit ? defaultLimit(env) : null,
+        defaultMax: defaultLimit ? defaultLimit(env) : null, serverMax: totalMax(env),
         latest: devices.reduce((v, d) => newer(d.ver, v) ? d.ver : v, ''), signup,
         spaces: results.map(s => ({ ...s, account: accOf(s), waiting: of(waiting, s), dropped: of(st.dropped, s)[0]?.n || 0, machines: of(st.machines, s), devices: of(devices, s), wipes: of(wipes, s), deviceBlocks: of(blocks, s) })),
       }, 200, sec);
