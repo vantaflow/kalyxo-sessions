@@ -3,17 +3,18 @@
 // (PKCS8 DER en base64). Navigateur confirmé exigé (src/owner-entry.js). Tout est revérifié au moment de fusionner : branche « vps/… » du
 // même dépôt, vers main, commit exactement affiché, tests verts.
 // Les fichiers changés viennent de GitHub, jamais du texte de la proposition : c'est ce que le propriétaire regarde avant d'approuver.
-// → list(env) : { pulls: [{ n, title, sha, at, done, more, warn, files: { n, risky, others } ou null, state }], drafts: [{ name, state }] } ; merge(env, n, sha) : { ok } ou { error }
+// → list(env) : { pulls: [{ n, title, sha, at, done, more, warn, files: { n, risky, others } ou null, state }], drafts: [{ name, state }], release: { tag, sha, done, more, state } ou null } ; merge(env, n, sha),
+// publish(env, tag, sha) : { ok } ou { error }
 import { plain } from './limits.js';
 
-const API = 'https://api.github.com', BRANCH = /^vps\/[a-z0-9][a-z0-9-]{0,48}$/, SHA = /^[0-9a-f]{40}$/, MAX = 10;
+const API = 'https://api.github.com', BRANCH = /^vps\/[a-z0-9][a-z0-9-]{0,48}$/, SHA = /^[0-9a-f]{40}$/, VERSION = /^\d{1,4}\.\d{1,4}\.\d{1,4}$/, MAX = 10;
 export const approveReady = env => /^[\w.-]+\/[\w.-]+$/.test(env.APPROVE_REPO || '') && /^\d+$/.test(env.APPROVE_APP_ID || '') && !!env.APPROVE_KEY;
 const b64u = b => btoa(String.fromCodePoint(...new Uint8Array(b))).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
 
-async function gh(token, method, path, body) {
+async function gh(token, method, path, body, raw) {
   const r = await fetch(API + path, { method, redirect: 'manual', signal: AbortSignal.timeout(12000), body: body && JSON.stringify(body),
-    headers: { authorization: 'Bearer ' + token, accept: 'application/vnd.github+json', 'user-agent': 'kalyxo-serveur', ...(body ? { 'content-type': 'application/json' } : {}) } });
-  const j = await r.json().catch(() => null);
+    headers: { authorization: 'Bearer ' + token, accept: raw ? 'application/vnd.github.raw+json' : 'application/vnd.github+json', 'user-agent': 'kalyxo-serveur', ...(body ? { 'content-type': 'application/json' } : {}) } });
+  const j = await (raw ? r.text() : r.json()).catch(() => null);
   if (!r.ok) throw Object.assign(new Error(`GitHub ${r.status}`), { status: r.status });
   return j;
 }
@@ -59,13 +60,38 @@ function summary(body) {
   const done = part.split('\n').filter(l => l.startsWith('- ')).map(l => clear(l.slice(2)).slice(0, 200));
   return { done: done.slice(0, DONE_MAX), more: Math.max(0, done.length - DONE_MAX), warn: text.split('\n').filter(l => l.startsWith('⚠️')).map(l => l.replace(/[*\u26A0]/g, '').replaceAll('\uFE0F', '').trim().slice(0, 200)).slice(0, 5) };
 }
+// version du code officiel pas encore publiée sur les ordinateurs : numéro de package.json sans étiquette. Verte quand le travail « publication »
+// de .github/workflows/brouillon.yml a réussi sur ce commit : il attend tous les tests, Mac compris
+async function release(token, repo) {
+  const sha = (await gh(token, 'GET', `/repos/${repo}/git/ref/heads/main`)).object?.sha;
+  if (!SHA.test(sha || '')) return null;
+  const file = f => gh(token, 'GET', `/repos/${repo}/contents/${f}?ref=${sha}`, null, true), { version } = JSON.parse(await file('package.json'));
+  if (!VERSION.test(version || '')) return null;
+  const tag = 'v' + version, tags = await gh(token, 'GET', `/repos/${repo}/git/matching-refs/tags/${tag}`);
+  if (tags.some(r => r.ref === `refs/tags/${tag}`)) return null;
+  const runs = await runsOf(token, repo, sha), ready = runs.some(r => r.name === 'publication' && r.conclusion === 'success') ? 'vert' : 'en cours';
+  const text = (await file('CHANGELOG.md')).split(`\n## [${version}]`)[1]?.split('\n## [')[0] || '', done = text.split('\n').filter(l => l.startsWith('- ')).map(l => l.slice(2, 302));
+  return { tag, sha, done: done.slice(0, DONE_MAX), more: Math.max(0, done.length - DONE_MAX), state: runs.some(broken) ? 'rouge' : ready };
+}
+// publiée sur les ordinateurs : étiquette sur le commit affiché, exactement comme le lien de GitHub. Tout est relu ici
+export async function publish(env, tag, sha) {
+  if (!VERSION.test(String(tag || '').slice(1)) || !SHA.test(sha || '')) return { status: 400, error: 'version inconnue' };
+  const repo = env.APPROVE_REPO, token = await access(env), r = await release(token, repo);
+  if (r?.tag !== tag) return { status: 409, error: 'cette version est déjà publiée, ou n’est plus celle du code officiel' };
+  if (r.sha !== sha) return { status: 409, error: 'le code officiel a changé depuis l’affichage : relis' };
+  if (r.state !== 'vert') return { status: 409, error: 'ses tests ne sont pas verts' };
+  try { await gh(token, 'POST', `/repos/${repo}/releases`, { tag_name: tag, target_commitish: sha, name: tag, prerelease: true, draft: false }); } catch (e) {
+    return { status: 502, error: [403, 404, 422].includes(e.status) ? 'GitHub refuse la publication : droit manquant, ou version déjà publiée' : 'GitHub ne répond pas : vérifie sur GitHub avant de recommencer' };
+  }
+  return { ok: true };
+}
 export async function list(env) {
   const repo = env.APPROVE_REPO, token = await access(env);
-  const [all, refs] = await Promise.all([gh(token, 'GET', `/repos/${repo}/pulls?state=open&base=main&per_page=50`), gh(token, 'GET', `/repos/${repo}/git/matching-refs/heads/vps/`)]);
+  const [all, refs, next] = await Promise.all([gh(token, 'GET', `/repos/${repo}/pulls?state=open&base=main&per_page=50`), gh(token, 'GET', `/repos/${repo}/git/matching-refs/heads/vps/`), release(token, repo).catch(e => { console.error('version à publier :', e.message); return null; })]);
   const open = all.filter(p => mine(p, repo)).slice(0, MAX), has = new Set(open.map(p => p.head.ref));
   const pulls = await Promise.all(open.map(async p => ({ n: p.number, title: String(p.title || '').slice(0, 160), sha: p.head.sha, at: Date.parse(p.created_at) || 0, ...summary(p.body), files: await filesOf(token, repo, p.number), branch: p.head.ref, state: await tests(token, repo, p.head.sha) })));
   const drafts = await Promise.all(refs.map(r => ({ name: r.ref.slice('refs/heads/'.length), sha: r.object?.sha })).filter(r => BRANCH.test(r.name) && !has.has(r.name)).slice(0, MAX).map(async r => ({ name: r.name.slice(4), sha: r.sha, state: await tests(token, repo, r.sha) })));
-  return { pulls, drafts };
+  return { pulls, drafts, release: next };
 }
 // pourquoi des tests ont échoué : annotations laissées par les tests (test/tools/annonce.js), sans la ligne que GitHub ajoute toujours
 async function reason(token, repo, sha) {
@@ -78,8 +104,9 @@ async function reason(token, repo, sha) {
 // à annoncer au propriétaire (minuterie, src/index.js) : proposition prête, tests en échec d'une branche du serveur ou du code officiel.
 // key : proposition ou branche, et commit ; annoncé une fois. known(key) évite de demander la raison d'un échec déjà annoncé
 export async function news(env, known) {
-  const repo = env.APPROVE_REPO, token = await access(env), { pulls, drafts } = await list(env), at = /^https:\/\/[\w.-]+$/.test(env.ACCOUNT_URL || '') ? ` ${env.ACCOUNT_URL}/?vers=approuver` : '', out = [];
+  const repo = env.APPROVE_REPO, token = await access(env), { pulls, drafts, release: next } = await list(env), at = /^https:\/\/[\w.-]+$/.test(env.ACCOUNT_URL || '') ? ` ${env.ACCOUNT_URL}/?vers=approuver` : '', out = [];
   for (const p of pulls.filter(x => x.state === 'vert')) out.push({ key: `verte ${p.n} ${p.sha}`, text: `Proposition n° ${p.n} à approuver : ${plain(p.title)}. Tests verts.${at}` });
+  if (next?.state === 'vert') out.push({ key: `version ${next.tag} ${next.sha}`, text: `Version ${next.tag.slice(1)} prête à publier sur tes ordinateurs. Tests verts, Mac compris.${at}` });
   const main = (await gh(token, 'GET', `/repos/${repo}/git/ref/heads/main`)).object?.sha, red = [...pulls.map(p => ({ ...p, name: p.branch.slice(4) })), ...drafts].filter(x => x.state === 'rouge').map(x => ({ sha: x.sha, what: `Tests en échec pour « ${x.name} »` }));
   if (SHA.test(main || '') && await tests(token, repo, main) === 'rouge') red.push({ sha: main, what: 'Tests en échec pour le code officiel : rien ne sera installé' });
   const told = await Promise.all(red.map(x => known(`rouge ${x.sha}`))), fresh = red.filter((x, i) => !told[i]);
