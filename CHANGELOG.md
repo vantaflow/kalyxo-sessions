@@ -3,6 +3,8 @@
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; versions [SemVer](https://semver.org/lang/fr/).
 
 ## [Non publié]
+### Ajouté
+- Aperçu : les maquettes et les pages dessinées par Claude dans le dossier de la session s'affichent sans rien lancer, sur l'ordinateur, en ligne et sur le téléphone. Elles se mettent à jour à la fin de chaque réponse, et se voient comme sur téléphone ou sur ordinateur. Bouton « Ouvrir Claude Design ».
 
 ## [3.158.0] — 2026-12-30
 ### Ajouté

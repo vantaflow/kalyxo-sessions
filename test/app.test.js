@@ -2768,6 +2768,19 @@ test('Aperçu : un serveur local affiché dans un cadre isolé', async () => {
   } finally { srv.close(); await win.evaluate(id => api('DELETE', `/api/sessions/${id}`), sid).catch(() => { }); }
 });
 
+test('Aperçu : une maquette du dossier s’affiche sans rien lancer, enfermée ; vue ordinateur réduite au panneau ; mise à jour quand elle change', async () => {
+  const dir = path.join(TMP, 'maquettes'); fs.mkdirSync(dir); const f = path.join(dir, 'accueil.html');
+  const draw = v => fs.writeFileSync(f, `<h1 id="t">${v}</h1><script>localStorage.setItem('a', 1); let r = []; try { r.push(String(parent.document.title)); } catch { r.push('parent fermé'); } fetch('/api/sessions').then(() => r.push('api ouverte'), () => r.push('api fermée')).then(() => { document.body.dataset.r = r.join(', '); });</script>`);
+  draw('Un'); const sid = await win.evaluate(async cwd => (await api('POST', '/api/sessions', { cwd, name: 'maquettes' })).id, dir), frame = async () => (await win.waitForSelector('#tab-preview .pvPage iframe.pvFrame')).contentFrame();
+  try {
+    await win.waitForFunction(id => sessions.has(id), sid); await panelReady(sid, 'preview', '#tab-preview .pvPage iframe.pvFrame');
+    let v = await frame(); await v.waitForSelector('body[data-r]'); assert.equal(await v.textContent('#t'), 'Un'); assert.equal(await v.getAttribute('body', 'data-r'), 'parent fermé, api fermée'); assert.equal(await win.getAttribute('#tab-preview iframe.pvFrame', 'sandbox'), 'allow-scripts allow-forms');
+    await win.click('#tab-preview [data-pv=shots]'); await win.waitForTimeout(200); assert.equal(await v.evaluate(() => innerWidth) >= 1270, true, 'vue ordinateur'); assert.ok(await win.evaluate(() => { const b = document.querySelector('#tab-preview .pvPage').getBoundingClientRect(), f = document.querySelector('#tab-preview .pvFrame').getBoundingClientRect(); return Math.abs(f.width - Math.min(1280, b.width)) < 2 && Math.abs(f.height - b.height) < 2; }), 'réduite au panneau'); await win.click('#tab-preview [data-pv=shots]');
+    draw('Deux'); fs.utimesSync(f, new Date(), new Date(Date.now() + 5000)); await win.evaluate(id => window.dispatchEvent(new CustomEvent('csm:preview', { detail: { id } })), sid);
+    await win.waitForFunction(() => document.querySelector('#tab-preview iframe.pvFrame')?.dataset.at > String(Date.now())); v = await frame(); await v.waitForSelector('body[data-r]'); assert.equal(await v.textContent('#t'), 'Deux');
+  } finally { await win.evaluate(id => api('DELETE', `/api/sessions/${id}`), sid).catch(() => { }); }
+});
+
 test('Tableau des sessions : colonnes, carte avec les modifications, clic → session', async () => {
   const { execFileSync } = require('child_process');
   const repo = path.join(TMP, 'depot-tableau'); fs.mkdirSync(repo);

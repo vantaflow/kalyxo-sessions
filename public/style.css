@@ -1336,6 +1336,7 @@ label:has(> .comboList) { position: relative; }
 .pvBar { display: flex; gap: 6px; align-items: center; }
 .pvBar input { flex: 1; min-width: 0; height: 30px; padding: 0 8px; border: 1px solid var(--line2); border-radius: 7px; background: var(--panel); color: var(--fg); font-size: 12.5px; }
 .pvBar select { flex: 1; min-width: 0; height: 30px; border: 1px solid var(--line2); border-radius: 7px; background: var(--panel); color: var(--fg); font-size: 12.5px; }
+.pvPage { flex: 1; min-height: 300px; display: flex; overflow: hidden; } .pvPage.wide { display: block; } .pvPage.wide .pvFrame { width: 1280px; height: calc(100% / var(--k, 1)); transform: scale(var(--k, 1)); transform-origin: 0 0; box-sizing: border-box; }
 .pvFrame { flex: 1; min-height: 300px; width: 100%; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
 
 /* tableau des sessions en colonnes (public/board.js, 3.113) */

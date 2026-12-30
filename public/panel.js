@@ -587,23 +587,45 @@ ${c.h.slice(0, 10)}">
 
   // ---------------------------------------------------------------- Aperçu de l'application (lib/preview.js, 3.113)
   // adresses locales affichées par la session ; cadre isolé (sandbox : scripts et formulaires du site, sans accès à CSM)
-  let previewUrl = null, previewFor = null;
+  // maquettes du dossier (lib/mockups.js) : « page:<fichier> » au lieu d'une adresse, dans un cadre sans origine
+  const DESIGN = 'https://claude.ai/design', RECENT = 6 * 3600e3, isPage = u => String(u || '').startsWith('page:');
+  let previewUrl = null, previewFor = null, previewPages = [], previewWide = false; // previewWide : vue ordinateur (1280 px), réduite à la largeur du panneau
+  const fitWide = new ResizeObserver(l => { for (const x of l) x.target.style.setProperty('--k', String(Math.min(1, x.contentRect.width / 1280) || 1)); });
+  function pickPreview(list) {
+    const kept = isPage(previewUrl) ? previewPages.some(x => 'page:' + x.file === previewUrl) : list.some(x => x.url === previewUrl);
+    if (previewUrl && kept) return previewUrl;
+    const live = list.find(x => x.alive), page = previewPages[0];
+    if (live) return live.url;
+    if (page && Date.now() - page.at < RECENT) return 'page:' + page.file;
+    return list[0]?.url || (isPage(previewUrl) ? null : previewUrl);
+  }
+  async function showPage(el, id) {
+    const box = el.querySelector('.pvPage'), file = previewUrl.slice(5);
+    try {
+      const { url } = await api('POST', `/api/sessions/${id}/preview/page`, { file }); if (id !== active || previewUrl !== 'page:' + file || !box.isConnected) return;
+      const f = document.createElement('iframe'); f.className = 'pvFrame'; f.setAttribute('sandbox', 'allow-scripts allow-forms'); f.referrerPolicy = 'no-referrer'; f.title = file;
+      f.dataset.url = previewUrl; f.dataset.at = previewPages.find(x => x.file === file)?.at || ''; f.src = url; box.replaceChildren(f); fitWide.disconnect(); fitWide.observe(box);
+    } catch (e) { box.innerHTML = `<p class="err">${esc(t(e.message))}</p>`; }
+  }
   async function loadPreview(force) {
     const el = $('#tab-preview'), id = active;
     let list = [];
     try { list = await api('GET', `/api/sessions/${id}/preview`); } catch (e) { el.innerHTML = `<p class="err">${esc(e.message)}</p>`; return; }
+    const pages = await api('GET', `/api/sessions/${id}/preview/pages`).catch(() => []);
     if (id !== active) return;
     if (previewFor !== id) { previewFor = id; previewUrl = null; }
-    if (!previewUrl || !list.some(x => x.url === previewUrl)) previewUrl = (list.find(x => x.alive) || list[0])?.url || previewUrl;
+    previewPages = pages; previewUrl = pickPreview(list);
+    const at = String(pages.find(x => 'page:' + x.file === previewUrl)?.at || '');
     const frame = el.querySelector('iframe.pvFrame'), typed = force ? null : typing(el, id);
-    if (frame && !force && frame.dataset.url === previewUrl) { renderPreviewBar(el, list, typed); return; } // pas de rechargement inutile
+    if (frame && !force && frame.dataset.url === previewUrl && (frame.dataset.at || '') === at) { renderPreviewBar(el, list, typed); return; } // pas de rechargement inutile
     const frameHtml = '<iframe class="pvFrame" sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-modals" referrerpolicy="no-referrer" data-url="' + esc(previewUrl) + '" src="' + esc(previewUrl) + '"></iframe>';
-    const none = '<p class="hint">' + t('Aucun serveur local vu dans cette session. Quand Claude lance l’application (npm run dev, dotnet run…), son adresse (http://localhost:…) apparaît ici. Tu peux aussi en saisir une.') + '</p>';
+    const none = '<p class="hint">' + t('Aucun serveur local vu dans cette session. Quand Claude lance l’application (npm run dev, dotnet run…), son adresse (http://localhost:…) apparaît ici. Tu peux aussi en saisir une.') + '</p><p class="hint">' + t('Une maquette ou une page dessinée par Claude dans ce dossier s’affiche ici aussi : demande-lui « dessine une maquette de… en HTML ».') + '</p><button data-pv="design">' + t('Ouvrir Claude Design') + ' ↗</button>';
     // Kalyxo hébergé : « localhost » serait celui de cet appareil, pas du serveur ; des images à la place
     const far = document.documentElement.dataset.serveur !== undefined, images = '<p class="hint">' + t('La page tourne sur ton serveur. Appuie sur Images pour la voir.') + '</p>';
-    const page = far ? images : frameHtml;
+    let page = far ? images : frameHtml; if (isPage(previewUrl)) page = '<div class="pvPage' + (previewWide ? ' wide' : '') + '"></div>';
     el.innerHTML = '<div class="pvBar"></div><div class="pvShots"></div>' + (previewUrl ? page : none);
-    renderPreviewBar(el, list, typed);
+    renderPreviewBar(el, list, typed); if (isPage(previewUrl)) void showPage(el, id);
+    const design = el.querySelector(':scope > [data-pv=design]'); if (design) design.onclick = () => window.open(DESIGN, '_blank');
   }
   // adresse en cours de saisie : gardée quand la liste des serveurs se met à jour
   function typing(el, id) {
@@ -623,28 +645,39 @@ ${c.h.slice(0, 10)}">
       }));
     } catch (e) { toast(t(e.message), true); } finally { btn.disabled = false; btn.textContent = label; }
   }
+  const shotsLabel = onPage => { if (!onPage) return 'Images'; return previewWide ? 'Téléphone' : 'Ordinateur'; };
   function renderPreviewBar(el, list, typed) {
     const bar = el.querySelector('.pvBar'); if (!bar) return;
     const opt = x => '<option value="' + esc(x.url) + '"' + (x.url === previewUrl ? ' selected' : '') + '>' + (x.alive ? '●' : '○') + ' ' + esc(x.url) + '</option>';
-    bar.innerHTML = '<select id="pvSel" title="' + t('Serveurs locaux vus dans la session') + '">' + list.map(opt).join('') + '<option value="">' + t('Autre adresse…') + '</option></select>'
+    const pageOpt = x => '<option value="page:' + esc(x.file) + '"' + ('page:' + x.file === previewUrl ? ' selected' : '') + '>' + esc(x.file) + '</option>', none = !list.length && !previewPages.length, onPage = isPage(previewUrl);
+    const pages = previewPages.length ? '<optgroup label="' + t('Maquettes et pages du dossier') + '">' + previewPages.map(pageOpt).join('') + '</optgroup>' : '';
+    bar.innerHTML = '<select id="pvSel" title="' + t('Serveurs locaux vus dans la session') + '">' + (previewUrl ? '' : '<option value="-" selected>' + t('Choisir une page…') + '</option>') + list.map(opt).join('') + pages + '<option value="design">' + t('Ouvrir Claude Design') + ' ↗</option><option value="">' + t('Autre adresse…') + '</option></select>'
       + '<input id="pvUrl" placeholder="' + t('Adresse locale à afficher (ex. http://localhost:5173)') + '" spellcheck="false" hidden>'
-      + '<button data-pv="shots" title="' + t('Voir la page en téléphone et en ordinateur') + '">' + t('Images') + '</button><button class="icon" data-pv="reload" title="' + t('Recharger') + '">⟳</button><button class="icon" data-pv="open" title="' + t('Ouvrir dans le navigateur') + '">↗</button>';
+      + '<button data-pv="shots" title="' + t('Voir la page en téléphone et en ordinateur') + '">' + t(shotsLabel(onPage)) + '</button><button class="icon" data-pv="reload" title="' + t('Recharger') + '">⟳</button><button class="icon" data-pv="open" title="' + t('Ouvrir dans le navigateur') + '">↗</button>';
     const sel = bar.querySelector('#pvSel'), inp = bar.querySelector('#pvUrl');
     const go = v => {
+      if (isPage(v)) { previewUrl = v; loadPreview(true).catch(() => { }); return; }
       if (!/^https?:\/\/(localhost|127\.0\.0\.1):\d{2,5}(\/|$)/.test(v)) { toast(t('Seulement une adresse locale (http(s)://localhost:port)'), true); return; }
       previewUrl = v; loadPreview(true).catch(() => { });
     };
-    const manual = () => { sel.hidden = !list.length; inp.hidden = false; inp.defaultValue = inp.value = previewUrl || 'http://localhost:'; inp.focus(); };
+    const typable = isPage(previewUrl) || !previewUrl ? 'http://localhost:' : previewUrl;
+    const manual = () => { sel.hidden = none; inp.hidden = false; inp.defaultValue = inp.value = typable; inp.focus(); };
     inp.dataset.session = active;
-    if (typed) { sel.hidden = !list.length; inp.hidden = false; inp.defaultValue = previewUrl || 'http://localhost:'; inp.value = typed.value; if (typed.on) { inp.focus(); inp.setSelectionRange(typed.at, typed.at); } } else if (!list.length) manual();
-    sel.onchange = () => { if (sel.value) go(sel.value); else manual(); };
+    if (typed) { sel.hidden = none; inp.hidden = false; inp.defaultValue = typable; inp.value = typed.value; if (typed.on) { inp.focus(); inp.setSelectionRange(typed.at, typed.at); } } else if (none) manual();
+    sel.onchange = () => {
+      if (sel.value === 'design') { window.open(DESIGN, '_blank'); sel.value = previewUrl || '-'; } else if (sel.value) go(sel.value); else manual();
+    };
     inp.onkeydown = e => {
       if (e.key === 'Enter') go(inp.value.trim());
-      if (e.key !== 'Escape' || !list.length) return;
-      inp.hidden = true; sel.hidden = false; sel.value = previewUrl || '';
+      if (e.key !== 'Escape' || none) return;
+      inp.hidden = true; sel.hidden = false; sel.value = previewUrl || '-';
     };
-    bar.querySelector('[data-pv=reload]').onclick = () => { const f = el.querySelector('iframe.pvFrame'); if (f) f.src = f.dataset.url; else loadPreview(true).catch(() => { }); };
-    bar.querySelector('[data-pv=shots]').onclick = e => { takeShots(el, e.currentTarget).catch(() => { }); };
+    bar.querySelector('[data-pv=reload]').onclick = () => { const f = el.querySelector('iframe.pvFrame'); if (f && !onPage) f.src = f.dataset.url; else loadPreview(true).catch(() => { }); };
+    bar.querySelector('[data-pv=shots]').onclick = e => {
+      if (!onPage) { takeShots(el, e.currentTarget).catch(() => { }); return; }
+      previewWide = !previewWide; el.querySelector('.pvPage')?.classList.toggle('wide', previewWide); e.currentTarget.textContent = t(shotsLabel(true));
+    };
+    bar.querySelector('[data-pv=open]').hidden = onPage;
     bar.querySelector('[data-pv=open]').onclick = () => { if (previewUrl) window.open(previewUrl, '_blank'); };
   }
   window.addEventListener('csm:preview', e => { if (e.detail?.id === active && open && tab === 'preview') loadPreview().catch(() => { }); });
