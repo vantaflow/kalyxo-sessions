@@ -331,7 +331,7 @@ void (async () => {
     if (end.length > 1 && end.length < PASTE_ON.length && (PASTE_ON.startsWith(end) || PASTE_OFF.startsWith(end))) { tail = end; d = d.slice(0, cut); } // Échap seul : jamais retenu
     buf += d;
     if (buf.includes(`${ESC}[Z`)) { mode = mode === 'default' ? 'acceptEdits' : 'default'; buf = ''; d = d.replace(`${ESC}[Z`, ''); }
-    if ((pending === 'long' && buf.includes('\x03')) || (pending === 'refus' && /2|^\x1b$/.test(buf))) {
+    if ((pending === 'long' && buf.includes('\x03')) || (pending === 'refus' && (buf.includes('2') || buf === ESC))) {
       buf = ''; cur = ''; pending = null;
       log({ type: 'user', message: { role: 'user', content: [{ type: 'text', text: '[Request interrupted by user]' }] }, uuid: crypto.randomUUID() });
       out('\r\n  ⎿ Interrupted · What should Claude do instead?\r\n❯ ');
