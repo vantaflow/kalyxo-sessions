@@ -2897,10 +2897,10 @@ test('Réglages : rien de collé au bord d’un cadre, parties cachées comprise
 });
 
 test('fermer la fenêtre ne coupe pas les sessions', async () => {
+  const token = fs.readFileSync(path.join(DATA, 'token'), 'utf8').trim();
+  const alive = async () => (await (await fetch(`http://127.0.0.1:${PORT}/api/sessions`, { headers: { 'X-CSM-Token': token } })).json()).filter(s => s.alive).map(s => s.id).sort((a, b) => a.localeCompare(b));
+  const before = await alive(); assert.ok(before.length, 'au moins une session active');
   await win.evaluate(() => window.close());
   await new Promise(r => setTimeout(r, 800));
-  const token = fs.readFileSync(path.join(DATA, 'token'), 'utf8').trim();
-  const r = await fetch(`http://127.0.0.1:${PORT}/api/sessions`, { headers: { 'X-CSM-Token': token } });
-  const list = await r.json();
-  assert.ok(list.filter(s => s.alive).length >= 2, 'sessions toujours actives');
+  assert.deepEqual(await alive(), before, 'sessions toujours actives');
 });

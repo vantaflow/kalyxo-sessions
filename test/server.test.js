@@ -6987,20 +6987,20 @@ test('salons entre utilisateurs : invitation, empreintes, message livré dans la
     assert.equal((await req('POST', '/api/salons/send', { message: 'x' }, { headers: { 'X-CSM-From': S2.id } })).status, 404);
     assert.equal((await B.call('POST', '/api/salons/send', { message: 'x', session: S2.id }, { 'X-CSM-From': SB.id })).status, 404);
     // son Claude écrit (outil ami : route du jeton des hooks, session d'origine) → mis de côté, pas livré
-    const w = await B.call('POST', '/api/salons/send', { message: 'corrige-le-test-du-panier', session: 'projet-commun' }, { 'X-CSM-From': SB.id });
+    const w = await B.call('POST', '/api/salons/send', { message: 'corrige-le-calcul-du-panier', session: 'projet-commun' }, { 'X-CSM-From': SB.id });
     assert.equal(w.status, 200, `${w.text} Sessions de Karim : ${(await B.call('GET', '/api/sessions')).body?.map?.(x => x.name).join(', ')}`);
     await waitFor(async () => (await api('GET', '/api/salons')).list[0].held === 1, 15000, 'message mis de côté');
-    assert.doesNotMatch(c.out[S.id] || '', /corrige-le-test-du-panier/, 'jamais livré sans autorisation');
+    assert.doesNotMatch(c.out[S.id] || '', /corrige-le-calcul-du-panier/, 'jamais livré sans autorisation');
     // l'utilisateur autorise Karim → le message mis de côté est livré dans la session liée
     await api('POST', '/api/salons/contacts', { fp: karimFp });
-    await waitFor(() => (c.out[S.id] || '').includes('corrige-le-test-du-panier'), 60000, 'message livré dans la session liée');
+    await waitFor(() => (c.out[S.id] || '').includes('corrige-le-calcul-du-panier'), 60000, 'message livré dans la session liée');
     assert.match(c.out[S.id], /autre utilisateur, empreinte [0-9A-F-]+, NON vérifiée/);
     assert.match(c.out[S.id], /depuis sa session « chez-karim »/);
     // vue du salon : les deux côtés, l'activité de Karim (trames éphémères signées), le fil des échanges
     const feed = await waitFor(async () => { const f = await api('GET', `/api/salons/${mine.id}/feed`); return f.theirs[0]?.state ? f : null; }, 20000, 'activité de Karim reçue');
     assert.deepEqual(feed.mine.map(x => x.name), ['projet-commun']);
     assert.deepEqual(feed.theirs.map(x => x.name), ['chez-karim']);
-    assert.ok(feed.log.some(e => e.dir === 'in' && e.from === 'chez-karim' && e.to === 'projet-commun' && e.text === 'corrige-le-test-du-panier'), JSON.stringify(feed.log));
+    assert.ok(feed.log.some(e => e.dir === 'in' && e.from === 'chez-karim' && e.to === 'projet-commun' && e.text === 'corrige-le-calcul-du-panier'), JSON.stringify(feed.log));
     // usurpation : quelqu'un qui a le code mais pas la clé de Karim écrit en se faisant passer pour lui → refusé
     const k = decodeInvite(inv.code), token = crypto.createHmac('sha256', Buffer.from(k.key, 'base64url')).update('csm-salon-auth').digest('hex');
     const enc = crypto.createHmac('sha256', Buffer.from(k.key, 'base64url')).update('csm-salon-enc').digest();
@@ -7557,19 +7557,20 @@ const valuesFile = () => { try { return JSON.parse(fs.readFileSync(path.join(DAT
 test('accès : clé de cette machine demandée une fois, gardée dans le stockage sûr, envoyée partout, reprise après un redémarrage', { timeout: 90000 }, async () => {
   const { encodeCode } = require('../lib/sync'), KEY = 'k1'.repeat(16), fake = await fakeSyncServer([KEY]);
   fake.device.on = true;
+  const withKey = () => fake.device.seen.filter(x => !['/device', '/serveur/info'].includes(x.p)); // /serveur/info : question publique, posée sans clé
   try {
     await api('PUT', '/api/settings', { syncCode: encodeCode(fake.url, KEY), syncMachine: 'mac-cle', remoteControl: true });
     await api('POST', '/api/sync/now');
     const dev = fs.readFileSync(path.join(DATA, 'machine-id'), 'utf8').trim(), key = fake.device.keys.get(dev);
     assert.match(key || '', /^[0-9a-f]{64}$/); assert.equal(fake.device.asked.length, 1);
     await waitFor(() => ['/live', '/relay', '/sessions', '/transcripts'].every(p => fake.device.seen.some(x => x.p === p)), 15000, 'toutes les connexions');
-    for (const x of fake.device.seen.filter(x => x.p !== '/device')) assert.deepEqual([x.dev, x.key], [dev, key], x.p);
+    for (const x of withKey()) assert.deepEqual([x.dev, x.key], [dev, key], x.p);
     assert.match(Buffer.from(valuesFile().csmdevicekey, 'base64').toString(), new RegExp(key));
     for (const f of fs.readdirSync(DATA)) if (!/^vault-values/.test(f) && fs.statSync(path.join(DATA, f)).isFile()) assert.ok(!fs.readFileSync(path.join(DATA, f), 'utf8').includes(key), 'absente de ' + f);
     await stopServer(); fake.device.seen.length = 0; await startServer();
     await api('POST', '/api/sync/now');
     assert.equal(fake.device.asked.length, 1, 'pas redemandée');
-    assert.ok(fake.device.seen.length && fake.device.seen.every(x => x.key === key));
+    assert.ok(withKey().length && withKey().every(x => x.key === key));
   } finally { await api('PUT', '/api/settings', { remoteControl: false }); await sync0(); fake.srv.close(); }
 });
 
