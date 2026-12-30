@@ -3,6 +3,8 @@
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; versions [SemVer](https://semver.org/lang/fr/).
 
 ## [Non publié]
+
+## [3.159.0] — 2026-12-30
 ### Ajouté
 - Kalyxo en ligne pour d'autres personnes, éteint au départ. Un interrupteur dans l'administration l'allume et règle le nombre de places ; tu acceptes chaque personne toi-même. Chacune a son espace à part, à sa propre adresse. Les places libres sont affichées, et les nouveaux venus voient « Places épuisées » quand tout est pris.
 - Une session d'un ordinateur peut écrire à une session du Kalyxo en ligne (outil `reveiller`, machine « serveur »), avec de quoi répondre. Jamais seule depuis un projet d'entreprise.
