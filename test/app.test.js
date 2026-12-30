@@ -1869,6 +1869,17 @@ test('mode chat : souvenirs ouverts puis refermés, la discussion reste où elle
 });
 
 // 29/12 : trois tests tombaient au hasard sur le Mac de GitHub ; chacun cachait un vrai défaut quand la machine est lente
+test('fichier déposé dans le mode chat, ou glisser abandonné : le cadre « Déposer » ne reste pas sur le terminal', async () => {
+  const id = await win.evaluate(async w => { const s = await api('POST', '/api/sessions', { cwd: w, name: 'cadre-depot' }); sessions.set(s.id, s); ensureTerm(s.id); select(s.id); return s.id; }, WORK), has = () => win.evaluate(i => terms.get(i).el.classList.contains('dropping'), id);
+  const fire = (sel, type, file) => win.evaluate(([i, sel, type, file]) => { const el = terms.get(i).el, d = new DataTransfer(); d.items.add(new File(['x'], 'essai.txt', { type: 'text/plain' })); if (!file) Object.defineProperty(d, 'files', { value: [] }); (sel ? el.querySelector(sel) : el).dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: d })); }, [id, sel, type, file]);
+  try {
+    await win.waitForFunction(x => sessions.get(x)?.status === 'idle', id, { timeout: 60000 }); await win.evaluate(x => { if (!window.csmFeatures.chatOn(x)) window.csmFeatures.toggleChat(); }, id); await win.waitForFunction(i => terms.get(i).el.querySelector('.chatView'), id);
+    await fire('.chatView', 'dragover', true); assert.equal(await has(), true, 'cadre pendant le glisser');
+    await fire('.chatView', 'drop', true); assert.equal(await has(), false, 'déposé dans le chat : cadre parti');
+    await fire('', 'dragover', true); assert.equal(await has(), true); await win.waitForFunction(i => !terms.get(i).el.classList.contains('dropping'), id, { timeout: 8000 }); // glisser arrêté sans rien dire
+  } finally { await win.evaluate(async i => { await api('DELETE', `/api/sessions/${i}`); const e = [...sessions.values()].find(s => s.name === 'e2e'); if (e) select(e.id); }, id); }
+});
+
 test('mode chat : la discussion qui change pendant un clic ne fait pas perdre ce clic', async () => {
   const id = await win.evaluate(async w => { const s = await api('POST', '/api/sessions', { cwd: w, name: 'clic-lent' }); adopt(s); ensureTerm(s.id); select(s.id); return s.id; }, WORK), url = `**/api/sessions/${id}/chat/memory*`;
   const said = v => win.waitForFunction(([i, v]) => terms.get(i).el.querySelector('.cList')?.innerText.includes('echo: ' + v), [id, v], { timeout: 40000 }), has = v => win.evaluate(([i, v]) => terms.get(i).el.querySelector('.cList').innerText.includes('echo: ' + v), [id, v]);

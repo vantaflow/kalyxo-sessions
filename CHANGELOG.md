@@ -11,6 +11,7 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; ve
 - Contacts et sessions partagées : dans l'application d'ordinateur seulement. Le Kalyxo en ligne ne les propose plus et les refuse. Ceux de tes ordinateurs ne changent pas.
 
 ### Corrigé
+- Fichier déposé dans le mode chat : le cadre « Déposer pour joindre à la session » ne reste plus affiché sur le terminal.
 - Connexion à Claude lancée juste après l'ouverture de Kalyxo, avant que son état soit connu : elle démarre. Dans la 3.158.0, la fenêtre restait vide et il fallait recommencer.
 
 ## [3.158.0] — 2026-12-30

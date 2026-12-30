@@ -207,10 +207,13 @@ function ensureTerm(id) {
     if (i >= 0 && id !== active) { focusedPane = i; active = id; LS.set('csm.active', id); unread.delete(id); render(); renderPaneFrames(); }
   });
   // Images / fichiers : glisser-déposer ou coller → copie enregistrée par le serveur, chemin collé dans Claude.
-  el.addEventListener('dragover', e => { if (hasFiles(e.dataTransfer)) { e.preventDefault(); el.classList.add('dropping'); } });
-  el.addEventListener('dragleave', e => { if (!el.contains(e.relatedTarget)) el.classList.remove('dropping'); });
+  // le cadre « Déposer » s'en va aussi quand le chat prend le fichier avant le terminal, ou quand le glisser s'arrête sans rien dire
+  let dropOff = 0;
+  const endDrop = () => { clearTimeout(dropOff); el.classList.remove('dropping'); };
+  el.addEventListener('dragover', e => { if (hasFiles(e.dataTransfer)) { e.preventDefault(); el.classList.add('dropping'); clearTimeout(dropOff); dropOff = setTimeout(endDrop, 1500); } });
+  el.addEventListener('dragleave', e => { if (!el.contains(e.relatedTarget)) endDrop(); });
+  el.addEventListener('drop', endDrop, true);
   el.addEventListener('drop', e => {
-    el.classList.remove('dropping');
     const files = [...(e.dataTransfer?.files || [])];
     if (!files.length) return;
     e.preventDefault();
