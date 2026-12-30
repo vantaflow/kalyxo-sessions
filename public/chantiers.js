@@ -82,7 +82,7 @@
       try {
         const s = await api('POST', '/api/sessions', { cwd: dir, name, autoName: name, args, initialPrompt: startMessage({ idea: text, level: level.value, files: docs, outside: outside.checked, prepare: prepare.checked, review: review.checked }) });
         started();
-        sessions.set(s.id, s); ensureTerm(s.id); hide(); select(s.id);
+        adopt(s); ensureTerm(s.id); hide(); select(s.id);
       } catch (e) { err.textContent = t(e.message); }
       starting = false; tell();
     }

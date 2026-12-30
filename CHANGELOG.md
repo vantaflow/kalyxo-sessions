@@ -14,6 +14,7 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; ve
 - Mode chat : quand tu remontes dans la discussion sur une machine chargée, tu n'es plus ramené en bas.
 - Au démarrage, la page ne se charge plus deux fois quand la langue choisie n'est pas celle du navigateur, et ne peut plus se recharger sans fin.
 - Le bandeau « Ta connexion à Claude expire » n'est plus effacé par une réponse arrivée en retard.
+- Machine chargée : une session neuve ne reste plus affichée « démarrage » alors qu'elle est prête.
 
 ## [3.157.0] — 2026-12-29
 ### Ajouté

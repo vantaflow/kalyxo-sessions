@@ -12,6 +12,12 @@ if (typeof Terminal === 'undefined' || typeof FitAddon === 'undefined') {
 } else sessionStorage.removeItem('csm.reloadXterm');
 
 const sessions = new Map(); // id -> public view
+// session reçue en réponse à une demande : sur une machine chargée, elle arrive après des messages en direct plus récents, et ne les remplace pas
+// (une session neuve restait « démarrage » à l'écran alors qu'elle était prête)
+function adopt(s) {
+  const cur = sessions.get(s.id);
+  if (!(cur?.statusSince > s.statusSince)) sessions.set(s.id, s);
+}
 const terms = new Map();    // id -> { term, fit, el }
 let active = LS.get('csm.active', null);
 let ws = null;
@@ -1245,7 +1251,7 @@ async function renameSession(id) {
   const s = sessions.get(id); if (!s) return;
   const name = await askName('Renommer la session', s.name);
   if (!name) return;
-  try { const v = await api('POST', `/api/sessions/${id}/rename`, { name }); sessions.set(id, v); render(); }
+  try { const v = await api('POST', `/api/sessions/${id}/rename`, { name }); adopt(v); render(); }
   catch (e) { alert(`${t('Renommage impossible')} : ${e.message}`); }
 }
 function startRename() { if (active) renameSession(active).catch(() => { }); }
@@ -1703,7 +1709,7 @@ async function loadHistory() {
 
 const isRemote = s => !!(s && (s.remote || (SETTINGS.remoteAll && s.remote !== false)));
 async function setRemote(id, on) {
-  try { const v = await api('POST', `/api/sessions/${id}/remote`, { on }); sessions.set(id, v); render(); toast(on ? t('Session accessible depuis l’app Claude (onglet Code)') : t('Accès depuis l’app Claude désactivé')); }
+  try { const v = await api('POST', `/api/sessions/${id}/remote`, { on }); adopt(v); render(); toast(on ? t('Session accessible depuis l’app Claude (onglet Code)') : t('Accès depuis l’app Claude désactivé')); }
   catch (e) { toast(e.message, true); }
 }
 let templates = [];
@@ -1869,7 +1875,7 @@ $('#dlgNew').addEventListener('close', async () => {
     const s = f.worktree.checked && !$('#wtBox').hidden
       ? await api('POST', '/api/worktree/session', { ...body, branch: f.branch.value.trim() })
       : await api('POST', '/api/sessions', body);
-    sessions.set(s.id, s); ensureTerm(s.id); select(s.id);
+    adopt(s); ensureTerm(s.id); select(s.id);
     if (cap) api('POST', `/api/sessions/${s.id}/quota-stop`, cap).catch(e => toast(`${t('Plafond de quota')} : ${e.message}`, true));
     if (wantLock) window.csmFeatures.setPassword?.(s.id); // même flux que « Verrouiller par mot de passe… »
   } catch (e) { alert(`${t('Création impossible')} : ${e.message}`); return; }
@@ -1948,7 +1954,7 @@ async function resumeHistory(h) {
   $('#dlgHistory').close();
   if (existing) { select(existing.id); if (!existing.alive) api('POST', `/api/sessions/${existing.id}/restart`).catch(() => { }); return; }
   const s = await api('POST', '/api/sessions', { cwd: h.cwd, name: h.title.slice(0, 40), resume: h.id });
-  sessions.set(s.id, s); ensureTerm(s.id); select(s.id);
+  adopt(s); ensureTerm(s.id); select(s.id);
 }
 $('#btnHistory').onclick = openHistory;
 // Pied de la barre latérale : libellé « Historique » montré seulement s'il tient avec tous les boutons
@@ -2009,7 +2015,7 @@ async function importExternal(items) {
   $('#btnImportAll').disabled = true;
   try {
     const r = await api('POST', '/api/import', { items, mode });
-    for (const s of r.done) { sessions.set(s.id, s); ensureTerm(s.id); }
+    for (const s of r.done) { adopt(s); ensureTerm(s.id); }
     if (r.done[0]) select(r.done[0].id);
     if (r.errors.length) alert(r.errors.join('\n'));
   } catch (e) { alert(e.message); }

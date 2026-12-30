@@ -145,6 +145,15 @@ test('créer une session depuis l’interface et échanger', async () => {
 });
 
 part(1);
+test('nouvelle session : une réponse en retard ne remet pas « démarrage » sur une session déjà prête', async () => {
+  const seen = await win.evaluate(async cwd => {
+    const s = await api('POST', '/api/sessions', { cwd, name: 'réponse-tardive' }), end = Date.now() + 60000;
+    while (sessions.get(s.id)?.status !== 'idle' && Date.now() < end) await new Promise(r => setTimeout(r, 100));
+    adopt(s); const late = sessions.get(s.id).status; adopt({ ...sessions.get(s.id), name: 'renommée' }); const name = sessions.get(s.id).name;
+    await api('DELETE', `/api/sessions/${s.id}`); return [s.status, late, name];
+  }, WORK);
+  assert.deepEqual(seen, ['starting', 'idle', 'renommée']);
+});
 test('clic droit sur une session : « Réduire dans la zone de notification » présent et range la fenêtre', async () => {
   const wasVisible = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isVisible());
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].show());
@@ -1712,7 +1721,7 @@ test('réglages : mémoire page par page ; contact désactivé ou supprimé depu
 
 // 29/12 : la carte disait seulement « Do you want to proceed? » ; l'aperçu d'une capture large était coupé des deux côtés
 test('mode chat : la demande d’accord dit quoi, avec l’action et son détail ; aperçu d’image entier', async () => {
-  const id = await win.evaluate(async w => { const s = await api('POST', '/api/sessions', { cwd: w, name: 'accord-clair' }); sessions.set(s.id, s); ensureTerm(s.id); select(s.id); return s.id; }, WORK), card = '.cState .cAsk';
+  const id = await win.evaluate(async w => { const s = await api('POST', '/api/sessions', { cwd: w, name: 'accord-clair' }); adopt(s); ensureTerm(s.id); select(s.id); return s.id; }, WORK), card = '.cState .cAsk';
   try {
     await win.waitForFunction(i => sessions.get(i)?.status === 'idle', id, { timeout: 60000 });
     await win.evaluate(i => { if (!terms.get(i).el.querySelector('.cState')) window.csmFeatures.toggleChat?.(i, true); }, id);
@@ -1731,7 +1740,7 @@ test('mode chat : la demande d’accord dit quoi, avec l’action et son détail
 
 // 29/12 : la discussion restait en haut en revenant sur une session, et la carte d'accord recopiait la valeur d'un secret
 test('mode chat : en bas à l’ouverture et au retour, sauf si on est remonté ; valeur d’un secret jamais dans la carte', async () => {
-  const mk = name => win.evaluate(async ([w, name]) => { const s = await api('POST', '/api/sessions', { cwd: w, name }); sessions.set(s.id, s); ensureTerm(s.id); select(s.id); return s.id; }, [WORK, name]);
+  const mk = name => win.evaluate(async ([w, name]) => { const s = await api('POST', '/api/sessions', { cwd: w, name }); adopt(s); ensureTerm(s.id); select(s.id); return s.id; }, [WORK, name]);
   const a = await mk('chat-long'), b = await mk('chat-autre'), idle = i => win.waitForFunction(x => sessions.get(x)?.status === 'idle', i, { timeout: 60000 });
   const gap = () => win.evaluate(i => { const l = terms.get(i).el.querySelector('.cList'); return [Math.round(l.scrollHeight - l.scrollTop - l.clientHeight), Math.round(l.scrollTop), l.scrollHeight > l.clientHeight * 1.5]; }, a);
   const go = async i => { await win.evaluate(x => select(x), i); await win.waitForTimeout(900); };
@@ -1761,7 +1770,7 @@ test('mode chat : en bas à l’ouverture et au retour, sauf si on est remonté 
 });
 
 test('mode chat : un téléphone vibre au-dessus d’« Envoyer » pendant que Claude appelle une autre machine', async () => {
-  const id = await win.evaluate(async w => { const s = await api('POST', '/api/sessions', { cwd: w, name: 'chat-appel' }); sessions.set(s.id, s); ensureTerm(s.id); select(s.id); return s.id; }, WORK), idle = () => win.waitForFunction(x => sessions.get(x)?.status === 'idle', id, { timeout: 60000 });
+  const id = await win.evaluate(async w => { const s = await api('POST', '/api/sessions', { cwd: w, name: 'chat-appel' }); adopt(s); ensureTerm(s.id); select(s.id); return s.id; }, WORK), idle = () => win.waitForFunction(x => sessions.get(x)?.status === 'idle', id, { timeout: 60000 });
   try {
     await idle(); await win.waitForTimeout(900); await win.evaluate(x => { if (!window.csmFeatures.chatOn(x)) window.csmFeatures.toggleChat(); }, id);
     await win.evaluate(i => api('POST', `/api/sessions/${i}/prompt`, { text: 'appel-machine' }), id);
@@ -1810,7 +1819,7 @@ test('recherche : une seule conversation par nom, la dernière utilisée, même 
 
 // 29/12 : paquet de souvenirs ouvert dans la discussion, la liste redessinée juste après partait ailleurs
 test('mode chat : souvenirs ouverts puis refermés, la discussion reste où elle est, même quand un message arrive', async () => {
-  const id = await win.evaluate(async w => { const s = await api('POST', '/api/sessions', { cwd: w, name: 'souvenirs' }); sessions.set(s.id, s); ensureTerm(s.id); select(s.id); return s.id; }, WORK), url = `**/api/sessions/${id}/chat/memory*`;
+  const id = await win.evaluate(async w => { const s = await api('POST', '/api/sessions', { cwd: w, name: 'souvenirs' }); adopt(s); ensureTerm(s.id); select(s.id); return s.id; }, WORK), url = `**/api/sessions/${id}/chat/memory*`;
   const say = async text => { await win.evaluate(([i, v]) => api('POST', `/api/sessions/${i}/chat`, { text: v }), [id, text]); await win.waitForFunction(([i, v]) => sessions.get(i).status === 'idle' && [...terms.get(i).el.querySelectorAll('.cMsg.me:not(.wait)')].some(x => x.textContent.includes(v)), [id, text.slice(0, 9)], { timeout: 40000 }); };
   const long = n => `message ${n} ` + 'mot '.repeat(400), look = () => win.evaluate(i => { const L = terms.get(i).el.querySelector('.cList'), s = L.querySelector('.cMem summary'); return { top: Math.round(s.getBoundingClientRect().top - L.getBoundingClientRect().top), scroll: Math.round(L.scrollTop), open: s.parentElement.open, end: L.scrollHeight - L.scrollTop - L.clientHeight < 80 }; }, id);
   const click = async () => { const b = await win.evaluate(i => { const r = terms.get(i).el.querySelector('.cMem summary').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }, id); await win.mouse.click(...b); };
@@ -1834,7 +1843,7 @@ test('mode chat : souvenirs ouverts puis refermés, la discussion reste où elle
 
 // 29/12 : trois tests tombaient au hasard sur le Mac de GitHub ; chacun cachait un vrai défaut quand la machine est lente
 test('mode chat : la discussion qui change pendant un clic ne fait pas perdre ce clic', async () => {
-  const id = await win.evaluate(async w => { const s = await api('POST', '/api/sessions', { cwd: w, name: 'clic-lent' }); sessions.set(s.id, s); ensureTerm(s.id); select(s.id); return s.id; }, WORK), url = `**/api/sessions/${id}/chat/memory*`;
+  const id = await win.evaluate(async w => { const s = await api('POST', '/api/sessions', { cwd: w, name: 'clic-lent' }); adopt(s); ensureTerm(s.id); select(s.id); return s.id; }, WORK), url = `**/api/sessions/${id}/chat/memory*`;
   const said = v => win.waitForFunction(([i, v]) => terms.get(i).el.querySelector('.cList')?.innerText.includes('echo: ' + v), [id, v], { timeout: 40000 }), has = v => win.evaluate(([i, v]) => terms.get(i).el.querySelector('.cList').innerText.includes('echo: ' + v), [id, v]);
   await win.route(url, r => r.fulfill({ json: { topic: null, obs: [{ id: 'o1', at: Date.now(), type: 'fix', title: 'Souvenir', body: 'texte' }] } }));
   try {
@@ -1865,7 +1874,7 @@ test('savoir et aperçu : ce que tu fais pendant un chargement lent n’est pas 
 
 // 29/12 : longue conversation relue d'un coup : sept paquets de souvenirs à la suite, 192 en tout
 test('mode chat : souvenirs sans message entre eux, un seul paquet ; les derniers d’abord, le reste sur demande', async () => {
-  const id = await win.evaluate(async w => { const s = await api('POST', '/api/sessions', { cwd: w, name: 'paquets' }); sessions.set(s.id, s); ensureTerm(s.id); select(s.id); return s.id; }, WORK), url = `**/api/sessions/${id}/chat/memory*`, from = Date.now() + 60e3;
+  const id = await win.evaluate(async w => { const s = await api('POST', '/api/sessions', { cwd: w, name: 'paquets' }); adopt(s); ensureTerm(s.id); select(s.id); return s.id; }, WORK), url = `**/api/sessions/${id}/chat/memory*`, from = Date.now() + 60e3;
   const obs = [44, 31, 23].flatMap((n, k) => Array.from({ length: n }, (_, i) => ({ id: `p${k}-${i}`, at: from + k * 120e3, type: 'fix', title: `Souvenir ${k}-${i}`, body: 'texte' })));
   await win.route(url, r => r.fulfill({ json: { topic: null, obs } }));
   try {
@@ -1895,7 +1904,7 @@ test('messages du Kalyxo en ligne : tous ceux d’une session dans une seule fen
 
 // 29/12 : une session à mot de passe n'avait jamais de mode chat, même déverrouillée
 test('mode chat : session à mot de passe, une fois déverrouillée ; verrouillée, plus rien à l’écran ni en mémoire, texte commencé rendu ensuite', async () => {
-  const id = await win.evaluate(async w => { const s = await api('POST', '/api/sessions', { cwd: w, name: 'chat-verrou' }); sessions.set(s.id, s); ensureTerm(s.id); select(s.id); return s.id; }, WORK);
+  const id = await win.evaluate(async w => { const s = await api('POST', '/api/sessions', { cwd: w, name: 'chat-verrou' }); adopt(s); ensureTerm(s.id); select(s.id); return s.id; }, WORK);
   const has = q => win.evaluate(([i, q]) => !!terms.get(i)?.el.querySelector(q), [id, q]), open = async () => { await win.fill('.lockov input', 'essai1'); await win.click('.lockov button'); await win.waitForFunction(i => /MOTSECRET/.test(terms.get(i)?.el.querySelector('.chatView')?.innerText || ''), id, { timeout: 15000 }); };
   const left = () => win.evaluate(() => document.body.innerText.includes('MOTSECRET') || Object.values(sessionStorage).concat(Object.values(localStorage)).some(v => /MOTSECRET|brouillon-prive/.test(v)));
   try {
@@ -1916,7 +1925,7 @@ test('mode chat : session à mot de passe, une fois déverrouillée ; verrouill�
 
 // 28/12 : session déverrouillée, puis connexion coupée (veille, mise à jour) : page vide, sans demander le mot de passe
 test('session verrouillée : mot de passe redemandé après une coupure de la connexion, jamais une page vide', async () => {
-  const id = await win.evaluate(async w => { const s = await api('POST', '/api/sessions', { cwd: w, name: 'verrou-coupure' }); sessions.set(s.id, s); ensureTerm(s.id); select(s.id); return s.id; }, WORK);
+  const id = await win.evaluate(async w => { const s = await api('POST', '/api/sessions', { cwd: w, name: 'verrou-coupure' }); adopt(s); ensureTerm(s.id); select(s.id); return s.id; }, WORK);
   const lines = () => win.evaluate(i => { const b = terms.get(i)?.term.buffer.active; let n = 0; for (let y = 0; y < (b?.length || 0); y++) if (b.getLine(y)?.translateToString(true).trim()) n++; return n; }, id);
   const full = () => win.waitForFunction(i => { const b = terms.get(i)?.term.buffer.active; for (let y = 0; y < (b?.length || 0); y++) if (b.getLine(y)?.translateToString(true).trim()) return true; return false; }, id, { timeout: 20000 });
   const open = async () => { await win.fill('.lockov input', 'essai1'); await win.click('.lockov button'); await win.waitForSelector('.lockov', { state: 'detached', timeout: 15000 }); await full(); };
@@ -2857,7 +2866,7 @@ test('bulle de mise à jour : « Plus tard » la ferme', async () => {
 test('une session s’ouvre en discussion : saisie, raccourci, skill, menu du terminal ; réglage pour le terminal, choix d’une session gardé', async () => {
   const chat = on => win.waitForFunction(v => [...document.querySelectorAll('.chatView')].some(x => x.offsetParent) === v, on, { timeout: 15000 });
   const at = sel => win.waitForFunction(s => !!document.activeElement?.closest(s), sel, { timeout: 5000 }), was = await win.evaluate(() => active);
-  const make = name => win.evaluate(async ([cwd, n]) => { const s = await api('POST', '/api/sessions', { cwd, name: n }); sessions.set(s.id, s); ensureTerm(s.id); select(s.id); return s.id; }, [WORK, name]);
+  const make = name => win.evaluate(async ([cwd, n]) => { const s = await api('POST', '/api/sessions', { cwd, name: n }); adopt(s); ensureTerm(s.id); select(s.id); return s.id; }, [WORK, name]);
   const ids = [];
   try {
     await win.evaluate(() => { for (const d of document.querySelectorAll('dialog[open]')) d.close('cancel'); return saveSettings({ startView: 'chat' }); });
@@ -2886,7 +2895,7 @@ test('une session s’ouvre en discussion : saisie, raccourci, skill, menu du te
 });
 
 test('barre du chat : modèle, mode, commandes en fond, contexte et limites ; menu du modèle au-dessus de son bouton', async () => {
-  const was = await win.evaluate(() => active), id = await win.evaluate(async w => { const s = await api('POST', '/api/sessions', { cwd: w, name: 'barre-chat', args: '--model opus' }); sessions.set(s.id, s); ensureTerm(s.id); select(s.id); return s.id; }, WORK);
+  const was = await win.evaluate(() => active), id = await win.evaluate(async w => { const s = await api('POST', '/api/sessions', { cwd: w, name: 'barre-chat', args: '--model opus' }); adopt(s); ensureTerm(s.id); select(s.id); return s.id; }, WORK);
   const read = () => win.evaluate(i => terms.get(i)?.el.querySelector('.cQuota')?.innerText.replace(/\s+/g, ' ') || '', id), bar = async (re, each) => { const end = Date.now() + 20000; let v = ''; while (Date.now() < end) { await each?.(); v = await read(); if (new RegExp(re).test(v)) return; await win.waitForTimeout(200); } throw new Error(`barre attendue : ${re}, lue : ${v}`); };
   try {
     await win.waitForFunction(i => sessions.get(i)?.status === 'idle', id, { timeout: 60000 }); await win.evaluate(i => { if (!window.csmFeatures.chatOn(i)) window.csmFeatures.toggleChat(); }, id);
