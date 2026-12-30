@@ -5,5 +5,9 @@ const node = require('node:test');
 const want = Number(process.env.CSM_TEST_PART) || 0;
 let now = 0;
 const part = n => { now = n; };
-const test = (...a) => (want && now && now !== want ? undefined : node.test(...a));
-module.exports = { ...node, test, part };
+// après un essai raté seulement (l'erreur passe quand même) : ce qu'il a laissé ouvert à l'écran gênerait tous les suivants
+let tidy = null;
+const cleanly = fn => async (...x) => { try { return await fn(...x); } catch (e) { await Promise.resolve(tidy?.()).catch(() => { }); throw e; } };
+const test = (...a) => (want && now && now !== want ? undefined : node.test(...a.map(x => (typeof x === 'function' && tidy ? cleanly(x) : x))));
+const onFail = fn => { tidy = fn; };
+module.exports = { ...node, test, part, onFail };

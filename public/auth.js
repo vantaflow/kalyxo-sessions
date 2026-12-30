@@ -41,8 +41,9 @@
   async function load() { const mine = ++turn; try { const x = await api('GET', '/api/auth'); if (mine === turn) { st = x; render(); } } catch { } }
   async function renew() {
     const dlg = $('#dlgAuth');
-    if (!dlg.open) { dlg.returnValue = ''; dlg.showModal(); }
-    try { st = await api('POST', '/api/auth/renew'); wasRenewing = !!st.renewing; watch(); } catch (e) { toast(e.message, true); }
+    if (!dlg.open) { dlg.returnValue = ''; dlg.showModal(); render(); } // déjà lancé tout seul : le lien est là tout de suite
+    const mine = ++turn; // réponse arrivée après le lien et le champ du code (message en direct) : elle les effacerait une seconde
+    try { const x = await api('POST', '/api/auth/renew'); if (mine === turn) st = x; wasRenewing = !!st.renewing; watch(); } catch (e) { toast(e.message, true); }
     render();
   }
   $('#authRenew').onclick = renew;

@@ -2,7 +2,8 @@
 require('../lib/tz').alignTimezone(); // même fuseau que l'app testée (qui suit celui du système)
 // Test de bout en bout de l'application Electron (Playwright) avec le faux claude.
 // Lancer : npm run test:app
-const { test, part, before, after } = require('./tools/part');
+const { test, part, before, after, onFail } = require('./tools/part');
+onFail(() => win?.evaluate(() => { for (const d of document.querySelectorAll('dialog[open]')) d.close('cancel'); }));
 const assert = require('node:assert/strict');
 const fs = require('fs');
 const os = require('os');
@@ -1044,8 +1045,12 @@ test('connexion Claude : bandeau avant expiration, renouvellement dans l’app',
   // même fond que la barre du dessous (et que les boutons de Windows) ; pendant le renouvellement, « Continuer » au lieu de « Renouveler »
   const look = () => win.evaluate(() => { const c = s => getComputedStyle(document.querySelector(s)).backgroundColor, b = document.querySelector('#authRenew'); return [c('#authBanner') === c('#bar'), b.textContent, b.classList.contains('primary')]; });
   assert.deepEqual(await look(), [true, 'Renouveler', true]);
+  await win.evaluate(() => saveSettings({ authAutoRenew: false })); // joué seul, dans la minute du lancement, Kalyxo renouvellerait avant le clic
+  // réponse du clic lente, dépassée par le lien reçu en direct : elle ne l'efface pas, ni le champ du code
+  let late; const shown = new Promise(ok => { late = ok; }); await win.route('**/api/auth/renew', async r => { const x = await r.fetch(); await shown; await r.fulfill({ response: x }); }, { times: 1 });
   await win.click('#authRenew');
-  await win.waitForSelector('#dlgAuth[open] #authCodeRow:not([hidden])', { timeout: 20000 });
+  await win.waitForSelector('#dlgAuth[open] #authCodeRow:not([hidden])', { timeout: 20000 }); setTimeout(late, 300);
+  const blink = await win.evaluate(async () => { let n = 0; for (const end = Date.now() + 1500; Date.now() < end;) { if (document.querySelector('#authLink').hidden || document.querySelector('#authCodeRow').hidden) n++; await new Promise(r => setTimeout(r, 20)); } return n; }); assert.equal(blink, 0, 'lien et champ du code toujours là');
   assert.equal(await win.isVisible('#authLink'), true, 'lien de connexion proposé');
   assert.deepEqual(await look(), [true, 'Continuer', false]);
   await win.fill('#authCode', 'CODE-OK');
@@ -1056,6 +1061,7 @@ test('connexion Claude : bandeau avant expiration, renouvellement dans l’app',
     const diag = await win.evaluate(async () => ({ auth: await api('GET', '/api/auth'), open: document.querySelector('#dlgAuth').open, banner: !document.querySelector('#authBanner').hidden, step: document.querySelector('#authStep').textContent, text: document.querySelector('#authText').textContent, ui: window.csmFeatures.authState?.() }));
     throw new Error(e.message + ' — ' + JSON.stringify(diag));
   }
+  await win.evaluate(() => saveSettings({ authAutoRenew: true }));
   fs.rmSync(f, { force: true });
 });
 
