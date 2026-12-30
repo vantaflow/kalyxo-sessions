@@ -1868,6 +1868,7 @@ test('messages du Kalyxo en ligne : tous ceux d’une session dans une seule fen
   try {
     await tell(all); assert.deepEqual(await look(), [['3 messages de ton Kalyxo en ligne', ['texte 1', 'texte 3', 'texte 4'], 'Donner à la session (3)']]);
     await win.waitForTimeout(1300); await win.click('dialog.openAsk[open] .primary'); await win.waitForFunction(() => document.querySelector('dialog.openAsk[open] blockquote')?.textContent === 'texte 2', null, { timeout: 10000 });
+    for (let i = 0; i < 100 && sent.length < 3; i++) await win.waitForTimeout(50); // la fenêtre suivante s'ouvre pendant que les derniers partent encore
     assert.deepEqual(sent, [['1', true], ['3', true], ['4', true]], 'chacun une fois, dans l’ordre'); assert.deepEqual(await look(), [['Message de ton Kalyxo en ligne', ['texte 2'], 'Donner à la session']]);
   } finally { await tell([]); await win.unroute(url); await win.unroute('**/api/courrier'); }
 });
