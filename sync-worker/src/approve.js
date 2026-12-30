@@ -85,11 +85,11 @@ export async function publish(env, tag, sha) {
   }
   return { ok: true };
 }
-// propositions entièrement contenues dans une autre plus récente (branche faite par-dessus) : approuver celle-là suffit. → { n: n° de l'autre }
+// propositions entièrement contenues dans une autre plus récente et verte (branche faite par-dessus) : approuver celle-là suffit. → { n: n° de l'autre }
 const PAIRS_MAX = 5; // au-delà, trop de questions à GitHub pour une simple indication
 async function inside(token, repo, pulls) {
   if (pulls.length < 2 || pulls.length > PAIRS_MAX) return {};
-  const pairs = pulls.flatMap(a => pulls.filter(b => b.n > a.n).map(b => [a, b]));
+  const pairs = pulls.flatMap(a => pulls.filter(b => b.n > a.n && b.state === 'vert').map(b => [a, b]));
   const found = await Promise.all(pairs.map(async ([a, b]) => (await gh(token, 'GET', `/repos/${repo}/compare/${a.sha}...${b.sha}?per_page=1`).catch(() => null))?.status === 'ahead' ? [a.n, b.n] : null));
   return Object.fromEntries(found.filter(Boolean)); // la plus récente l'emporte
 }
