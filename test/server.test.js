@@ -6988,7 +6988,7 @@ test('salons entre utilisateurs : invitation, empreintes, message livré dans la
     assert.equal((await B.call('POST', '/api/salons/send', { message: 'x', session: S2.id }, { 'X-CSM-From': SB.id })).status, 404);
     // son Claude écrit (outil ami : route du jeton des hooks, session d'origine) → mis de côté, pas livré
     const w = await B.call('POST', '/api/salons/send', { message: 'corrige-le-test-du-panier', session: 'projet-commun' }, { 'X-CSM-From': SB.id });
-    assert.equal(w.status, 200, w.text);
+    assert.equal(w.status, 200, `${w.text} Sessions de Karim : ${(await B.call('GET', '/api/sessions')).body?.map?.(x => x.name).join(', ')}`);
     await waitFor(async () => (await api('GET', '/api/salons')).list[0].held === 1, 15000, 'message mis de côté');
     assert.doesNotMatch(c.out[S.id] || '', /corrige-le-test-du-panier/, 'jamais livré sans autorisation');
     // l'utilisateur autorise Karim → le message mis de côté est livré dans la session liée
