@@ -1454,6 +1454,7 @@ function pidAlive(pid) { try { process.kill(pid, 0); return true; } catch (e) { 
 // avec ses données : chacun publie ici les sessions qu'il gère, et aucun ne présente celles d'un autre comme
 // « ouvertes dans un terminal » (sinon « Déplacer » les arrêtait chez l'autre).
 const ENGINES = path.join(os.tmpdir(), 'csm-engines');
+const ENGINE_OLD = 4 * 60e3;
 let engineSaid = '', engineAt = -Infinity;
 function publishEngine() {
   const body = JSON.stringify({
@@ -1461,11 +1462,11 @@ function publishEngine() {
     ids: [...sessions.values()].map(s => s.claudeSessionId).filter(Boolean),
     pids: [...sessions.values()].filter(s => s.pty).map(s => s.pty.pid),
   });
-  if (body === engineSaid && performance.now() - engineAt < 60e3) return; // inchangé : réécrit une fois par minute, au cas où le dossier temporaire serait vidé
+  if (body === engineSaid && Math.abs(Date.now() - engineAt) < 60e3) return; // inchangé : réécrit une fois par minute (dossier temporaire vidé, fiche crue périmée) ; heure réelle : aussitôt au réveil de l'ordinateur
   try {
     fs.mkdirSync(ENGINES, { recursive: true });
     fs.writeFileSync(path.join(ENGINES, `${process.pid}.json`), body);
-    engineSaid = body; engineAt = performance.now();
+    engineSaid = body; engineAt = Date.now();
   } catch { }
 }
 function otherEngines() {
@@ -1475,6 +1476,8 @@ function otherEngines() {
     const owner = Number(f.slice(0, -5));
     if (owner === process.pid) continue;
     if (!pidAlive(owner)) { try { fs.unlinkSync(path.join(ENGINES, f)); } catch { } continue; }
+    // réécrite toutes les minutes : plus vieille, son Kalyxo s'est arrêté net et son numéro a été repris par un autre programme (Windows)
+    try { if (Date.now() - fs.statSync(path.join(ENGINES, f)).mtimeMs > ENGINE_OLD) continue; } catch { continue; }
     try { const o = JSON.parse(fs.readFileSync(path.join(ENGINES, f), 'utf8')); (o.ids || []).forEach(x => ids.add(x)); (o.pids || []).forEach(x => pids.add(x)); } catch { }
   }
   return { ids, pids };
