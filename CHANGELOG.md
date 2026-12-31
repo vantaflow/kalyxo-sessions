@@ -5,6 +5,10 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; ve
 ## [Non publié]
 ### Ajouté
 - Réglages › Synchronisation : la liste « Machines » montre aussi ton Kalyxo en ligne, avec sa version et le nombre de sessions partagées. Chaque ordinateur y est dit allumé ou éteint.
+- Une session, tous tes ordinateurs : écris dans celui que tu veux, il prend la main, et l'autre passe en lecture dès que Claude a fini sa réponse. Un seul Claude à la fois, donc jamais deux discussions. Serveur de synchro coupé : tes messages attendent et partent seuls à son retour.
+
+### Corrigé
+- Un message envoyé juste avant une relance de la session (modèle changé sur un autre ordinateur) n'est plus perdu.
 
 ## [3.160.0] — 2026-12-31
 ### Ajouté

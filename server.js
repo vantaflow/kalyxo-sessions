@@ -707,6 +707,7 @@ function setStatus(s, status, message) {
   s.message = message || '';
   s.statusSince = Date.now();
   broadcast({ t: 'session', s: publicView(s) });
+  ctx.turnStatus?.(s);
 }
 
 function splitArgs(str) {
@@ -981,6 +982,7 @@ function endShare(s) {
 }
 function spawnSession(s, { resume, fork, restored, prepared } = {}, waitedSince = 0) {
   if (ctx.isWiping?.()) return; // effacement en cours (lib/wipe.js) : aucun claude n'est relancé
+  if (ctx.turnGate && !ctx.turnGate(s, () => spawnSession(s, { resume: s.claudeSessionId || resume, fork, restored, prepared }, waitedSince))) return; // une seule machine à la fois (lib/turn.js)
   if (s.homeOn || s.onServer || s.leaving) return; // jamais deux Claude : l'autre côté a la main, ou la prend (lib/serverkeep.js, lib/serverpc.js)
   // attendre la fin de la mise à jour de Claude Code : nouvel essai toutes les 3 s, au plus CLAUDE_WAIT_MS
   const waitClaude = () => {
@@ -1211,6 +1213,7 @@ setInterval(() => {
   }
 }, 1000).unref();
 function ptyInput(s, d) {
+  d = ctx.turnKeys?.(s, d) ?? d; // serveur de synchro coupé : l'envoi attend son retour (lib/turn.js)
   s.inputAt = Date.now(); // saisie récente : pas de relance pour réglages qui couperait le message (on('idle') plus bas)
   if (!asking(s)) s.draft = draftEdit(s.draft || emptyDraft(), d); // réponse à une question de Claude : pas un brouillon
   if (!asking(s)) s.draftLen = draftAfter(s.draftLen || 0, d); // texte tapé et pas encore envoyé : la file d'attente l'attend (lib/queue.js), la veille aussi
@@ -1972,6 +1975,7 @@ const server = http.createServer(async (req, res) => {
       if (s.homeOn) return json(res, 409, { error: `cette session est ouverte sur « ${s.homeOn} » : « Reprendre ici » la demande` });
       if (s.leaving) return json(res, 409, { error: 'cette session est en train de partir sur le serveur' });
       if (s.awayOn && !s.pty) return json(res, 409, { error: `cette session continue sur le serveur : reprends-la depuis « ${s.awayOn} »` });
+      ctx.turnTake?.(s); // tourne sur une autre machine : la main passe ici (lib/turn.js)
       await restartSession(s);
       return json(res, 200, publicView(s));
     }
@@ -2282,6 +2286,7 @@ const ctx = {
 };
 // réglages de lancement changés sans passer par l'interface (RTK installé) : chaque session ouverte est relancée
 // dans sa conversation à la fin de son prochain tour
+ctx.typeKeys = type;
 ctx.appendNote = (s, text) => appendOut(s, `\r\n\x1b[90m${text}\x1b[0m\r\n`);
 ctx.windowsOpen = () => [...clients].some(c => wsReady(c) && !c.csmRemote); // une fenêtre d'ici reçoit-elle les messages ?
 ctx.applySettingsOnIdle = () => { for (const s of staleSessions()) s.applyOnIdle = true; };
@@ -2290,7 +2295,9 @@ ctx.applySettingsOnIdle = () => { for (const s of staleSessions()) s.applyOnIdle
 ctx.setModel = setModel;
 ctx.relaunchForArgs = s => {
   if (!s.pty || s.lock) return;
-  if (s.status === 'working' || s.status === 'attention' || s.status === 'starting') { s.argsChanged = true; return; }
+  // message envoyé à l'instant, ou sur le point de l'être : la relance le perdrait, elle attend la fin de son tour
+  const sent = s.queue?.length || Date.now() - Math.max(s.promptAt || 0, s.inputAt || 0) < 10e3;
+  if (sent || s.status === 'working' || s.status === 'attention' || s.status === 'starting') { s.argsChanged = true; return; }
   restartSession(s).catch(e => console.error('relance (modèle changé ailleurs)', s.name, e.message));
 };
 // session lancée avec d'autres réglages que ceux qu'elle doit avoir maintenant (ex. garde-fous de collaboration, lib/salons.js)
@@ -2303,7 +2310,7 @@ Object.defineProperty(ctx, 'CLAUDE', { get: claudeBin, enumerable: true }); // c
 ctx.claudePath = () => claudeBin(); ctx.sysNode = () => stablePath(which(IS_WIN ? 'node.exe' : 'node')) || ''; // exclusions Defender (lib/windefender.js)
 // effacement interrompu (lib/wipemark.js) : connu avant tout module, rien n'est synchronisé, relancé ni écrit
 if (require('./lib/wipemark').read(DATA)) ctx.isWiping = () => true;
-for (const mod of ['csmcontext', 'lock', 'master', 'git', 'checkpoints', 'settings', 'auth', 'extensions', 'secrets', 'usage', 'tools', 'skills', 'queue', 'quotastop', 'remote', 'memory', 'memai', 'vault', 'githost', 'azurebugs', 'topics', 'serverstate', 'morning', 'frequent', 'sync', 'remote/host', 'remote/pilot', 'schedule', 'bgwork', 'transfer', 'rtk', 'devtools', 'conflicts', 'projectcard', 'tests', 'preview', 'shots', 'board', 'tokenopt-remove', 'sleep', 'startwatch', 'sonar', 'mailcode', 'peers', 'salons', 'wipe', 'windefender', 'party', 'netwait', 'claudeclean', 'engineering', 'handover', 'lastuse', 'chantiers', 'sessionfolder', 'hub/index', 'serverfolders', 'serverwork', 'serverlink', 'serversync', 'courrier', 'worksync', 'chat']) {
+for (const mod of ['csmcontext', 'lock', 'master', 'git', 'checkpoints', 'settings', 'auth', 'extensions', 'secrets', 'usage', 'tools', 'skills', 'queue', 'turn', 'quotastop', 'remote', 'memory', 'memai', 'vault', 'githost', 'azurebugs', 'topics', 'serverstate', 'morning', 'frequent', 'sync', 'remote/host', 'remote/pilot', 'schedule', 'bgwork', 'transfer', 'rtk', 'devtools', 'conflicts', 'projectcard', 'tests', 'preview', 'shots', 'board', 'tokenopt-remove', 'sleep', 'startwatch', 'sonar', 'mailcode', 'peers', 'salons', 'wipe', 'windefender', 'party', 'netwait', 'claudeclean', 'engineering', 'handover', 'lastuse', 'chantiers', 'sessionfolder', 'hub/index', 'serverfolders', 'serverwork', 'serverlink', 'serversync', 'courrier', 'worksync', 'chat']) {
   const t = Date.now();
   try { require(`./lib/${mod}`)(ctx); } catch (e) { console.error(`module ${mod} :`, e); }
   // démarrage lent (Windows : serveur figé 16 s) : le module coupable est nommé dans server.log
@@ -2336,6 +2343,7 @@ async function shutdown() {
   persist();
   saveAllScrollback(true); // contenu des terminaux, réaffiché au prochain démarrage
   if (ctx.syncEnabled?.()) await Promise.race([ctx.syncNow().catch(() => { }), new Promise(r => setTimeout(r, SHUTDOWN_SYNC_MS))]);
+  if (ctx.syncEnabled?.()) await ctx.turnRelease?.(); // une autre machine peut continuer tout de suite
   process.exit(0);
 }
 // Electron sous Windows : pas de SIGTERM (process.kill y termine le processus net), il passe par cette route.

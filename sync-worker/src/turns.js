@@ -1,6 +1,7 @@
 // Le tour d'une session : une seule machine de l'espace y fait tourner Claude, jamais deux (deux discussions sous le même nom).
 // L'objet de l'espace (Hub) est l'arbitre : il sait quelles machines sont reliées (/live). Le tour reste à celle qui l'a tant qu'elle
 // est là ; elle le rend en s'arrêtant, ou le perd après un moment d'absence. Rien à renouveler : une session au repos ne coûte rien.
+// Une autre machine y écrit : POST { want: true } le demande à celle qui l'a, qui le passe dès que Claude a fini (DELETE { uids, to }).
 // POST /turn { uid, busy } prend le tour ou dit à qui il est (409) ; DELETE /turn { uids } le rend ; GET /turn donne tous les tours.
 const UID = /^[\w-]{6,80}$/, UIDS_MAX = 200, TURNS_MAX = 2000;
 const GONE_MS = 60e3;            // absente au repos : courte coupure, redémarrage de l'application
@@ -24,23 +25,28 @@ export function createTurns(hub) {
     if (at) return at;
     const now = Date.now(); await hub.kvPut('gone:' + dev, now); return now;
   }
-  async function take(dev, { uid, busy }) {
+  async function take(dev, { uid, busy, want }) {
     if (!UID.test(uid || '')) return answer({ error: 'session invalide' }, 400);
     const row = await hub.kvGet('turn:' + uid), next = { dev, busy: busy === true, since: row?.dev === dev ? row.since : Date.now() };
     if (row && row.dev !== dev) {
       const gone = await goneSince(row.dev), left = gone ? gone + grace(row.busy) - Date.now() : null;
+      if (left === null && want === true) hub.tellTurn({ uid, dev: row.dev, want: dev });
       if (left === null || left > 0) return answer({ error: 'cette session tourne sur une autre machine', dev: row.dev, busy: row.busy, ...(left === null ? {} : { retry: left }) }, 409);
     }
     if (!row && (await hub.kvList('turn:')).length >= TURNS_MAX) return answer({ error: 'trop de sessions' }, 429);
     if (row?.dev !== dev || row.busy !== next.busy) await hub.kvPut('turn:' + uid, next);
     if (row?.dev !== dev) hub.tellTurn({ uid, dev });
+    if (!hub.online().has(dev)) await hub.kvPut('gone:' + dev, Date.now()); // pas reliée, mais elle vient de demander : son absence repart de maintenant
     return answer({ ok: true, from: row && row.dev !== dev ? row.dev : '' });
   }
-  async function drop(dev, uids) {
+  async function drop(dev, { uids, to }) {
     if (!Array.isArray(uids) || uids.length > UIDS_MAX || !uids.every(u => UID.test(u || ''))) return answer({ error: 'sessions invalides' }, 400);
     for (const uid of uids) {
       if ((await hub.kvGet('turn:' + uid))?.dev !== dev) continue;
-      await hub.kvDel('turn:' + uid); hub.tellTurn({ uid, dev: '' });
+      // passé à une machine reliée : aucune autre ne peut le prendre au passage
+      const next = hub.online().has(to) ? to : '';
+      if (next) await hub.kvPut('turn:' + uid, { dev: next, busy: false, since: Date.now() }); else await hub.kvDel('turn:' + uid);
+      hub.tellTurn({ uid, dev: next });
     }
     return answer({ ok: true });
   }
@@ -54,7 +60,7 @@ export function createTurns(hub) {
       let b; try { b = await req.json(); } catch { b = null; }
       if (!b || typeof b !== 'object') return answer({ error: 'demande invalide' }, 400);
       if (req.method === 'POST') return alone(() => take(dev, b));
-      if (req.method === 'DELETE') return alone(() => drop(dev, b.uids));
+      if (req.method === 'DELETE') return alone(() => drop(dev, b));
       return answer({ error: 'method not allowed' }, 405);
     },
     joined: dev => alone(async () => { if (await hub.kvGet('gone:' + dev)) await hub.kvDel('gone:' + dev); }),
