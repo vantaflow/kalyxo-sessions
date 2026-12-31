@@ -431,7 +431,7 @@ ${c.h.slice(0, 10)}">
       const s = sessions.get(id); if (!s) return;
       const text = `${t('Les tests du projet échouent')} (\`${l.command}\`, code ${l.code}). ${t('Corrige la cause (pas les tests eux-mêmes, sauf s’ils sont faux) puis relance-les.')}\n\n\`\`\`\n${(l.tail || '').split('\n').slice(-120).join('\n')}\n\`\`\``;
       try {
-        if (s.status !== 'idle') await api('PUT', `/api/sessions/${id}/queue`, [...(s.queue || []), { text }]); else await api('POST', `/api/sessions/${id}/prompt`, { text });
+        if (s.status !== 'idle') await api('POST', `/api/sessions/${id}/queue`, { text }); else await api('POST', `/api/sessions/${id}/prompt`, { text });
         toast(t('Échec envoyé à la session'));
       } catch (e) { toast(e.message, true); }
     });
@@ -549,7 +549,7 @@ ${c.h.slice(0, 10)}">
     const line = f => '- [' + f.severity + '] ' + f.file + (f.line ? ':' + f.line : '') + ' — ' + f.message + (f.fix ? ' (' + t('correction proposée') + ' : ' + f.fix + ')' : '');
     const text = t('Relecture avant commit : corrige ces points (ou explique pourquoi ce n’en est pas un), sans rien changer d’autre.') + '\n' + review.findings.map(line).join('\n');
     try {
-      if (s.status !== 'idle') await api('PUT', `/api/sessions/${active}/queue`, [...(s.queue || []), { text }]);
+      if (s.status !== 'idle') await api('POST', `/api/sessions/${active}/queue`, { text });
       else await api('POST', `/api/sessions/${active}/prompt`, { text });
       toast(s.status !== 'idle' ? t('Remarques mises dans la file de la session') : t('Remarques envoyées à la session'));
     } catch (e) { toast(e.message, true); }

@@ -30,7 +30,7 @@ const PROJECTS = path.join(os.homedir(), '.claude', 'projects');
 // (le dossier de données macOS « Application Support » en contient un, ce qui casse la détection du chemin).
 const UPLOADS = path.join(os.tmpdir(), 'csm-uploads');
 const UPLOAD_MAX = 30 * 1024 * 1024;
-const SCROLLBACK_MAX = 2 * 1024 * 1024;
+const SCROLLBACK_MAX = 2 * 1024 * 1024, SCROLLBACK_SLACK = 256 * 1024;
 
 fs.mkdirSync(DATA, { recursive: true });
 
@@ -614,7 +614,7 @@ function dropSharedSettings(id) {
 sessions.delete = function (id) { sessionTokens.drop(id); dropSharedSettings(id); return Map.prototype.delete.call(this, id); };
 
 // Champs ajoutés par les modules (lib/*) : mémorisés et envoyés à l'interface tels quels.
-const EXTRA_FIELDS = ['group', 'pinned', 'color', 'worktree', 'queue', 'quotaWait', 'alerts', 'remote', 'syncId', 'origin', 'syncCwd', 'type', 'paused', 'quotaStop', 'sleeping', 'homeOn', 'serverCopy', 'noSleep', 'sonar', 'sonarState', 'usedAt', 'onServer', 'sendKey', 'returned', 'awayOn', 'wasShared', 'autoName', 'note', 'askTrust', 'bringOk'];
+const EXTRA_FIELDS = ['group', 'pinned', 'color', 'worktree', 'queue', 'quotaWait', 'limitHit', 'alerts', 'remote', 'syncId', 'origin', 'syncCwd', 'type', 'paused', 'quotaStop', 'sleeping', 'homeOn', 'serverCopy', 'noSleep', 'sonar', 'sonarState', 'usedAt', 'onServer', 'sendKey', 'returned', 'awayOn', 'wasShared', 'autoName', 'note', 'askTrust', 'bringOk'];
 const extra = s => Object.fromEntries(EXTRA_FIELDS.filter(k => s[k] !== undefined).map(k => [k, s[k]]));
 
 // Appelés après chaque écriture de sessions.json (lib/sync : repère les changements à envoyer).
@@ -685,6 +685,7 @@ function isolationView(s) {
 }
 
 const { TEXT_MAX, TOO_LONG } = require('./lib/queue');
+const { breather } = require('./lib/breathe');
 const { fitContext } = require('./lib/csmcontext'); // contexte de démarrage sous 9 000 octets
 
 function setStatus(s, status, message) {
@@ -790,7 +791,7 @@ function liveRename(s) {
   delete s.renameOnIdle;
   const n = cleanName(s.name);
   if (!s.pty || !n || s.lock) return;
-  if (s.status === 'attention' || s.status === 'starting') { s.renameOnIdle = true; return; } // dès qu'elle est prête
+  if (s.status === 'attention' || s.status === 'starting' || s.draftLen > 0) { s.renameOnIdle = true; return; } // dès qu'elle est prête, sans se coller à un texte commencé
   s.pty.write(`\x1b[200~/rename ${pasteSafe(n)}\x1b[201~`);
   setTimeout(() => { if (s.pty) s.pty.write('\r'); }, 150);
 }
@@ -1149,7 +1150,7 @@ const bufEnd = s => (s.bufCut || 0) + s.buf.length;
 function appendOut(s, d) {
   s.buf += d; s.bufDirty = true;
   shellsSoon(s);
-  if (s.buf.length > SCROLLBACK_MAX) {
+  if (s.buf.length > SCROLLBACK_MAX + SCROLLBACK_SLACK) { // avec de la marge : sinon chaque sortie recopiait 2 Mo une fois plein
     // coupe au prochain saut de ligne pour limiter les séquences d'échappement tronquées
     let cut = s.buf.length - SCROLLBACK_MAX;
     const nl = s.buf.indexOf('\n', cut);
@@ -1383,29 +1384,41 @@ function parseTranscript(file, stat) {
   } finally { fs.closeSync(fd); }
 }
 
-function history() {
+function transcriptFiles() {
   const out = [];
   let dirs = [];
   try { dirs = fs.readdirSync(PROJECTS); } catch { return out; }
-  const seen = new Set();
   for (const d of dirs) {
     if (/observer-sessions/i.test(d)) continue; // sessions internes de claude-mem
     const dir = path.join(PROJECTS, d);
     let files; try { files = fs.readdirSync(dir).filter(f => f.endsWith('.jsonl')); } catch { continue; }
-    for (const f of files) {
-      const file = path.join(dir, f);
-      seen.add(file);
-      let st; try { st = fs.statSync(file); } catch { continue; }
-      if (st.size < 200) continue;
-      const c = histCache.get(file);
-      if (c && c.mtime === st.mtimeMs) { if (c.entry) out.push(c.entry); continue; }
-      let entry = null; try { entry = parseTranscript(file, st); } catch { }
-      histCache.set(file, { mtime: st.mtimeMs, entry });
-      if (entry) out.push(entry);
-    }
+    for (const f of files) out.push(path.join(dir, f));
   }
+  return out;
+}
+// entrée d'Historique d'une conversation, gardée tant que son fichier ne change pas
+function historyEntry(file) {
+  let st; try { st = fs.statSync(file); } catch { return null; }
+  if (st.size < 200) return null;
+  const c = histCache.get(file);
+  if (c && c.mtime === st.mtimeMs) return c.entry;
+  let entry = null; try { entry = parseTranscript(file, st); } catch { }
+  histCache.set(file, { mtime: st.mtimeMs, entry });
+  return entry;
+}
+function history() {
+  const files = transcriptFiles(), seen = new Set(files);
+  const out = files.map(historyEntry).filter(Boolean);
   for (const f of histCache.keys()) if (!seen.has(f)) histCache.delete(f); // conversations supprimées : oubliées
   return out.sort((a, b) => b.mtime - a.mtime);
+}
+// la même lecture faite d'avance, en rendant la main : des centaines de conversations figeaient les terminaux plusieurs secondes
+async function warmHistory() {
+  const breathe = breather();
+  for (const file of transcriptFiles()) {
+    historyEntry(file);
+    await breathe(); // eslint-disable-line no-await-in-loop -- dans l'ordre
+  }
 }
 
 // ---------------------------------------------------------------- sélecteur de dossier natif
@@ -1880,6 +1893,7 @@ const server = http.createServer(async (req, res) => {
     }
     if (p === '/api/history' && req.method === 'GET') {
       const managed = new Set([...sessions.values()].map(s => s.claudeSessionId).filter(Boolean));
+      await warmHistory();
       return json(res, 200, history().slice(0, 400).map(h => {
         const lk = ctx.lockedByConversation?.(h.id);
         return lk ? { ...h, managed: !lk.closed, locked: true, closed: !!lk.closed, title: `🔒 ${lk.name}`, lastPrompt: '' } : { ...h, managed: managed.has(h.id), elsewhere: ctx.memoryElsewhere?.(h.id, h.mtime) || undefined };
@@ -2248,7 +2262,7 @@ const ctx = {
   convs: convSearch, // Savoir (lib/hub)
   sessionsLost,
   ptyInput, sessionOut: appendOut, route, on, emit, json, readBody, sessions, publicView, persist, persistHooks, broadcast, broadcastLocal, createSession, killSession, spawnSession,
-  renameSession, history, transcriptPath, UPLOADS, setStatus, pauseAndSave, restartSession, liveRename, lockedResume, splitArgs, DATA, ROOT, PORT, VERSION, IS_WIN, IS_MAC, TOKEN_FILE, CLAUDE_INSTALL, TOKEN, REMOTE_KEY,
+  renameSession, history, warmHistory, transcriptPath, UPLOADS, setStatus, pauseAndSave, restartSession, liveRename, lockedResume, splitArgs, DATA, ROOT, PORT, VERSION, IS_WIN, IS_MAC, TOKEN_FILE, CLAUDE_INSTALL, TOKEN, REMOTE_KEY,
 };
 // réglages de lancement changés sans passer par l'interface (RTK installé) : chaque session ouverte est relancée
 // dans sa conversation à la fin de son prochain tour

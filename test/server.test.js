@@ -983,6 +983,24 @@ test('file d’attente : session réveillée pendant une pause de quota ; messag
   } finally { await quota(0, 0); c.ws.close(); for (const x of [S, other]) await api('DELETE', `/api/sessions/${x.id}`); }
 });
 
+test('file renvoyée par l’écran sans doublon ; ajout sans réécriture ; renommage jamais collé à un texte ; « continue » gardé au redémarrage', async () => {
+  let S = await api('POST', '/api/sessions', { cwd: WORK, name: 'file-ecran' }), c = await wsClient(); const out = () => c.out[S.id] || '', count = x => out().split('echo: ' + x).length - 1;
+  try {
+    await idle(S.id); await api('PUT', `/api/sessions/${S.id}/queue`, [{ id: 'un', text: 'deja-parti' }]); await waitFor(() => count('deja-parti') === 1, 15000, 'envoyé'); await idle(S.id);
+    // l'écran, en retard, renvoie la file d'avant avec un nouveau message
+    await api('PUT', `/api/sessions/${S.id}/queue`, [{ id: 'un', text: 'deja-parti' }, { id: 'deux', text: 'le-suivant' }]); await waitFor(() => count('le-suivant') === 1, 15000, 'le suivant'); assert.equal(count('deja-parti'), 1, 'pas renvoyé'); await idle(S.id);
+    await api('POST', `/api/sessions/${S.id}/queue`, { text: 'ajoute-seul' }); await waitFor(() => count('ajoute-seul') === 1, 15000, 'ajouté'); await idle(S.id);
+    assert.equal((await req('POST', `/api/sessions/${S.id}/queue`, { text: ' ' })).status, 400); assert.equal((await req('POST', `/api/sessions/${S.id}/queue`, { text: 'x'.repeat(100001) })).status, 413);
+    // renommée pendant une frappe : /rename attend la fin du tour
+    c.input(S.id, 'en-cours'); await sleep(400); await api('POST', `/api/sessions/${S.id}/rename`, { name: 'nouveau-nom' }); await sleep(800); assert.ok(!out().includes('rename nouveau-nom'), 'rien collé au texte commencé');
+    c.input(S.id, '\r'); await waitFor(() => out().includes('RENOMMÉE:nouveau-nom'), 15000, 'renommée ensuite'); assert.ok(out().includes('echo: en-cours'), 'le texte commencé est parti seul');
+    // coupée par la limite, puis Kalyxo redémarre : la marque est gardée et « continue » part quand la limite est passée
+    await idle(S.id); const quota = (pct, resetAt) => api('POST', '/api/hook', { csm: S.id, event: 'quota', data: { pct, resetAt } });
+    await quota(97, 0); c.input(S.id, 'quota-limite\r'); await waitFor(async () => (await session(S.id)).limitHit, 10000, 'coupée par la limite'); c.ws.close(); await stopServer(); await startServer();
+    c = await wsClient(); await idle(S.id); assert.ok((await session(S.id)).limitHit, 'marque gardée'); await quota(5, Date.now() + 30 * 3600e3); await waitFor(() => out().includes('echo: continue'), 15000, '« continue » après le redémarrage');
+  } finally { c.ws.close(); await api('DELETE', `/api/sessions/${S.id}`); }
+});
+
 test('demandes programmées : échéances, envoi à une session, rattrapage, une seule fois', async () => {
   const { nextRun, lastDue } = require('../lib/schedule');
   const base = new Date('2026-10-05T08:00:00'); // lundi

@@ -456,7 +456,7 @@
     for (const id of ids) {
       const s = sessions.get(id); if (!s) continue;
       try {
-        if (queueIfBusy && s.status !== 'idle') await api('PUT', `/api/sessions/${id}/queue`, [...(s.queue || []), { text }]);
+        if (queueIfBusy && s.status !== 'idle') await api('POST', `/api/sessions/${id}/queue`, { text });
         else await api('POST', `/api/sessions/${id}/prompt`, { text });
         n++;
       } catch (e) { failed.push(id); toast(`${s.name} : ${e.message}`, true); }
@@ -504,10 +504,13 @@
   async function saveQueue(q) {
     try { const v = await api('PUT', `/api/sessions/${qId}/queue`, q); adopt(v); renderQueue(); render(); return true; } catch (e) { toast(e.message, true); return false; }
   }
+  async function addQueue(text) {
+    try { const v = await api('POST', `/api/sessions/${qId}/queue`, { text }); adopt(v); renderQueue(); render(); return true; } catch (e) { toast(e.message, true); return false; }
+  }
   $('#qAdd').onclick = () => {
     const text = $('#qNew').value.trim(); if (!text) return;
     $('#qNew').value = '';
-    saveQueue([...(sessions.get(qId)?.queue || []), { text }]).then(ok => { if (!ok && !$('#qNew').value) $('#qNew').value = text; }).catch(() => { }); // refusé : le texte revient
+    addQueue(text).then(ok => { if (!ok && !$('#qNew').value) $('#qNew').value = text; }).catch(() => { }); // refusé : le texte revient
   };
   $('#qNew').addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); $('#qAdd').click(); } });
   $('#curQueue').onclick = () => active && F.openQueue(active);
