@@ -21,7 +21,7 @@ const ENV = {
   CSM_SHARE_CONFIRM: '1', // pas de bac à sable sur ces machines : partage permis pour essayer le reste (interdit sinon, test à part)
   CSM_REMOTE_KEY_TEST: 'cle-du-relais-de-test',
   ...process.env, CSM_PORT: String(PORT), CSM_DATA: DATA, CSM_SECRETS_FILE_ONLY: '1', CSM_HARDWARE_FILE: path.join(DATA, '..', 'materiel.txt'), HOME, USERPROFILE: HOME,
-  CSM_SYNC_INTERVAL: '700', CSM_SYNC_DELAY: '300', CSM_SYNC_NET_WAIT_MS: '100', CSM_MEM_DB: path.join(TMP, 'mem', 'claude-mem.db'), CSM_NO_PLUGIN_INSTALL: '1', CSM_NO_RTK: '1', CSM_EXT_ALLOW_LOCAL: '1', CSM_SHOP_URL: `http://127.0.0.1:${PORT + 4}/b/`, CSM_SHOP_SIGNER: SHOP_KEY.signer, CSM_SEMANTIC_FAKE: '1', CSM_SEMANTIC_DELAY: '300', CSM_CHECKPOINT_MAX_FILES: '40', CSM_SLEEP_PRESSURE: '0', CSM_SLEEP_RESTORE: '0', CSM_TOKENOPT_DELAY: '86400000', CSM_DEFAULT_SYNC_SERVER: 'http://127.0.0.1:9', CSM_QUOTA_MARGIN: '300', CSM_SCHEDULE_EVERY: '300', CSM_SYS_LANG: 'fr', CSM_GITHUB_API: `http://127.0.0.1:${PORT + 3}`, CSM_NO_GH_TOKEN: '1',
+  CSM_FAIL_RETRY_MS: '700', CSM_SYNC_INTERVAL: '700', CSM_SYNC_DELAY: '300', CSM_SYNC_NET_WAIT_MS: '100', CSM_MEM_DB: path.join(TMP, 'mem', 'claude-mem.db'), CSM_NO_PLUGIN_INSTALL: '1', CSM_NO_RTK: '1', CSM_EXT_ALLOW_LOCAL: '1', CSM_SHOP_URL: `http://127.0.0.1:${PORT + 4}/b/`, CSM_SHOP_SIGNER: SHOP_KEY.signer, CSM_SEMANTIC_FAKE: '1', CSM_SEMANTIC_DELAY: '300', CSM_CHECKPOINT_MAX_FILES: '40', CSM_SLEEP_PRESSURE: '0', CSM_SLEEP_RESTORE: '0', CSM_TOKENOPT_DELAY: '86400000', CSM_DEFAULT_SYNC_SERVER: 'http://127.0.0.1:9', CSM_QUOTA_MARGIN: '300', CSM_SCHEDULE_EVERY: '300', CSM_SYS_LANG: 'fr', CSM_GITHUB_API: `http://127.0.0.1:${PORT + 3}`, CSM_NO_GH_TOKEN: '1',
   CSM_QUOTA7_MIN_H: '0.000001', CSM_SCROLL_SAVE_MS: '500', CSM_SONAR_FAKE: path.join(TMP, 'sonar-fake.json'),
   CSM_MEMAI_CENTRAL_COOLDOWN: '1500', CSM_MEMAI_IDLE: '400', CSM_MEMAI_END_DELAY: '200', CSM_MEMAI_QUOTA_RETRY: '400', CSM_MEMAI_BACKLOG_GAP: '300', CSM_AZDO_BASE: `http://127.0.0.1:${PORT + 7}`,
   // effacement : claude, trousseau, désinstalleur et arrêt de processus faux ; ces tests refusent de démarrer hors cage et CI
@@ -970,6 +970,27 @@ test('file d’attente : en pause près de la limite des 5 h, reprise à la réi
     c.ws.close();
     await api('DELETE', `/api/sessions/${Q.id}`);
   }
+});
+
+test('tour coupé par une erreur de Claude : plus « au travail » sans fin, « continue » un peu plus tard, puis la file ; quatre échecs ou compte à vérifier : l’utilisateur est prévenu', async () => {
+  const S = await api('POST', '/api/sessions', { cwd: WORK, name: 'erreur-claude' }), c = await wsClient(), out = () => c.out[S.id] || '', count = () => out().split('echo: continue').length - 1;
+  const ev = (event, data = {}) => api('POST', '/api/hook', { csm: S.id, event, data });
+  try {
+    await idle(S.id); await ev('working', { tool_name: 'Bash' }); await api('PUT', `/api/sessions/${S.id}/queue`, [{ text: 'apres-erreur' }]);
+    await ev('fail', { error: 'server_error' }); const s = await session(S.id); assert.equal(s.status, 'idle'); assert.match(s.message, /nouvel essai/); assert.equal(s.queue.length, 1, 'la file attend');
+    await waitFor(() => count() === 1, 8000, '« continue » envoyé'); await waitFor(() => out().includes('echo: apres-erreur'), 8000, 'puis la file'); await idle(S.id);
+    // réponse tapée avant l'essai : rien d'autre n'est envoyé
+    await ev('working'); await ev('fail', { error: 'server_error' }); await ev('working', { tool_name: 'Bash' }); await new Promise(r => setTimeout(r, 1200)); assert.equal(count(), 1);
+    await ev('fail', { error: 'authentication_failed' }); assert.deepEqual([(await session(S.id)).status, /compte Claude/.test((await session(S.id)).message)], ['attention', true]);
+    await ev('idle'); for (let i = 0; i < 3; i++) { await ev('fail', { error: 'server_error' }); assert.equal((await session(S.id)).status, 'idle'); } await ev('fail', { error: 'server_error' }); assert.match((await session(S.id)).message, /écris « continue »/);
+    await ev('idle'); await ev('fail', { error: 'invalid_request' }); assert.equal((await session(S.id)).status, 'attention', 'demande refusée : jamais répétée seule');
+    assert.deepEqual(require('../lib/hookdata').shape('fail', { error: 'server_error', error_details: 'texte privé', last_assistant_message: 'texte privé' }).error, 'server_error'); assert.ok(!JSON.stringify(require('../lib/hookdata').shape('fail', { error: 'x', error_details: 'privé', last_assistant_message: 'privé' })).includes('privé'));
+  } finally { c.ws.close(); await api('DELETE', `/api/sessions/${S.id}`); }
+});
+
+test('fenêtre en retard : sa connexion est coupée pour qu’elle se reconnecte, au lieu de rester sur un état périmé', () => {
+  let cut = 0; const ready = require('../lib/backlog')(100), c = (readyState, bufferedAmount) => ({ readyState, bufferedAmount, terminate() { cut++; this.readyState = 3; } });
+  assert.equal(ready(c(1, 99)), true); assert.equal(ready(c(0, 0)), false); assert.equal(cut, 0); const late = c(1, 100); assert.equal(ready(late), false); assert.equal(ready(late), false); assert.equal(cut, 1);
 });
 
 test('file d’attente : session réveillée pendant une pause de quota ; message arrivé pendant que Claude s’arrête ; texte trop long refusé', async () => {
@@ -6189,6 +6210,7 @@ test('audit : heure de réinitialisation dans le fuseau indiqué entre parenthè
   assert.equal(parseReset('resets 7pm (UTC)', now), Date.parse('2026-11-01T19:00:00Z'));
   assert.equal(parseReset('resets 7pm (Asia/Tokyo)', now), Date.parse('2026-11-02T10:00:00Z'), '19 h à Tokyo = maintenant : le lendemain');
   assert.equal(parseReset('resets 7:45 PM (America/New_York)', now), Date.parse('2026-11-02T00:45:00Z'));
+  assert.equal(parseReset('resets Nov 5, 3pm (UTC)', now), Date.parse('2026-11-05T15:00:00Z'), 'limite de la semaine'); assert.equal(parseReset('resets Jan 2 at 9am (UTC)', now), Date.parse('2027-01-02T09:00:00Z'));
   const local = new Date(now); local.setHours(15, 0, 0, 0); if (local <= now) local.setDate(local.getDate() + 1);
   assert.equal(parseReset('resets 3pm (Pas/Un_Fuseau)', now), local.getTime(), 'fuseau inconnu : heure locale');
   assert.equal(parseReset('resets 3pm', now), local.getTime());
@@ -8819,7 +8841,7 @@ test('S-01 caractérisation : réglages --settings d’une session non partagée
     // (c) outils du MCP kalyxo-mem autorisés d'office (mémoire IA + sessions entre elles + ami)
     assert.deepEqual(st.permissions.allow, ['savoir', 'chercher', 'details', 'chronologie', 'sessions', 'reveiller', 'ami', 'amis'].map(x => `mcp__kalyxo-mem__${x}`));
     // (d) six évènements ; PreToolUse : hook CSM « working » d'abord, rtk en dernier, aucun garde-fou (guard)
-    assert.deepEqual(Object.keys(st.hooks), ['SessionStart', 'UserPromptSubmit', 'PreToolUse', 'Notification', 'Stop', 'SessionEnd']);
+    assert.deepEqual(Object.keys(st.hooks), ['SessionStart', 'UserPromptSubmit', 'PreToolUse', 'Notification', 'Stop', 'SessionEnd', 'StopFailure']);
     const pre = st.hooks.PreToolUse;
     assert.match(pre[0].hooks[0].command, / working$|[?&]e=working" \|\| exit 0$/); // Windows : curl
     assert.equal(pre.at(-1).matcher, 'Bash');

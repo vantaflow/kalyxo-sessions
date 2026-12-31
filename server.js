@@ -147,6 +147,9 @@ const curlHook = (s, ev, tk = tokenFor(s.id)) => [{ hooks: [{ type: 'command', t
   command: `"${fwd(CURL)}" -s -m ${ev === 'idle' ? 590 : 8} -X POST -H "X-CSM-Token: ${tk}" -H "Content-Type: application/json" --data-binary @- "http://127.0.0.1:${PORT}/api/hook/raw?id=${s.id}&e=${ev}" || exit 0` }] }];
 const HOOK_EVENTS = [['SessionStart', 'start'], ['UserPromptSubmit', 'working'], ['PreToolUse', 'working'], ['Notification', 'attention'], ['Stop', 'idle'], ['SessionEnd', 'end']];
 const eachHook = make => Object.fromEntries(HOOK_EVENTS.map(([name, ev]) => [name, make(ev)]));
+// tour coupé par une erreur de Claude (service en panne, compte…) : ce signal remplace « Stop ». Inconnu avant la 2.1.78, qui refuserait les réglages
+const knowsFail = () => { const v = launchedVersion(claudeBin()); return !!v && verCmp(v, [2, 1, 78]) >= 0; };
+const failHook = (s, tk) => (knowsFail() ? { StopFailure: CURL && s ? curlHook(s, 'fail', tk || undefined) : hookCmd('fail', tk) } : {});
 const hooksFor = s => (CURL && s ? eachHook(ev => curlHook(s, ev)) : null);
 const withHookToken = (cmd, tk) => (tk ? `${cmd} --csm-hook ${tk}` : cmd);
 // fin de tour (idle) : jusqu'à 10 min, le temps d'une analyse Sonar (lib/sonar.js) ; réponse immédiate sinon
@@ -478,7 +481,7 @@ function settingsObject(withStatusLine, collab, s, rtk) {
   const st = ctx.getSettings?.() || {};
   const engine = st.memoryEngine || 'native';
   const hk = collab ? hookTokenFor(s.id) : '', base = collab ? sharedHooks(s, hk) : hooksFor(s) || HOOKS; // Windows : hooks par curl, propres à la session
-  const o = { hooks: rtk.length ? { ...base, PreToolUse: [...base.PreToolUse, ...rtk] } : base };
+  const o = { hooks: { ...base, ...failHook(s, hk), ...(rtk.length ? { PreToolUse: [...base.PreToolUse, ...rtk] } : {}) } };
   if (withStatusLine) { const line = withStatusLine === 'relay' ? STATUS_RELAY : STATUS_LINE; o.statusLine = { ...line, command: withHookToken(line.command, hk) }; }
   // claude-mem : coupé pour les sessions de l'app quand la mémoire IA est active (lib/memai)
   o.enabledPlugins = { 'claude-mem@thedotmack': engine === 'claude-mem' && st.memoryAI === false };
@@ -1827,10 +1830,11 @@ const server = http.createServer(async (req, res) => {
       // lib/checkpoints.js) ; Claude Code attend la réponse du hook, la copie est donc faite avant ses modifications
       if (event === 'working' && typeof data?.prompt === 'string' && s.pty) { if (!collabOf(s) && !s.hookOnly) await ctx.checkpointTake?.(s, data.prompt); } // partagée : aucun git de Kalyxo sur ses fichiers en plein travail (H2)
       const contactTurn = s.collabTurn;
-      if (event === 'idle' || event === 'end') s.collabTurn = false;
-      if (event === 'idle' && contactTurn && ctx.settingsStale(s)) s.applyOnIdle = true; // partage retiré pendant ce tour : relancée avec ses réglages habituels
+      const over = event === 'idle' || event === 'fail'; // tour fini
+      if (over || event === 'end') s.collabTurn = false;
+      if (over && contactTurn && ctx.settingsStale(s)) s.applyOnIdle = true; // partage retiré pendant ce tour : relancée avec ses réglages habituels
       // hooks d'un claude déjà arrêté (arrivés après sa fin) : l'état de la session n'en dépend plus
-      if (!s.pty && (event === 'working' || event === 'idle' || event === 'attention')) return json(res, 200, {});
+      if (!s.pty && (event === 'working' || over || event === 'attention')) return json(res, 200, {});
       if (event !== 'attention' && event !== 'guard' && event !== 'quota') s.ask = data?.questions?.length ? { at: Date.now(), questions: data.questions } : null; // question à choix en cours (lib/chat.js)
       if (event === 'start') {
         // compactage (automatique en plein tour) ou /clear : même processus, la session ne repasse pas « prête »
@@ -1864,6 +1868,11 @@ const server = http.createServer(async (req, res) => {
         ctx.bgTurnEnd?.(s);
       }
       else if (event === 'attention') setStatus(s, 'attention', (data && data.message) || 'attend une réponse');
+      else if (event === 'fail') { // coupé par une erreur : repris seul un peu plus tard, ou montré à l'utilisateur (lib/queue.js)
+        const next = ctx.turnFailed(s, data?.error || '', !!contactTurn);
+        setStatus(s, next.status, next.message);
+        emit('idle', s, { failed: true });
+      }
       else if (event === 'idle') {
         ctx.bgNote?.(s, data?.background); // tâches et rappels en fond (lib/bgwork.js)
         // analyse Sonar du code écrit pendant le tour (lib/sonar.js) : problèmes trouvés, Claude continue et les corrige
@@ -1986,10 +1995,7 @@ const server = http.createServer(async (req, res) => {
 const wss = new WebSocketServer({ noServer: true });
 const clients = new Set();
 
-// fenêtre qui ne lit plus (onglet gelé, machine en veille) : plus rien ne lui est envoyé au-delà de ~8 Mo en
-// attente, sinon la mémoire du serveur grossit sans fin
-const WS_BACKLOG = 8 * 1024 * 1024;
-const wsReady = c => c.readyState === 1 && c.bufferedAmount < WS_BACKLOG;
+const wsReady = require('./lib/backlog')(8 * 1024 * 1024); // fenêtre en retard de plus de 8 Mo : reconnectée
 // pilotes (lib/remote/host.js) : le code de synchro n'est jamais envoyé (réglages diffusés)
 const hideCode = msg => (msg && msg.t === 'settings' && msg.settings?.syncCode ? { ...msg, settings: { ...msg.settings, syncCode: '••••' } } : msg);
 function broadcast(msg) {
