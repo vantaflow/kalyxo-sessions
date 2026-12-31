@@ -24,12 +24,12 @@
 
 import { ADMIN_PAGE } from './admin-page.js';
 import { mirrorStatus } from './mirror.js';
-import { ipOf, jsonBody, count, plain, totalMax } from './limits.js';
+import { ipOf, jsonBody, burst, count, oneByOne, plain, totalMax } from './limits.js';
 import { WIPE_FAILS } from './wipe-labels.js';
 import { DEV, devOf, identify, mayLoosen, LOOSEN, ALONE, ALONE_BLOCK, isAlone, approveDevice, APPROVE, refuseDevice, mayAct, shortCode, cutSockets, dropBrowsers, whoIs, full } from './devices.js';
 import { listBilling, billingCode, offerInfo, attachCode, billingOn, overUntil } from './billing.js';
 import { ownerEntry, takeTicket, entryReady, entryOnly, entryUsable, linkSession, sessionStands, forgetBrowsers, isOwnerSpace, trustedBrowser } from './owner-entry.js';
-import { askPlace, cancelPlace, decidePlace, placeOf, placeSeen, placesList, placesOpen, setPlaces } from './places.js';
+import { askMail, askPlace, cancelPlace, confirmMail, decidePlace, forgetPlace, hostFree, mailPlaces, placeSeen, placesList, placesMax, setNames, setPlaces, spaceLeft } from './places.js';
 import { approveReady, list as pullList, merge as pullMerge, publish as pullPublish } from './approve.js';
 import { policy, overStop, isOwner as signupOwner, signupState, accountsState, listInvitations, goneAccounts, adminSignup, modeOf, planOf, SLOT_USED, contactOf } from './signup.js';
 
@@ -393,11 +393,19 @@ const pendingOf = async (env, space) => Promise.all((await env.DB.prepare(`SELEC
 // lignes d'un espace supprimé (en plus de clearSpace) ; les effacements en attente restent : la machine perdue doit
 // encore recevoir son ordre, avec l'ancien code (revokedRoute)
 export const forgetSpaceStmts = (env, space) => [
-  ...['csm_devices', 'csm_blocked', 'csm_device_blocks', 'csm_device_labels', 'csm_space_names', 'csm_admin_labels', 'csm_quota', 'csm_places', 'csm_rescue', 'csm_rescue_old'].map(t => env.DB.prepare(`DELETE FROM ${t} WHERE space = ?`).bind(space)),
+  ...['csm_devices', 'csm_blocked', 'csm_device_blocks', 'csm_device_labels', 'csm_space_names', 'csm_admin_labels', 'csm_quota', 'csm_rescue', 'csm_rescue_old'].map(t => env.DB.prepare(`DELETE FROM ${t} WHERE space = ?`).bind(space)), ...forgetPlace(env, space),
   env.DB.prepare('DELETE FROM csm_wipes WHERE space = ? AND done IS NOT NULL').bind(space),
   env.DB.prepare('DELETE FROM csm_wipe_orders WHERE space = ?1 AND proof IS NULL AND NOT EXISTS (SELECT 1 FROM csm_wipes w WHERE w.space = ?1 AND w.dev = csm_wipe_orders.dev)').bind(space),
 ];
 const ACCOUNT_SALONS = 20; // une requête à chaque salon (limite de sous-requêtes d'un Worker gratuit : 50)
+// mails des espaces en ligne (src/places.js), au journal et en alerte par les mêmes chemins que le reste
+export const placeMails = (env, ctx) => mailPlaces(env, { log: (action, space) => void audit(env, ctx, null, 'serveur', action, { space }), alert: text => void alert(env, ctx, text) }).catch(e => console.error('mails des espaces en ligne :', e.message));
+// compte supprimé qui avait un espace en ligne : son disque reste, seul le propriétaire peut l'effacer. À appeler avant d'oublier la place
+export async function tellSpaceLeft(env, ctx, space) {
+  const host = await spaceLeft(env, space); if (!host) return;
+  void audit(env, ctx, null, 'serveur', 'espace en ligne à effacer à la main', { space, detail: host });
+  void alert(env, ctx, `compte supprimé : les fichiers de son espace en ligne (${host}) restent sur le serveur, espace à effacer à la main`);
+}
 export async function accountRoutes(req, env, url, space, ctx, { spaceLimit, usageParts, revokeWeb, clearSpace, memoryAccount, extraBytes } = {}) {
   const sec = { 'cache-control': 'no-store' };
   if (url.pathname === '/account/admin' || url.pathname.startsWith('/account/admin/')) return ownerEntry(req, env, url, space, { samePage: samePage(req, url, env), log: action => void audit(env, ctx, req, 'admin', action), alert: text => void alert(env, ctx, text) });
@@ -458,14 +466,23 @@ export async function accountRoutes(req, env, url, space, ctx, { spaceLimit, usa
   if (body.big) return json({ error: 'requête trop grosse' }, 413, sec);
   const b = body.b && typeof body.b === 'object' ? body.b : {};
   const who = plain(await spaceName(env, space));
-  if (url.pathname === '/account/place') {
-    if (!await placesOpen(env)) return json({ error: 'not found' }, 404, sec);
+  if (/^\/account\/place(\/|$)/.test(url.pathname)) {
+    if (!placesMax(env) || await isOwnerSpace(env, space)) return json({ error: 'not found' }, 404, sec);
+    if (url.pathname === '/account/place/libre') { // nom libre ou pris, pendant la saisie
+      if (!burst(`nom:${space}`, 40, 60e3) || !burst(`nom-ip:${ipOf(req)}`, 80, 60e3)) return json({ error: 'trop d’essais : attends une minute' }, 429, sec);
+      const why = await hostFree(env, space, b.host); return json(why ? { free: false, why } : { free: true }, 200, sec);
+    }
     if (b.cancel === true) { await cancelPlace(env, space); return json({ ok: true, place: await placeSeen(env, space) }, 200, sec); }
     if (await env.DB.prepare('SELECT 1 AS x FROM csm_blocked WHERE space = ?').bind(space).first()) return json({ error: 'compte bloqué' }, 403, sec);
-    const r = await askPlace(env, space, { name: b.name, ip: ipOf(req), owner: await isOwnerSpace(env, space) });
+    if (url.pathname === '/account/place/mail' || url.pathname === '/account/place/mail-code') {
+      const m = url.pathname.endsWith('code') ? await confirmMail(env, space, b.code) : await askMail(env, space, b.mail, ipOf(req));
+      return m.ok ? json({ ok: true, mail: m.mail }, 200, sec) : json({ error: m.error }, m.status, sec);
+    }
+    if (url.pathname !== '/account/place') return json({ error: 'not found' }, 404, sec);
+    const r = await askPlace(env, space, { name: b.name, host: b.host, ip: ipOf(req), owner: false });
     if (!r.ok) return json({ error: r.error }, r.status, sec);
-    if (r.fresh) { void audit(env, ctx, req, 'compte', 'espace en ligne demandé', { space }); void alert(env, ctx, `${plain(r.place.name)} demande un espace sur ton Kalyxo en ligne : à accepter ou refuser dans l’administration`, space); }
-    return json({ ok: true, place: r.place }, 200, sec);
+    if (r.fresh) { const to = r.change ? r.place.next : r.place.host; void audit(env, ctx, req, 'compte', r.change ? 'autre adresse demandée' : 'espace en ligne demandé', { space, detail: to }); void alert(env, ctx, `${plain(r.place.name)} demande ${r.change ? 'une autre adresse pour son' : 'un'} Kalyxo en ligne (${to}) : à accepter ou refuser dans l’administration, Personnes`, space); }
+    return json({ ok: true, place: await placeSeen(env, space) }, 200, sec);
   }
   if (url.pathname === '/account/block') {
     if (b.blocked) {
@@ -513,6 +530,7 @@ export async function accountRoutes(req, env, url, space, ctx, { spaceLimit, usa
     await audit(env, null, req, 'compte', 'espace supprimé', { space, detail: own?.name || '' });
     void alert(env, ctx, `espace « ${who} » supprimé par son utilisateur (page Mon compte)`, space);
     await clearSpace(env, space, { ctx, salons: 'close', keepRight: true });
+    await tellSpaceLeft(env, ctx, space);
     await env.DB.batch(forgetSpaceStmts(env, space));
     return json({ ok: true }, 200, sec);
   }
@@ -833,17 +851,18 @@ export async function adminRoutes(req, env, url, { clearSpace, spaceLimit, defau
     // ADV-4 : nettoyage Google (corbeille, révocation : 4 sous-requêtes au plus) borné à GDRIVE_PURGE_MAX espaces
     // branchés par appel ; les suivants restent dans la liste (more), effacés au clic suivant
     let done = 0, gd = 0, more = false;
-    for (const space of list) {
+    await oneByOne(list, async space => {
       const r = await env.DB.prepare(`SELECT ${LAST_ACTIVITY} AS last, EXISTS (SELECT 1 FROM csm_gdrive g WHERE g.space = s.space AND g.tok IS NOT NULL) AS gd FROM csm_spaces s WHERE s.space = ?`).bind(space).first()
         .catch(() => env.DB.prepare(`SELECT ${LAST_ACTIVITY} AS last, 0 AS gd FROM csm_spaces s WHERE s.space = ?`).bind(space).first());
-      if (!r || r.last >= Date.now() - days * 864e5) continue;
-      if (r.gd && ++gd > GDRIVE_PURGE_MAX) { more = true; continue; }
+      if (!r || r.last >= Date.now() - days * 864e5) return;
+      if (r.gd && ++gd > GDRIVE_PURGE_MAX) { more = true; return; }
       const who = await spaceName(env, space);
       await clearSpace(env, space, { ctx, salons: 'close' });
+      await tellSpaceLeft(env, ctx, space);
       await env.DB.batch(forgetSpaceStmts(env, space));
       void log('espace inactif effacé', { space, detail: `${who} (inactif depuis plus de ${days} jours)` });
       done++;
-    }
+    });
     return json({ ok: true, deleted: done, more }, 200, sec);
   }
   if (url.pathname === '/admin/api/pull-merge' && approveReady(env)) {
@@ -862,6 +881,10 @@ export async function adminRoutes(req, env, url, { clearSpace, spaceLimit, defau
     const code = await billingCode(env, b.sub);
     if (code) void log('code d’abonnement affiché', {});
     return code ? json({ code }, 200, sec) : json({ error: 'code déjà utilisé, ou abonnement terminé' }, 409, sec);
+  }
+  if (url.pathname === '/admin/api/places' && b.names !== undefined) {
+    const r = await setNames(env, b.names); if (!r.ok) return json({ error: r.error }, r.status, sec);
+    void log('noms réservés changés', { detail: `${r.names.length} nom(s)` }); return json(r, 200, sec);
   }
   if (url.pathname === '/admin/api/places') { // interrupteur des espaces en ligne
     const r = await setPlaces(env, b);
@@ -887,6 +910,7 @@ export async function adminRoutes(req, env, url, { clearSpace, spaceLimit, defau
     if (acc?.kind === 'payant' && (!acc.until || acc.until > Date.now())) return json({ error: 'abonnement en cours : arrête-le d’abord' }, 409, sec);
     const who = await spaceName(env, space);
     await clearSpace(env, space, { ctx, salons: 'close' });
+    await tellSpaceLeft(env, ctx, space);
     await env.DB.batch(forgetSpaceStmts(env, space));
     await env.DB.prepare('DELETE FROM csm_invitations WHERE space = ? AND used IS NOT NULL').bind(space).run(); // servie, et son compte n'existe plus
     void log('compte supprimé', { space, detail: who });
@@ -909,9 +933,10 @@ export async function adminRoutes(req, env, url, { clearSpace, spaceLimit, defau
     return json({ ok: true }, 200, sec);
   }
   if (url.pathname === '/admin/api/place') {
-    const r = await decidePlace(env, space, b.action, b.code);
+    const r = await decidePlace(env, space, b.action, b.code, b.host);
     if (!r.ok) return json({ error: r.error }, r.status, sec);
-    void log({ oui: 'espace en ligne accordé', non: 'espace en ligne refusé', retirer: 'espace en ligne retiré' }[b.action], { space, detail: await spaceName(env, space) });
+    void log({ oui: 'espace en ligne accordé', non: 'espace en ligne refusé', retirer: 'espace en ligne retiré', 'nom-oui': 'autre adresse acceptée', 'nom-non': 'autre adresse refusée', mail: 'mail de l’espace en ligne renvoyé' }[b.action], { space, detail: await spaceName(env, space) });
+    void later(ctx, placeMails(env, ctx)); // refus, retrait ou renvoi : le mail part maintenant, sans faire attendre
     return json({ ok: true }, 200, sec);
   }
   if (url.pathname === '/admin/api/quota') {

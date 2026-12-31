@@ -11,9 +11,21 @@ sessions.exemple.fr {
 		header_up X-Real-IP {remote_host}
 	}
 }
-# Espaces d'autres personnes : UN BLOC PAR ADRESSE, jamais « app.exemple.fr, app2.exemple.fr { … } ». Caddy garde des connexions ouvertes vers la
-# porte pour chaque bloc et les réutilise d'une demande à l'autre : partagées, une faute dans l'une toucherait l'autre.
-#app2.exemple.fr {
+# Espaces d'autres personnes, chacune à l'adresse qu'elle a choisie (lea.exemple.fr). Posé une seule fois, avec un enregistrement DNS générique
+# (A, « * », vers ce serveur). Un certificat n'est demandé que si la porte répond oui : adresse d'un espace accordé et ouvert. Sinon, rien ne s'ouvre.
+# 1. Dans les réglages généraux, tout en haut du fichier (à ajouter au bloc « { … } » s'il existe déjà) :
+#{
+#	on_demand_tls {
+#		ask http://127.0.0.1:7894/
+#	}
+#}
+# 2. Un bloc à part, SANS nom de domaine. Jamais « *.exemple.fr { » : Caddy couvrirait alors les adresses exactes (sessions, administration…) avec ce
+# même réglage, et la porte refuserait leur certificat. Jamais regroupé avec l'adresse des sessions : Caddy réutilise ses connexions vers la porte
+# d'une demande à l'autre au sein d'un bloc.
+#https:// {
+#	tls {
+#		on_demand
+#	}
 #	header Strict-Transport-Security "max-age=31536000"
 #	reverse_proxy 127.0.0.1:7891 {
 #		header_up X-Real-IP {remote_host}

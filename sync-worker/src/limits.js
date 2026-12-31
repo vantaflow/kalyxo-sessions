@@ -26,6 +26,10 @@ export async function jsonBody(req, max = 16 * 1024) {
   try { return { b: JSON.parse(new TextDecoder().decode(raw)) }; } catch { return { b: undefined }; }
 }
 
+// ---------------------------------------------------------------- suites
+// l'un après l'autre, jamais ensemble : chaque passage voit ce que le précédent a écrit
+export const oneByOne = (list, f) => list.reduce((before, x) => before.then(() => f(x)), Promise.resolve());
+
 // ---------------------------------------------------------------- débits
 // compteur k augmenté dans une seule écriture (demandes en parallèle comptées une à une) → sa valeur dans la fenêtre
 export async function count(env, k, windowMs) {

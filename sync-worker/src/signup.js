@@ -12,6 +12,7 @@
 import { audit, alert, sha256 } from './security.js';
 import { count, ipOf, plain } from './limits.js';
 import { placesStmt, resumeStmt } from './billing.js';
+import { movePlace } from './places.js';
 
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
 const HOUR = 3600e3;
@@ -320,7 +321,7 @@ export async function activate(req, env, ctx, space, root) {
     env.DB.prepare(`UPDATE csm_accounts SET ${RIGHTS}, owner = CASE WHEN ?5 <> '' AND trusted > 0 AND (prev = ?5 OR ${ROOT('owner')} = ?5) THEN ?5 ELSE '' END, act = ?3, line = ${LINE('?2')}
       WHERE space = ?1 AND prev = ?2 AND hold > ?4 AND NOT EXISTS (SELECT 1 FROM csm_blocked WHERE space = ?2) AND ${USABLE('?2')}`).bind(space, root, act, managed(env) ? now : -1, ownerOf(env)),
     env.DB.prepare(`INSERT INTO csm_quota (space, bytes) SELECT ?1, bytes FROM csm_quota WHERE space = ?2 AND ${on} ON CONFLICT(space) DO UPDATE SET bytes = excluded.bytes`).bind(space, root, act),
-    env.DB.prepare(`UPDATE OR REPLACE csm_places SET space = ?1 WHERE space = ?2 AND ${on}`).bind(space, root, act), // espace en ligne : il suit le compte, même si le nouveau code en avait redemandé un
+    ...movePlace(env, `space = ?2 AND ${on}`, space, root, act), // espace en ligne : il suit le compte, même si le nouveau code en avait redemandé un
     env.DB.prepare(`DELETE FROM csm_accounts WHERE space = ?2 AND gone IS NOT NULL AND ${on}`).bind(space, root, act),
     env.DB.prepare(`INSERT INTO csm_accounts (space, replaced, next, at, line) SELECT ?2, ?4, ?1, ?4, ${LINE('?1')} WHERE ${on} AND NOT EXISTS (SELECT 1 FROM csm_revoked WHERE h = ?2) ON CONFLICT(space) DO UPDATE SET replaced = excluded.replaced, next = excluded.next, line = excluded.line`).bind(space, root, act, now),
     env.DB.prepare(`UPDATE csm_accounts SET prev = '' WHERE space = ?1 AND ?2 = ?2 AND act = ?3`).bind(space, root, act),
@@ -455,7 +456,7 @@ export async function adminSignup(env, p, b, log, sec) {
       env.DB.prepare(`UPDATE csm_invitations SET revoked = ?3 WHERE line = ?2 AND used IS NULL AND ${back}`).bind(space, line, now),
       resumeStmt(env, space, now),
       // son espace en ligne revient avec lui ; resté au code annulé, il serait fermé et garderait la place prise
-      env.DB.prepare(`UPDATE OR REPLACE csm_places SET space = ?1 WHERE ${back} AND space = (SELECT p.space FROM csm_places p WHERE p.space IN (SELECT value FROM json_each(?2)) ORDER BY p.state = 'oui' DESC LIMIT 1)`).bind(space, list),
+      ...movePlace(env, `space IN (SELECT value FROM json_each(?2)) AND ${back}`, space, list),
     ]);
     if (!done.meta?.changes) return out({ error: 'ce compte n’a pas été remplacé, ou un autre code de ce compte est en service' }, 409);
     void log('remplacement de code annulé', { space });
