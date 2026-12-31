@@ -831,6 +831,12 @@ Les tests du Worker : `cd sync-worker && npm install && npm test` (serveur local
 
 Chaque code a son propre espace. Le serveur refuse tout code qu'il n'a pas créé et ne stocke que les champs listés plus haut.
 
+**Abonnement au serveur de Kalyxo** (facultatif, [tarifs](https://kalyxo.cc/sessions/tarifs.html)) :
+
+- **Changer d'offre** : [Mon compte › Mon offre](https://compte.kalyxo.cc/#offre) › **Changer d'offre**. Plus d'ordinateurs : ouverts dès que Creem a encaissé la différence, dont le montant est affiché avant de confirmer. Moins d'ordinateurs : tu as trois jours pour retirer ceux en trop, sinon les moins utilisés perdent la synchronisation (rien n'y est effacé). N'achète pas une seconde fois depuis la page des tarifs : ce serait un second abonnement.
+- **Paiement refusé** : mets ta carte à jour au même endroit. L'accès reste ouvert trois jours, puis passe en lecture seule pendant trente jours.
+- **Code de synchro perdu** (plus affiché sur aucun ordinateur) : personne ne peut le retrouver, et ce qui est en ligne devient illisible. Écris à hello@kalyxo.cc : un nouveau code d'accès t'est donné, ton abonnement continue, rien à racheter. Tes ordinateurs gardent tout.
+
 ### 16 ter bis. Coffre : PAT et secrets
 
 Bouton 🔑 en bas de la barre latérale (ou palette › *Coffre*). Le coffre garde les **PAT Azure DevOps** et autres **secrets**, et les donne aux sessions de l'app.

@@ -366,7 +366,7 @@ function detailHtml(s) {
   var items = [act('label', i, 'Renommer'), act('quota', i, 'Changer la place')];
   if (priv && !a.owner && !a.replaced) items.push(act('machines', i, 'Nombre de machines'), act('allow', i, 'Admettre une machine d’avance')), a.kind === 'existant' || items.push(act('renew', i, 'Prolonger'), act('until', i, 'Changer la fin d’accès'));
   if (a.replaced) items.push(act('undo', i, 'Annuler le remplacement'));
-  items.push('<hr>', s.blocked !== null ? act('unblock', i, 'Débloquer le compte') : act('block', i, 'Bloquer le compte', 1)); if (!a.owner) items.push(act('accdel', i, 'Supprimer le compte…', 1)); if (s.devices.length) items.push(act('wipeall', i, 'Effacer toutes ses machines', 1));
+  items.push('<hr>', s.blocked !== null ? act('unblock', i, 'Débloquer le compte') : act('block', i, 'Bloquer le compte', 1)); if (!a.owner) { if (a.kind !== 'existant' && !a.replaced) items.push(act('acclost', i, 'Code de synchro perdu…', 1)); items.push(act('accdel', i, 'Supprimer le compte…', 1)); } if (s.devices.length) items.push(act('wipeall', i, 'Effacer toutes ses machines', 1));
   return '<div style="display:grid;gap:16px"><div><button type="button" class="btn ghost sm" data-back>← Tous les comptes</button></div>'
     + '<section class="box"><h2><span>' + esc(titleOf(s)) + '</span>' + tagsOf(s) + '<span class="grow"></span>' + menu(items) + '</h2><dl class="facts">'
     + (s.blocked ? fact('Raison du blocage', esc(s.blocked), 1) : '') + (s.user && s.label && s.user !== s.label ? fact('Nom choisi dans Kalyxo', esc(s.user)) : '')
@@ -620,6 +620,7 @@ document.querySelector('main').addEventListener('click', async function (e) {
       if (!r2) return; await api('block', { space: s.space, blocked: true, reason: r2.value }); toast('Compte bloqué');
     }
     if (a === 'accdel') { if (await dropAccount(s.space, name)) opened = ''; else return; }
+    if (a === 'acclost') { if (await lostCode(s.space, name)) opened = ''; else return; }
     if (a === 'unblock') {
       var r3 = await ask({ title: 'Débloquer « ' + name + ' » ?', text: 'Ses machines retrouvent l’accès au serveur.', ok: 'Débloquer' });
       if (!r3) return; await api('block', { space: s.space, blocked: false }); toast('Compte débloqué');
@@ -699,6 +700,7 @@ async function loadInvites() {
       var lost = v.used && !data.some(function (x) { return x.space === v.space; }), st = lost ? ['', 'Compte supprimé'] : INV[v.state] || ['', v.state];
       return '<div class="r"><time>' + esc(day(v.created)) + '</time><div class="grow"><b>' + esc(v.person) + '</b> <span class="tag ' + st[0] + '">' + esc(st[1]) + (v.used && !lost ? ' le ' + day(v.used) : '') + '</span><div class="muted small">' + esc(offerName(v.kind, v.machines) || v.kind) + ' · ' + (v.months ? v.months + ' mois' : 'illimitée') + ' · ' + plural(v.machines, 'machine', 'machines')
         + (v.machine ? ' · réservée à ' + esc(v.machine.slice(0, 6)) : '') + (v.state === 'waiting' ? ' · à utiliser avant le ' + day(v.exp) : '') + (v.space && !lost ? ' · compte ' + esc(spaceLabel(v.space)) : '') + (v.note ? ' · ' + esc(v.note) : '') + '</div></div>'
+        + (v.given && (v.state === 'waiting' || v.state === 'expired') ? '<button class="btn sm" data-renew="' + esc(v.id) + '">Nouveau code</button>' : '')
         + (v.state === 'waiting' ? '<button class="btn bad sm" data-revoke="' + esc(v.id) + '">Révoquer</button>' : inviteActs(v)) + '</div>';
     }).join('') : '<div class="empty">Aucune invitation.</div>';
   } catch (x) { if (x.message !== 'session') toast(x.message, 'bad'); }
@@ -712,7 +714,26 @@ function inviteActs(v) {
 // coupé d'abord, puis effacé : le serveur n'efface qu'un compte bloqué
 async function dropAccount(space, who) {
   if (!(await ask({ title: 'Supprimer le compte de « ' + who + ' » ?', text: 'Son accès est coupé aussitôt, puis son compte et tout ce qu’il a en ligne sont effacés. <b>Irréversible.</b> Pour revenir, il faudra une nouvelle invitation.' + (places && places.server ? '<br><br>S’il avait un Kalyxo en ligne, ses fichiers restent sur le serveur : à effacer à la main.' : ''), input: { label: 'Tape SUPPRIMER pour confirmer', placeholder: 'SUPPRIMER', must: 'SUPPRIMER' }, ok: 'Supprimer', danger: true }))) return false;
-  await api('block', { space: space, blocked: true, reason: 'accès révoqué' }); await api('account-delete', { space: space, confirm: 'SUPPRIMER' }); toast('Compte supprimé'); return true;
+  await cutAndDrop(space, {}); toast('Compte supprimé'); return true;
+}
+// refusé (abonnement en cours…) : su avant de couper, l'accès n'est alors pas touché. Une seule demande à la fois
+var dropping = false;
+async function cutAndDrop(space, more) {
+  if (dropping) throw new Error('Effacement déjà en cours : attends sa fin.');
+  dropping = true;
+  try {
+    var o = Object.assign({ space: space, confirm: 'SUPPRIMER' }, more);
+    await api('account-delete', Object.assign({ check: true }, o));
+    toast('Effacement en cours…');
+    await api('block', { space: space, blocked: true, reason: 'accès révoqué' });
+    try { return await api('account-delete', o); } catch (x) { if (x.message === 'session') throw x; throw new Error('Effacement interrompu (' + x.message + '). L’accès reste coupé : recommence, ou regarde « Comptes supprimés » plus bas.'); }
+  } finally { dropping = false; }
+}
+// code de synchro perdu : rien en ligne n'est plus lisible, mais l'accès (et l'abonnement payé) reste à son titulaire
+async function lostCode(space, who) {
+  if (!(await ask({ title: 'Rendre un accès à « ' + who + ' » ?', text: 'Seulement s’il n’a plus son code de synchro sur aucun ordinateur (Réglages › Synchronisation). Ce qu’il a en ligne est illisible sans ce code : c’est effacé, <b>sans retour</b>. Ses ordinateurs gardent tout ce qu’ils ont. Une place agrandie à la main sera à régler de nouveau. Tu reçois un nouveau code d’accès à lui donner ; son abonnement continue, il n’a rien à racheter.', input: { label: 'Tape SUPPRIMER pour confirmer', placeholder: 'SUPPRIMER', must: 'SUPPRIMER' }, ok: 'Effacer et rendre un accès', danger: true }))) return false;
+  var j = await cutAndDrop(space, { lost: true });
+  await ask({ title: 'Nouveau code d’accès', text: 'À donner à ' + esc(who) + ' : il sert une seule fois, dans Réglages › Synchronisation, puis « Créer un code ». Perdu avant d’avoir servi : bouton « Nouveau code » dans Invitations.', input: { label: 'Code', value: j.code }, ok: 'C’est noté' }); return true;
 }
 $('#invites').addEventListener('click', async function (e) {
   var x0 = e.target.closest('[data-invdrop]'); if (x0) { try { await api('invite-drop', { id: x0.dataset.invdrop }); loadInvites(); } catch (x) { if (x.message !== 'session') toast(x.message, 'bad'); } return; }
@@ -745,6 +766,12 @@ $('#gone').onclick = async function (e) {
   try { var j = await api('account-restore', { space: b.dataset.restore }); loadInvites(); await ask({ title: 'Code d’invitation', text: 'Affiché une seule fois : copie-le maintenant et donne-le à la personne.', input: { label: 'Code', value: j.code }, ok: 'C’est noté' }); } catch (x) { if (x.message !== 'session') toast(x.message, 'bad'); }
 };
 $('#invites').onclick = async function (e) {
+  var n = e.target.closest('[data-renew]');
+  if (n) {
+    if (!(await ask({ title: 'Nouveau code pour ce compte ?', text: 'Le code donné avant ne marchera plus. Son abonnement et ses droits restent.', ok: 'Créer un nouveau code' }))) return;
+    try { var c = await api('invite-renew', { id: n.dataset.renew }); loadInvites(); await ask({ title: 'Nouveau code d’accès', text: 'Il sert une seule fois, pendant 30 jours.', input: { label: 'Code', value: c.code }, ok: 'C’est noté' }); } catch (x) { if (x.message !== 'session') toast(x.message, 'bad'); }
+    return;
+  }
   var b = e.target.closest('[data-revoke]'); if (!b) return;
   if (!(await ask({ title: 'Révoquer cette invitation ?', text: 'Son code ne pourra plus servir.', ok: 'Révoquer', danger: true }))) return;
   try { await api('invite-revoke', { id: b.dataset.revoke }); toast('Invitation révoquée'); loadInvites(); } catch (x) { if (x.message !== 'session') toast(x.message, 'bad'); }

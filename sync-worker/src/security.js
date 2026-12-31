@@ -61,7 +61,7 @@ export function audit(env, ctx, req, actor, action, { space = '', dev = '', deta
 const ALERTS_PER_HOUR = 20;
 export function alert(env, ctx, text, space = '') {
   const url = String(env.ALERT_WEBHOOK || '');
-  if (!/^https:\/\//.test(url)) return Promise.resolve(true);
+  if (!url.startsWith('https://')) return Promise.resolve(true);
   return later(ctx, (async () => {
     const n = space ? await count(env, 'alerte:' + space, 3600e3) : 0;
     if (n > ALERTS_PER_HOUR) return true;
@@ -917,13 +917,18 @@ export async function adminRoutes(req, env, url, { clearSpace, spaceLimit, defau
   if (url.pathname === '/admin/api/account-delete') {
     if (b.confirm !== 'SUPPRIMER' || !clearSpace) return json({ error: 'confirmation manquante' }, 400, sec);
     if (await isOwnerSpace(env, space)) return json({ error: 'le compte du propriétaire ne se supprime pas ici' }, 403, sec);
+    // lost : code de synchro perdu. Ce qui est en ligne est illisible sans lui, donc effacé ; le droit au compte, abonnement compris, est
+    // rendu par un nouveau code, le client n'a rien à racheter. check : dit seulement si ce serait accepté, avant de couper l'accès
+    const lost = b.lost === true, acc = await env.DB.prepare('SELECT kind, until, replaced, prev, gone FROM csm_accounts WHERE space = ?').bind(space).first();
+    if (!lost && acc?.kind === 'payant' && (!acc.until || acc.until > Date.now())) return json({ error: 'abonnement en cours : arrête-le d’abord (code de synchro perdu : lui en rendre un)' }, 409, sec);
+    if (lost && (!acc || acc.replaced || acc.prev || acc.gone)) return json({ error: 'ce compte n’est pas en service : rien à rendre' }, 409, sec);
+    if (b.check === true) return json({ ok: true }, 200, sec);
     if ((await env.DB.prepare('SELECT origin FROM csm_blocked WHERE space = ?').bind(space).first())?.origin !== 'admin') return json({ error: 'révoque d’abord son accès' }, 409, sec);
-    const acc = await env.DB.prepare('SELECT kind, until FROM csm_accounts WHERE space = ?').bind(space).first();
-    if (acc?.kind === 'payant' && (!acc.until || acc.until > Date.now())) return json({ error: 'abonnement en cours : arrête-le d’abord' }, 409, sec);
     const who = await spaceName(env, space);
-    await clearSpace(env, space, { ctx, salons: 'close' });
+    await clearSpace(env, space, { ctx, salons: 'close', keepRight: lost });
     await tellSpaceLeft(env, ctx, space);
     await env.DB.batch(forgetSpaceStmts(env, space));
+    if (lost) { void log('code perdu : compte effacé, droit gardé', { space, detail: who }); return adminSignup(env, 'account-restore', { space }, log, sec); }
     // servie, et son compte n'existe plus ; gardée tant qu'un paiement tardif peut arriver, sinon il créerait un code neuf en silence
     await env.DB.prepare('DELETE FROM csm_invitations WHERE space = ?1 AND used IS NOT NULL AND NOT EXISTS (SELECT 1 FROM csm_billing b WHERE b.invite = csm_invitations.id AND b.until > ?2)').bind(space, Date.now() - 30 * 864e5).run();
     void log('compte supprimé', { space, detail: who });

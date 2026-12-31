@@ -462,3 +462,34 @@ test('paiement reçu pendant un changement de code, ancien espace déjà effacé
   await x.pay(SUB, end + 30 * DAY); assert.equal(said(), 0);
   x.env.DB.raw.exec(`UPDATE csm_accounts SET hold = 1 WHERE space = '${b}'`); await x.pay(SUB, end + 60 * DAY); assert.equal(said(), 1, 'attente finie : prévenu');
 });
+
+test('code de synchro perdu : accès rendu par un nouveau code, abonnement suivi sans rien racheter ; suppression refusée sans couper l’accès', async () => {
+  const x = shop({ ALERT_WEBHOOK: 'https://alerte.test/' }), end = Date.now() + 30 * DAY, B2 = 'sub_factice000002'; await x.pay(SUB, end); const a = await x.join(await x.code(SUB)); globalThis.fetch = ((real) => async (u, o) => (String(u?.url || u).includes('s3.test') ? new Response('<ListBucketResult></ListBucketResult>') : real(u, o)))(globalThis.fetch);
+  const del = (o, space = a.space) => x.adm('account-delete', { space, confirm: 'SUPPRIMER', ...o }), acc = s => x.one('SELECT * FROM csm_accounts WHERE space = ?', s), said = () => x.asked.filter(([u, o]) => u.startsWith('https://alerte.test') && /n’existe plus|déjà abonné/.test(String(o.body))).length;
+  // su avant de couper : rien n'est bloqué
+  assert.equal((await del({ check: true })).status, 409); assert.equal((await del({ check: true, lost: true })).status, 200); assert.equal((await del({ lost: true })).status, 409, 'pas encore révoqué'); assert.equal(x.one('SELECT COUNT(*) AS n FROM csm_blocked').n, 0); assert.equal(acc(a.space).kind, 'payant');
+  // second abonnement rattaché plus tard, compte déjà passé par un changement de code
+  const M = sha(hex(32)); x.env.DB.raw.exec(`INSERT INTO csm_spaces (space, createdAt, ipHash) VALUES ('${M}', 1, ''); UPDATE csm_accounts SET replaced = 1, next = '${M}' WHERE space = '${a.space}'; INSERT INTO csm_accounts (space, person, kind, until, machines, line, at) VALUES ('${M}', 'Camille', 'payant', ${end}, 2, '${a.space}', 1)`);
+  await x.pay(B2, end + 5 * DAY, { product: P.pro }); x.env.DB.raw.exec(`UPDATE csm_invitations SET used = 1, space = '${M}' WHERE id = (SELECT invite FROM csm_billing WHERE sub = '${B2}')`); await x.pay(B2, end + 6 * DAY, { product: P.pro }); assert.equal(acc(M).machines, 5);
+  assert.equal((await del({ lost: true }, a.space)).status, 409, 'ancien code : rien à rendre');
+  const before = said(); await x.adm('block', { space: M, blocked: true }); const r = await del({ lost: true }, M); assert.equal(r.status, 200, r.text); assert.match(r.body.code, /^([A-Z0-9]{4}-){3}[A-Z0-9]{4}$/); assert.equal(acc(M), undefined);
+  await x.pay(B2, end + 36 * DAY, { product: P.pro }); assert.equal(said(), before, 'paiement avant que le nouveau code serve : aucune alerte');
+  const n = await x.join(r.body.code); assert.equal(n.status, 200, n.text); assert.deepEqual([acc(n.space).kind, acc(n.space).machines], ['payant', 5]); assert.ok(near(acc(n.space).until, end + 39 * DAY));
+  await x.pay(B2, end + 66 * DAY, { product: P.pro }); assert.ok(near(acc(n.space).until, end + 69 * DAY), 'renouvellement suivi'); await x.pay(SUB, end + 90 * DAY); assert.ok(near(acc(n.space).until, end + 93 * DAY), 'le premier aussi'); assert.equal(said(), before);
+  assert.equal((await x.join(r.body.code)).status, 403, 'une seule fois');
+});
+
+test('code perdu : deux demandes ensemble, un seul compte rendu, jamais sans fin ; remboursé avant usage ; cadeau gardé ; code redonné s’il s’égare', async () => {
+  const x = shop(), end = Date.now() + 30 * DAY; await x.pay(SUB, end); const a = await x.join(await x.code(SUB)), real = globalThis.fetch;
+  // stockage lent : la seconde demande passe les contrôles pendant que la première efface
+  let calls = 0; globalThis.fetch = async (u, o) => { if (!String(u?.url || u).includes('s3.test')) return real(u, o); const wait = calls++ ? 400 : 20; await new Promise(r => { setTimeout(r, wait); }); return new Response('<ListBucketResult></ListBucketResult>'); };
+  x.env.DB.raw.exec(`INSERT INTO csm_gifts (line, until, machines, mend) VALUES ('${a.space}', ${end + 90 * DAY}, 0, 0)`); await x.pay(SUB, end + DAY); await x.adm('block', { space: a.space, blocked: true });
+  const ask = () => x.adm('account-delete', { space: a.space, confirm: 'SUPPRIMER', lost: true }), rs = await Promise.all([ask(), ask()]); assert.ok(calls >= 2, 'les deux ont passé les contrôles'); assert.deepEqual(rs.map(r => r.status).sort(), [200, 409]);
+  const inv = () => x.env.DB.raw.prepare("SELECT * FROM csm_invitations WHERE line <> '' ORDER BY created").all(); assert.equal(inv().length, 1); assert.ok(inv()[0].until > 0, 'jamais sans fin'); assert.equal(inv()[0].kind, 'payant'); assert.equal(x.one('SELECT COUNT(*) AS n FROM csm_accounts').n, 0);
+  // code égaré avant d'avoir servi : un autre, l'ancien ne vaut plus rien
+  const old = rs.find(r => r.status === 200).body.code, list = (await x.adm('invitations')).body.items.find(i => i.given); assert.ok(list); assert.equal('line' in list, false); x.env.DB.raw.exec('UPDATE csm_invitations SET exp = 1 WHERE line <> \'\'');
+  const r = await x.adm('invite-renew', { id: list.id }); assert.equal(r.status, 200, r.text); assert.equal((await x.join(old)).status, 403); assert.equal((await x.adm('invite-renew', { id: x.one('SELECT invite FROM csm_billing').invite })).status, 409, 'invitation ordinaire : non');
+  // remboursé entre-temps : reste le cadeau, rien de plus
+  await x.event('refund.created', { id: 're_5', refund_amount: 900, transaction: { id: 'tx_5', subscription: SUB, amount_paid: 900, period_end: end + DAY } }); const n = await x.join(r.body.code); assert.equal(n.status, 200, n.text);
+  assert.ok(near(x.one('SELECT until FROM csm_accounts WHERE space = ?', n.space).until, end + 90 * DAY), 'cadeau gardé'); assert.equal((await x.adm('invite-renew', { id: list.id })).status, 409, 'déjà utilisé');
+});
