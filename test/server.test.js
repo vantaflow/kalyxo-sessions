@@ -1139,8 +1139,15 @@ test('ramener une session de terminal : le modèle de la conversation est conser
   const reg = path.join(HOME, '.claude', 'sessions');
   fs.mkdirSync(reg, { recursive: true });
   fs.writeFileSync(path.join(reg, `${process.pid}.json`), JSON.stringify({ pid: process.pid, sessionId: id, cwd: WORK, kind: 'interactive', entrypoint: 'cli', status: 'idle', startedAt: Date.now() }));
-  const ext = (await api('GET', '/api/external')).find(x => x.sessionId === id);
-  assert.ok(ext, 'session de terminal détectée');
+  const find = async () => (await api('GET', '/api/external')).find(x => x.sessionId === id);
+  // fiche d'un autre Kalyxo qui gère cette session : à jour, elle est à lui ; laissée par un Kalyxo arrêté net, dont le numéro a été repris par
+  // un programme en marche (ici, ce test) : elle ne compte plus
+  const engine = path.join(os.tmpdir(), 'csm-engines', `${process.pid}.json`); fs.mkdirSync(path.dirname(engine), { recursive: true }); fs.writeFileSync(engine, JSON.stringify({ pid: process.pid, port: 1, ids: [id], pids: [] }));
+  try {
+    assert.equal(await find(), undefined, 'gérée par un autre Kalyxo ouvert');
+    fs.utimesSync(engine, new Date(), new Date(Date.now() - 10 * 60e3)); assert.ok(await find(), 'fiche périmée : session de terminal montrée');
+  } finally { fs.rmSync(engine, { force: true }); }
+  const ext = await find(); assert.ok(ext, 'session de terminal détectée');
   const r = await api('POST', '/api/import', { mode: 'copy', items: [ext] }); // « Copier » : le processus du terminal n'est pas arrêté
   assert.equal(r.errors.length, 0);
   assert.match(r.done[0].args, /--model claude-sonnet-4-5/);
@@ -6707,7 +6714,7 @@ test('courrier : une session du Kalyxo en ligne écrit à une session d’un ord
   } finally { if (A) await api('DELETE', `/api/sessions/${A.id}`); delete ENV.CSM_SERVER; await stopServer(); await startServer(); }
 });
 
-test('courrier, sur l’ordinateur : lettre donnée seule à une session au repos qui demande des autorisations ; mode changé au clavier : refusée avant d’être lue, à l’écran, donnée une fois acceptée', { timeout: 120000 }, async () => {
+test('courrier, sur l’ordinateur : lettre donnée seule à une session au repos qui demande des autorisations ; mode changé au clavier : refusée avant d’être lue, à l’écran, donnée une fois acceptée', { timeout: 180000 }, async () => {
   const A = await api('POST', '/api/sessions', { cwd: WORK, name: 'au-repos' }), B = await api('POST', '/api/sessions', { cwd: WORK, name: 'touche' }); let c = null;
   try {
     // courrier coupé le temps de changer le mode : sinon, sur une machine lente, la lettre partait avant la touche, et était acceptée à raison
@@ -6718,7 +6725,7 @@ test('courrier, sur l’ordinateur : lettre donnée seule à une session au repo
     c.input(B.id, '\x1b[Z'); c.input(B.id, '/rename touche\r'); await waitFor(() => (c.out[B.id] || '').includes('RENOMMÉE:touche'), 15000, 'mode changé au clavier');
     await api('PUT', '/api/settings', { serverMail: true }); await api('POST', `/api/sessions/${A.id}/restart`).catch(() => { }); // un événement de session relance la remise
     const given = x => (c.out[x.id] || '').includes('Do you want to proceed?'), kept = () => JSON.parse(fs.readFileSync(path.join(DATA, 'courrier-recu.json'), 'utf8')).letters.map(x => x.text); // le faux Claude répond ainsi à « demande l’accord »
-    await waitFor(() => given(A), 20000, 'donnée seule'); await waitFor(() => (c.out[B.id] || '').includes('REFUSÉ:Kalyxo : message de ton Kalyxo en ligne retenu'), 20000, 'refusée par Kalyxo, avant d’être lue'); assert.deepEqual(kept(), ['lettre-pour-b']); assert.equal((await session(B.id)).status, 'idle');
+    await waitFor(() => given(A), 20000, 'donnée seule'); await waitFor(() => (c.out[B.id] || '').includes('REFUSÉ:Kalyxo : message de ton Kalyxo en ligne retenu'), 45000, 'refusée par Kalyxo, avant d’être lue').catch(async e => { const b = await session(B.id); throw new Error(`${e.message}\nétat : ${b?.status} « ${b?.message} », lettres : ${kept()}, sortie : ${JSON.stringify((c.out[B.id] || '').slice(-400))}`); }); assert.deepEqual(kept(), ['lettre-pour-b']); assert.equal((await session(B.id)).status, 'idle');
     const [q] = await waitFor(async () => { const v = await api('GET', '/api/courrier'); return v.length && v; }, 10000, 'à l’écran'); assert.deepEqual([q.name, q.text], ['touche', 'lettre-pour-b']); assert.ok(!given(B));
     const h = { headers: { 'X-CSM-Token': await tokenOf(B.id) } }; assert.equal((await req('POST', '/api/courrier/answer', { id: q.id, ok: true }, h)).status, 401, 'la session ne répond pas à sa place');
     assert.equal((await api('POST', '/api/courrier/answer', { id: q.id, session: q.session, ok: true })).given, true); await waitFor(() => given(B), 20000, 'donnée après accord'); assert.deepEqual(kept(), []);

@@ -11,6 +11,8 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; ve
 
 ### Corrigé
 - Administration : les réglages du Kalyxo en ligne s'affichent dès l'arrivée. Avant, ils restaient invisibles pendant une minute.
+- Windows : une session ouverte dans un terminal ne reste plus cachée après un arrêt brutal de Kalyxo.
+- Long message envoyé dès l'ouverture d'une session : il attend une seconde que Claude soit prêt à lire. Trop tôt, il pouvait arriver coupé, surtout sur Mac.
 
 ## [3.159.0] — 2026-12-30
 ### Ajouté

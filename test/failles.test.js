@@ -35,3 +35,8 @@ test('contrôle des failles : une alerte par faille, sans doublon ni faille faib
   down = false; await run();
   assert.equal(said.length, 3);
 });
+test('synchro : aucune copie de ws avant la 8.23.4 (quatre failles) ; miniflare impose encore l’ancienne, remplacée par « overrides »', () => {
+  const dir = path.join(__dirname, '..', 'sync-worker'), lock = JSON.parse(fs.readFileSync(path.join(dir, 'package-lock.json'), 'utf8')), num = v => v.split('.').map(Number), old = v => { const [a, b, c] = num(v); return a < 8 || (a === 8 && (b < 23 || (b === 23 && c < 4))); };
+  const found = packagesOf(lock).filter(p => p.name === 'ws').map(p => p.version); assert.ok(found.length); assert.deepEqual(found.filter(old), []);
+  const pkg = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8')); assert.equal(pkg.overrides.miniflare.ws, '$ws'); assert.equal(old(pkg.devDependencies.ws.replace('^', '')), false); assert.deepEqual(lock.packages[''].devDependencies, pkg.devDependencies, 'les deux fichiers disent la même chose');
+});
