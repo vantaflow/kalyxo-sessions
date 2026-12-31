@@ -981,6 +981,23 @@ test('thème clair : le code coloré pour un fond sombre reste lisible (contrast
   assert.equal(await win.evaluate(() => [...terms.values()][0].term.options.minimumContrastRatio), 1);
 });
 
+test('port pris par un autre programme pendant un arrêt : rien ne lui est envoyé, ni la clé, ni une demande, ni une connexion ; la page reprend ensuite sans se recharger', async () => {
+  const http = require('http'), port = Number(process.env.CSM_PORT || new URL(await win.evaluate(() => location.href)).port), key = fs.readFileSync(path.join(DATA, 'token'), 'utf8').trim(), got = [];
+  await win.evaluate(() => { window.temoin = 'gardé'; localStorage.setItem('temoin', 'gardé'); }); process.kill(Number(fs.readFileSync(path.join(DATA, 'server.pid'), 'utf8')), 'SIGKILL');
+  // il répond à tout, mot de passe maître demandé compris ; seules questions permises, sans clé : « réponds-tu ? » et « prouve que tu es le nôtre »
+  const fake = http.createServer((q, r) => { if (!q.url.startsWith('/ici?') && `${q.method} ${q.url}` !== 'GET /') got.push(`${q.method} ${q.url}`); if (JSON.stringify([q.url, q.headers]).includes(key)) got.push('CLÉ'); r.writeHead(q.url.startsWith('/ici?') ? 404 : 200, { 'content-type': 'text/html' }); r.end('<title>faux</title>'); });
+  fake.on('upgrade', (q, s) => { got.push('WS ' + q.url.slice(0, 12)); s.destroy(); }); const conns = new Set(); fake.on('connection', s => { conns.add(s); s.on('close', () => conns.delete(s)); });
+  for (let i = 0; ; i++) { try { await new Promise((ok, ko) => { fake.once('error', ko); fake.listen(port, '127.0.0.1', ok); }); break; } catch (e) { if (i > 50) throw e; await new Promise(r => setTimeout(r, 100)); } }
+  try {
+    await win.waitForFunction(() => document.body.classList.contains('srvOff'), null, { timeout: 15000 });
+    assert.equal(await win.evaluate(() => api('GET', '/api/version').then(() => 'reçu', () => 'refusé')), 'refusé'); await new Promise(r => setTimeout(r, 6000)); assert.deepEqual(got, []); assert.equal(await win.evaluate(() => window.temoin), 'gardé');
+  } finally { for (const s of conns) s.destroy(); await new Promise(r => fake.close(r)); }
+  await win.waitForFunction(() => document.querySelector('#srvDown').hidden && !document.querySelector('#conn').classList.contains('off'), null, { timeout: 90000 }); assert.equal(await win.evaluate(() => window.temoin), 'gardé', 'pas rechargée');
+  assert.notEqual(fs.readFileSync(path.join(DATA, 'token'), 'utf8').trim(), key); assert.ok((await win.evaluate(() => api('GET', '/api/version'))).version);
+  // F5 : la vraie page revient
+  await win.reload(); await win.waitForFunction(() => document.documentElement.dataset.ready === '1' && !document.querySelector('#conn').classList.contains('off'), null, { timeout: 60000 }); assert.deepEqual(await win.evaluate(() => [window.temoin, localStorage.getItem('temoin')]), [undefined, 'gardé']); await win.evaluate(() => localStorage.removeItem('temoin'));
+});
+
 test('serveur mort pendant que la fenêtre est ouverte : bandeau, relance automatique, terminaux revenus et en couleur', async () => {
   const term = () => win.evaluate(() => { const tt = terms.get(active); const b = tt.term.buffer.active; let s = ''; for (let y = 0; y < b.length; y++) s += b.getLine(y).translateToString(true) + '\n'; return s; });
   const pid = Number(fs.readFileSync(path.join(DATA, 'server.pid'), 'utf8'));

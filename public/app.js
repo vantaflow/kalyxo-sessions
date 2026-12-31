@@ -1,7 +1,10 @@
 'use strict';
 document.documentElement.dataset.boot = '1'; // script lancé (surveillance du démarrage, electron/main.js)
 const $ = s => document.querySelector(s);
-const TOKEN = document.querySelector('meta[name="csm-token"]').content;
+let TOKEN = document.querySelector('meta[name="csm-token"]').content; // neuve à chaque démarrage de Kalyxo : voir renewToken
+// clé de page : cet onglet peut se recharger (public/ferme.js) ; jamais laissée dans l'adresse ni l'historique
+const PAGE_KEY = document.querySelector('meta[name="csm-page"]')?.content;
+if (PAGE_KEY) { try { sessionStorage.setItem('kalyxo.page', PAGE_KEY); } catch { } if (location.search.includes('cle=')) history.replaceState(null, '', location.pathname + location.hash); }
 const IS_MAC = /Mac/i.test(navigator.platform || navigator.userAgent);
 const LS = { get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { } } };
 // Page chargée pendant un redémarrage du serveur (mise à jour) : le terminal (xterm) n'a pas pu se charger.
@@ -606,6 +609,21 @@ function serverDown(off) {
   downTimer = setTimeout(() => { downTimer = null; $('#srvDown').hidden = false; document.body.classList.add('srvOff'); }, 3000);
 }
 
+// Kalyxo a redémarré : sa clé a changé. L'application la relit pour cette page, sans la recharger. Dans un navigateur, cette page est finie (false) :
+// dit ici, sans recharger, car l'adresse peut mener au programme d'un autre compte
+async function renewToken() {
+  if (HOSTED || window.csmRemote) return true;
+  if (window.csmNative?.freshToken) {
+    const t = await window.csmNative.freshToken().catch(() => '');
+    if (t) { TOKEN = t; document.querySelector('meta[name="csm-token"]').content = t; }
+    return true;
+  }
+  const r = await fetch('/api/version', { headers: { 'X-CSM-Token': TOKEN } }).catch(() => null);
+  if (r?.status !== 401) return true;
+  clearTimeout(downTimer); $('#srvDown').hidden = false; document.body.classList.add('srvOff');
+  $('#srvDown b').textContent = t('Kalyxo a redémarré'); $('#srvDown span').textContent = t('Ferme cet onglet, puis tape « kalyxo » dans un terminal pour le rouvrir.');
+  return false;
+}
 function connect() {
   ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws?token=${TOKEN}&lazy=1&master=${encodeURIComponent(window.csmMaster?.ticket || '')}`);
   let fresh = true; // 1re liste de cette connexion : suivie d'un replay, les terminaux peuvent être remis à zéro
@@ -613,7 +631,7 @@ function connect() {
   ws.onclose = ev => {
     // accès de la porte terminé (12 h ou 30 jours) : retour à la page du code, au lieu d'un essai sans fin
     if (HOSTED) fetch('/api/version', { headers: { 'X-CSM-Token': TOKEN } }).then(async r => { if (r.status === 401 && (await r.json().catch(() => ({}))).error === 'porte') location.replace('/'); }).catch(() => { });
-    if (ev.code === 4001 && window.csmMaster) { window.csmMaster.show(); window.csmMaster.wait().then(connect); return; } $('#conn').classList.add('off'); serverDown(true); setTimeout(connect, 1500); };
+    if (ev.code === 4001 && window.csmMaster) { window.csmMaster.show(); window.csmMaster.wait().then(connect); return; } $('#conn').classList.add('off'); serverDown(true); setTimeout(async () => { if (await renewToken()) connect(); }, 1500); };
   ws.onmessage = ev => {
     const m = JSON.parse(ev.data);
     window.dispatchEvent(new CustomEvent('csm:ws', { detail: m })); // modules (verrouillage…)

@@ -1044,6 +1044,7 @@ const EN = {
   "Dossier partagé : au-delà de": "Shared folder: beyond", "fichiers, les suivants restent seulement ici.": "files, the next ones stay only here.",
   "Ton dernier paiement a été refusé : mets ta carte à jour dans Mon compte › Mon offre. Ne reprends pas un second abonnement.": "Your last payment was declined: update your card in My account › My plan. Do not take out a second subscription.",
   "Ton abonnement est actif, mais son dernier paiement n’est pas arrivé ici : n’en prends pas un second, écris au propriétaire du serveur.": "Your subscription is active, but its last payment has not reached this server: do not take out a second one, write to the server owner.",
+  "Kalyxo a redémarré": "Kalyxo has restarted", "Ferme cet onglet, puis tape « kalyxo » dans un terminal pour le rouvrir.": "Close this tab, then type “kalyxo” in a terminal to open it again.",
   "erreur du service de Claude : nouvel essai dans quelques minutes": "Claude service error: retrying in a few minutes",
   "arrêtée par une erreur de Claude : écris « continue » pour reprendre": "stopped by a Claude error: type “continue” to resume",
   "arrêtée : compte Claude à vérifier (connexion ou paiement)": "stopped: check your Claude account (sign-in or billing)",
