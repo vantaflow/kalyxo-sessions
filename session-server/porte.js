@@ -180,7 +180,7 @@ function createPorte(o) {
     if (l && l.entries >= parts.entries) { t.n--; return reply(res, 429, { error: 'essais' }); }
     if (l) l.entries++;
     const ok = await known(String(b.key || ''));
-    if (ok === 'attente') return reply(res, 409, { error: 'preparation' });
+    if (ok === 'attente') return reply(res, 409, { error: 'preparation' }); // NOSONAR known() rend bien 'attente' : place accordée, espace pas encore prêt
     if (ok === null) return reply(res, 503, { error: 'synchro' });
     if (!ok) return reply(res, 403, { error: 'code' });
     t.n--; // un code juste ne compte pas, mais n'efface pas les essais ratés de cette adresse
@@ -293,7 +293,7 @@ function createPorte(o) {
     // relié seulement après un vrai accord WebSocket. Relier plus tôt laissait un espace hostile répondre 200 : le serveur web gardait alors la
     // connexion pour la demande suivante, celle de quelqu'un d'autre, cookie compris
     const no = (u, why) => { u?.destroy(); if (sock.writable) sock.end(`HTTP/1.1 502 Bad Gateway\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`); sock.destroySoon?.(); if (why) console.error('porte : temps réel refusé,', why); };
-    const wanted = crypto.createHash('sha1').update(String(req.headers['sec-websocket-key'] || '') + WS_GUID).digest('base64');
+    const wanted = crypto.createHash('sha1').update(String(req.headers['sec-websocket-key'] || '') + WS_GUID).digest('base64'); // NOSONAR SHA-1 imposé par la norme WebSocket (Sec-WebSocket-Accept, RFC 6455), ne protège aucun secret
     const r = http.request({ ...dest.up, method: 'GET', path: req.url, agent: false, timeout: WAKE_MS, headers: { ...forward(req), connection: 'Upgrade', upgrade: 'websocket' } }); // NOSONAR destination fixe, pas choisie par le visiteur
     r.on('response', u => no(u.socket, `réponse ${u.statusCode}`)); r.on('timeout', () => r.destroy(new Error('trop long'))); r.on('error', e => no(null, e.message));
     r.on('upgrade', (u, up2, first) => {
