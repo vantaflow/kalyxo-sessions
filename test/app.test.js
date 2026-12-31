@@ -1584,6 +1584,20 @@ test('liste des sessions : pas redessinée sous le doigt ; geste refusé ou Kaly
   await win.route('**/kill', r => r.abort()); try { await win.evaluate(() => document.querySelector('#btnKill').onclick()); await win.waitForFunction(() => document.body.innerText.includes('Kalyxo ne répond pas')); } finally { await win.unroute('**/kill'); }
 });
 
+test('chat : texte tapé pendant l’envoi gardé, Alt+Entrée à la ligne, clic droit sans viser le terminal caché', async () => {
+  const id = await win.evaluate(() => active), ta = '.chatView textarea', before = await win.evaluate(() => window.csmFeatures.chatOn(active));
+  let release; const held = new Promise(r => { release = r; });
+  try {
+    if (!before) await win.keyboard.press('Control+Alt+t');
+    await win.waitForSelector(ta);
+    await win.route('**/chat', async r => { if (r.request().method() !== 'POST') return r.continue(); await held; return r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true}' }); });
+    await win.fill(ta, 'premier'); await win.press(ta, 'Alt+Enter'); assert.equal(await win.inputValue(ta), 'premier\n', 'à la ligne, rien d’envoyé');
+    await win.fill(ta, 'premier'); await win.press(ta, 'Enter'); await win.fill(ta, 'premier et la suite'); release();
+    await win.waitForFunction(s => document.querySelector(s).value === 'et la suite', ta);
+    await win.click('.chatView .cList', { button: 'right' }); const menu = await win.evaluate(() => document.querySelector('#ctx').innerText); assert.ok(!menu.includes('Effacer l’écran'), 'pas le menu du terminal'); await win.keyboard.press('Escape');
+  } finally { release(); await win.unroute('**/chat'); await win.fill(ta, '').catch(() => { }); if (!before) await win.evaluate(() => window.csmFeatures.chatOn(active) && document.activeElement?.blur()); if (!before) await win.keyboard.press('Control+Alt+t'); await win.evaluate(i => select(i), id); }
+});
+
 test('texte jamais perdu quand un envoi est refusé : nouvelle session, file d’attente, envoi groupé, bibliothèque ; modèles jamais remplacés', async () => {
   const id = await win.evaluate(() => active), no = r => r.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"essai"}' });
   const on = (glob, method) => win.route(glob, r => (r.request().method() === method ? no(r) : r.continue())), off = glob => win.unroute(glob), puts = [];
@@ -1591,9 +1605,9 @@ test('texte jamais perdu quand un envoi est refusé : nouvelle session, file d�
   try {
     await on('**/api/sessions', 'POST'); await win.click('#btnNew'); await win.fill('#formNew [name=cwd]', WORK); await win.fill('#formNew [name=prompt]', 'texte à garder'); await win.click('#formNew button[value=ok]');
     await win.waitForFunction(() => document.querySelector('#dlgNew').open && document.querySelector('#formNew [name=prompt]').value === 'texte à garder'); await win.evaluate(() => document.querySelector('#dlgNew').close('cancel')); await off('**/api/sessions');
-    await on('**/queue', 'PUT'); await win.evaluate(id => window.csmFeatures.openQueue(id), id); await win.fill('#qNew', 'à la file'); await win.click('#qAdd'); await win.waitForFunction(() => document.querySelector('#qNew').value === 'à la file');
+    await on('**/queue', 'POST'); await win.evaluate(id => window.csmFeatures.openQueue(id), id); await win.fill('#qNew', 'à la file'); await win.click('#qAdd'); await win.waitForFunction(() => document.querySelector('#qNew').value === 'à la file');
     await win.evaluate(() => { document.querySelector('#qNew').value = ''; document.querySelector('#dlgQueue').close(); }); await off('**/queue');
-    await on('**/prompt', 'POST'); await on('**/queue', 'PUT'); await win.evaluate(() => window.csmFeatures.openBroadcast()); await win.fill('#bcText', 'à tous'); await win.click('#dlgBroadcast button[value=ok]');
+    await on('**/prompt', 'POST'); await on('**/queue', 'POST'); await win.evaluate(() => window.csmFeatures.openBroadcast()); await win.fill('#bcText', 'à tous'); await win.click('#dlgBroadcast button[value=ok]');
     await win.waitForFunction(() => document.querySelector('#dlgBroadcast').open && document.querySelector('#bcText').value === 'à tous'); await win.evaluate(() => document.querySelector('#dlgBroadcast').close('cancel')); await off('**/prompt'); await off('**/queue');
     // lecture ratée : rien n'est enregistré par-dessus
     for (const what of ['templates', 'prompts']) await win.route(`**/api/${what}`, r => { if (r.request().method() === 'PUT') puts.push(what); return no(r); });

@@ -99,7 +99,7 @@
   $('#setSearch').addEventListener('keydown', e => { if (e.key === 'Escape' && e.target.value) { e.preventDefault(); e.stopPropagation(); clearSearch(); } });
   { const p = document.createElement('p'); p.id = 'setNoHit'; p.className = 'setEmpty'; p.hidden = true; p.textContent = t('Aucun réglage ne correspond.'); dlg.querySelector('.setPages').append(p); }
   $('#setClose').onclick = () => dlg.close();
-  dlg.addEventListener('close', () => terms.get(active)?.term.focus());
+  dlg.addEventListener('close', () => focusOn(active));
 
   // Champs data-set="clé" liés aux réglages du serveur, enregistrés à chaque changement.
   function fill() {

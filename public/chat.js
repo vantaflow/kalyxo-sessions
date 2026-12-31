@@ -529,14 +529,24 @@
     if (list && list.scrollTop !== was) list.scrollTop = was;
   }
   async function submit(c) {
-    const own = c.ta.value.trim(), full = [own, ...paths(c)].filter(Boolean).join(' '); if (!full || c.sending) return;
+    if (c.sending) return;
     c.sending = true; c.go.disabled = true;
     try {
+      await c.joining; // photo encore en envoi : le message part avec elle
+      const own = c.ta.value.trim(), files = [...c.files], full = [own, ...paths(c)].filter(Boolean).join(' '); if (!full) return;
       await api('POST', `/api/sessions/${c.id}/chat`, { text: full });
-      c.ta.value = ''; drafts.delete(c.id); grow(c.ta); c.sent.push({ k: 'me', text: own, full, files: c.files, at: Date.now() }); c.files = []; trays.set(c.id, c.files); drawFiles(c); draw(c); toEnd(c);
+      sentNow(c, own, full, files);
     } catch (e) { toast(t(e.message), true); } finally { c.sending = false; c.go.disabled = false; } // refusé : le texte reste
   }
-  async function join(c, files) {
+  // ce qui est parti quitte le champ ; ce qui a été tapé ou joint pendant l'envoi reste
+  function sentNow(c, own, full, files) {
+    const now = c.ta.value.trimStart();
+    c.ta.value = now.startsWith(own) ? now.slice(own.length).trimStart() : now;
+    if (c.ta.value) drafts.set(c.id, c.ta.value); else drafts.delete(c.id);
+    grow(c.ta); c.sent.push({ k: 'me', text: own, full, files, at: Date.now() });
+    c.files = c.files.filter(f => !files.includes(f)); trays.set(c.id, c.files); drawFiles(c); draw(c); toEnd(c);
+  }
+  async function upload(c, files) {
     for (const f of files) {
       try { // l'un après l'autre : dans l'ordre choisi
         const p = await uploadFile(f);
@@ -544,6 +554,10 @@
       } catch (e) { toast(t(e.message), true); }
     }
     c.ta.focus();
+  }
+  function join(c, files) {
+    c.joining = Promise.resolve(c.joining).then(() => upload(c, files)).catch(() => { });
+    return c.joining;
   }
   F.chatFiles = (id, files) => {
     const c = chats.get(id);
@@ -561,7 +575,7 @@
     form.onsubmit = e => { e.preventDefault(); void submit(c); };
     ta.addEventListener('input', () => { drafts.set(id, ta.value); grow(ta); });
     // téléphone : Entrée va à la ligne, le bouton envoie ; Ctrl+Alt+T revient au terminal (raccourcis de l'app coupés dans un champ)
-    ta.addEventListener('keydown', e => { if (e.ctrlKey && e.altKey && e.code === 'KeyT') { e.preventDefault(); e.stopPropagation(); toggle(id, false); } else if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !document.body.classList.contains('phone')) { e.preventDefault(); void submit(c); } });
+    ta.addEventListener('keydown', e => { if (e.ctrlKey && e.altKey && e.code === 'KeyT') { e.preventDefault(); e.stopPropagation(); toggle(id, false); } else if (e.key === 'Enter' && (e.altKey || e.metaKey) && !e.isComposing) { e.preventDefault(); ta.setRangeText('\n', ta.selectionStart, ta.selectionEnd, 'end'); ta.dispatchEvent(new Event('input')); } else if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !document.body.classList.contains('phone')) { e.preventDefault(); void submit(c); } });
     ta.addEventListener('paste', e => { const f = [...(e.clipboardData?.files || [])]; if (f.length) { e.preventDefault(); e.stopPropagation(); void join(c, f); } });
     box.addEventListener('dragover', e => { if (hasFiles(e.dataTransfer)) e.preventDefault(); });
     box.addEventListener('drop', e => { if (hasFiles(e.dataTransfer)) { e.preventDefault(); e.stopPropagation(); void join(c, [...e.dataTransfer.files]); } });
