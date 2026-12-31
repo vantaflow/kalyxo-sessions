@@ -321,6 +321,7 @@ const EN = {
   'Jour': 'Day', '30 jours': '30 days', 'Travail': 'Work', 'Par session': 'Per session', 'Pas encore de consommation sur cette période.': 'No usage over this period yet.',
   'Pause de la file à': 'Queue pauses at', 'Pause de la file désactivée': 'Queue pause is off', 'Seuil de la pause': 'Pause threshold', 'seuil de pause': 'pause threshold', 'mesuré': 'measured', 'prévision': 'forecast',
   'modèle supprimé': 'template deleted', 'session supprimée': 'session deleted',
+  'allumée': 'on', 'éteinte': 'off', 'en service': 'running', 'Kalyxo en ligne': 'Kalyxo online', 'ton serveur': 'your server', 'session partagée': 'shared session', 'sessions partagées': 'shared sessions', 'aucune session partagée': 'no shared session',
   'ce PC': 'this PC', 'ce Mac': 'this Mac', 'le PC': 'the PC', 'le Mac': 'the Mac', 'session sur': 'session on', 'sessions sur': 'sessions on', 'sur': 'on',
   'Usage de Claude (temps, coût, tokens par jour et par session, chiffrés ; jamais de conversation)': 'Claude usage (time, cost, tokens per day and per session, encrypted; never any conversation)',
   'Quota 7 jours : prévision': '7-day quota: forecast', 'Pas encore de quota sur 7 jours.': 'No 7-day quota yet.', 'Prévision dès quelques heures de mesures.': 'Forecast after a few hours of measurements.',

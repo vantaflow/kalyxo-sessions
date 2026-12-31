@@ -320,6 +320,23 @@ test('espace : place occupée, puis effacement complet (changement de code)', as
   assert.equal((await other.getPart('sess-eeeeee', V('a'), 0)).status, 200, 'les autres espaces ne bougent pas');
 });
 
+test('machines allumées : celles reconnues et reliées, propres à l’espace ; déconnectée, elle disparaît', async () => {
+  const s = await space(), other = await space(), A = 'a1a1a1a1a1a1', B = 'b2b2b2b2b2b2', C = 'c3c3c3c3c3c3';
+  const open = (sp, h) => new Promise((res, rej) => {
+    const ws = new WebSocket(U.replace('http', 'ws') + '/live', { headers: { ...sp.H, ...h } });
+    ws.onopen = () => res(ws); ws.onerror = () => rej(new Error('connexion /live refusée'));
+  });
+  const online = async sp => (await sp.j('GET', '/usage')).body.online.sort((x, y) => x.localeCompare(y));
+  assert.deepEqual(await online(s), []);
+  const a = await open(s, await deviceKey(s, A)), b = await open(s, await deviceKey(s, B)), o = await open(other, await deviceKey(other, C));
+  const plain = await open(s, {}); // connexion sans clé de machine : jamais annoncée sous un nom
+  assert.deepEqual(await online(s), [A, B]); assert.deepEqual(await online(other), [C]);
+  b.close();
+  for (let i = 0; i < 50 && (await online(s)).length > 1; i++) await new Promise(r => setTimeout(r, 100));
+  assert.deepEqual(await online(s), [A]);
+  for (const w of [a, o, plain]) w.close();
+});
+
 test('temps réel : les autres machines de l’espace sont prévenues, pas l’auteur ni les autres espaces', async () => {
   const s = await space(), other = await space();
   const cA = crypto.randomBytes(8).toString('hex'), cB = crypto.randomBytes(8).toString('hex');

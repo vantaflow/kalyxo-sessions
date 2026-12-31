@@ -654,6 +654,19 @@
   // unités binaires, comme la limite du serveur (1 Go = 1024 Mo) : « 94 Mo sur 1 Go »
   const fmtMB = b => { const m = b / 1048576; return m >= 1024 ? (m / 1024).toLocaleString(undefined, { maximumFractionDigits: 1 }) + ' Go' : Math.max(0.1, m).toLocaleString(undefined, { maximumFractionDigits: m >= 100 ? 0 : 1 }) + ' Mo'; };
   const PART_LABEL = { conversations: 'Conversations', config: 'Configuration de Claude', claudemem: 'claude-mem', memory: 'Mémoire des sessions', vault: 'Coffre' };
+  // allumée ou éteinte ; inconnu (serveur ou version d'avant) : rien
+  const onTag = (on, yes = 'allumée', no = 'éteinte') => { const s = document.createElement('span'); s.className = 'onTag' + (on ? ' on' : ''); s.textContent = t(on ? yes : no); return s; };
+  // le Kalyxo en ligne fait partie du même réseau : dans la même liste, sans « Retirer » (il se gère dans Mon compte)
+  async function renderOnline() {
+    const d = await api('GET', '/api/serverlink/machine').catch(() => ({ off: true }));
+    $('#machineList').querySelector('[data-id=enligne]')?.remove();
+    if (d.off) return;
+    const li = document.createElement('li'), box = document.createElement('div'), b = document.createElement('b'), sm = document.createElement('small'), acts = document.createElement('span'), a = document.createElement('a');
+    li.dataset.id = 'enligne'; b.append(t('Kalyxo en ligne'), ' ', onTag(d.on, 'en service', 'ne répond pas'));
+    sm.textContent = [t('ton serveur'), d.version && `v${d.version}`, d.shared ? `${d.shared} ${t(d.shared > 1 ? 'sessions partagées' : 'session partagée')}` : t('aucune session partagée')].filter(Boolean).join(' · ');
+    a.href = d.login; a.target = '_blank'; a.rel = 'noopener'; a.className = 'btn'; a.textContent = t('Ouvrir');
+    acts.className = 'acts'; acts.append(a); box.append(b, sm); li.append(box, acts); $('#machineList').append(li);
+  }
   let machinesAt = 0;
   async function renderMachines(force) {
     if (!force && Date.now() - machinesAt < 5000) return;
@@ -675,6 +688,7 @@
       const box = document.createElement('div');
       const b = document.createElement('b'); b.textContent = m.name;
       if (m.me) { const tag = document.createElement('span'); tag.className = 'meTag'; tag.textContent = t(mine[m.platform] || 'cette machine'); b.append(' ', tag); }
+      if (typeof m.on === 'boolean') b.append(' ', onTag(m.on));
       const sm = document.createElement('small');
       sm.textContent = `${OS[m.platform] || m.platform || '?'} · v${m.version || '?'} · ${t('mémoire')} ${m.engine === 'claude-mem' ? 'claude-mem' : m.engine === 'off' ? t('désactivée') : t('intégrée')}${m.seen ? ' · ' + t('vue') + ' ' + new Date(m.seen).toLocaleString() : ''}`;
       box.append(b, sm); li.append(box);
@@ -684,6 +698,7 @@
     $('#machineList').querySelectorAll('[data-a=del]').forEach(b => {
       b.onclick = async () => { await api('DELETE', `/api/sync/machines/${b.closest('li').dataset.id}`); renderMachines(true).catch(() => { }); };
     });
+    await renderOnline();
   }
   $('#syncRotate').onclick = async () => {
     if (!confirm(t('Changer de code ? Rien n’est perdu : tout part de cette machine vers un nouvel espace, puis l’ancien est effacé du serveur. Tes autres machines arrêtent de se synchroniser jusqu’à ce que tu y saisisses le nouveau code ; elles retrouvent alors tout comme avant. Annulable tant que l’ancien espace n’est pas effacé.'))) return;

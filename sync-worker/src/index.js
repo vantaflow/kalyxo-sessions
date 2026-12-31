@@ -118,6 +118,8 @@ function tellOpens(env, ctx, space) {
   const p = env.HUB.get(env.HUB.idFromName(space)).fetch('https://hub/openreq').catch(() => { });
   if (ctx?.waitUntil) ctx.waitUntil(p);
 }
+// l'application donne signe de vie toutes les 45 s sur /live : deux signes manqués, elle est dite éteinte
+const LIVE_QUIET_MS = 100e3;
 export class Hub {
   constructor(state, env) {
     this.state = state;
@@ -171,6 +173,15 @@ export class Hub {
         try { ws.send('changed'); } catch { }
       }
       return new Response('ok');
+    }
+    // machines reconnues (clé de machine) reliées en ce moment ; muette depuis trop longtemps (veille, réseau perdu) : pas comptée
+    if (url.pathname === '/online') {
+      const devs = new Set();
+      for (const ws of this.state.getWebSockets()) {
+        const tags = this.state.getTags(ws), id = tags.find(t => t.startsWith('id:'))?.slice(3), last = this.state.getWebSocketAutoResponseTimestamp(ws);
+        if (id && !tags.includes('relay') && !(last && Date.now() - last.getTime() > Math.max(this.staleMs, LIVE_QUIET_MS))) devs.add(id);
+      }
+      return json({ devs: [...devs] });
     }
     if (url.pathname === '/openreq') {
       for (const ws of this.state.getWebSockets()) {
@@ -836,7 +847,8 @@ export default {
         'SELECT (SELECT COUNT(*) FROM csm_sessions WHERE space = ?1 AND deleted = 0) AS sessions, (SELECT COUNT(*) FROM csm_transcripts WHERE space = ?1) AS transcripts',
       ).bind(space).first();
       const parts = await usageParts(env, space);
-      return json({ bytes: await usedBytes(env, space), max: await spaceLimit(env, space), store: storeKind(env), sessions: c.sessions, transcripts: c.transcripts, parts, ...await extraBytes(env, space) });
+      const online = env.HUB ? await env.HUB.get(env.HUB.idFromName(space)).fetch('https://hub/online').then(r => r.json()).then(r => r.devs).catch(() => null) : null;
+      return json({ ...(online ? { online } : {}), bytes: await usedBytes(env, space), max: await spaceLimit(env, space), store: storeKind(env), sessions: c.sessions, transcripts: c.transcripts, parts, ...await extraBytes(env, space) });
     }
     if (url.pathname === '/space') {
       if (req.method !== 'DELETE') return json({ error: 'method not allowed' }, 405);

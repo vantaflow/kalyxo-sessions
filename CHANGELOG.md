@@ -3,6 +3,8 @@
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; versions [SemVer](https://semver.org/lang/fr/).
 
 ## [Non publié]
+### Ajouté
+- Réglages › Synchronisation : la liste « Machines » montre aussi ton Kalyxo en ligne, avec sa version et le nombre de sessions partagées. Chaque ordinateur y est dit allumé ou éteint.
 
 ## [3.160.0] — 2026-12-31
 ### Ajouté
