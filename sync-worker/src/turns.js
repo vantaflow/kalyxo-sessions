@@ -25,19 +25,26 @@ export function createTurns(hub) {
     if (at) return at;
     const now = Date.now(); await hub.kvPut('gone:' + dev, now); return now;
   }
+  // le tour est à une autre machine : refusé tant qu'elle est là, ou absente depuis trop peu ; null : il est libre
+  async function refusal(row, { uid, dev, want }) {
+    const gone = await goneSince(row.dev), left = gone ? gone + grace(row.busy) - Date.now() : null, no = { error: 'cette session tourne sur une autre machine', dev: row.dev, busy: row.busy };
+    if (left === null) {
+      if (want === true) hub.tellTurn({ uid, dev: row.dev, want: dev });
+      return answer(no, 409);
+    }
+    return left > 0 ? answer({ ...no, retry: left }, 409) : null;
+  }
   async function take(dev, { uid, busy, want }) {
     if (!UID.test(uid || '')) return answer({ error: 'session invalide' }, 400);
     const row = await hub.kvGet('turn:' + uid), next = { dev, busy: busy === true, since: row?.dev === dev ? row.since : Date.now() };
-    if (row && row.dev !== dev) {
-      const gone = await goneSince(row.dev), left = gone ? gone + grace(row.busy) - Date.now() : null;
-      if (left === null && want === true) hub.tellTurn({ uid, dev: row.dev, want: dev });
-      if (left === null || left > 0) return answer({ error: 'cette session tourne sur une autre machine', dev: row.dev, busy: row.busy, ...(left === null ? {} : { retry: left }) }, 409);
-    }
+    const other = !!row && row.dev !== dev, no = other ? await refusal(row, { uid, dev, want }) : null;
+    if (no) return no;
     if (!row && (await hub.kvList('turn:')).length >= TURNS_MAX) return answer({ error: 'trop de sessions' }, 429);
-    if (row?.dev !== dev || row.busy !== next.busy) await hub.kvPut('turn:' + uid, next);
-    if (row?.dev !== dev) hub.tellTurn({ uid, dev });
+    const taken = !row || other;
+    if (taken || row.busy !== next.busy) await hub.kvPut('turn:' + uid, next);
+    if (taken) hub.tellTurn({ uid, dev });
     if (!hub.online().has(dev)) await hub.kvPut('gone:' + dev, Date.now()); // pas reliée, mais elle vient de demander : son absence repart de maintenant
-    return answer({ ok: true, from: row && row.dev !== dev ? row.dev : '' });
+    return answer({ ok: true, from: other ? row.dev : '' });
   }
   async function drop(dev, { uids, to }) {
     if (!Array.isArray(uids) || uids.length > UIDS_MAX || !uids.every(u => UID.test(u || ''))) return answer({ error: 'sessions invalides' }, 400);

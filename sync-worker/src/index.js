@@ -338,15 +338,18 @@ export class Hub {
     try { h.send(JSON.stringify({ c, d: msg })); } catch { }
   }
   async webSocketClose(ws, code) {
-    const tags = this.state.getTags(ws), me = tags.includes('relay') ? '' : tags.find(t => t.startsWith('id:'))?.slice(3);
-    const host = tags.find(t => t.startsWith('host:'));
-    // une ancienne connexion remplacée qui se ferme ne coupe pas les pilotes de la nouvelle
-    const live = host && this.hostOf(host.slice(5));
-    if (host && (!live || live === ws)) for (const p of this.state.getWebSockets('pilot:' + host.slice(5))) try { p.close(4404, 'machine pilotée hors ligne'); } catch { }
-    const pilot = tags.find(t => t.startsWith('pilot:'));
-    if (pilot) { const h = this.hostOf(pilot.slice(6)); if (h) try { h.send(JSON.stringify({ c: tags.find(t => t.startsWith('c:')).slice(2), ev: 'close' })); } catch { } }
+    const tags = this.state.getTags(ws), of = k => tags.find(t => t.startsWith(k))?.slice(k.length) || '', me = tags.includes('relay') ? '' : of('id:');
+    if (of('host:')) this.hostLeft(ws, of('host:'));
+    const h = of('pilot:') ? this.hostOf(of('pilot:')) : null;
+    if (h) try { h.send(JSON.stringify({ c: of('c:'), ev: 'close' })); } catch { }
     try { ws.close(code === 1005 ? 1000 : code, 'bye'); } catch { }
     if (me) await this.turns.left(me).catch(() => { });
+  }
+  // une ancienne connexion remplacée qui se ferme ne coupe pas les pilotes de la nouvelle
+  hostLeft(ws, dev) {
+    const live = this.hostOf(dev);
+    if (live && live !== ws) return;
+    for (const p of this.state.getWebSockets('pilot:' + dev)) try { p.close(4404, 'machine pilotée hors ligne'); } catch { }
   }
   webSocketError(ws) { try { ws.close(1011, 'error'); } catch { } }
 }
