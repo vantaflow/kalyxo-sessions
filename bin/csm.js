@@ -199,32 +199,58 @@ async function stop() {
   console.log(stopped ? 'serveur arrêté' : 'serveur non démarré');
 }
 
-function openWindow() {
-  const appArgs = [`--app=${URL_}`, '--window-size=1400,900'];
-  if (IS_WIN) {
-    const pf = [process.env['ProgramFiles(x86)'], process.env.ProgramFiles, process.env.LOCALAPPDATA].filter(Boolean);
-    const browsers = [['Microsoft', 'Edge', 'Application', 'msedge.exe'], ['Google', 'Chrome', 'Application', 'chrome.exe'], ['BraveSoftware', 'Brave-Browser', 'Application', 'brave.exe']];
-    for (const b of browsers) for (const base of pf) {
-      const exe = path.join(base, ...b);
-      if (exists(exe)) { spawn(exe, appArgs, { detached: true, stdio: 'ignore' }).unref(); return; }
-    }
-    spawn(path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'cmd.exe'), ['/c', 'start', '', URL_], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
-  } else if (IS_MAC) {
-    // Fenêtre « application » (sans onglets ni barre d'adresse) avec un navigateur Chromium si présent.
-    for (const app of ['Google Chrome', 'Microsoft Edge', 'Brave Browser', 'Chromium', 'Vivaldi']) {
-      if (exists(`/Applications/${app}.app`) || exists(path.join(os.homedir(), 'Applications', `${app}.app`))) {
-        spawn('/usr/bin/open', ['-na', app, '--args', ...appArgs], { detached: true, stdio: 'ignore' }).unref(); return;
-      }
-    }
-    spawn('/usr/bin/open', [URL_], { detached: true, stdio: 'ignore' }).unref();
-  } else {
-    spawn('/usr/bin/xdg-open', [URL_], { detached: true, stdio: 'ignore' }).unref();
-  }
+// demande au serveur, sur une connexion neuve (agent: false) ; rend { status, body, port : notre bout }, ou null (délai de bout en bout, refus)
+const ask = (method, p, headers = {}) => new Promise(resolve => {
+  const r = http.request(URL_.slice(0, -1) + p, { method, headers, agent: false }, res => { const port = res.socket.localPort; let b = ''; res.on('data', c => { b += c; }); res.on('end', () => { clearTimeout(timer); resolve({ status: res.statusCode, body: b, port }); }); });
+  const timer = setTimeout(() => { r.destroy(); resolve(null); }, 5000);
+  r.on('error', () => { clearTimeout(timer); resolve(null); }); r.end();
+});
+const serverPid = () => { try { return Number(fs.readFileSync(PID_FILES[0], 'utf8')) || 0; } catch { return 0; } };
+// adresse à usage unique : la page n'est donnée qu'à un navigateur autorisé (lib/pagekey.js). La clé n'est envoyée qu'à notre propre serveur ;
+// '' : le port est tenu par le Kalyxo d'un autre compte, rien n'est ouvert
+async function pageUrl(tries = 3) {
+  const token = (() => { try { return fs.readFileSync(path.join(DATA, 'token'), 'utf8').trim(); } catch { return ''; } })(), n = require('node:crypto').randomBytes(16).toString('hex'), here = await ask('GET', '/ici?n=' + n);
+  if (!here && tries > 1) return pageUrl(tries - 1); // occupé (démarrage)
+  // pas de preuve : le système dit si c'est bien notre serveur qui tient le port
+  const ours = !!token && !!here && (here.body === require('../lib/pagekey').proof(token, n, here.port) || await require('../lib/portowner')(PORT, serverPid()));
+  if (!ours) return '';
+  if (here.status === 404) return URL_; // serveur d'avant la mise à jour : il donne encore sa page
+  const link = await ask('POST', '/api/page-link', { 'X-CSM-Token': token });
+  return link?.status === 200 ? URL_.slice(0, -1) + JSON.parse(link.body).path : '';
+}
+// Mac et Linux : les arguments d'un programme se voient depuis les autres comptes. L'adresse passe par un fichier lisible par ce compte seul,
+// qui y mène ; remplacé à chaque fois, et l'adresse ne sert qu'une fois
+const asFile = url => (IS_WIN ? url : openFile(`<!doctype html><meta charset="utf-8"><title>Kalyxo Sessions</title><meta http-equiv="refresh" content="0;url=${url}">`));
+function openFile(html) {
+  const f = path.join(DATA, 'ouvrir.html');
+  fs.rmSync(f, { force: true }); fs.writeFileSync(f, html, { mode: 0o600 });
+  return require('node:url').pathToFileURL(f).href;
+}
+const launch = (exe, args, more = {}) => spawn(exe, args, { detached: true, stdio: 'ignore', ...more }).unref();
+// Fenêtre « application » (sans onglets ni barre d'adresse) avec un navigateur Chromium si présent, sinon le navigateur habituel
+function openWin(url, appArgs) {
+  const pf = [process.env['ProgramFiles(x86)'], process.env.ProgramFiles, process.env.LOCALAPPDATA].filter(Boolean);
+  const browsers = [['Microsoft', 'Edge', 'Application', 'msedge.exe'], ['Google', 'Chrome', 'Application', 'chrome.exe'], ['BraveSoftware', 'Brave-Browser', 'Application', 'brave.exe']];
+  const exe = browsers.flatMap(b => pf.map(base => path.join(base, ...b))).find(exists);
+  if (exe) launch(exe, appArgs);
+  else launch(path.join(process.env.SystemRoot || String.raw`C:\Windows`, 'System32', 'cmd.exe'), ['/c', 'start', '', url], { windowsHide: true });
+}
+function openMac(url, appArgs) {
+  const found = ['Google Chrome', 'Microsoft Edge', 'Brave Browser', 'Chromium', 'Vivaldi'].find(a => exists(`/Applications/${a}.app`) || exists(path.join(os.homedir(), 'Applications', `${a}.app`)));
+  launch('/usr/bin/open', found ? ['-na', found, '--args', ...appArgs] : [url]);
+}
+async function openWindow() {
+  const page = await pageUrl();
+  if (!page) { console.error('Kalyxo est déjà ouvert par un autre compte de cet ordinateur, ou ne répond pas.'); process.exitCode = 1; }
+  const url = page ? asFile(page) : openFile(require('../lib/pagekey').CLOSED), appArgs = [`--app=${url}`, '--window-size=1400,900'];
+  if (IS_WIN) openWin(url, appArgs);
+  else if (IS_MAC) openMac(url, appArgs);
+  else launch('/usr/bin/xdg-open', [url]);
 }
 
 // ---------------------------------------------------------------- commandes
 const COMMANDS = {
-  async open() { await start(); openWindow(); },
+  async open() { await start(); await openWindow(); },
   async start() { await start(); console.log(`serveur prêt : ${URL_}`); },
   stop,
   async restart() { await stop(); await sleep(400); await start(); console.log(`serveur prêt : ${URL_}`); },

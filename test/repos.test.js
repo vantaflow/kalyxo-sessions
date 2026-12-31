@@ -18,7 +18,7 @@ test('au repos : réglages, fichier d’état et dossiers de conversations ne so
   const srv = spawn(process.execPath, [path.join(ROOT, 'server.js')], { cwd: ROOT, env, stdio: 'ignore' }), url = `http://127.0.0.1:${PORT}`;
   try {
     let page = ''; for (let i = 0; i < 200 && !page; i++) { page = await fetch(url).then(r => r.text(), () => ''); if (!page) await wait(100); }
-    const token = /csm-token" content="([^"]+)|TOKEN ?= ?"([^"]+)|token":"([^"]+)/.exec(page)?.slice(1).find(Boolean), headers = { 'x-csm-token': token, 'content-type': 'application/json' };
+    const token = fs.readFileSync(path.join(DATA, 'token'), 'utf8').trim(), headers = { 'x-csm-token': token, 'content-type': 'application/json' };
     const cwd = path.join(TMP, 'travail'); fs.mkdirSync(cwd);
     for (const name of ['a', 'b', 'c']) assert.equal((await fetch(url + '/api/sessions', { method: 'POST', headers, body: JSON.stringify({ cwd, name }) })).status, 200);
     await wait(9000); // démarrage passé

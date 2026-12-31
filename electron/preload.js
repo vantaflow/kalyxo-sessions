@@ -18,6 +18,7 @@ contextBridge.exposeInMainWorld('csmNative', {
   toTray: () => ipcRenderer.send('csm:to-tray'), // fenêtre rangée dans la zone de notification / barre des menus
   appVersion: () => ipcRenderer.sendSync('csm:app-version'),
   restartServer: () => ipcRenderer.invoke('csm:restart-server'),
+  freshToken: () => ipcRenderer.invoke('csm:token'), // clé du serveur relancé, une fois prouvé qu'il est le nôtre
   // effacement (public/wipe.js) : ticket à usage unique, et preuve de présence disponible ('touchid', 'hello' ou '')
   wipeTicket: (kind, bio) => ipcRenderer.invoke('csm:wipe-ticket', ['remote', 'rescue'].includes(kind) ? kind : 'local', !!bio),
   presence: () => ipcRenderer.invoke('csm:presence'),
