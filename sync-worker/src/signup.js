@@ -426,7 +426,7 @@ export async function adminSignup(env, p, b, log, sec) {
   }
   // ligne qui ne sert plus à rien : révoquée, expirée, ou compte disparu. En attente, ou compte en service : gardée
   if (p === 'invite-drop') {
-    const r = await env.DB.prepare(`DELETE FROM csm_invitations WHERE id = ?1 AND ((used IS NULL AND (revoked IS NOT NULL OR exp <= ?2)) OR (used IS NOT NULL AND NOT EXISTS (SELECT 1 FROM csm_spaces s WHERE s.space = csm_invitations.space))) RETURNING person`).bind(String(b.id || ''), Date.now()).first();
+    const r = await env.DB.prepare(`DELETE FROM csm_invitations WHERE id = ?1 AND ((used IS NULL AND (revoked IS NOT NULL OR exp <= ?2)) OR (used IS NOT NULL AND NOT EXISTS (SELECT 1 FROM csm_spaces s WHERE s.space = csm_invitations.space))) AND NOT EXISTS (SELECT 1 FROM csm_billing b WHERE b.invite = csm_invitations.id AND b.until > ?2 - ${30 * 864e5}) RETURNING person`).bind(String(b.id || ''), Date.now()).first();
     if (!r) return out({ error: 'cette invitation sert encore' }, 409);
     void log('invitation retirée de la liste', { detail: r.person });
     return out({ ok: true });

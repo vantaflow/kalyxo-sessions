@@ -603,7 +603,7 @@ test('git arrêté d’un coup sans rien dire : une lecture est relancée ; une 
     process.env.PATH = bin + path.delimiter + was;
     assert.equal((await git(TMP, ['rev-parse', '--show-toplevel'])).out.trim(), 'ok'); assert.equal(runs(), 3, 'relancée deux fois');
     again(); await assert.rejects(git(TMP, ['commit', '-m', 'x']), /SIGKILL/); assert.equal(runs(), 1, 'écriture : une seule fois');
-    again(); fs.writeFileSync(path.join(bin, 'refus'), ''); assert.equal((await git(TMP, ['status'], { allowFail: true })).code, 128); assert.equal(runs(), 1); await assert.rejects(git(TMP, ['status']), /^Error: fatal: refus$/);
+    again(); fs.writeFileSync(path.join(bin, 'refus'), ''); assert.equal((await git(TMP, ['rev-parse', 'HEAD'], { allowFail: true })).code, 128); assert.equal(runs(), 1); await assert.rejects(git(TMP, ['status']), /^Error: fatal: refus$/); // status : précédé du relevé des filtres du dépôt
   } finally { process.env.PATH = was; }
 });
 

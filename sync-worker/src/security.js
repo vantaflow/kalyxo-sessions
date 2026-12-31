@@ -696,6 +696,8 @@ const LAST_ACTIVITY = `MAX(s.createdAt,
   COALESCE((SELECT seen FROM csm_space_names n WHERE n.space = s.space), 0),
   COALESCE((SELECT MAX(at) FROM csm_parts p WHERE p.space = s.space), 0),
   COALESCE((SELECT MAX(updatedAt) FROM csm_sessions x WHERE x.space = s.space), 0))`;
+// compte dont l'accès est payé, ou l'était il y a moins de 30 jours (paiement refusé, retenté) : jamais « inactif », même si ses ordinateurs sont éteints depuis longtemps
+const PAYING = `EXISTS (SELECT 1 FROM csm_accounts a WHERE a.space = s.space AND a.kind = 'payant' AND (a.until IS NULL OR a.until > (CAST(strftime('%s', 'now') AS INTEGER) - 30 * 86400) * 1000))`;
 const SALONS_SHOWN = 40; // une requête à chaque salon (limite de sous-requêtes d'un Worker gratuit : 50)
 
 // écriture demandée par la page elle-même, en plus du cookie SameSite=Strict. Derrière un relais TLS, wrangler dev réécrit en
@@ -829,7 +831,7 @@ export async function adminRoutes(req, env, url, { clearSpace, spaceLimit, defau
           (SELECT bytes FROM csm_usage u WHERE u.space = s.space) AS bytes,
           (SELECT label FROM csm_admin_labels l WHERE l.space = s.space) AS label,
           (SELECT name FROM csm_space_names n WHERE n.space = s.space) AS user
-        FROM csm_spaces s) WHERE last < ? ORDER BY last LIMIT 200`).bind(Date.now() - days * 864e5).all();
+        FROM csm_spaces s WHERE NOT ${PAYING}) WHERE last < ? ORDER BY last LIMIT 200`).bind(Date.now() - days * 864e5).all();
       return json({ days, spaces: results }, 200, sec);
     }
     return json({ error: 'not found' }, 404, sec);
@@ -852,8 +854,8 @@ export async function adminRoutes(req, env, url, { clearSpace, spaceLimit, defau
     // branchés par appel ; les suivants restent dans la liste (more), effacés au clic suivant
     let done = 0, gd = 0, more = false;
     await oneByOne(list, async space => {
-      const r = await env.DB.prepare(`SELECT ${LAST_ACTIVITY} AS last, EXISTS (SELECT 1 FROM csm_gdrive g WHERE g.space = s.space AND g.tok IS NOT NULL) AS gd FROM csm_spaces s WHERE s.space = ?`).bind(space).first()
-        .catch(() => env.DB.prepare(`SELECT ${LAST_ACTIVITY} AS last, 0 AS gd FROM csm_spaces s WHERE s.space = ?`).bind(space).first());
+      const r = await env.DB.prepare(`SELECT ${LAST_ACTIVITY} AS last, EXISTS (SELECT 1 FROM csm_gdrive g WHERE g.space = s.space AND g.tok IS NOT NULL) AS gd FROM csm_spaces s WHERE s.space = ? AND NOT ${PAYING}`).bind(space).first()
+        .catch(() => env.DB.prepare(`SELECT ${LAST_ACTIVITY} AS last, 0 AS gd FROM csm_spaces s WHERE s.space = ? AND NOT ${PAYING}`).bind(space).first());
       if (!r || r.last >= Date.now() - days * 864e5) return;
       if (r.gd && ++gd > GDRIVE_PURGE_MAX) { more = true; return; }
       const who = await spaceName(env, space);
@@ -912,7 +914,8 @@ export async function adminRoutes(req, env, url, { clearSpace, spaceLimit, defau
     await clearSpace(env, space, { ctx, salons: 'close' });
     await tellSpaceLeft(env, ctx, space);
     await env.DB.batch(forgetSpaceStmts(env, space));
-    await env.DB.prepare('DELETE FROM csm_invitations WHERE space = ? AND used IS NOT NULL').bind(space).run(); // servie, et son compte n'existe plus
+    // servie, et son compte n'existe plus ; gardée tant qu'un paiement tardif peut arriver, sinon il créerait un code neuf en silence
+    await env.DB.prepare('DELETE FROM csm_invitations WHERE space = ?1 AND used IS NOT NULL AND NOT EXISTS (SELECT 1 FROM csm_billing b WHERE b.invite = csm_invitations.id AND b.until > ?2)').bind(space, Date.now() - 30 * 864e5).run();
     void log('compte supprimé', { space, detail: who });
     return json({ ok: true }, 200, sec);
   }

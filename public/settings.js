@@ -448,9 +448,16 @@
   // compte à durée : rappel 14 jours avant la fin, 3 jours avant, le jour même, puis en lecture seule ; une fois chacun
   function renderAccess(st) {
     const a = st.access, left = a ? Math.ceil((a.until - Date.now()) / 864e5) : Infinity, date = x => new Date(x).toLocaleDateString();
-    const next = a?.plan ? 'Ton abonnement ne se renouvelle plus. Pour continuer : kalyxo.cc/sessions/tarifs.html' : 'Pour continuer, demande une prolongation au propriétaire du serveur.';
-    const text = !a || left > 14 ? '' : a.readonly || left <= 0 ? `${t('Accès au serveur terminé : lecture seule jusqu’au')} ${date(a.closes)}. ${t('Tes données restent sur tes machines. Pour continuer, demande une prolongation au propriétaire du serveur.')}`
-      : `${t('Ton accès au serveur se termine le')} ${date(a.until)}. ${t(next)}`;
+    // paiement refusé ou en pause : l'abonnement existe toujours, en reprendre un ferait payer deux fois
+    const PLAN = { actif: 'Ton abonnement est actif, mais son dernier paiement n’est pas arrivé ici : n’en prends pas un second, écris au propriétaire du serveur.', 'paiement refusé': 'Ton dernier paiement a été refusé : mets ta carte à jour dans Mon compte › Mon offre. Ne reprends pas un second abonnement.', 'en pause': 'Ton abonnement est en pause : reprends-le dans Mon compte › Mon offre. N’en prends pas un second.' };
+    const ended = a?.plan ? 'Ton abonnement ne se renouvelle plus. Pour continuer : kalyxo.cc/sessions/tarifs.html' : 'Pour continuer, demande une prolongation au propriétaire du serveur.', next = PLAN[a?.plan] || ended;
+    const over = () => {
+      const kept = a.plan ? `${t('Tes données restent sur tes machines.')} ${t(next)}` : t('Tes données restent sur tes machines. Pour continuer, demande une prolongation au propriétaire du serveur.');
+      return `${t('Accès au serveur terminé : lecture seule jusqu’au')} ${date(a.closes)}. ${kept}`;
+    };
+    const soon = () => `${t('Ton accès au serveur se termine le')} ${date(a.until)}. ${t(next)}`;
+    let text = '';
+    if (a && left <= 14) text = a.readonly || left <= 0 ? over() : soon();
     $('#syncAccess').hidden = !text; $('#syncAccess').textContent = text;
     if (!text) return;
     const step = `${a.until}:${left <= 0 ? 'fin' : left <= 1 ? 'jour' : left <= 3 ? '3' : '14'}`;
