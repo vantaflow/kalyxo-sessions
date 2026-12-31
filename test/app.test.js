@@ -1568,7 +1568,7 @@ test('gestes : double clic sur Fermer, menu d’une autre session, Entrée dans 
     for (let i = 0; i < 40 && !sent.length; i++) await new Promise(r => setTimeout(r, 100));
     assert.equal(sent[0]?.name, 'ESSAI_ENTREE'); assert.equal(await win.evaluate(() => document.querySelector('#dlgVault').open), true, 'fenêtre gardée');
     // effacement à distance : Entrée ne fait rien, ni annuler ni effacer
-    await win.evaluate(() => { document.querySelector('#vaultValue').value = ''; document.querySelector('#dlgVault').close(); const d = document.querySelector('#dlgWipe'); d.returnValue = ''; d.showModal(); });
+    await win.evaluate(() => { document.querySelector('#vaultValue').value = ''; document.querySelector('#vaultName').value = ''; document.querySelector('#dlgVault').close(); const d = document.querySelector('#dlgWipe'); d.returnValue = ''; d.showModal(); });
     await win.press('#wipeName', 'Enter'); assert.equal(await win.evaluate(() => document.querySelector('#dlgWipe').open), true);
   } finally {
     await win.unroute('**/api/vault');

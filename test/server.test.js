@@ -965,7 +965,7 @@ test('file d’attente : en pause près de la limite des 5 h, reprise à la réi
 });
 
 test('file d’attente : session réveillée pendant une pause de quota ; message arrivé pendant que Claude s’arrête ; texte trop long refusé', async () => {
-  const S = await api('POST', '/api/sessions', { cwd: WORK, name: 'reveil-quota' }), other = await api('POST', '/api/sessions', { cwd: WORK, name: 'jauge' }), c = await wsClient(), quota = (pct, resetAt) => api('POST', '/api/hook', { csm: other.id, event: 'quota', data: { pct, resetAt } });
+  const S = await api('POST', '/api/sessions', { cwd: WORK, name: 'reveil-quota' }), other = await api('POST', '/api/sessions', { cwd: WORK, name: 'jauge' }), c = await wsClient(), quota = async (pct, resetAt) => { await api('POST', '/api/hook', { csm: other.id, event: 'idle', data: {} }); await api('POST', '/api/hook', { csm: other.id, event: 'quota', data: { pct, resetAt } }); }; // relevé frais : sinon écarté après ceux des essais d’avant
   const got = t => (c.out[S.id] || '').includes('echo: ' + t), asleep = async () => { await idle(S.id); await api('POST', `/api/sessions/${S.id}/sleep`); await waitFor(async () => !(await session(S.id)).alive, 10000, 'endormie'); };
   try {
     await idle(S.id); await idle(other.id); c.input(S.id, 'debut\r'); await waitFor(() => got('debut'), 15000, 'conversation commencée'); await asleep();
