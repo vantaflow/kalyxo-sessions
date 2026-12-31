@@ -94,6 +94,11 @@ test('serveur : ordinateur en train de la rendre, ni forcée ni annulée ; au mi
   await v.ask('/api/server/homes', { ids: ['w1'], leaving: ['w1'] }); for (const b of [{ force: true }, { cancel: true }]) assert.deepEqual((await v.ask('/api/server/home/w1', b)).body, { waiting: true, moving: true }); // eslint-disable-line no-await-in-loop -- l'un après l'autre
   assert.deepEqual(v.started, []); await sleep(500); assert.equal((await v.ask('/api/server/home/w1', {})).body.off, true); assert.deepEqual(v.started, []); assert.equal((await v.ask('/api/server/home/w1', { force: true })).body.started, true); assert.deepEqual(v.started, ['w1']); assert.equal(works.w1.home, undefined);
 });
+test('message envoyé dès l’ouverture : il attend que Claude lise ses touches ; ce qui est tapé ensuite reste après lui', async () => {
+  const { send, type } = require('../lib/typing'), out = [], s = { pty: { write: d => out.push(d) }, readyAt: Date.now() + 400 };
+  send(s, 'bonjour'); type(s, 'x'); await sleep(200); assert.deepEqual(out, [], 'trop tôt'); await sleep(700); assert.deepEqual(out, ['\x1b[200~bonjour\x1b[201~', '\r', 'x']);
+  out.length = 0; send(s, 'suite'); assert.deepEqual(out, ['\x1b[200~suite\x1b[201~'], 'ensuite : tout de suite');
+});
 test('deux messages coup sur coup : chacun a son Entrée, jamais collés en un seul', async () => {
   const { send } = require('../lib/typing'), out = [], s = { pty: { write: d => out.push(d) } };
   send(s, 'premier'); send(s, 'second'); await sleep(500); assert.deepEqual(out, ['\x1b[200~premier\x1b[201~', '\r', '\x1b[200~second\x1b[201~', '\r']);
