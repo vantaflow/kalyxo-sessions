@@ -8,8 +8,11 @@ Object.assign(EN, {
 });
 (() => {
   if (document.documentElement.dataset.serveur === undefined) return;
-  const section = document.querySelector('section[data-st="diag"]'); if (!section) return; // en ligne, « Maintenance » s'ouvre là (public/settings.js)
-  const box = document.createElement('div'); box.id = 'rangement'; box.hidden = true; section.prepend(box);
+  const section = document.querySelector('section[data-st="diag"]');
+  if (!section) return;
+  // en ligne, « Maintenance » s'ouvre là (public/settings.js)
+  const box = document.createElement('div');
+  box.id = 'rangement'; box.hidden = true; section.prepend(box);
   const el = (tag, text = '', cls = '') => { const n = document.createElement(tag); if (text) n.textContent = text; if (cls) n.className = cls; return n; };
   const size = b => (b >= 1e9 ? (b / 1e9).toFixed(1) + ' Go' : Math.max(1, Math.round(b / 1e6)) + ' Mo'), day = at => new Date(at).toLocaleDateString(document.documentElement.lang || [], { day: 'numeric', month: 'long' });
   let timer = null;
@@ -33,7 +36,8 @@ Object.assign(EN, {
   const group = (title, rows) => (rows.length ? [el('h4', t(title)), ...rows] : []);
   async function draw() {
     const d = await api('GET', '/api/rangement').catch(() => null);
-    box.hidden = !d?.on; if (!d?.on) return;
+    box.hidden = !d?.on;
+    if (!d?.on) return;
     const pct = d.disk?.total ? Math.round(d.disk.used / d.disk.total * 100) : 0, bar = el('div', '', 'rgBar'), fill = el('i'); fill.style.width = Math.min(100, pct) + '%'; if (pct >= 70) bar.classList.add('high'); bar.append(fill);
     box.replaceChildren(el('h3', t('Projets rangés sur Google Drive')), el('p', t('Un projet que tu n’utilises pas pendant une semaine quitte le serveur : sa copie est vérifiée sur ton Google Drive, puis il est retiré d’ici. « Reprendre » le ramène.'), 'hint'),
       ...(d.active ? [] : [el('p', t('Pas encore en marche : rien n’est rangé. Voici ce qui le serait.'), 'rgOff')]),
@@ -44,5 +48,5 @@ Object.assign(EN, {
       ...(d.next.length || d.projects.length || d.keep.length ? [] : [el('p', t('Aucun projet rangé pour l’instant.'), 'hint')]));
     clearTimeout(timer); if (!section.hidden && box.isConnected && d.projects.some(p => p.asked || p.state === 'envoi' || p.state === 'retour')) timer = setTimeout(draw, 15000); // suit le mouvement
   }
-  window.addEventListener('csm:settings-page', e => { if (e.detail === 'diag') draw(); });
+  window.addEventListener('csm:settings-page', e => { if (e.detail === 'diag') void draw(); });
 })();
