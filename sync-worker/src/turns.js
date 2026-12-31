@@ -46,6 +46,8 @@ export function createTurns(hub) {
     if (old) await hub.kvDel(old[0]);
     return !!old;
   }
+  // demande d'une autre machine, encore fraîche
+  const wish = row => (row?.want && Date.now() - row.want.at < WANT_MS ? row.want : null);
   async function take(dev, { uid, busy, want, why }) {
     if (!UID.test(uid || '')) return answer({ error: 'session invalide' }, 400);
     const row = await hub.kvGet('turn:' + uid), next = { dev, busy: busy === true, why: WHY.has(why) ? why : '', since: row?.dev === dev ? row.since : Date.now() };
@@ -53,7 +55,7 @@ export function createTurns(hub) {
     if (no) return no;
     if (!row && !await room()) return answer({ error: 'trop de sessions' }, 429);
     const taken = !row || other;
-    const asked = !taken && row.want && Date.now() - row.want.at < WANT_MS ? row.want : null;
+    const asked = taken ? null : wish(row);
     if (asked) next.want = asked;
     if (taken || row.busy !== next.busy || (row.why || '') !== next.why) await hub.kvPut('turn:' + uid, next);
     if (taken) hub.tellTurn({ uid, dev });

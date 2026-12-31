@@ -98,7 +98,7 @@ test('demande abandonnée par l’autre machine : oubliée ; demande apprise par
 
 test('tour reçu sans demande en cours ici : gardé, et le message qui attend part', async () => {
   const m = machine(); await m.ctx.onSyncLive(); m.s.queue = [{ id: 'q', text: 'en file' }]; m.s.status = 'exited';
-  m.ctx.onTurn({ uid: m.s.syncId, dev: ME }); await until(() => m.x.launched === 1, 'lancée');
+  m.ctx.onTurn({ uid: m.s.syncId, dev: ME }); await until(() => m.x.launched === 1, 'lancée'); assert.ok(m.s.pty); assert.equal(m.s.queue.length, 1, 'message toujours là');
 });
 
 test('serveur muet pendant que Claude travaille : interrompu avant la fin du délai, « continue » au retour', async () => {
@@ -114,5 +114,5 @@ test('la connexion revient : rien ne part avant la confirmation du serveur', asy
 });
 
 test('plus de synchro du tout (code refusé, compte en lecture seule) : on travaille ici comme sans synchro', async () => {
-  for (const e of [no(401), no(426), no(403, { ended: true })]) { const m = machine(); await m.ctx.onSyncLive(); m.x.answer = () => e; await m.start(); await until(() => m.x.launched === 1, 'lancée malgré ' + e.status); }
+  for (const e of [no(401), no(426), no(403, { ended: true })]) { const m = machine(); await m.ctx.onSyncLive(); m.x.answer = () => e; await m.start(); await until(() => m.x.launched === 1, 'lancée malgré ' + e.status); assert.ok(m.s.pty); assert.equal(m.ctx.turnHeld(m.s), false, 'rien n’est retenu'); }
 });
