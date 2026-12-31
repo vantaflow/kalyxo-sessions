@@ -680,6 +680,7 @@ function publicView(s) {
     statusSince: s.statusSince, alive: !!s.pty, bgShells: s.pty && s.bgShells || undefined, order: s.order, ...extra(s),
     // copie d'une session ouverte ou partagée sur une autre machine (lib/sync.js) : affichée comme telle ici
     liveOn: !s.pty && s.liveOn && ctx.machineFresh?.(s.liveOn) ? s.liveOn : undefined, sharedOn: s.sharedOn || undefined, awayOn: !s.onServer && s.awayOn || undefined,
+    far: ctx.farView?.(s), // vue en direct : tourne sur un autre ordinateur (lib/watch.js)
     leaving: s.leaving ? true : undefined, // en train de partir sur le serveur (lib/serverpc.js)
     home: ctx.homeView?.(s), // ouverte sur un ordinateur, endormie ici (lib/serverkeep.js)
     chantier: ctx.chantierView?.(s), // chantier où elle travaille : onglet « Affichage » (lib/chantiers.js)
@@ -707,7 +708,7 @@ function setStatus(s, status, message) {
   s.message = message || '';
   s.statusSince = Date.now();
   broadcast({ t: 'session', s: publicView(s) });
-  ctx.turnStatus?.(s);
+  ctx.turnStatus?.(s); ctx.watchPoke?.(s);
 }
 
 function splitArgs(str) {
@@ -2286,7 +2287,7 @@ const ctx = {
 };
 // réglages de lancement changés sans passer par l'interface (RTK installé) : chaque session ouverte est relancée
 // dans sa conversation à la fin de son prochain tour
-ctx.typeKeys = type;
+ctx.typeKeys = type; ctx.bufEnd = bufEnd; ctx.shown = id => [...clients].some(c => !c.csmRemote && c.sub?.has(id));
 ctx.appendNote = (s, text) => appendOut(s, `\r\n\x1b[90m${text}\x1b[0m\r\n`);
 ctx.windowsOpen = () => [...clients].some(c => wsReady(c) && !c.csmRemote); // une fenêtre d'ici reçoit-elle les messages ?
 ctx.applySettingsOnIdle = () => { for (const s of staleSessions()) s.applyOnIdle = true; };
@@ -2310,7 +2311,7 @@ Object.defineProperty(ctx, 'CLAUDE', { get: claudeBin, enumerable: true }); // c
 ctx.claudePath = () => claudeBin(); ctx.sysNode = () => stablePath(which(IS_WIN ? 'node.exe' : 'node')) || ''; // exclusions Defender (lib/windefender.js)
 // effacement interrompu (lib/wipemark.js) : connu avant tout module, rien n'est synchronisé, relancé ni écrit
 if (require('./lib/wipemark').read(DATA)) ctx.isWiping = () => true;
-for (const mod of ['csmcontext', 'lock', 'master', 'git', 'checkpoints', 'settings', 'auth', 'extensions', 'secrets', 'usage', 'tools', 'skills', 'queue', 'turn', 'quotastop', 'remote', 'memory', 'memai', 'vault', 'githost', 'azurebugs', 'topics', 'serverstate', 'morning', 'frequent', 'sync', 'remote/host', 'remote/pilot', 'schedule', 'bgwork', 'transfer', 'rtk', 'devtools', 'conflicts', 'projectcard', 'tests', 'preview', 'shots', 'board', 'tokenopt-remove', 'sleep', 'startwatch', 'sonar', 'mailcode', 'peers', 'salons', 'wipe', 'windefender', 'party', 'netwait', 'claudeclean', 'engineering', 'handover', 'lastuse', 'chantiers', 'sessionfolder', 'hub/index', 'serverfolders', 'serverwork', 'serverlink', 'serversync', 'courrier', 'worksync', 'chat']) {
+for (const mod of ['csmcontext', 'lock', 'master', 'git', 'checkpoints', 'settings', 'auth', 'extensions', 'secrets', 'usage', 'tools', 'skills', 'queue', 'turn', 'watch', 'quotastop', 'remote', 'memory', 'memai', 'vault', 'githost', 'azurebugs', 'topics', 'serverstate', 'morning', 'frequent', 'sync', 'remote/host', 'remote/pilot', 'schedule', 'bgwork', 'transfer', 'rtk', 'devtools', 'conflicts', 'projectcard', 'tests', 'preview', 'shots', 'board', 'tokenopt-remove', 'sleep', 'startwatch', 'sonar', 'mailcode', 'peers', 'salons', 'wipe', 'windefender', 'party', 'netwait', 'claudeclean', 'engineering', 'handover', 'lastuse', 'chantiers', 'sessionfolder', 'hub/index', 'serverfolders', 'serverwork', 'serverlink', 'serversync', 'courrier', 'worksync', 'chat']) {
   const t = Date.now();
   try { require(`./lib/${mod}`)(ctx); } catch (e) { console.error(`module ${mod} :`, e); }
   // démarrage lent (Windows : serveur figé 16 s) : le module coupable est nommé dans server.log

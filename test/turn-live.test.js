@@ -30,7 +30,7 @@ async function kalyxo(name, n) {
     CSM_CLAUDE: process.execPath, CSM_CLAUDE_ARGS: `"${path.join(__dirname, 'fake-claude.js')}"`, CSM_TURN_HOLD_MS: '1500', CSM_TURN_PASS_MS: '700', CSM_TURN_BUSY_MS: '200', CSM_TURN_BACK_MS: '500', CSM_HANDOVER_DELAY: '600000',
   };
   for (const k of Object.keys(env)) if (/^(CLAUDECODE|CLAUDE_CODE_|AZURE_|SYSTEM_ACCESSTOKEN)/.test(k)) delete env[k];
-  const url = `http://127.0.0.1:${PORT + n}`, K = { dirs, proc: null };
+  const url = `http://127.0.0.1:${PORT + n}`, K = { dirs, url, proc: null };
   K.start = async () => { K.proc = spawn(process.execPath, [path.join(ROOT, 'server.js')], { env, stdio: 'ignore' }); await until(async () => (await fetch(url + '/')).status === 200, 20000, name + ' prêt'); };
   K.raw = async (method, p, body, headers = {}) => {
     const bin = Buffer.isBuffer(body);
@@ -80,6 +80,18 @@ test('une session, deux ordinateurs : jamais deux Claude, tout reprend seul', { 
   await A.api('POST', `/api/sessions/${id}/chat`, { text: 'retour sur le mac' });
   await until(async () => times(talk(A), 'retour sur le mac') === 1 && await idle(a)(), 30000, 'le mac a la main'); assert.equal((await b()).alive, false);
 
+  // lecteur : le pc affiche la session, il voit l'écran et la discussion du mac en direct, sans attendre la synchro
+  const W = require('ws'), seen = []; let shown = '';
+  const win = new W(`${B.url.replace('http', 'ws')}/ws?lazy=1&token=${fs.readFileSync(path.join(B.dirs.data, 'token'), 'utf8').trim()}`);
+  win.on('message', d => { const m = JSON.parse(d); if (m.id === bid && m.t === 'clear') shown = ''; if (m.id === bid && (m.t === 'out' || m.t === 'replay')) shown = (m.t === 'replay' ? '' : shown) + m.d; if (m.t === 'session' && m.s.id === bid && m.s.far) seen.push(m.s.far.status); });
+  await new Promise(r => win.on('open', r)); win.send(JSON.stringify({ t: 'sub', ids: [bid] }));
+  await until(async () => (await b()).far?.on === 'mac' && shown.includes('retour sur le mac'), 20000, 'écran du mac vu sur le pc'); const t0 = Date.now();
+  await A.api('POST', `/api/sessions/${id}/chat`, { text: 'en direct' });
+  await until(async () => shown.includes('echo: en direct'), 8000, 'suite vue en direct'); assert.ok(Date.now() - t0 < 8000);
+  await until(async () => (await B.api('GET', `/api/sessions/${bid}/chat`)).items.some(x => x.k === 'me' && x.text === 'en direct'), 8000, 'discussion lue là-bas');
+  assert.ok(seen.includes('working'), 'état suivi'); assert.equal((await b()).alive, false);
+  await until(async () => (await a()).status === 'idle', 15000, 'fini');
+
   // serveur coupé : le message attend, l'autre machine aussi ; au retour, il part seul, une fois, et une seule machine tourne
   await stop(relay); await sleep(2500);
   const kept = await A.api('POST', `/api/sessions/${id}/chat`, { text: 'pendant la coupure' }); assert.equal(kept.queued, true);
@@ -95,5 +107,5 @@ test('une session, deux ordinateurs : jamais deux Claude, tout reprend seul', { 
   await B.api('POST', `/api/sessions/${bid}/chat`, { text: 'suite du pc' }); await until(async () => times(talk(B), 'suite du pc') === 1 && (await b()).status === 'idle', 20000, 'suite');
   await A.start(); await until(async () => { await both(); return times(talk(A), 'suite du pc') === 1; }, 40000, 'la suite arrive sur le mac');
   assert.equal((await a()).alive, false, 'un seul Claude'); assert.equal((await b()).alive, true); assert.equal((await A.list()).filter(s => s.name.startsWith('partout')).length, 1, 'une seule session');
-  clearInterval(watch); assert.deepEqual(never, [], 'jamais deux Claude');
+  win.close(); clearInterval(watch); assert.deepEqual(never, [], 'jamais deux Claude');
 });
