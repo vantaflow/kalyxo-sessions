@@ -3,14 +3,21 @@
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; versions [SemVer](https://semver.org/lang/fr/).
 
 ## [Non publié]
+
+## [3.160.0] — 2026-12-31
 ### Ajouté
 - Kalyxo en ligne pour tes proches : chacun l'active depuis Mon compte et choisit son adresse (« lea » donne lea.ton-domaine). Tu valides dans la nouvelle rubrique « Personnes » de l'administration ; l'espace, l'adresse et son certificat se créent seuls. Quand tout répond, la personne reçoit un mail et le bouton « Ouvrir ». Elle entre avec son seul code de synchro.
 
 ### Modifié
+- Conversations très longues : elles se synchronisent jusqu'à 150 Mo (40 jusqu'ici), une fois toutes tes machines à jour. Au-delà, les Réglages disent lesquelles ne suivent plus.
 - Kalyxo en ligne pour d'autres personnes : le nombre de places est automatique, selon la mémoire et le disque du serveur. L'administration n'a plus qu'un interrupteur et dit combien de places sont possibles. Si le nombre baisse, personne ne perd son espace.
 - Mon compte montre toujours « Mon Kalyxo en ligne » sur un serveur qui le propose : « Indisponible pour le moment » quand c'est éteint, « Places épuisées » quand c'est complet.
 
 ### Corrigé
+- Synchro : une session rouverte sur une machine en retard n'écrase plus la suite écrite sur une autre. Avant de remplacer une conversation, l'ancienne est copiée.
+- Session envoyée sur ton Kalyxo en ligne : tous tes ordinateurs la suivent et peuvent la ramener, même si celui qui l'a envoyée est éteint.
+- Code de synchro saisi de nouveau : les anciens noms et les sessions supprimées ne reviennent plus.
+- Mode chat : la conversation ne bouge plus pendant que tu écris un message de plusieurs lignes.
 - Administration : les réglages du Kalyxo en ligne s'affichent dès l'arrivée. Avant, ils restaient invisibles pendant une minute.
 - Administration, rubrique « Personnes » : si sa lecture échoue, un second essai part tout seul, puis un message et un bouton « Réessayer » s'affichent. Avant, les réglages disparaissaient sans un mot.
 - Supprimer son espace : la page dit maintenant que les fichiers du Kalyxo en ligne restent sur le serveur jusqu'à ce que la personne qui le gère les efface. Elle reçoit une alerte.
