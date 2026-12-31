@@ -1722,7 +1722,7 @@ function readBody(req) {
 const ROUTES = [];
 function route(method, re, fn) { ROUTES.push({ method, re, fn }); }
 
-const { pageKey, proof, CLOSED } = require('./lib/pagekey');
+const { pageKey, proof, keeps, CLOSED } = require('./lib/pagekey');
 const pages = pageKey(TOKEN);
 let witnesses = 0; // réponses « ici » gardées ouvertes
 const server = http.createServer(async (req, res) => {
@@ -1731,10 +1731,10 @@ const server = http.createServer(async (req, res) => {
   const p = url.pathname;
 
   if (req.method === 'GET' && p === '/ici') {
-    const mine = proof(TOKEN, url.searchParams.get('n'));
+    const n = url.searchParams.get('n'), mine = proof(TOKEN, n, req.socket.remotePort);
     res.writeHead(200, { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' });
     // garde : la réponse reste ouverte ; coupée, elle dit aussitôt à l'application que ce serveur n'est plus là (electron/main.js)
-    if (!mine || !url.searchParams.has('garde') || witnesses >= 20) return res.end(mine);
+    if (!mine || witnesses >= 20 || !keeps(TOKEN, n, url.searchParams.get('garde'))) return res.end(mine);
     witnesses++; res.on('close', () => { witnesses--; });
     res.write(mine); return;
   }

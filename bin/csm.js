@@ -199,9 +199,9 @@ async function stop() {
   console.log(stopped ? 'serveur arrêté' : 'serveur non démarré');
 }
 
-// demande au serveur, sur une connexion neuve (agent: false) ; rend { status, body }, ou null (délai de bout en bout, refus)
+// demande au serveur, sur une connexion neuve (agent: false) ; rend { status, body, port : notre bout }, ou null (délai de bout en bout, refus)
 const ask = (method, p, headers = {}) => new Promise(resolve => {
-  const r = http.request(URL_.slice(0, -1) + p, { method, headers, agent: false }, res => { let b = ''; res.on('data', c => { b += c; }); res.on('end', () => { clearTimeout(timer); resolve({ status: res.statusCode, body: b }); }); });
+  const r = http.request(URL_.slice(0, -1) + p, { method, headers, agent: false }, res => { const port = res.socket.localPort; let b = ''; res.on('data', c => { b += c; }); res.on('end', () => { clearTimeout(timer); resolve({ status: res.statusCode, body: b, port }); }); });
   const timer = setTimeout(() => { r.destroy(); resolve(null); }, 5000);
   r.on('error', () => { clearTimeout(timer); resolve(null); }); r.end();
 });
@@ -211,9 +211,10 @@ const lastPid = () => { try { return Number(fs.readFileSync(PID_FILES[0], 'utf8'
 async function pageUrl(tries = 3) {
   const token = (() => { try { return fs.readFileSync(path.join(DATA, 'token'), 'utf8').trim(); } catch { return ''; } })(), n = require('node:crypto').randomBytes(16).toString('hex'), here = await ask('GET', '/ici?n=' + n);
   if (!here && tries > 1) return pageUrl(tries - 1); // occupé (démarrage)
-  // serveur d'avant la mise à jour, qui ne sait pas le prouver : le sien, s'il tient bien le port
-  if (here?.status === 404 && token && !token.startsWith('k')) return (await require('../lib/portowner')(lastPid(), PORT)) ? URL_ : '';
-  if (!token || here?.body !== require('../lib/pagekey').proof(token, n)) return '';
+  // pas de preuve : le système dit si c'est bien notre serveur qui tient le port
+  const ours = !!token && !!here && (here.body === require('../lib/pagekey').proof(token, n, here.port) || await require('../lib/portowner')(lastPid(), PORT));
+  if (!ours) return '';
+  if (here.status === 404) return URL_; // serveur d'avant la mise à jour : il donne encore sa page
   const link = await ask('POST', '/api/page-link', { 'X-CSM-Token': token });
   return link?.status === 200 ? URL_.slice(0, -1) + JSON.parse(link.body).path : '';
 }

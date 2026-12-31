@@ -121,8 +121,11 @@ test('sécurité : jeton et en-tête Host exigés', async () => {
   const { path: once } = await api('POST', '/api/page-link', {}), r1 = await raw(once), again = pageKeyOf(r1.text); assert.ok(r1.text.includes(token)); assert.equal(r1.headers['set-cookie'], undefined); assert.match(again, /^[0-9a-f]{48}$/); assert.notEqual(again, token);
   assert.ok(!(await raw(once)).text.includes(token), 'une seule fois'); for (let i = 0; i < 2; i++) assert.ok((await raw('/?cle=' + again)).text.includes(token));
   const local = await raw('/?cle=' + again, { Host: `localhost:${PORT}` }); assert.equal(local.status, 302); assert.equal(local.headers.location, `http://127.0.0.1:${PORT}/?cle=${again}`);
-  // preuve du serveur : juste pour notre clé seulement, sans la donner
-  const { proof } = require('../lib/pagekey'), n = 'ab'.repeat(16); assert.equal((await raw('/ici?n=' + n)).text, proof(token, n)); assert.notEqual(proof('autre', n), proof(token, n)); assert.equal(proof('', n), ''); assert.equal((await raw('/ici?n=x')).text, ''); assert.equal((await raw('/ici')).text, '');
+  // preuve du serveur : juste pour notre clé et notre connexion, sans donner la clé ; relayée par un programme placé entre les deux, elle est fausse
+  const { proof } = require('../lib/pagekey'), n = 'ab'.repeat(16), ici = (port, q = 'n=' + n) => new Promise((ok, ko) => { http.get({ host: '127.0.0.1', port, path: '/ici?' + q, agent: false, headers: { Host: `127.0.0.1:${PORT}` } }, r => { const mine = r.socket.localPort; let b = ''; r.on('data', c => { b += c; }); r.on('end', () => ok({ text: b, port: mine })); }).on('error', ko); });
+  const d = await ici(PORT); assert.equal(d.text, proof(token, n, d.port)); assert.notEqual(d.text, proof('autre', n, d.port)); assert.equal(proof('', n, 5), ''); assert.equal(proof(token, n, 0), ''); assert.equal((await ici(PORT, 'n=x')).text, ''); assert.equal((await ici(PORT, '')).text, '');
+  const relay = require('net').createServer(s => { const up = require('net').connect(PORT, '127.0.0.1'); s.pipe(up).pipe(s); s.on('error', () => { }); up.on('error', () => { }); }); await new Promise(r => { relay.listen(0, '127.0.0.1', r); });
+  try { const via = await ici(relay.address().port); assert.match(via.text, /^[0-9a-f]{64}$/); assert.notEqual(via.text, proof(token, n, via.port), 'relayée : refusée'); } finally { relay.close(); }
   assert.equal((await api('GET', '/api/version')).version, require('../package.json').version);
 });
 
@@ -9693,7 +9696,7 @@ test('page réservée : adresse à usage unique périmée après une minute ; cl
 });
 
 test('clé de l’application : neuve à chaque démarrage, mise en place une fois le port obtenu ; gardée en ligne ; abîmée ou disque plein', () => {
-  const dir = fs.mkdtempSync(path.join(TMP, 'cle-')), f = path.join(dir, 'token'), start = o => require('../lib/apptoken')(dir, o), read = () => fs.readFileSync(f, 'utf8'), ok = /^k[0-9a-f]{48}$/;
+  const dir = fs.mkdtempSync(path.join(TMP, 'cle-')), f = path.join(dir, 'token'), start = o => require('../lib/apptoken')(dir, o), read = () => fs.readFileSync(f, 'utf8'), ok = /^[0-9a-f]{48}$/;
   const a = start(); assert.match(a.token, ok); assert.equal(fs.existsSync(f), false); a.settle(); assert.equal(read(), a.token); if (process.platform !== 'win32') assert.equal(fs.statSync(f).mode & 0o777, 0o600);
   const second = start(); assert.notEqual(second.token, a.token); second.drop(); assert.equal(read(), a.token, 'port déjà pris : rien ne change'); assert.deepEqual(fs.readdirSync(dir), ['token']); const b = start(); b.settle(); assert.equal(read(), b.token); assert.deepEqual(fs.readdirSync(dir), ['token'], 'rien ne traîne');
   const online = start({ keep: true }); online.settle(); assert.equal(online.token, b.token); assert.equal(read(), b.token);
@@ -9713,9 +9716,9 @@ test('port tenu par notre processus : lu chez le système, jamais seulement son 
 });
 
 test('preuve du serveur sur une connexion qui reste ouverte : coupée dès qu’il s’arrête ; vingt au plus', { timeout: 60000 }, async () => {
-  const { proof } = require('../lib/pagekey'), n = 'cd'.repeat(16), open = [], hold = () => new Promise((ok, ko) => { const w = { body: '', ended: false, closed: false }; w.req = http.get({ host: '127.0.0.1', port: PORT, path: `/ici?n=${n}&garde=1`, agent: false, headers: { Host: `127.0.0.1:${PORT}` } }, r => { r.on('data', c => { w.body += c; ok(w); }); r.on('end', () => { w.ended = true; }); r.on('error', () => { }); }); w.req.on('close', () => { w.closed = true; }); w.req.on('error', ko); open.push(w); });
-  const a = await hold(); assert.equal(a.body, proof(token, n)); await sleep(1200); assert.equal(a.closed, false); assert.equal((await req('GET', '/ici?n=x&garde=1')).text, '', 'sans preuve : jamais gardée');
-  for (let i = 0; i < 19; i++) await hold(); const extra = await hold(); assert.equal(extra.body, proof(token, n)); await waitFor(() => extra.ended, 3000, 'au-delà de vingt : close'); for (const w of open.slice(1)) w.req.destroy(); await sleep(200); assert.equal(a.closed, false);
+  const { proof, keep } = require('../lib/pagekey'), n = 'cd'.repeat(16), open = [], hold = () => new Promise((ok, ko) => { const w = { body: '', ended: false, closed: false }; w.req = http.get({ host: '127.0.0.1', port: PORT, path: `/ici?n=${n}&garde=${keep(token, n)}`, agent: false, headers: { Host: `127.0.0.1:${PORT}` } }, r => { w.port = r.socket.localPort; r.on('data', c => { w.body += c; ok(w); }); r.on('end', () => { w.ended = true; }); r.on('error', () => { }); }); w.req.on('close', () => { w.closed = true; }); w.req.on('error', ko); open.push(w); });
+  const a = await hold(); assert.equal(a.body, proof(token, n, a.port)); await sleep(1200); assert.equal(a.closed, false); for (const g of ['1', '', keep('autre', n), keep(token, 'ef'.repeat(16))]) assert.equal((await req('GET', `/ici?n=${n}&garde=${g}`)).text.length, 64, 'sans la clé : répondue, jamais gardée');
+  for (let i = 0; i < 19; i++) await hold(); const extra = await hold(); assert.equal(extra.body, proof(token, n, extra.port)); await waitFor(() => extra.ended, 3000, 'au-delà de vingt : close'); for (const w of open.slice(1)) w.req.destroy(); await sleep(200); assert.equal(a.closed, false);
   a.req.on('error', () => { }); const t0 = Date.now(); server.kill('SIGKILL'); await waitFor(() => a.closed, 3000, 'coupée'); assert.ok(Date.now() - t0 < 1500); await stopServer().catch(() => { }); await startServer();
 });
 

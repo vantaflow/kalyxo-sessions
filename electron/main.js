@@ -37,7 +37,7 @@ app.setName('Kalyxo Sessions');
 if (process.argv.includes('--csm-leave')) { app.dock?.hide?.(); if (IS_WIN) app.setAppUserModelId('com.claude-sessions.app'); void app.whenReady().then(() => { try { setLoginItem(false); } catch { } app.exit(0); }); return; }
 // désinstallation en cours : l'app se ferme sans rien écrire ni relancer (le programme détaché attend sa fin)
 const { leaving, PROFILE, read: readMark } = require('../lib/wipemark');
-const { proof, CLOSED } = require('../lib/pagekey'), ownsPort = require('../lib/portowner');
+const { proof, keep, CLOSED } = require('../lib/pagekey'), ownsPort = require('../lib/portowner');
 const leave = () => { if (!leaving(DATA)) return false; app.exit(0); return true; };
 if (leave()) return;
 // Autre port = instance séparée (tests, essais) : profil et verrou d'instance unique distincts.
@@ -145,9 +145,11 @@ const ourServer = async (method, p, { headers = {}, ...o } = {}) => (witness || 
 let witness = null;
 function ask(p, total) {
   return new Promise(resolve => {
+    let port = 0; // notre bout de la connexion : la preuve en dépend
     let done = r => { done = () => { }; clearTimeout(timer); resolve(r); };
     const req = http.request(`${ORIGIN}${p}`, { agent: false }, res => {
-      let b = ''; res.on('data', c => { b += c; if (b.length >= 64) done({ status: res.statusCode, body: b, req }); }); res.on('end', () => done({ status: res.statusCode, body: b, req }));
+      port = res.socket.localPort;
+      let b = ''; res.on('data', c => { b += c; if (b.length >= 64) done({ status: res.statusCode, body: b, req, port }); }); res.on('end', () => done({ status: res.statusCode, body: b, req, port }));
     });
     const timer = setTimeout(() => { done(null); req.destroy(); }, total);
     req.on('error', () => done(null)); req.on('close', () => { if (witness === req) witness = null; });
@@ -155,30 +157,29 @@ function ask(p, total) {
   });
 }
 async function serverIsOurs(total = 8000) {
-  const n = require('node:crypto').randomBytes(16).toString('hex'), token = readToken(), r = await ask(`/ici?n=${n}&garde=1`, total);
+  const n = require('node:crypto').randomBytes(16).toString('hex'), token = readToken(), r = await ask(`/ici?n=${n}&garde=${keep(token, n)}`, total);
   if (!r) return null;
-  if (token && r.status === 200 && r.body === proof(token, n)) {
+  if (token && r.status === 200 && r.body === proof(token, n, r.port)) {
     const before = witness; witness = r.req.destroyed ? null : r.req; before?.destroy();
     lastToken = token; return true;
   }
   r.req.destroy();
-  return r.status === 404 && !!token && !token.startsWith('k') && oldServer();
+  return holdsPort();
 }
-// Première ouverture après la mise à jour : le serveur d'avant tourne encore (il survit à l'app), sans savoir prouver qu'il est le nôtre ; la page
-// propose de le redémarrer. Reconnu si c'est bien son processus qui tient le port (lib/portowner.js), une fois pour toutes. Plus jamais ensuite :
-// la clé écrite par un serveur récent commence par « k »
-let oldPid = 0;
-async function oldServer() {
+// Pas de preuve : le système dit si c'est bien notre serveur qui tient le port (lib/portowner.js). Vu une fois pour un processus, il suffit ensuite
+// qu'il tourne : il garde le port jusqu'à sa fin
+let holder = 0;
+async function holdsPort() {
   let pid = 0; try { pid = Number(fs.readFileSync(path.join(DATA, 'server.pid'), 'utf8')); } catch { }
-  if (!pid || pid === oldPid) { try { return !!pid && process.kill(pid, 0); } catch { return false; } }
-  if (!(await ownsPort(pid, PORT))) return false;
-  oldPid = pid; return true;
+  if (pid !== holder) { if (!(await ownsPort(pid, PORT))) return false; holder = pid; }
+  try { return !!pid && process.kill(pid, 0); } catch { holder = 0; return false; }
 }
-// serveur occupé : on attend sa réponse tant qu'il tient le port
+// serveur occupé ou figé : on attend sa réponse, ou la confirmation du système, tant que le port est tenu
 async function proven() {
   for (let i = 0; i < 30; i++) {
     const ours = await serverIsOurs();
     if (ours !== null || !(await portTaken())) return ours;
+    if (await holdsPort()) return true;
   }
   return null;
 }
