@@ -1571,3 +1571,9 @@ body.compact #frequent { display: none; }
 @media (prefers-reduced-motion: reduce) { .cTerm.live .tDots, .tAct.new > *, .tWait { animation: none; } }
 /* façons de voir la session (affichage d'une extension ou d'un chantier, chat) : icônes à gauche de l'état */
 #bar .viewGrp > button[aria-pressed="true"], #bar .viewGrp > button[aria-pressed="true"]:hover { background: var(--accent); color: #fff; } #bar .viewGrp > [hidden] { display: none; } #bar .viewGrp > [hidden] + button { border-left: 0; } #bar .viewGrp:not(:has(> button:not([hidden]))) { display: none; }
+
+/* projets rangés sur Google Drive (public/rangement.js) */
+#rangement { margin-bottom: 22px; padding-bottom: 18px; border-bottom: 1px solid var(--line); }
+#rangement h3 { margin: 0 0 6px; font-size: 15px; } #rangement .rgOff { color: var(--warn); font-size: 13px; }
+.rgBar { height: 6px; margin: 6px 0 4px; border-radius: 3px; background: var(--line); overflow: hidden; } .rgBar i { display: block; height: 100%; background: var(--accent); } .rgBar.high i { background: var(--warn); }
+.rgRow { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line); } .rgRow > div { flex: 1; min-width: 0; overflow-wrap: anywhere; } .rgRow small { display: block; color: var(--dim); } .rgRow button { flex: none; min-height: 36px; }
