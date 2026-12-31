@@ -83,7 +83,7 @@ const sha256 = async s => [...new Uint8Array(await crypto.subtle.digest('SHA-256
 const DAY = 86400000;
 const PER_IP_PER_DAY = 5;
 const PER_DAY = 2000;
-const CHUNK_MAX = 1024 * 1024 + 64, MAX_CHUNKS = 40;
+const CHUNK_MAX = 1024 * 1024 + 64, MAX_CHUNKS = 150;
 // époque du stockage : changée à chaque nouveau départ (changement de stockage) ; les apps renvoient alors tout
 const epochOf = env => String(env.STORE_EPOCH || '');
 const ROWS_MAX = 5000;                     // sessions / groupes / modèles par espace (hors suppressions)

@@ -842,6 +842,8 @@ const EN = {
   "Trop gros pour le dossier partagé (30 Mo au plus par fichier), gardé seulement ici :": "Too big for the shared folder (30 MB per file at most), kept here only:",
   "Reçu, mais impossible à écrire pour l’instant (fichier ouvert dans un autre programme ?) :": "Received, but cannot be written for now (file open in another program?):",
   "Nouvel essai automatique.": "Retrying automatically.",
+  "Conversations trop longues pour la synchro, plus à jour sur tes autres machines :": "Conversations too long to sync, no longer up to date on your other machines:",
+  "Tape /compact ou /clear dans la session pour repartir plus léger.": "Type /clear in the session to start lighter.",
   "élément(s) trop longs pour la synchro (extension très longue ?), gardés seulement ici.": "item(s) too long to sync (very long extension?), kept here only.",
   "L’horloge de cet ordinateur avance de {n} min : remets-la à l’heure.": "This computer's clock is {n} min fast: set it right.",
   "L’horloge de cet ordinateur retarde de {n} min : remets-la à l’heure.": "This computer's clock is {n} min slow: set it right.",

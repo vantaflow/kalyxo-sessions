@@ -474,3 +474,44 @@ test('un ordinateur écrit à une session en ligne (machine « serveur ») : re�
   assert.equal((await wake(me, { ...m, session: 'Personne' })).status, 404); const twin = await made(srv, there, 'Là-bas'), two = await wake(me, m); assert.ok(two.status >= 400); assert.match(two.body.error, /plusieurs sessions/); assert.equal((await srv.api('DELETE', `/api/sessions/${twin}`)).status, 200); assert.equal((await wake(me, { ...m, message: '' })).status, 400); assert.equal((await wake(pro, m)).status, 403); assert.equal((await wake(me, { ...m, message: 'voir https://dev.azure.com/x' })).status, 403);
   assert.equal((await mac.api('PUT', '/api/settings', { serverMail: false })).status, 200); assert.equal((await wake(me, m)).status, 403); await mac.api('PUT', '/api/settings', { serverMail: true });
 });
+
+test('envoyée par un ordinateur puis éteint : un autre la suit, a la même discussion et la ramène ; écrite des deux côtés, rien n’est choisi', { timeout: 150000 }, async () => {
+  const dir = path.join(mac.home, 'Projets', 'relais'); fs.mkdirSync(dir, { recursive: true }); git(dir, 'init', '-q', '-b', 'main'); fs.writeFileSync(path.join(dir, 'a.txt'), 'un\n'); git(dir, 'add', '.'); git(dir, 'commit', '-qm', 'un');
+  const files = (box, cid) => { const root = path.join(box.home, '.claude', 'projects'); return fs.readdirSync(root).map(d => path.join(root, d, `${cid}.jsonl`)).filter(f => fs.existsSync(f)); }, text = (box, cid) => files(box, cid).map(f => fs.readFileSync(f, 'utf8')).join('');
+  const say = (box, sid, t) => box.api('POST', `/api/sessions/${sid}/chat`, { text: t }), one = (box, name) => async () => (await box.list()).find(s => s.name === name), calm = (f, what) => until(async () => { const s = await f(); return s?.alive && s.status === 'idle' && s; }, what);
+  // deux sessions sur le premier ordinateur, connues du second par la synchro (même identité, même conversation)
+  const make = async name => {
+    const id = (await mac.api('POST', '/api/sessions', { cwd: dir, name })).body.id; await calm(one(mac, name), 'prête'); await say(mac, id, `debut de ${name}`);
+    const s = await until(async () => { const x = await one(mac, name)(); return x.claudeSessionId && text(mac, x.claudeSessionId).includes(`echo: debut de ${name}`) && x.status === 'idle' && x; }, 'premier tour');
+    return { id, name, cid: s.claudeSessionId, syncId: `synchro-${name}` };
+  };
+  const a = await make('Relais'), b = await make('Fourche'), saved = path.join(mac.data, 'sessions.json');
+  procs[1].kill(); await sleep(800); // identités de synchro posées à la main : il n'y a pas de vraie synchro dans cet essai
+  const all = JSON.parse(fs.readFileSync(saved, 'utf8')), rows = Array.isArray(all) ? all : all.sessions; for (const s of rows) { const x = [a, b].find(y => y.id === s.id); if (x) s.syncId = x.syncId; } fs.writeFileSync(saved, JSON.stringify(all));
+  const P2 = P + 7, home2 = path.join(TMP, 'bureau', 'home'), data2 = path.join(TMP, 'bureau', 'data'), dir2 = path.join(home2, 'Projets', 'relais'); fs.mkdirSync(path.dirname(dir2), { recursive: true }); fs.mkdirSync(data2, { recursive: true }); git(path.dirname(dir2), 'clone', '-q', dir, 'relais');
+  const to = path.join(home2, '.claude', 'projects', fs.realpathSync.native(dir2).replace(/[^a-zA-Z0-9]/g, '-')); fs.mkdirSync(to, { recursive: true });
+  const mine = [a, b].map((x, i) => {
+    // relancée ici : des lignes techniques en plus, comme en vrai ; le début n'est donc plus tout à fait le même
+    fs.writeFileSync(path.join(to, `${x.cid}.jsonl`), text(mac, x.cid) + JSON.stringify({ type: 'mode', mode: 'normal', sessionId: x.cid }) + '\n');
+    return { ...rows.find(s => s.id === x.id), id: `bureau00000${i}`, cwd: dir2, wantRun: false, awayOn: i ? 'mac' : undefined };
+  });
+  fs.writeFileSync(path.join(data2, 'sessions.json'), JSON.stringify(Array.isArray(all) ? mine : { ...all, sessions: mine }));
+  mac = start('mac', P, MAC); procs[1] = procs.pop(); await until(async () => mac.list(), 'premier ordinateur rallumé');
+
+  for (const x of [a, b]) { const r = await mac.api('POST', `/api/serverlink/${x.id}/send`, { repos: [dir], words: [], full: true }); assert.equal(r.status, 200, JSON.stringify(r.body)); } // eslint-disable-line no-await-in-loop -- l'une après l'autre
+  const far = await calm(one(srv, 'Relais'), 'là-bas'); await calm(one(srv, 'Fourche'), 'là-bas');
+  procs[1].kill(); await sleep(500); // le premier s'éteint, et la discussion continue en ligne
+  await say(srv, far.id, 'suite en ligne'); await until(async () => text(srv, a.cid).includes('echo: suite en ligne') && (await one(srv, 'Relais')()).status === 'idle', 'suite écrite en ligne');
+  // l'autre a écrit de son côté dans « Fourche » depuis l'envoi
+  fs.appendFileSync(path.join(to, `${b.cid}.jsonl`), JSON.stringify({ type: 'user', timestamp: new Date(Date.now() + 1000).toISOString(), message: { role: 'user', content: 'ecrit au bureau' }, sessionId: b.cid }) + '\n');
+  const pc = start('bureau', P2, MAC); await until(async () => pc.list(), 'second ordinateur');
+  const open = one(pc, 'Relais'); assert.equal((await pc.api('POST', `/api/sessions/${(await open()).id}/restart`)).status, 200); await calm(open, 'ouverte aussi au bureau, sur la vieille discussion');
+  assert.equal((await pc.api('PUT', '/api/settings', { syncServer: `http://127.0.0.1:${GATE}`, syncCode: CODE })).status, 200);
+  const here = one(pc, 'Relais'); await until(async () => (await here()).onServer, 'reconnue sans le premier ordinateur');
+  await until(async () => text(pc, a.cid) === text(srv, a.cid), 'même discussion des deux côtés'); assert.match(text(pc, a.cid), /echo: suite en ligne/); assert.equal((await here()).alive, false);
+  const split = await one(pc, 'Fourche')(); assert.equal(split.onServer, undefined, 'écrite des deux côtés : laissée telle quelle'); assert.match(text(pc, b.cid), /ecrit au bureau/);
+  await until(async () => (await one(srv, 'Relais')()).status === 'idle', 'au repos là-bas'); const back = await pc.api('POST', `/api/serverlink/${(await here()).id}/bring`, {}); assert.equal(back.status, 200, JSON.stringify(back.body));
+  const now = await calm(here, 'ramenée ici'); assert.equal(now.onServer, undefined); assert.equal(now.awayOn, undefined); assert.equal((await one(srv, 'Relais')()).alive, false, 'jamais deux Claude');
+  // le premier se rallume : il apprend qu'elle est revenue ailleurs, et ne la croit plus en ligne
+  mac = start('mac', P, MAC); await until(async () => mac.list(), 'premier ordinateur rallumé'); await until(async () => !(await one(mac, 'Relais')()).onServer, 'lien rendu'); assert.equal((await one(mac, 'Relais')()).alive, false);
+});

@@ -86,3 +86,10 @@ test('synchro : chiffrement et compression non bloquants, compatibles avec les v
   assert.deepEqual(await unsealAsync(key, seal(key, raw, aad), aad), raw, 'écrit par une version précédente');
   await assert.rejects(unsealAsync(key, await sealAsync(key, raw, aad), 'autre'), 'données associées vérifiées');
 });
+
+test('grosse conversation : plus de 40 Mo seulement quand toutes les machines récentes savent la relire', () => {
+  const { chunksFor } = require('../lib/sync'), now = Date.now(), old = { version: '3.159.0', seen: now }, ok = { version: '3.160.0', seen: now };
+  assert.equal(chunksFor('3.160.0', { a: ok }), 150); assert.equal(chunksFor('3.160.0', {}), 150);
+  assert.equal(chunksFor('3.160.0', { a: ok, b: old }), 40); assert.equal(chunksFor('3.159.0', { a: ok }), 40);
+  assert.equal(chunksFor('3.160.0', { a: ok, b: { ...old, seen: now - 40 * 86400e3 } }), 150, 'machine plus vue depuis 30 jours');
+});
