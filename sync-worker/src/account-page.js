@@ -524,12 +524,13 @@ $('#passRetry').onclick = function () { passGo(); };
 $('#passHome').onclick = function () { passTo = toApp = ''; document.body.classList.remove('passing'); $('#pass').hidden = true; document.title = 'Mon compte · Kalyxo Sessions'; history.replaceState(null, '', location.pathname); };
 function filesLink(d) {
   var a = $('#navFiles'), s = $('#navSessions');
-  var place = !!(d.place && d.place.state === 'pret');
-  if (!(d.memory && d.memory.docs) && !place) { a.hidden = s.hidden = true; if (toApp) { toApp = ''; passEnd('Ce compte n’a pas de sessions en ligne.'); } if (view === 'fichiers') show('accueil'); return; }
-  if (files.app) { a.hidden = place; s.hidden = false; if (view === 'fichiers') { if (place) show('accueil'); else filesOpen(); } return; }
+  // le propriétaire a ses sessions en ligne même quand sa mémoire n'est pas (encore) là : juste après un changement de code
+  var place = !!(d.place && d.place.state === 'pret'), docs = !!(d.memory && d.memory.docs);
+  if (!docs && !place && !d.owner) { a.hidden = s.hidden = true; if (toApp) { toApp = ''; passEnd('Ce compte n’a pas de sessions en ligne.'); } if (view === 'fichiers') show('accueil'); return; }
+  if (files.app) { a.hidden = place || !docs; s.hidden = false; if (view === 'fichiers') { if (a.hidden) show('accueil'); else filesOpen(); } return; }
   fetch('/serveur/info').then(function (r) { return r.ok ? r.json() : {}; }).then(function (j) {
     if (!/^https:\/\/[\w.-]+$/.test(j.app || '')) throw new Error('pas de Kalyxo hébergé');
-    files.app = j.app; a.hidden = place; s.hidden = false; if (toApp) { toApp = ''; passGo(); } else if (view === 'fichiers') { if (place) show('accueil'); else filesOpen(); }
+    files.app = j.app; a.hidden = place || !docs; s.hidden = false; if (toApp) { toApp = ''; passGo(); } else if (view === 'fichiers') { if (a.hidden) show('accueil'); else filesOpen(); }
   }).catch(function () { if (toApp) { toApp = ''; passEnd('Le serveur des sessions ne répond pas.'); } if (view === 'fichiers') show('accueil'); });
 }
 function filesReset() { files.frame = null; files.ready = false; $('#files').replaceChildren(); }
@@ -827,6 +828,8 @@ function render() {
   $('#devs').innerHTML += (d.pending || []).map(function (x) {
     return '<div class="dev"><span class="dot"></span><div class="grow"><b>' + esc(x.name || 'Machine') + '</b> <span class="tag warn">' + (x.joined ? 'Ajoutée : à confirmer dans Kalyxo' : 'À approuver') + '</span><div class="muted small">Demande ' + ago(x.at) + ' · <span class="code">' + esc(x.dev) + '</span>. ' + (x.admin ? 'Nombre de machines atteint : elle attend l’accord du propriétaire du serveur.</div></div></div>' : 'N’approuve que si cette machine affiche le code <b class="code">' + esc(x.code || '?') + '</b> (Réglages › Synchronisation) ; sinon refuse-la et change de code.</div></div>'
       + '<button class="btn pri sm" data-a="approve" data-dev="' + esc(x.dev) + '">Approuver</button><button class="btn bad sm" data-a="cut" data-dev="' + esc(x.dev) + '">Refuser</button></div>');
+  }).join('') + (d.refused || []).map(function (x) {
+    return '<div class="dev"><span class="dot"></span><div class="grow"><b>' + esc(x.name || 'Machine') + '</b> <span class="tag bad">Refusée</span><div class="muted small">' + ago(x.at) + ' · <span class="code">' + esc(x.dev) + '</span>. Elle avait ton code de synchro : change-le si tu ne la connais pas. Tant qu’elle est refusée, toute nouvelle machine attend ton accord.</div></div><button class="btn sm" data-a="restore" data-dev="' + esc(x.dev) + '">Annuler le refus</button></div>';
   }).join('') + d.wipes.filter(function (w) { return w.done && here.indexOf(w.dev) < 0; }).map(function (w) {
     return '<div class="dev"><span class="dot"></span><div class="grow"><b>Machine effacée</b> <span class="code">' + esc(w.dev) + '</span><div class="muted small">' + esc(wipeState(w)) + '. Elle reste refusée ; perdue ou volée : change aussi de code.</div></div><button class="btn sm" data-a="readmit" data-dev="' + esc(w.dev) + '">Oublier</button></div>';
   }).join('') + (d.rescueOld ? '<div class="muted small" style="padding:10px 16px">Le code de secours a été remplacé ou retiré. Le précédent marche encore jusqu’au ' + esc(when(d.rescueOld)) + '. Si ce n’est pas toi, sers-t’en maintenant.</div>' : '') + (d.wipeHere === false && !d.rescue && !d.rescueOld && d.devices.length ? '<div class="muted small" style="padding:10px 16px">Pour effacer une machine d’ici, il faut un code de secours, créé à l’avance dans Kalyxo Sessions, Réglages › Sécurité. Sans lui, tu peux couper son accès tout de suite.</div>' : '');

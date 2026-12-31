@@ -31,7 +31,7 @@ import { listBilling, billingCode, offerInfo, attachCode, billingOn, overUntil }
 import { ownerEntry, takeTicket, entryReady, entryOnly, entryUsable, linkSession, sessionStands, forgetBrowsers, isOwnerSpace, trustedBrowser } from './owner-entry.js';
 import { askMail, askPlace, cancelPlace, confirmMail, decidePlace, forgetPlace, hostFree, mailPlaces, placeSeen, placesList, placesMax, setNames, setPlaces, spaceLeft } from './places.js';
 import { approveReady, list as pullList, merge as pullMerge, publish as pullPublish } from './approve.js';
-import { policy, overStop, isOwner as signupOwner, signupState, accountsState, listInvitations, goneAccounts, adminSignup, modeOf, planOf, SLOT_USED, contactOf } from './signup.js';
+import { policy, overStop, isOwner as signupOwner, ownerSet as signupOwnerSet, ownerOf, OWNERS, signupState, accountsState, listInvitations, goneAccounts, adminSignup, modeOf, planOf, SLOT_USED, contactOf } from './signup.js';
 
 const json = (body, status = 200, headers = {}) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', ...headers } });
 const GDRIVE_PURGE_MAX = 3; // espaces branchés à Drive nettoyés par purge (budget de sous-requêtes)
@@ -61,16 +61,22 @@ export function audit(env, ctx, req, actor, action, { space = '', dev = '', deta
 const ALERTS_PER_HOUR = 20;
 export function alert(env, ctx, text, space = '') {
   const url = String(env.ALERT_WEBHOOK || '');
-  if (!/^https:\/\//.test(url)) return Promise.resolve();
+  if (!/^https:\/\//.test(url)) return Promise.resolve(true);
   return later(ctx, (async () => {
     const n = space ? await count(env, 'alerte:' + space, 3600e3) : 0;
-    if (n > ALERTS_PER_HOUR) return;
+    if (n > ALERTS_PER_HOUR) return true;
     const content = ('Kalyxo · ' + text + (n === ALERTS_PER_HOUR ? ' (alertes suivantes de cet espace tues pendant une heure : voir le journal)' : '')).slice(0, 1900);
     const ntfy = env.ALERT_FORMAT === 'ntfy' || /^https:\/\/ntfy\./.test(url);
-    const r = await fetch(url, ntfy ? { method: 'POST', headers: { title: 'Kalyxo' }, body: content.replace(/^Kalyxo · /, '') }
-      : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ content, text: content, allowed_mentions: { parse: [] } }) });
+    const signal = AbortSignal.timeout(8000), r = await fetch(url, ntfy ? { method: 'POST', signal, headers: { title: 'Kalyxo' }, body: content.replace(/^Kalyxo · /, '') }
+      : { method: 'POST', signal, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ content, text: content, allowed_mentions: { parse: [] } }) });
     if (!r.ok) console.error('alerte refusée par le webhook : HTTP ' + r.status);
+    return r.ok;
   })());
+}
+// alerte dite une seule fois : false si elle n'est pas partie, à redire au passage suivant (douze essais au plus : un webhook en panne ne
+// fait pas tourner la minuterie sans fin)
+export async function sureAlert(env, key, text) {
+  return await alert(env, null, text) === true || await count(env, 'alerte-ratee:' + key, 864e5) >= 12;
 }
 // nom lisible d'un espace pour les alertes : libellé de l'administrateur, sinon nom choisi dans CSM, sinon empreinte
 async function spaceName(env, space) {
@@ -384,12 +390,15 @@ async function planInfo(env, space) {
 }
 // machines qui attendent l'accord d'une machine autorisée (src/devices.js)
 // admin : hors du nombre de machines du compte, à approuver par l'administrateur (src/signup.js)
-const pendingOf = async (env, space) => Promise.all((await env.DB.prepare(`SELECT k.dev, k.name, k.at, k.h, COALESCE(m.need, '') AS need, k.state FROM csm_device_keys k LEFT JOIN csm_machines m ON m.space = k.space AND m.dev = k.dev WHERE k.space = ? AND (k.state = 'pending' OR (k.state = 'ok' AND m.need = 'neuve')) ORDER BY k.at DESC LIMIT 50`).bind(space).all()).results
+const pendingOf = async (env, space) => Promise.all((await env.DB.prepare(`SELECT k.dev, k.name, k.at, k.h, COALESCE(m.need, '') AS need, k.state FROM csm_device_keys k LEFT JOIN csm_machines m ON m.space = k.space AND m.dev = k.dev WHERE k.space = ? AND (k.state = 'pending' OR (k.state = 'ok' AND m.need = 'neuve')) AND NOT EXISTS (SELECT 1 FROM csm_device_blocks b WHERE b.space = k.space AND b.dev = k.dev) ORDER BY k.at DESC LIMIT 50`).bind(space).all()).results
   .map(async ({ h, need, state, ...r }) => {
     const out = { ...r, code: await shortCode(h) };
     if (state === 'ok') out.joined = true; else if (modeOf(env) !== 'open' && await full(env, space, r.dev, need)) out.admin = true;
     return out;
   }));
+// demandes refusées par le compte : hors de la liste des machines (jamais entrées), montrées à part pour pouvoir revenir dessus
+const refusedOf = async (env, space) => (await env.DB.prepare(`SELECT b.dev, k.name, b.at FROM csm_device_blocks b JOIN csm_device_keys k ON k.space = b.space AND k.dev = b.dev AND k.state = 'pending' WHERE b.space = ?1 AND b.origin = 'compte'
+  AND NOT EXISTS (SELECT 1 FROM csm_devices d WHERE d.space = b.space AND d.dev = b.dev) ORDER BY b.at DESC LIMIT 50`).bind(space).all()).results;
 // lignes d'un espace supprimé (en plus de clearSpace) ; les effacements en attente restent : la machine perdue doit
 // encore recevoir son ordre, avec l'ancien code (revokedRoute)
 export const forgetSpaceStmts = (env, space) => [
@@ -424,8 +433,9 @@ export async function accountRoutes(req, env, url, space, ctx, { spaceLimit, usa
         // activité de l'espace (sans les libellés privés de l'administrateur ni les adresses)
         env.DB.prepare(`SELECT at, actor, action, dev, detail FROM csm_audit WHERE space = ? AND action <> 'libellé' ORDER BY id DESC LIMIT 50`).bind(space),
         env.DB.prepare('SELECT w, dev, updatedAt, fails, failAt FROM csm_web WHERE space = ? ORDER BY updatedAt DESC').bind(space),
-        // versions vues sur le serveur : la plus récente sert de repère « à mettre à jour »
-        env.DB.prepare(`SELECT DISTINCT ver FROM csm_devices WHERE ver <> '' LIMIT 200`),
+        // versions vues chez soi et chez le propriétaire : la plus récente sert de repère « à mettre à jour ». Jamais celle d'un autre compte : une
+        // machine annonce ce qu'elle veut
+        env.DB.prepare(`SELECT DISTINCT ver FROM csm_devices WHERE ver <> '' AND (space = ?1 OR space IN (${OWNERS})) LIMIT 200`).bind(space, ownerOf(env)),
         env.DB.prepare('SELECT COUNT(*) AS n FROM csm_salons WHERE space = ?').bind(space),
       ]);
       const i = info.results[0] || {};
@@ -443,7 +453,7 @@ export async function accountRoutes(req, env, url, space, ctx, { spaceLimit, usa
         salons: salons.results[0]?.n || 0,
         log: log.results.map(r => ({ ...r, detail: r.actor === 'admin' ? '' : r.detail })),
         access: whoIs(req).access || undefined, plan: await planInfo(env, space), wipeHere: !wipeStop(req), ...await rescueInfo(env, space), // effacer : pas au code seul si le compte a une clé
-        mirror, browsers, pending: await pendingOf(env, space), ...(extraBytes ? await extraBytes(env, space) : {}),
+        mirror, browsers, pending: await pendingOf(env, space), refused: await refusedOf(env, space), ...(extraBytes ? await extraBytes(env, space) : {}),
         place: await isOwnerSpace(env, space) ? undefined : await placeSeen(env, space), // espace en ligne à demander
         memory: memoryAccount ? await memoryAccount(env, url, space) : undefined, // carte Mémoire IA (absente sans la fonction)
       }, 200, sec);
@@ -807,7 +817,7 @@ export async function adminRoutes(req, env, url, { clearSpace, spaceLimit, defau
       return json({
         approve: approveReady(env), dns: env.DNS_PAGE === '1', // rubrique « À approuver » et raccourci DNS
         defaultMax: defaultLimit ? defaultLimit(env) : null, serverMax: totalMax(env),
-        latest: devices.reduce((v, d) => newer(d.ver, v) ? d.ver : v, ''), signup,
+        latest: (signupOwnerSet(env) ? devices.filter(d => accOf(d).owner) : devices).reduce((v, d) => newer(d.ver, v) ? d.ver : v, ''), signup,
         spaces: results.map(s => ({ ...s, account: accOf(s), waiting: of(waiting, s), dropped: of(st.dropped, s)[0]?.n || 0, machines: of(st.machines, s), devices: of(devices, s), wipes: of(wipes, s), deviceBlocks: of(blocks, s) })),
       }, 200, sec);
     }

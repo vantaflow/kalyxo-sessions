@@ -606,3 +606,43 @@ test('propriété : jamais deux comptes actifs, jamais zéro pour un utilisateur
     assert.equal((await write()).status, 200, `suite ${k} : ${trace} bloqué`); const got = new Set((await me.m.on()).body.items.map(q => q.uid)); for (const u of uids) assert.ok(got.has(u), `suite ${k} : ${trace} session perdue`);
   }
 });
+
+// ---------------------------------------------------------------- services en ligne, relecture du 31/12
+test('demande refusée par le compte : plus « à approuver », montrée à part, refus annulable ; la porte sait qu’une machine vient d’être écartée', async () => {
+  const x = server(PRIV), acc = x.older(), a = x.machine(acc); x.env.OWNER_SPACE = acc.space; await a.start(); const page = async () => (await a.on('GET', '/account')).body, gate = async () => (await x.send('POST', '/porte/compte', {}, { space: acc.space })).body.cut;
+  assert.equal(await gate(), 0); x.env.DB.raw.exec(`INSERT INTO csm_device_keys (space, dev, h, state, name, at) VALUES ('${acc.space}', 'aaaaaaaaaaaa', '${sha('k')}', 'pending', 'Inconnue', 5)`);
+  assert.deepEqual((await page()).pending.map(p => p.name), ['Inconnue']); assert.deepEqual((await page()).refused, []);
+  const t0 = Date.now(); assert.equal((await a.on('POST', '/account/device', { dev: 'aaaaaaaaaaaa', blocked: true })).status, 200);
+  assert.deepEqual((await page()).pending, []); assert.deepEqual((await page()).refused.map(p => [p.dev, p.name]), [['aaaaaaaaaaaa', 'Inconnue']]); assert.deepEqual((await a.on('GET', '/wipe')).body.pending, []); assert.ok(await gate() >= t0);
+  assert.equal((await a.on('POST', '/account/device', { dev: 'aaaaaaaaaaaa', blocked: false })).status, 200); assert.equal((await page()).pending.length, 1); assert.deepEqual((await page()).refused, []);
+});
+
+test('« dernière version » : celle du compte et du propriétaire, jamais celle annoncée par un autre compte', async () => {
+  const x = server(PRIV), own = x.older(), acc = x.older(), other = x.older(), o = x.machine(own), a = x.machine(acc); x.env.OWNER_SPACE = own.space; await o.start(); await a.start();
+  const ver = (s, v) => x.env.DB.raw.exec(`INSERT INTO csm_devices (space, dev, name, seen, ver) VALUES ('${s}', '${hex(6)}', 'x', 1, '${v}')`), latest = async () => (await a.on('GET', '/account')).body.latest;
+  ver(other.space, '99.0.0'); assert.equal(await latest(), '3.129.0'); assert.equal((await x.adm('spaces')).body.latest, '3.129.0');
+  ver(own.space, '3.140.0'); assert.equal(await latest(), '3.140.0'); assert.equal((await x.adm('spaces')).body.latest, '3.140.0');
+});
+
+test('compte effacé depuis l’application : ni nom d’ordinateur, ni message de contact gardés ; salon sans nouveau message : vidé après 30 jours', async () => {
+  const x = server(), acc = x.older(), a = x.machine(acc, { name: 'Portable de Camille' }); await a.start(); const n = q => x.env.DB.raw.prepare(q).get().n;
+  x.env.DB.raw.exec(`INSERT INTO csm_space_names (space, name, seen) VALUES ('${acc.space}', 'Camille', 1)`); const msg = (id, at) => x.env.DB.raw.exec(`INSERT INTO csm_salon_msgs (id, seq, at, m, d) VALUES ('${id}', ${at}, ${at}, 'm', 'd')`);
+  for (let i = 0; i < 45; i++) { const id = 'salon' + i; x.env.DB.raw.exec(`INSERT INTO csm_salons (id, space, at) VALUES ('${id}', '${acc.space}', ${i})`); msg(id, Date.now()); }
+  assert.equal((await a.on('DELETE', '/space', { why: 'effacement' })).status, 200);
+  assert.deepEqual([n('SELECT COUNT(*) AS n FROM csm_salon_msgs'), n('SELECT COUNT(*) AS n FROM csm_devices'), n('SELECT COUNT(*) AS n FROM csm_space_names')], [0, 0, 0]);
+  msg('calme', Date.now() - 31 * DAY); msg('calme', Date.now() - DAY); await x.sweep(); assert.equal(n('SELECT COUNT(*) AS n FROM csm_salon_msgs'), 1);
+});
+
+test('alerte de fin d’accès : redite tant qu’elle n’est pas partie, douze fois au plus, puis une seule fois', async t => {
+  let up = false; const sent = []; t.mock.method(globalThis, 'fetch', async (u, o) => { if (!up) throw new Error('panne'); sent.push(JSON.parse(o.body).content); return new Response('ok'); });
+  const x = server({ ...PRIV, ALERT_WEBHOOK: 'https://alerte.test/x' }), acc = await x.join((await x.invite({ kind: 'payant', months: 1 })).code), a = x.machine(acc, { fp: acc.fp }); await a.start(); const told = () => raw(x.env, 'SELECT told FROM csm_accounts')[0].told, end = d => x.env.DB.raw.exec(`UPDATE csm_accounts SET told = 0, until = ${Date.now() + d * DAY}`);
+  end(-1); await x.sweep(); await x.sweep(); assert.equal(told(), 0); up = true; sent.length = 0; await x.sweep(); await x.sweep(); assert.deepEqual([told(), sent.length], [1, 1]);
+  assert.equal(raw(x.env, "SELECT id FROM csm_audit WHERE action = 'accès terminé : lecture seule'").length, 1, 'une ligne de journal');
+  up = false; end(-1); for (let i = 0; i < 12; i++) await x.sweep(); assert.equal(told(), 1, 'webhook en panne : la minuterie ne tourne pas sans fin');
+});
+
+test('code de contact : essais lancés en même temps tous comptés ; un bon code ne compte pas', async () => {
+  const x = server(), acc = x.older(), a = x.machine(acc); await a.start(); const ip = '203.0.113.9', tryIt = h => x.send('GET', '/invites?h=' + h, {}, undefined, ip);
+  const h = sha('bon'); assert.equal((await a.on('POST', '/invites', { h, blob: 'b'.repeat(60) })).status, 200); assert.equal((await tryIt(h)).status, 200); assert.equal(raw(x.env, 'SELECT * FROM csm_invite_tries').length, 0);
+  const all = await Promise.all(Array.from({ length: 45 }, () => tryIt(sha(hex(8))))); assert.ok(all.filter(r => r.status === 404).length <= 30); assert.ok(all.some(r => r.status === 429)); assert.ok(raw(x.env, 'SELECT * FROM csm_invite_tries').length <= 30);
+});

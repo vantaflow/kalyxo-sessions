@@ -244,6 +244,10 @@ export class Salon {
 // celui qui saisit le code la récupère une fois. 24 h au plus, 20 codes actifs par espace, 30 essais manqués par
 // heure et par adresse (un code de 8 caractères ne se devine pas sous cette limite).
 // POST /invites { h, blob, ttl } (Bearer clé d'un espace) -> { ok } ; GET /invites?h= -> { blob } (puis effacé)
+// messages de plus de 30 jours : un salon où plus personne n'écrit ne fait pas son ménage lui-même. Une fois par jour
+export async function dropOldMessages(env) {
+  try { if (await count(env, 'menage-salons', 86400e3) === 1) await env.DB.prepare('DELETE FROM csm_salon_msgs WHERE at < ?').bind(Date.now() - KEEP_MS).run(); } catch (e) { console.error('salons : ménage', e.message); }
+}
 const INVITE_TTL = 24 * 3600e3, INVITES_PER_SPACE = 20, INVITE_MISSES = 30;
 async function inviteRoutes(req, env, spaceOf) {
   const now = Date.now();
@@ -263,14 +267,13 @@ async function inviteRoutes(req, env, spaceOf) {
   const h = new URL(req.url).searchParams.get('h') || '', ip = ipOf(req);
   if (!HEX64.test(h)) return json({ error: 'code invalide' }, 400);
   await env.DB.prepare('DELETE FROM csm_invite_tries WHERE at < ?').bind(now - 3600e3).run();
-  const tries = (await env.DB.prepare('SELECT COUNT(*) AS n FROM csm_invite_tries WHERE ip = ?').bind(ip).first()).n;
-  if (tries >= INVITE_MISSES) return json({ error: 'trop d’essais : réessaie dans une heure' }, 429);
+  // essai noté avant de chercher, retiré s'il aboutit : des essais lancés en même temps se comptent tous
+  const { id } = await env.DB.prepare('INSERT INTO csm_invite_tries (ip, at) VALUES (?, ?) RETURNING rowid AS id').bind(ip, now).first(), undo = () => env.DB.prepare('DELETE FROM csm_invite_tries WHERE rowid = ? AND ip = ?').bind(id, ip).run();
+  if ((await env.DB.prepare('SELECT COUNT(*) AS n FROM csm_invite_tries WHERE ip = ?').bind(ip).first()).n > INVITE_MISSES) { await undo(); return json({ error: 'trop d’essais : réessaie dans une heure' }, 429); }
   // lu et effacé en une seule requête : un code ne sert qu'une fois, même à deux en même temps
   const row = await env.DB.prepare('DELETE FROM csm_invites WHERE h = ? AND exp >= ? AND space NOT IN (SELECT space FROM csm_blocked) RETURNING blob').bind(h, now).first();
-  if (!row) {
-    await env.DB.prepare('INSERT INTO csm_invite_tries (ip, at) VALUES (?, ?)').bind(ip, now).run();
-    return json({ error: 'code inconnu, déjà utilisé ou expiré' }, 404);
-  }
+  if (!row) return json({ error: 'code inconnu, déjà utilisé ou expiré' }, 404);
+  await undo();
   return json({ blob: row.blob });
 }
 

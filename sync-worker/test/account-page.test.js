@@ -360,6 +360,12 @@ test('Mes fichiers : message ou adresse d’ailleurs ignorés ; espace fermé : 
   assert.equal(q.asked.length, 1); assert.deepEqual(q.nodes['#files'].kids, []);
   const n = filesPage(); n.ctx.filesLink({}); assert.equal(n.nodes['#navFiles'].hidden, true); assert.deepEqual(n.shown, ['accueil']);
 });
+test('Mes sessions : au propriétaire même sans mémoire en ligne (juste après un changement de code), « Mes fichiers » restant caché', async () => {
+  const app = 'https://sessions.exemple.test', p = filesPage({ entrer: { url: app + '/__porte?t=1' }, search: '?vers=%2F' }); p.ctx.view = 'accueil'; p.ctx.filesLink({ owner: true }); await p.settle(); await p.settle();
+  assert.deepEqual(p.went, [app + '/__porte?t=1']); assert.equal(p.nodes['#navSessions'].hidden, false); assert.equal(p.nodes['#navFiles'].hidden, true);
+  const f = filesPage(); f.ctx.filesLink({ owner: true }); await f.settle(); assert.deepEqual(f.shown, ['accueil']); // resté sur « Mes fichiers »
+  const n = filesPage({ info: null }); n.ctx.view = 'accueil'; n.ctx.filesLink({ owner: true }); await n.settle(); assert.equal(n.nodes['#navSessions'].hidden, true, 'serveur sans Kalyxo en ligne');
+});
 test('Mes sessions : ouvertes avec la clé de la page ; venu de leur adresse, sans rien toucher ; refus dit clairement', async () => {
   const app = 'https://sessions.exemple.test', ok = { url: app + '/__porte?t=1' };
   const p = filesPage({ entrer: ok, until: Date.now() + 1e6 }); p.ctx.view = 'accueil'; p.ctx.filesLink(DOCS); await p.settle();

@@ -9,7 +9,7 @@
 // réinstallée : acceptée, son ancienne clé tombe. Une empreinte se falsifie dans un client modifié : seule, elle n'ouvre rien.
 //
 // Comptes d'avant les invitations (sans ligne csm_accounts) : gardés ; leurs machines sont enregistrées à leur passage.
-import { audit, alert, sha256 } from './security.js';
+import { audit, alert, sureAlert, sha256 } from './security.js';
 import { count, ipOf, plain } from './limits.js';
 import { placesStmt, resumeStmt } from './billing.js';
 import { movePlace } from './places.js';
@@ -22,8 +22,10 @@ export const modeOf = env => { const v = String(env.SIGNUP ?? '').trim().toLower
 export const managed = env => modeOf(env) !== 'open';
 export const contactOf = env => String(env.SIGNUP_CONTACT || '').replace(/\p{C}/gu, ' ').trim().slice(0, 200);
 // un seul propriétaire à la fois : OWNER_SPACE, ou le compte qui en est la suite par changement de code
-const ownerOf = env => { const s = String(env.OWNER_SPACE || '').trim().toLowerCase(); return HEX64.test(s) ? s : ''; };
+export const ownerOf = env => { const s = String(env.OWNER_SPACE || '').trim().toLowerCase(); return HEX64.test(s) ? s : ''; };
 export const ownerSet = env => !!ownerOf(env);
+// espaces du propriétaire, ?2 étant ownerOf(env) (vide : aucun)
+export const OWNERS = `SELECT space FROM csm_accounts WHERE ?2 <> '' AND owner = ?2 AND replaced IS NULL UNION SELECT ?2 WHERE ?2 <> '' AND NOT EXISTS (SELECT 1 FROM csm_accounts WHERE space = ?2 AND replaced IS NOT NULL)`;
 export const isOwner = (env, space, row) => { const o = ownerOf(env); return !!o && !row?.replaced && (space === o || row?.owner === o); };
 
 const hexOf = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
@@ -375,11 +377,12 @@ export async function accessSweep(env) {
   const closed = [];
   for (const a of results) {
     if (isOwner(env, a.space, a)) continue;
-    const over = a.until < now - READ_MS, who = plain(a.person || a.space.slice(0, 12) + '…');
-    await env.DB.prepare('UPDATE csm_accounts SET told = ? WHERE space = ? AND until = ?').bind(over ? 2 : 1, a.space, a.until).run();
-    await audit(env, null, null, 'serveur', over ? 'accès terminé : synchro fermée' : 'accès terminé : lecture seule', { space: a.space });
-    await alert(env, null, over ? `accès de « ${who} » fermé depuis la fin de ses 30 jours de lecture : à prolonger ou à supprimer (rien n'est effacé)` : `accès de « ${who} » terminé le ${day(a.until)} : lecture seule pendant 30 jours`);
+    const over = a.until < now - READ_MS, step = over ? 2 : 1, who = plain(a.person || a.space.slice(0, 12) + '…');
     if (over) closed.push(a.space);
+    await env.DB.prepare('UPDATE csm_accounts SET told = ? WHERE space = ? AND until = ?').bind(step, a.space, a.until).run();
+    const sent = await sureAlert(env, `fin:${a.space}:${step}`, over ? `accès de « ${who} » fermé depuis la fin de ses 30 jours de lecture : à prolonger ou à supprimer (rien n'est effacé)` : `accès de « ${who} » terminé le ${day(a.until)} : lecture seule pendant 30 jours`);
+    if (sent) await audit(env, null, null, 'serveur', over ? 'accès terminé : synchro fermée' : 'accès terminé : lecture seule', { space: a.space });
+    else await env.DB.prepare('UPDATE csm_accounts SET told = ? WHERE space = ? AND until = ? AND told = ?').bind(a.told, a.space, a.until, step).run(); // pas partie : redite au passage suivant
   }
   return closed;
 }

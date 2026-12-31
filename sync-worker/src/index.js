@@ -49,11 +49,11 @@ import REMOTE_CRYPTO from '../web/remote-crypto.txt';
 import { store, storeKind, blobHandler } from './store.js';
 import { ipOf, jsonBody, burst, count, room, NO_ROOM, spaceMax, totalMax, spaceLimit, EXTRA, TOTAL, ROW_COST, NEW_IP, rowsStmt } from './limits.js';
 import { readBody } from './read-body.js';
-import { salonRoutes } from './salon.js';
+import { salonRoutes, dropOldMessages } from './salon.js';
 import { approveReady, news } from './approve.js';
-import { forgetPlace, hasPlace, serverKnown, serverReport } from './places.js';
+import { hasPlace, serverKnown, serverReport } from './places.js';
 import { actionRoutes, dropOpens, isOwnerSpace, takeOpens } from './owner-entry.js';
-import { gate, wipeRoutes, wipeDone, wipeAnswer, wipeReport, adminRoutes, accountRoutes, audit, alert, placeMails, tellSpaceLeft, blockedStop, eachSalon, ownerAlone, OWNER_KEEPS } from './security.js';
+import { gate, wipeRoutes, wipeDone, wipeAnswer, wipeReport, adminRoutes, accountRoutes, audit, sureAlert, alert, placeMails, tellSpaceLeft, forgetSpaceStmts, blockedStop, eachSalon, ownerAlone, OWNER_KEEPS } from './security.js';
 import { whoIs, devOf, deviceKeyRoute, browserSession, cutSockets } from './devices.js';
 import { ACCOUNT_PAGE, framesOf } from './account-page.js';
 import { gdriveConnect, gdriveCallback, gdriveDisconnect, gdriveForget } from './gdrive-routes.js';
@@ -667,6 +667,7 @@ async function clearSpace(env, space, { keepAccess = false, ctx, salons = '', ne
     await eachSalon(env, space, 'admin-close');
     await env.DB.batch([
       env.DB.prepare(`INSERT OR REPLACE INTO csm_salon_meta (id, k, v) SELECT id, 'closed', ?2 FROM csm_salons WHERE space = ?1`).bind(space, String(Date.now())),
+      env.DB.prepare('DELETE FROM csm_salon_msgs WHERE id IN (SELECT id FROM csm_salons WHERE space = ?)').bind(space), // au-delà des salons fermés un par un
       env.DB.prepare('DELETE FROM csm_salons WHERE space = ?').bind(space),
     ]);
   }
@@ -720,8 +721,9 @@ async function announce(env, ctx) {
   const known = async key => !!await env.DB.prepare('SELECT 1 AS x FROM csm_audit WHERE action = ? AND detail = ?').bind(NEWS, key).first();
   for (const { key, text } of await news(env, known)) {
     if (await known(key)) continue;
-    await audit(env, ctx, null, 'serveur', NEWS, { detail: key });
-    await alert(env, ctx, text);
+    await audit(env, null, null, 'serveur', NEWS, { detail: key });
+    // pas partie : redite au passage suivant
+    if (!(await sureAlert(env, 'annonce:' + key, text))) await env.DB.prepare('DELETE FROM csm_audit WHERE action = ? AND detail = ?').bind(NEWS, key).run();
   }
 }
 // porte des sessions du serveur (session-server/porte.js), qui ne garde que l'empreinte du compte : ce code vaut-il encore, est-ce celui du
@@ -731,10 +733,11 @@ async function gateAccount(req, env) {
   const ip = ipOf(req); if (ip && !burst(`porte:${ip}`, 30, 60e3)) return json({ error: 'trop de demandes' }, 429);
   const { b } = await jsonBody(req, 256), space = String(b?.space || '');
   if (!HEX64.test(space)) return json({ error: 'space' }, 400);
-  const r = await env.DB.prepare('SELECT EXISTS (SELECT 1 FROM csm_spaces WHERE space = ?1) AS made, EXISTS (SELECT 1 FROM csm_blocked WHERE space = ?1) AS blocked, EXISTS (SELECT 1 FROM csm_accounts WHERE space = ?1 AND replaced IS NOT NULL) AS replaced').bind(space).first();
+  // cut : dernière machine coupée, refusée ou à effacer ; un accès ouvert avant est à redemander (elle l'avait peut-être ouvert)
+  const r = await env.DB.prepare('SELECT MAX(COALESCE((SELECT MAX(at) FROM csm_device_blocks WHERE space = ?1), 0), COALESCE((SELECT MAX(at) FROM csm_wipes WHERE space = ?1), 0)) AS cut, EXISTS (SELECT 1 FROM csm_spaces WHERE space = ?1) AS made, EXISTS (SELECT 1 FROM csm_blocked WHERE space = ?1) AS blocked, EXISTS (SELECT 1 FROM csm_accounts WHERE space = ?1 AND replaced IS NOT NULL) AS replaced').bind(space).first();
   const on = !!r.made && !r.blocked && !r.replaced;
   const owner = on && await isOwnerSpace(env, space);
-  return json({ on, owner, place: on && !owner && await hasPlace(env, space) }); // place : espace en ligne accordé à une autre personne (src/places.js)
+  return json({ on, owner, cut: on ? r.cut : 0, place: on && !owner && await hasPlace(env, space) }); // place : espace en ligne accordé à une autre personne (src/places.js)
 }
 // adresses de la page Mon compte (src/security.js, accountRoutes)
 const ACCOUNT_PATHS = new Set(['', '/block', '/device', '/device-approve', '/browsers-close', '/plan-code', '/wipe', '/wipe-card', '/web', '/device-name', '/forget', '/place', '/place/libre', '/place/mail', '/place/mail-code', '/salons', '/salon-close', '/log', '/delete-space', '/gdrive/connect', '/gdrive/disconnect'].map(p => '/account' + p));
@@ -850,7 +853,7 @@ export default {
       await audit(env, null, req, 'machine', `espace effacé (${why})`, { space, dev: devOf(req) });
       void alert(env, ctx, `espace ${space.slice(0, 12)}… effacé (${why})`, space);
       await clearSpace(env, space, { ctx, heir, keepRight: true, suite: b?.why !== 'effacement' && HEX64.test(b?.next || '') ? b.next : '', ...(b?.why === 'effacement' ? { salons: 'close' } : HEX64.test(b?.next || '') && (whoIs(req).verified || !whoIs(req).keyed) ? { salons: 'move', next: b.next } : {}) });
-      if (b?.why === 'effacement') { await tellSpaceLeft(env, ctx, space); await env.DB.batch(forgetPlace(env, space)); } // compte effacé : sa place en ligne se libère
+      if (b?.why === 'effacement') { await tellSpaceLeft(env, ctx, space); await env.DB.batch(forgetSpaceStmts(env, space)); } // compte effacé : noms des ordinateurs oubliés, sa place en ligne se libère
       return json({ ok: true });
     }
 
@@ -933,6 +936,7 @@ export default {
       await trimPlaces(env, ctx); // offre réduite : ordinateurs en trop, après trois jours
       await mailCodes(env, ctx); // codes d'accès pas encore partis par e-mail
       await placeMails(env, ctx);
+      await dropOldMessages(env);
       try { await announce(env, ctx); } catch (e) { console.error('annonces', e.message); } // GitHub muet : au passage suivant
       try { await mirrorCatchUp(env, { spaces: 10, calls: 200, subs: 400 }); } catch { }
       return;
@@ -942,6 +946,7 @@ export default {
     await trimPlaces(env, ctx);
     await mailCodes(env, ctx); // sans la minuterie des 5 minutes : au moins une reprise ou une alerte par jour
     await placeMails(env, ctx); // et le ménage des espaces en ligne
+    await dropOldMessages(env);
     const hourAgo = Date.now() - 3600e3;
     // conversation sans ligne de session (cf- configuration, nm-, ob- et mem- mémoires, sec- coffre, fs- dossier partagé : jamais de session)
     await env.DB.prepare(
