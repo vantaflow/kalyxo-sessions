@@ -1020,7 +1020,7 @@ const EN = {
   "Façon de voir la session": "How to view the session",
   "Fichiers à joindre": "Files to attach",
   "Aperçu de l'application lancée par la session (serveur local)": "Preview of the app started by the session (local server)",
-  "C:\\chemin\\du\\projet": "C:\\path\\to\\project",
+  [String.raw`C:\chemin\du\projet`]: String.raw`C:\path\to\project`,
   "Nouveau prompt à mettre en file": "New prompt to queue",
   "Prompt à envoyer": "Prompt to send",
   "Filtrer les prompts": "Filter prompts",
