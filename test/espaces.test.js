@@ -6,7 +6,7 @@ const http = require('http'), fs = require('fs'), os = require('os'), path = req
 const { spawnSync } = require('child_process');
 const { WebSocketServer, WebSocket } = require('ws');
 const { createPorte, readSpaces } = require('../session-server/porte');
-const { createEspaces, createNames, IDLE_MS } = require('../session-server/espaces');
+const { createEspaces, createNames, capacity, steady, IDLE_MS, STEADY } = require('../session-server/espaces');
 const { othersOf } = require('../session-server/enligne');
 
 const LOGIN = 'https://compte.exemple.test', APP = 'https://app.exemple.test', APP2 = 'https://app2.exemple.test', APP3 = 'https://app3.exemple.test';
@@ -119,19 +119,21 @@ test('SEC-6 et SEC-10 : espace d’une autre personne muet sans accès ouvert ; 
 // ---------------------------------------------------------------- programme des espaces : faux système, vraies décisions
 const DOM = 'exemple.test', named = { [`${'1'.repeat(24)}`]: 'app2', [`${'2'.repeat(24)}`]: 'app3', [`${'3'.repeat(24)}`]: 'app4' };
 async function bench({ mem = 5000, disk = 40, fail = () => false, ...more } = {}) {
-  const base = fs.mkdtempSync(path.join(dir, 'prog-')), p = n => path.join(base, n), B = { calls: [], users: new Set(), active: new Set(), busy: new Set(), mounts: new Set(), umountFails: false, live: true, wild: '', taken: [], away: [], clock: 1e12, mem, disk, fail, on: true, list: [], accounts: {}, reports: [], muet: false };
+  const base = fs.mkdtempSync(path.join(dir, 'prog-')), p = n => path.join(base, n), B = { calls: [], users: new Set(), active: new Set(), busy: new Set(), mounts: new Set(), umountFails: false, live: true, wild: '', taken: [], away: [], clock: 1e12, mem, used: 0, units: {}, slice: 2048, disk, fail, on: true, list: [], accounts: {}, reports: [], muet: false };
   for (const d of ['etat', 'root/images', 'etc/coffre', 'porte']) fs.mkdirSync(p(d), { recursive: true }); fs.writeFileSync(p('claude'), ''); fs.writeFileSync(p('cles'), sha(MOI));
   const srv = http.createServer((q, r) => { let b = ''; q.on('data', c => { b += c; }); q.on('end', () => { b = JSON.parse(b); if (q.url === '/porte/espaces') { if (B.muet || q.headers.authorization !== 'Bearer cle') return r.writeHead(500).end(); B.reports.push(b); return r.end(JSON.stringify(B.on ? { on: true, max: 2, list: B.list, wish: B.wish || [] } : { on: false, max: 2, list: [] })); } const a = B.accounts[b.space]; r.writeHead(a === undefined ? 500 : 200); return r.end(JSON.stringify(a || {})); }); });
   const sh = (cmd, args) => {
     const line = [cmd, ...args].join(' '); B.calls.push(line); if (B.fail(line)) throw new Error('raté : ' + line.slice(0, 60));
     if (cmd === 'getent') { if (!B.users.has(args[1])) throw new Error('absent'); return ''; } if (cmd === 'useradd') B.users.add(args.at(-1)); if (cmd === 'userdel') B.users.delete(args[0]);
     if (cmd === 'fallocate') fs.writeFileSync(args[2], 'disque'); if (cmd === 'systemd-creds') fs.writeFileSync(args.at(-1), 'x');
+    if (cmd === 'systemctl' && args[0] === 'show') { const u = args.at(-1), max = u === 'kalyxo-espaces.slice' ? B.slice : B.units[u]; return `LoadState=${max === undefined ? 'not-found' : 'loaded'}\nMemoryMax=${Number.isFinite(max) ? max * 1048576 : 'infinity'}\nControlGroup=/${u}\n`; }
+    if (cmd === 'systemctl' && args[0] === 'set-property') { B.slice = Number(/MemoryMax=(\d+)M/.exec(line)[1]); return ''; }
     if (cmd === 'systemctl') { const units = args.filter(x => x.startsWith('kalyxo-')); if (args[0] === 'is-active') { if (!B.active.has(units[0])) throw new Error('inactive'); return 'active\n'; } for (const u of units) if (['start', 'enable', 'restart'].includes(args[0])) B.active.add(u); else B.active.delete(u); }
     if (cmd === 'mountpoint') { if (!B.mounts.has(args.at(-1))) throw new Error('pas monté'); return ''; } for (const u of args.filter(x => cmd === 'systemctl' && /-disque@/.test(x))) { const at = path.join(p('root'), /@(\d+)/.exec(u)[1]); if (args[0] === 'start') B.mounts.add(at); else if (args[0] === 'stop' && !B.umountFails) B.mounts.delete(at); }
     if (cmd === 'nsenter') return args.at(-1) === 'attendre' ? 'pret' : B.busy.has(args[0].split('netns/espace')[1]) ? 'oui' : 'non';
     return '';
   };
-  const url = `http://127.0.0.1:${await listen(srv)}`, prog = createEspaces({ state: p('etat'), sync: url, key: 'cle', keysFile: p('cles'), table: p('porte/espaces.json'), loginUrl: LOGIN, domain: DOM, names: { taken: () => B.taken, wild: async () => B.wild, ip: () => '203.0.113.9', check: async l => ({ clear: l.filter(n => !B.away.includes(n)), away: l.filter(n => B.away.includes(n)) }) }, live: async app => { B.calls.push('visite ' + app); return B.live; }, ...more, root: p('root'), etc: p('etc'), claude: p('claude'), gateGroup: 'porte', sh, now: () => B.clock, freeMb: () => B.mem, diskGb: () => B.disk });
+  const url = `http://127.0.0.1:${await listen(srv)}`, prog = createEspaces({ state: p('etat'), sync: url, key: 'cle', keysFile: p('cles'), table: p('porte/espaces.json'), loginUrl: LOGIN, domain: DOM, names: { taken: () => B.taken, wild: async () => B.wild, ip: () => '203.0.113.9', check: async l => ({ clear: l.filter(n => !B.away.includes(n)), away: l.filter(n => B.away.includes(n)) }) }, live: async app => { B.calls.push('visite ' + app); return B.live; }, ...more, root: p('root'), etc: p('etc'), claude: p('claude'), gateGroup: 'porte', reserve: ['kalyxo.service', 'csm-sync.service'], heldMb: g => (g === '/kalyxo-espaces.slice' ? B.used : 500), sh, now: () => B.clock, freeMb: () => B.mem, diskGb: () => B.disk });
   Object.assign(B, { p, pass: prog.pass, state: prog.read, table: () => { try { return JSON.parse(fs.readFileSync(p('porte/espaces.json'), 'utf8')).espaces; } catch { return null; } }, stop: () => { srv.closeAllConnections(); srv.close(); },
     add: (space, ref, host = named[ref]) => { B.list.push({ space, ref, host }); B.accounts[space] = { on: true, owner: false, place: true }; } });
   return B;
@@ -160,8 +162,8 @@ test('retirée ou option éteinte : fermée, données gardées ; rouverte au mê
   B.on = true; const n = B.calls.length; await B.pass(); assert.equal(B.table()[0].host, '10.77.1.2'); assert.ok(!B.calls.slice(n).some(l => /^(useradd|fallocate|mkfs)/.test(l))); assert.equal(fs.readFileSync(B.p('root/images/1.img'), 'utf8'), 'travail de Léa');
   B.list = []; B.add(K(5), R2); await B.pass(); assert.equal(B.state().slots.find(x => x.ref === R1).state, 'ferme'); assert.equal(B.table()[0].host, '10.77.2.2', 'autre numéro'); assert.equal(fs.readFileSync(B.p('root/images/1.img'), 'utf8'), 'travail de Léa');
 });
-test('ne croit pas la liste : propriétaire, compte fermé ou sans place, doublon, forme douteuse ; deux espaces au plus', async t => {
-  const B = await bench(); t.after(B.stop); for (const [k, r] of [[sha(MOI), R1], [K(4), R1], [K(5), R2], [K(6), R3], ['../x', R1], [K(7), 'x; rm -rf /']]) B.add(k, r); B.accounts[K(4)] = { on: true, owner: true, place: true }; B.accounts[K(5)] = { on: false, owner: false, place: true };
+test('ne croit pas la liste : propriétaire, compte fermé ou sans place, doublon, forme douteuse ; jamais plus d’espaces que le serveur ne peut en tenir', async t => {
+  const B = await bench({ mem: 3100 }); t.after(B.stop); for (const [k, r] of [[sha(MOI), R1], [K(4), R1], [K(5), R2], [K(6), R3], ['../x', R1], [K(7), 'x; rm -rf /']]) B.add(k, r); B.accounts[K(4)] = { on: true, owner: true, place: true }; B.accounts[K(5)] = { on: false, owner: false, place: true };
   await B.pass(); assert.deepEqual(B.table().map(x => x.k), [K(6)]); assert.ok(!B.calls.some(l => l.includes('rm -rf')));
   B.list = []; for (const [k, r] of [[K(6), R3], [K(8), R1], [K(9), R2]]) B.add(k, r); await B.pass(); assert.equal(B.table().length, 2);
 });
@@ -207,6 +209,22 @@ test('avis du DNS gardés d’un passage à l’autre : annoncés dès le début
 test('changement d’adresse raté puis refait : « déjà servie à quelqu’un d’autre » n’est pas oublié', async t => {
   const B = await bench(); t.after(B.stop); B.add(K(4), R1, 'lea'); await B.pass(); B.list = []; B.add(K(5), R2, 'zoe'); await B.pass(); B.list = []; B.add(K(5), R2, 'lea'); const f = B.p('etc/2.env'); fs.rmSync(f); fs.mkdirSync(f); await B.pass();
   assert.deepEqual(B.table().map(x => x.app), [`https://zoe.${DOM}`], 'pas encore changée'); fs.rmdirSync(f); await B.pass(); assert.deepEqual(B.table().map(x => [x.app, x.reprise]), [[`https://lea.${DOM}`, true]]);
+});
+test('nombre de personnes : mémoire, disque et adresses ; endormies comprises ; la part du propriétaire et de la synchro d’abord', async t => {
+  const c = o => capacity({ free: 9000, used: 0, reserve: 0, disk: 500, disks: 0, numbers: 199, ...o }); assert.equal(c({}), 6); assert.equal(c({ reserve: 4000 }), 3); assert.equal(c({ free: 7000, used: 2000 }), 6, 'ce que prennent les espaces éveillés leur est déjà compté'); assert.equal(c({ disk: 35 }), 2); assert.equal(c({ disk: 35, disks: 2 }), 4, 'disques déjà réservés'); assert.equal(c({ disk: 3, disks: 1 }), 1); assert.equal(c({ numbers: 1, disks: 2 }), 3); assert.equal(c({ free: 100, reserve: 4000 }), 0); assert.equal(c({ free: 1e6, disk: 1e5 }), 50);
+  const B = await bench({ mem: 9000, disk: 500 }); t.after(B.stop); Object.assign(B.units, { 'kalyxo.service': 4096, 'csm-sync.service': Infinity }); await B.pass(); assert.equal(B.reports.at(-1).top, 3, '(9000 - 400 de marge - 3596 du propriétaire - 512 de la synchro) / 1300');
+});
+test('nombre annoncé stable : une variation passagère ne compte pas, il faut plusieurs passages d’accord et de la marge pour monter', () => {
+  const s = {}, go = (low, high = low, n = 1) => { for (let i = 0; i < n; i++) steady(s, low, high); return s.top; }; assert.equal(go(4, 3), 3); assert.equal(go(4, 3, 50), 3, 'juste au bord : ne bouge pas'); assert.equal(go(2, 2, STEADY - 1), 3); go(3); assert.equal(go(2, 2, STEADY - 1), 3, 'compte remis à zéro'); assert.equal(go(2), 2);
+  assert.equal(go(5, 5, STEADY - 1), 2); assert.equal(go(4), 4, 'le plus bas de ce qui a été vu'); for (let i = 0; i < 40; i++) go(i % 2 ? 3 : 5); assert.equal(s.top, 4, 'clignotement ignoré'); go(4); go(1, 1, STEADY - 1); assert.equal(go(0), 1, 'baisse au plus juste'); assert.equal(go(0, 0, STEADY), 0);
+});
+test('serveur devenu trop petit : aucune personne acceptée n’est fermée, même après un réveil ; personne de plus n’est créé', async t => {
+  const B = await bench({ mem: 6000, disk: 80 }); t.after(B.stop); for (const [k, r] of [[4, R1], [5, R2], [6, R3]]) B.add(K(k), r); await B.pass(); assert.equal(B.table().length, 3); assert.equal(B.slice, 3072, 'mémoire commune relevée : 1 Go chacune'); assert.ok(B.calls.some(l => /set-property --runtime kalyxo-espaces\.slice MemoryMax=3072M TasksMax=1536/.test(l)));
+  B.mem = 1400; for (let i = 0; i < STEADY + 1; i++) await B.pass(); assert.equal(B.reports.at(-1).top, 1); assert.equal(B.table().length, 3); assert.equal(B.state().slots.filter(x => x.state === 'pret').length, 3); B.on = false; await B.pass(); B.on = true; await B.pass(); assert.equal(B.table().length, 3, 'éteint puis rallumé : chacun retrouve le sien');
+  const R4 = '4'.repeat(24); B.add(K(7), R4, 'alix'); await B.pass(); assert.equal(B.table().length, 3); assert.match(B.reports.at(-1).spaces.find(x => x.ref === R4).error, /une personne de plus/); B.mem = 9000; for (let i = 0; i < STEADY + 6; i++) { B.clock += 60e3; await B.pass(); } assert.equal(B.table().length, 4);
+});
+test('mémoire commune impossible à relever : deux personnes au plus éveillées, les autres attendent', async t => {
+  const B = await bench({ mem: 9000, disk: 80, fail: l => l.includes('set-property') }); t.after(B.stop); for (const [k, r] of [[4, R1], [5, R2], [6, R3]]) B.add(K(k), r); await B.pass(); assert.equal(B.table().length, 2);
 });
 test('adresse prise par le serveur web, mal écrite ou en double : jamais d’espace', async t => {
   const B = await bench(); t.after(B.stop); B.taken = ['admin']; for (const [k, r, h] of [[4, R1, 'admin'], [5, R2, '../x'], [6, R3, undefined], [7, R1, 'xn--lea-9ia'], [8, R1, 'le--a']]) { B.list = []; B.add(K(k), r, h); if (h === undefined) delete B.list[0].host; await B.pass(); assert.deepEqual(B.table() || [], []); } assert.equal(B.users.size, 0); assert.deepEqual(B.reports.at(-1).taken, ['admin']);

@@ -1,8 +1,8 @@
 // Espace en ligne pour une autre personne (Kalyxo hébergé, session-server/) : elle le demande depuis Mon compte, le propriétaire accepte ou
 // refuse à la main dans l'administration. Rien ne se crée ici : la porte (index.js, gateAccount) apprend seulement si ce compte a une place, et
-// un programme à part, sur le serveur (session-server/espaces.js), crée l'espace. PLACES_MAX : limite haute posée par l'installation (personnes,
-// propriétaire non compris) ; sans elle, rien n'existe. Ensuite tout reste éteint jusqu'à ce que le propriétaire allume l'interrupteur de
-// l'administration (csm_online), ce qui demande que le programme du serveur se soit signalé et qu'il reste de la mémoire.
+// un programme à part, sur le serveur (session-server/espaces.js), crée l'espace. Leur nombre est automatique : ce que le
+// serveur annonce pouvoir tenir. PLACES_MAX : limite de sécurité posée par l'installation (personnes, propriétaire non compris) ; sans elle, rien n'existe. Ensuite tout reste éteint jusqu'à ce que le propriétaire allume l'interrupteur de
+// l'administration (csm_online), ce qui demande que le programme du serveur se soit signalé et qu'il ait de la place.
 // États : demande (attend l'accord), oui, non (refusée, ou retirée ensuite).
 // Adresse : choisie par la personne (lea → lea.<domaine>), réservée dès la demande dans csm_place_names. Le domaine, les noms déjà pris par le
 // serveur et l'état de l'enregistrement générique (*) viennent du programme du serveur : rien n'est écrit ici. Mails : fin de ce fichier.
@@ -17,38 +17,39 @@ export const NEED_MB = 1300; // une place (1 Go), plus une réserve pour le rest
 const ALIVE = 10 * 60e3, HEX64 = /^[0-9a-f]{64}$/;
 const read = async (env, k) => { try { const r = await env.DB.prepare('SELECT v, at FROM csm_online WHERE k = ?').bind(k).first(); return r ? { ...JSON.parse(r.v), at: r.at } : {}; } catch (e) { console.error('espaces en ligne :', e.message); return {}; } }; // table absente : éteint
 const write = (env, k, v) => env.DB.prepare('INSERT INTO csm_online (k, v, at) VALUES (?1, ?2, ?3) ON CONFLICT(k) DO UPDATE SET v = excluded.v, at = excluded.at').bind(k, JSON.stringify(v), Date.now()).run();
-// limite haute réelle : celle de l'installation, sans dépasser ce que le programme du serveur dit savoir créer
-const topOf = async (env, v) => { const n = Math.trunc(Number((v || await read(env, 'serveur')).top)), top = placesMax(env); return n > 0 ? Math.min(top, n) : top; };
-// { on, max } : réglage du propriétaire (une seule personne tant qu'il n'a rien choisi), jamais au-dessus de la limite de l'installation
+// nombre de personnes : ce que le programme du serveur annonce pouvoir tenir, jamais au-dessus de la limite de l'installation
+const topOf = (env, v) => (Number.isInteger(v.top) ? Math.min(placesMax(env), Math.max(0, v.top)) : placesMax(env));
+// { on, max } : interrupteur du propriétaire, nombre calculé. Une baisse n'enlève sa place à personne : elle arrête seulement les nouvelles demandes
 export async function placesSetting(env) {
   if (!placesMax(env)) return { on: false, max: 0 };
-  const top = await topOf(env), s = await read(env, 'reglage');
-  return { on: s.on === true, max: Math.min(top, Math.max(1, Math.trunc(Number(s.max)) || 1)) };
+  return { on: (await read(env, 'reglage')).on === true, max: topOf(env, await read(env, 'serveur')) };
 }
 // texte montré à la personne quand tout est pris, à l'écran comme en réponse du serveur
 export const FULL = 'Places épuisées. Réessaie plus tard : une place peut se libérer.';
 const TAKEN = "(SELECT COUNT(*) FROM csm_places WHERE state = 'oui')";
-const freeOf = async (env, set) => Math.max(0, set.max - ((await env.DB.prepare(`SELECT ${TAKEN} AS n`).first())?.n || 0));
+const takenOf = async env => (await env.DB.prepare(`SELECT ${TAKEN} AS n`).first())?.n || 0;
+const freeOf = async (env, set) => Math.max(0, set.max - await takenOf(env));
 export const placesOpen = async env => (await placesSetting(env)).on;
 // montré à la personne : jamais la raison, qui ne regarde que le propriétaire
 export const CLOSED = 'Indisponible pour le moment.';
-// pourquoi l'interrupteur ne peut pas être allumé ; '' : il peut
-const cannot = (env, v) => {
+// ce qui manque sur le serveur avant toute chose ; '' : rien
+const notReady = (env, v) => {
   if (!placesMax(env) || !v.at) return 'Les programmes du serveur ne sont pas encore installés.';
   if (Date.now() - v.at > ALIVE) return 'Le programme du serveur ne donne plus signe de vie : regarde le service kalyxo-espaces.';
   if (!v.domain || v.wild === 'dns') return `Une seule fois, chez l’hébergeur de ton nom de domaine : ajoute un enregistrement de type A, nom « * », valeur ${v.ip || 'l’adresse IP de ce serveur'}, sans relais (« DNS seulement »). Ensuite chaque personne a son adresse${v.domain ? ' en .' + v.domain : ''} toute seule.`;
   if (v.wild === 'web') return 'Le serveur web n’est pas encore réglé pour créer les adresses tout seul : ajoute le bloc générique de Caddyfile.exemple.';
-  if (!(v.free >= NEED_MB)) return `Il reste ${Math.round(v.free || 0)} Mo de mémoire libre sur le serveur, il en faut ${NEED_MB} pour une place.`;
   return '';
 };
-export async function setPlaces(env, { on, max }) {
-  const top = await topOf(env), n = max === undefined ? (await placesSetting(env)).max : Number(max);
+// aucune place possible ; sans nombre annoncé, la mémoire libre décide
+const noRoom = v => ((Number.isInteger(v.top) ? v.top > 0 : v.free >= NEED_MB) ? '' : `Ton serveur ne peut accueillir personne d’autre en ce moment : pas assez de mémoire ou de disque. Il reste ${Math.round(v.free || 0)} Mo de mémoire libre.`);
+// pourquoi une nouvelle demande est impossible ; '' : elle peut
+const cannot = (env, v) => notReady(env, v) || noRoom(v);
+// pourquoi l'interrupteur ne peut pas être allumé. Des personnes déjà acceptées retrouvent leur espace même quand il n'y a plus de place pour d'autres
+const offReason = async (env, v) => notReady(env, v) || (await takenOf(env) ? '' : noRoom(v));
+export async function setPlaces(env, { on }) {
   if (on !== true && on !== false) return { status: 400, error: 'réglage incomplet' };
-  if (on) {
-    const why = cannot(env, await read(env, 'serveur')); if (why) return { status: 409, error: why };
-    if (!Number.isInteger(n) || n < 1 || n > top) return { status: 400, error: `nombre de places : de 1 à ${top}` };
-  }
-  await write(env, 'reglage', { on, max: Math.max(1, Math.min(top || 1, Math.trunc(n) || 1)) });
+  if (on) { const why = await offReason(env, await read(env, 'serveur')); if (why) return { status: 409, error: why }; }
+  await write(env, 'reglage', { on });
   return { ok: true, ...await placesSetting(env) };
 }
 // code court vu des deux côtés, à se confirmer de vive voix : le nom est écrit par la personne, il ne prouve rien
@@ -69,7 +70,10 @@ const INSIDE = ['kalyxo', 'anthropic', 'openai', 'chatgpt', 'paypal', 'compte', 
 // même réponse pour un nom réservé et un nom pris : rien à apprendre sur les autres personnes
 const TAKEN_HOST = 'Cette adresse n’est pas disponible.';
 // chiffres de la fin retirés (« app2 »)
-const bare = w => { let n = w.length; while (n && w[n - 1] >= '0' && w[n - 1] <= '9') n--; return w.slice(0, n); };
+const bare = w => {
+  let n = w.length; while (n && w[n - 1] >= '0' && w[n - 1] <= '9') { n--; }
+  return w.slice(0, n);
+};
 // '' : nom acceptable ; sinon pourquoi, en clair
 export function badHost(name, taken = []) {
   if (!/^[a-z0-9-]*$/.test(name)) return 'Lettres minuscules sans accent, chiffres et tirets seulement.';
@@ -134,7 +138,10 @@ export async function placeSeen(env, space) {
   if (!open || await wrongCode(env, space)) return { state: 'indisponible' };
   return { state: '', left: await freeOf(env, set), domain: v.domain, ...(mailReady(env) ? { mail: hidden(await mailOf(env, space)) } : {}) };
 }
-const progress = (s, ready) => { if (ready) return 'pret'; return s.state === 'erreur' ? 'erreur' : 'preparation'; };
+const progress = (s, ready) => {
+  if (ready) { return 'pret'; }
+  return s.state === 'erreur' ? 'erreur' : 'preparation';
+};
 // { state: '' | 'demande' | 'oui' | 'non', code, name, at, host, next, again, now }
 export async function placeOf(env, space, server) {
   await sweep(env);
@@ -190,8 +197,15 @@ const drop = (env, space) => [env.DB.prepare("DELETE FROM csm_place_names WHERE 
 export const cancelPlace = (env, space) => env.DB.batch([env.DB.prepare("DELETE FROM csm_places WHERE space = ? AND state = 'demande'").bind(space), ...drop(env, space)]);
 
 // administration : demandes et personnes acceptées
-const mailState = m => { if (m.sent) return m.sent > 0 ? 'parti' : 'échec'; return m.tries ? 'reprise' : 'en cours'; };
-const dnsState = (v, name) => { if (!name) return ''; if ((v.away || []).includes(name)) return 'ailleurs'; return (v.clear || []).includes(name) ? 'ok' : 'attente'; };
+const mailState = m => {
+  if (m.sent) { return m.sent > 0 ? 'parti' : 'échec'; }
+  return m.tries ? 'reprise' : 'en cours';
+};
+const dnsState = (v, name) => {
+  if (!name) { return ''; }
+  if ((v.away || []).includes(name)) { return 'ailleurs'; }
+  return (v.clear || []).includes(name) ? 'ok' : 'attente';
+};
 const spaceState = (own, host) => ({ space_state: own.state === 'pret' && own.host !== host ? 'attente' : own.state || '', error: own.error || '' });
 async function personOf(env, v, r) {
   const yes = r.state === 'oui', own = yes ? stateOn(v, await refOf(r)) : {}, h = await hosts(env, r.space), m = await env.DB.prepare('SELECT kind, sent, tries FROM csm_place_news WHERE space = ? ORDER BY at DESC LIMIT 1').bind(r.space).first();
@@ -204,7 +218,7 @@ export async function placesList(env) {
   const used = results.filter(r => r.state === 'oui').length;
   // mails de refus ou de retrait qui ne partent pas : la personne n'est plus dans la liste
   const lost = (await env.DB.prepare("SELECT n.space, n.kind, p.name FROM csm_place_news n JOIN csm_places p ON p.space = n.space AND p.state = 'non' WHERE n.sent = -1 AND n.kind <> 'pret' LIMIT 20").all()).results;
-  return { ...set, top: placesMax(env) && await topOf(env, v), used, left: Math.max(0, set.max - used), waiting: list.filter(x => x.state === 'demande' || x.next).length, list, lost, names: await ownNames(env), mails: mailReady(env), domain: v.domain || '', why: cannot(env, v), need: NEED_MB, ...(v.at ? { server: { seen: v.at, free: v.free || 0, total: v.total || 0, kept: Array.isArray(v.kept) ? v.kept : [] } } : {}) };
+  return { ...set, used, left: Math.max(0, set.max - used), waiting: list.filter(x => x.state === 'demande' || x.next).length, list, lost, names: await ownNames(env), mails: mailReady(env), domain: v.domain || '', why: await offReason(env, v), need: NEED_MB, ...(v.at ? { server: { seen: v.at, free: v.free || 0, total: v.total || 0, kept: Array.isArray(v.kept) ? v.kept : [] } } : {}) };
 }
 const changed = r => !!r.meta?.changes, STALE = 'la demande a changé depuis l’affichage : relis', GONE = 'cette demande n’attend plus';
 // refus d'une demande, ou retrait d'une personne acceptée
@@ -237,7 +251,7 @@ async function acceptPlace(env, space, code, next, max) {
   if (changed(r)) return { ok: true };
   const x = await row(env, space); if (x?.state !== 'demande') return no409(GONE);
   const same = next && x.code === code && (await hosts(env, space)).next === next;
-  return no409(same ? 'plus de place libre : retire d’abord quelqu’un, ou augmente le nombre de places' : STALE);
+  return no409(same ? 'plus de place libre : retire d’abord quelqu’un, ou donne plus de mémoire ou de disque au serveur' : STALE);
 }
 // action : oui (avec le code affiché : c'est bien cette demande-là), non, retirer ; nom-oui, nom-non (host : l'adresse affichée) ; mail (renvoyer)
 export async function decidePlace(env, space, action, code, host) {
@@ -285,10 +299,10 @@ const mb = v => Math.max(0, Math.min(1e7, Math.trunc(Number(v) || 0))), LABEL = 
 export async function serverReport(env, b) {
   const spaces = (Array.isArray(b?.spaces) ? b.spaces : []).slice(0, 50).filter(s => /^[0-9a-f]{24}$/.test(s?.ref)).map(s => ({ ref: s.ref, state: ['pret', 'attente', 'certificat', 'erreur', 'ferme'].includes(s.state) ? s.state : 'attente', host: LABEL.test(s.host) ? s.host : '', error: plain(s.error || '').slice(0, 200) }));
   const kept = (Array.isArray(b?.kept) ? b.kept : []).slice(0, 50).filter(k => Number.isInteger(k?.n) && k.n > 0 && k.since > 0).map(k => ({ n: k.n, since: Number(k.since), ...(k.stuck === true ? { stuck: true } : {}) })); // espaces fermés dont les données restent
-  await write(env, 'serveur', { free: mb(b?.free), total: mb(b?.total), kept, spaces, ...(Number.isInteger(b?.top) && b.top > 0 ? { top: Math.min(50, b.top) } : {}),
+  await write(env, 'serveur', { free: mb(b?.free), total: mb(b?.total), kept, spaces, ...(Number.isInteger(b?.top) && b.top >= 0 ? { top: Math.min(50, b.top) } : {}),
     domain: /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(b?.domain) ? b.domain : '', ip: /^[0-9.]{7,15}$/.test(b?.ip) ? b.ip : '', wild: ['', 'web'].includes(b?.wild) ? b.wild : 'dns', taken: labels(b?.taken), away: labels(b?.away), clear: labels(b?.clear) });
   const set = await placesSetting(env); if (!set.on) return { on: false, max: set.max, list: [] };
-  const { results } = await env.DB.prepare("SELECT p.space, p.code, p.at, n.name AS host FROM (SELECT * FROM csm_places WHERE state = 'oui' ORDER BY decided, space LIMIT ?) p JOIN csm_place_names n ON n.space = p.space AND n.state = 'oui' ORDER BY p.decided, p.space").bind(placesMax(env)).all(); // baisser le nombre ne retire personne ; la limite compte des personnes, jamais des noms
+  const { results } = await env.DB.prepare("SELECT p.space, p.code, p.at, n.name AS host FROM (SELECT * FROM csm_places WHERE state = 'oui' ORDER BY decided, space LIMIT ?) p JOIN csm_place_names n ON n.space = p.space AND n.state = 'oui' ORDER BY p.decided, p.space").bind(placesMax(env)).all(); // un nombre qui baisse ne retire personne ; la limite compte des personnes, jamais des noms
   const list = await Promise.all(results.filter(r => HEX64.test(r.space)).map(async r => ({ space: r.space, ref: await refOf(r), host: r.host })));
   // espace qui répond vraiment, à l'adresse demandée : le mail part, une fois par adresse et par accord
   await oneByOne(list.filter(x => spaces.some(s => s.ref === x.ref && s.state === 'pret' && s.host === x.host)), x => env.DB.prepare("INSERT INTO csm_place_news (space, kind, mark, host, at, due) VALUES (?1, 'pret', ?2, ?3, ?4, 0) ON CONFLICT DO NOTHING").bind(x.space, `${x.ref}:${x.host}`, x.host, Date.now()).run());
@@ -308,7 +322,8 @@ export async function mailOf(env, space) {
   return MAIL.test(r?.mail || '') ? r.mail : '';
 }
 const hexOf = b => [...b].map(x => x.toString(16).padStart(2, '0')).join(''), codeHash = async (space, code) => hexOf(await digest(`csm-place|${space}|${code}`));
-const digits = () => { let out = ''; while (out.length < 6) { for (const x of crypto.getRandomValues(new Uint8Array(12))) { if (x < 250 && out.length < 6) out += x % 10; } } return out; };
+const digits = () => { let out = ''; while (out.length < 6) { for (const x of crypto.getRandomValues(new Uint8Array(12))) { if (x < 250 && out.length < 6) { out += x % 10; } } }
+  return out; };
 // code envoyé à l'adresse à confirmer : seulement si une demande peut suivre. Borné par compte, par visiteur, par adresse visée (jamais une boîte inondée
 // par plusieurs comptes) et en tout : le même envoi de mails sert aux codes d'entrée de l'administration
 const MAILS_PER_DAY = 40;
@@ -343,7 +358,10 @@ export async function confirmMail(env, space, code) {
 // texte de chaque mail ; aucun code de synchro, billet ou lien qui connecte
 export function letter(env, v, { kind, host, name }) {
   const contact = MAIL.test(String(env.SIGNUP_CONTACT || '')) ? String(env.SIGNUP_CONTACT) : '', who = contact && ` (${contact})`, hi = `Bonjour ${name},`;
-  const html = p => { if (p.list) return steps(p.list.map(esc)); return p.url ? button(p.url, p.label) + para(link(p.url, p.url.replace('https://', ''))) : para(esc(p)); }, text = p => (p.list ? p.list.map((x, i) => `${i + 1}. ${x}`).join('\n') : p.url || p);
+  const html = p => {
+    if (p.list) { return steps(p.list.map(esc)); }
+    return p.url ? button(p.url, p.label) + para(link(p.url, p.url.replace('https://', ''))) : para(esc(p));
+  }, text = p => (p.list ? p.list.map((x, i) => `${i + 1}. ${x}`).join('\n') : p.url || p);
   const both = (subject, title, parts) => ({ subject, title, inner: parts.map(html).join(''), text: parts.map(text).join('\n\n') });
   if (kind === 'refus') return both('Ta demande de Kalyxo en ligne', 'Ta demande n’a pas été acceptée', [hi, 'La personne qui gère le serveur n’a pas accepté ta demande de Kalyxo en ligne. Rien n’a été créé.', 'Ta synchro et tes ordinateurs marchent comme avant. Une question ? Parles-en-lui directement.']);
   if (kind === 'retrait') return both('Ton Kalyxo en ligne est fermé', 'Ton espace en ligne est fermé', [hi, 'La personne qui gère le serveur a fermé ton espace en ligne. Tes données n’y sont pas effacées pour l’instant : si tu en as besoin, demande-les-lui.', 'Ta synchro et tes ordinateurs marchent comme avant.']);

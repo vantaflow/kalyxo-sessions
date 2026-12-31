@@ -1,4 +1,4 @@
-# Tous les espaces d'autres personnes ensemble : 2 Go, et une part de processeur qui laisse toujours passer le propriétaire
+# Tous les espaces d'autres personnes ensemble : 2 Go au départ, relevés par espaces.js à 1 Go par personne au-delà de deux, et une part de processeur qui laisse toujours passer le propriétaire
 [Unit]
 Description=Kalyxo - espaces d'autres personnes
 [Slice]

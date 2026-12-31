@@ -7,6 +7,7 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; ve
 - Kalyxo en ligne pour tes proches : chacun l'active depuis Mon compte et choisit son adresse (« lea » donne lea.ton-domaine). Tu valides dans la nouvelle rubrique « Personnes » de l'administration ; l'espace, l'adresse et son certificat se créent seuls. Quand tout répond, la personne reçoit un mail et le bouton « Ouvrir ». Elle entre avec son seul code de synchro.
 
 ### Modifié
+- Kalyxo en ligne pour d'autres personnes : le nombre de places est automatique, selon la mémoire et le disque du serveur. L'administration n'a plus qu'un interrupteur et dit combien de places sont possibles. Si le nombre baisse, personne ne perd son espace.
 - Mon compte montre toujours « Mon Kalyxo en ligne » sur un serveur qui le propose : « Indisponible pour le moment » quand c'est éteint, « Places épuisées » quand c'est complet.
 
 ### Corrigé
