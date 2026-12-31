@@ -330,6 +330,7 @@ export class Hub {
   webSocketError(ws) { try { ws.close(1011, 'error'); } catch { } }
 }
 const PENDING_MAX = 200;                   // morceaux envoyés mais pas encore validés, par espace
+const FREES_MAX = 4096;                     // taille d'une suppression de fichier partagé, au plus
 const SENDING_MS = 5 * 60e3;                // envoi d'une même version par une autre machine : attendu tant qu'un morceau est arrivé depuis moins longtemps
 // Place occupée = octets de tous les morceaux présents (validés ou en attente), comptés par le serveur à la
 // réception (jamais la taille annoncée par l'app) ; recalculée chaque nuit (scheduled) contre toute dérive.
@@ -388,25 +389,30 @@ async function transcripts(req, env, space, parts, ctx) {
       const pend = await env.DB.prepare('SELECT COUNT(*) AS c FROM csm_parts WHERE space = ? AND ok = 0 AND at > ?').bind(space, Date.now() - 3600e3).first();
       if (pend.c >= PENDING_MAX) return json({ error: 'too many pending chunks' }, 429);
     }
-    const why = await room(env, space, body.length - (prev?.size || 0));
+    // suppression d'un fichier partagé : quelques octets qui remplacent une version plus grosse. Acceptée même au-delà de la place : c'est elle qui en rend
+    const frees = body.length <= FREES_MAX && idx === 0 && !!(await env.DB.prepare('SELECT 1 AS x FROM csm_transcripts WHERE space = ? AND uid = ? AND size > ?').bind(space, uid, FREES_MAX).first());
+    const why = frees ? '' : await room(env, space, body.length - (prev?.size || 0));
     if (why) return json({ error: NO_ROOM[why][0] }, NO_ROOM[why][1]);
     // la ligne d'abord (en attente) : si l'écriture du morceau échoue, le ménage nocturne la retire. Place prise et ligne
     // écrite dans la même transaction, bornes revérifiées dans l'écriture : des envois en parallèle ne les dépassent pas
     const D = '(?2 - COALESCE((SELECT size FROM csm_parts WHERE space = ?1 AND uid = ?3 AND ver = ?4 AND n = ?5), 0))';
     const [, , took] = await env.DB.batch([
       env.DB.prepare('INSERT INTO csm_usage (space, bytes) VALUES (?, 0) ON CONFLICT(space) DO NOTHING').bind(space),
-      env.DB.prepare(`UPDATE csm_usage SET bytes = MAX(0, bytes + ${D}) WHERE space = ?1 AND (${D} <= 0 OR (bytes + ${D} + ${EXTRA} <= ?6 AND ${TOTAL} + ${D} <= ?7))`)
-        .bind(space, body.length, uid, ver, idx, await spaceLimit(env, space), totalMax(env)),
+      env.DB.prepare(`UPDATE csm_usage SET bytes = MAX(0, bytes + ${D}) WHERE space = ?1 AND (${D} <= 0 OR ?8 = 1 OR (bytes + ${D} + ${EXTRA} <= ?6 AND ${TOTAL} + ${D} <= ?7))`)
+        .bind(space, body.length, uid, ver, idx, await spaceLimit(env, space), totalMax(env), frees ? 1 : 0),
       env.DB.prepare(`INSERT INTO csm_parts (space, uid, ver, n, size, at, ok, dev) SELECT ?1, ?3, ?4, ?5, ?2, ?6, 0, ?7 WHERE changes() > 0
         ON CONFLICT(space, uid, ver, n) DO UPDATE SET size = excluded.size, at = excluded.at, dev = excluded.dev`).bind(space, body.length, uid, ver, idx, Date.now(), dev),
     ]);
     if (!took.meta?.changes) return json({ error: 'space full' }, 413);
     await store(env).put(partKey(space, uid, ver, idx), body);
     // session supprimée (ou espace) pendant l'écriture : sans sa ligne, le morceau resterait hors de tout compte
-    if (!(await env.DB.prepare('SELECT 1 AS x FROM csm_parts WHERE space = ? AND uid = ? AND ver = ? AND n = ?').bind(space, uid, ver, idx).first())) {
+    const row = await env.DB.prepare('SELECT dev FROM csm_parts WHERE space = ? AND uid = ? AND ver = ? AND n = ?').bind(space, uid, ver, idx).first();
+    if (!row) {
       await store(env).del([partKey(space, uid, ver, idx)]);
       return json({ error: 'effacé pendant l’envoi' }, 409);
     }
+    // l'autre machine a écrit sa ligne au même instant : le contenu gardé est peut-être le nôtre. Morceau retiré, il manquera à la validation, et l'envoi est refait
+    if (row.dev !== dev) { await dropParts(env, [{ space, uid, ver, n: idx }]); return json({ ok: true }); }
     // copie Google Drive après coup (waitUntil) : sans effet sur la réponse ni sur le serveur
     mirrorPut(env, ctx, space, partKey(space, uid, ver, idx), body);
     return json({ ok: true });

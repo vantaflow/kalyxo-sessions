@@ -194,6 +194,13 @@ test('même version envoyée par deux machines en même temps : morceaux jamais 
   const done = await (await fetch(`${U}/transcripts/${late}`, { method: 'PUT', headers: { authorization: 'Bearer ' + s.key, 'x-csm-dev': B, 'content-type': 'application/json' }, body: JSON.stringify({ cid: 'c', ver: V('d'), chunks: 2, updatedAt: 1 }) })).json();
   assert.equal(done.applied, true); assert.ok(Buffer.from(await (await s.getPart(late, V('d'), 0)).arrayBuffer()).equals(b[0]));
 });
+test('espace dépassé : la suppression d’un fichier partagé passe quand même et rend la place ; rien d’autre ne passe', async () => {
+  const s = await space(), uid = 'fs-supprime', small = crypto.randomBytes(300);
+  await s.putPart(uid, V('a'), 0, crypto.randomBytes(500000)); assert.equal((await s.j('PUT', `/transcripts/${uid}`, { cid: 'file', ver: V('a'), chunks: 1, updatedAt: 1 })).body.applied, true);
+  sql(`INSERT INTO csm_quota (space, bytes) VALUES ('${sha(s.key)}', 100000)`); await new Promise(r => setTimeout(r, 100));
+  assert.equal((await s.putPart('fs-nouveau', V('b'), 0, small)).status, 413, 'nouveau fichier : pas de place'); assert.equal((await s.putPart(uid, V('b'), 0, crypto.randomBytes(9000))).status, 413, 'nouvelle version : non plus');
+  assert.equal((await s.putPart(uid, V('c'), 0, small)).status, 200, 'suppression'); assert.equal((await s.j('PUT', `/transcripts/${uid}`, { cid: 'file', ver: V('c'), chunks: 1, updatedAt: 2 })).body.applied, true); assert.equal(usage(s.key), 300, 'place rendue');
+});
 test('conversation : envoi, relecture, nouvelle version, suppression de la session', async () => {
   const s = await space(), uid = 'sess-aaaaaa', blob = crypto.randomBytes(300000);
   for (const n of [0, 1]) assert.equal((await s.putPart(uid, V('a'), n, blob)).status, 200);

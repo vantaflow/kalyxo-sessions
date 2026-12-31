@@ -3545,6 +3545,8 @@ test('synchro : fichier trop gros, dossier déplacé, casse changée, disparitio
     fs.renameSync(a('Rapport.txt'), a('rapport.txt'));
     for (let i = 0; i < 4; i++) { await both(); await sleep(200); }
     assert.equal(fs.readFileSync(b('rapport.txt'), 'utf8'), 'casse'); assert.equal(fs.readFileSync(a('rapport.txt'), 'utf8'), 'casse');
+    // autre dossier au même endroit (disque débranché, le point de montage reste vide) : rien supprimé sur B
+    fs.renameSync(dirA, dirA + ' débranché'); fs.mkdirSync(dirA); await arrives(a('note-13.txt'), 'rempli de nouveau'); assert.ok(fs.existsSync(b('note-0.txt')) && fs.existsSync(b('dump.sql'))); fs.rmSync(dirA + ' débranché', { recursive: true, force: true });
     // dossier déplacé : rempli de nouveau, rien supprimé sur B
     fs.renameSync(dirA, dirA + ' ailleurs');
     await arrives(a('note-13.txt'), 'dossier rempli de nouveau');
@@ -6524,6 +6526,22 @@ test('synchro : horloge de cet ordinateur en avance de plusieurs heures : la con
   });
   try { await api('PUT', '/api/settings', { syncCode: encodeCode(fake.url, KEY), syncMachine: 'mac-en-avance' }); x = await syncedConversation(fake, KEY, c, 'en-avance'); assert.ok(fake.tx(KEY).meta.get(x.uid).updatedAt <= Date.now() - late + 3600e3); assert.ok((await api('GET', '/api/sync')).clock > 200, 'et c’est dit'); }
   finally { c.ws.close(); await sync0(); if (x) await api('DELETE', `/api/sessions/${x.S.id}`).catch(() => { }); fake.srv.close(); }
+});
+
+test('synchro : version de l’autre ordinateur impossible à lire (réseau coupé) : jamais écrasée sans copie ; suite pas encore reçue : changer de code garde l’ancien espace', { timeout: 120000 }, async () => {
+  const { encodeCode, seal, txVersion } = require('../lib/sync'), KEY = 'p5'.repeat(16), fake = await fakeSyncServer([KEY]), c = await wsClient(); let x, cut = true;
+  const T = fake.tx(KEY), onServer = () => T.meta.get(x.uid).ver, copies = () => { try { return fs.readdirSync(path.join(DATA, 'transcript-backup'), { recursive: true }).filter(f => f.includes(x.cid)).map(f => fs.readFileSync(path.join(DATA, 'transcript-backup', f), 'utf8')); } catch { return []; } };
+  const fromPc = (text, updatedAt) => { const raw = Buffer.from(text), ver = txVersion(KEY, raw), blob = seal(KEY, raw, `t|${x.uid}|${x.cid}|${ver}|${updatedAt}`); T.chunks.set(`${x.uid}/${ver}/0`, blob); T.meta.set(x.uid, { cid: x.cid, ver, chunks: 1, size: blob.length, updatedAt, origin: 'pc' }); return ver; };
+  try {
+    await api('PUT', '/api/settings', { syncCode: encodeCode(fake.url, KEY), syncMachine: 'mac-coupe' }); x = await syncedConversation(fake, KEY, c, 'coupee'); await sleep(50);
+    const pc = fromPc(fs.readFileSync(x.file, 'utf8') + convLine(x.cid, 'user', 'suite-du-pc'), Date.now()); await sleep(50); fs.appendFileSync(x.file, convLine(x.cid, 'user', 'suite-du-mac'));
+    intercept(fake, (q, r) => { if (!cut || q.method !== 'GET' || !q.url.startsWith(`/transcripts/${x.uid}/`)) return false; q.socket.destroy(); return true; });
+    for (let i = 0; i < 2; i++) await api('POST', '/api/sync/now'); assert.equal(onServer(), pc, 'la version du PC est toujours là'); assert.equal(copies().length, 0);
+    cut = false; await waitFor(async () => { await api('POST', '/api/sync/now'); return onServer() !== pc; }, 20000, 'la nôtre part ensuite'); assert.ok(copies().some(t => t.includes('suite-du-pc')), 'celle du PC a été copiée');
+    // ouverte ici avec un texte commencé : la suite écrite ailleurs attend ; le code change, elle ne doit pas partir avec l'ancien espace
+    await api('POST', `/api/sessions/${x.S.id}/restart`); await idle(x.S.id); await api('POST', '/api/sync/now'); c.input(x.S.id, 'texte'); await sleep(300); fromPc(fs.readFileSync(x.file, 'utf8') + convLine(x.cid, 'user', 'suite-tardive'), Date.now() + 1000);
+    const r = await api('POST', '/api/sync/rotate', {}); assert.equal(r.kept, true); assert.equal(r.partial, true); assert.deepEqual(fake.device.space, []);
+  } finally { c.ws.close(); await sync0(); if (x) await api('DELETE', `/api/sessions/${x.S.id}`).catch(() => { }); fake.srv.close(); }
 });
 
 test('changer de code, « conversations » décoché : ce qui n’existe que sur l’ancien espace n’est pas effacé', { timeout: 90000 }, async () => {
