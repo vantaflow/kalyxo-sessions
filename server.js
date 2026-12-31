@@ -1216,6 +1216,7 @@ setInterval(() => {
 }, 1000).unref();
 function ptyInput(s, d) {
   d = ctx.turnKeys?.(s, d) ?? d; // serveur de synchro coupé : l'envoi attend son retour (lib/turn.js)
+  if (d.endsWith('\r')) s.enterAt = Date.now();
   s.inputAt = Date.now(); // saisie récente : pas de relance pour réglages qui couperait le message (on('idle') plus bas)
   if (!asking(s)) s.draft = draftEdit(s.draft || emptyDraft(), d); // réponse à une question de Claude : pas un brouillon
   if (!asking(s)) s.draftLen = draftAfter(s.draftLen || 0, d); // texte tapé et pas encore envoyé : la file d'attente l'attend (lib/queue.js), la veille aussi
@@ -2107,7 +2108,7 @@ function restartSession(s) {
       try { await Promise.race([ctx.prepareResume(s), new Promise(r => { const t = setTimeout(r, PREPARE_MAX_MS); t.unref?.(); })]); }
       catch (e) { console.error('relance : préparation', e); }
     }
-    delete s.applyOnIdle; delete s.argsChanged;
+    clearTimeout(s.relaunchLater); delete s.applyOnIdle; delete s.argsChanged;
     killSession(s);
     s.buf += '\x1b[2J\x1b[H';
     broadcast({ t: 'clear', id: s.id });
@@ -2298,8 +2299,13 @@ ctx.setModel = setModel;
 ctx.relaunchForArgs = s => {
   if (!s.pty || s.lock) return;
   // message envoyé à l'instant, ou sur le point de l'être : la relance le perdrait, elle attend la fin de son tour
-  const last = Math.max(s.promptAt || 0, s.inputAt || 0), sent = s.queue?.length || (last > (s.statusSince || 0) && Date.now() - last < 10e3); // rien n'a bougé depuis : Claude ne l'a pas encore pris
-  if (sent || s.status === 'working' || s.status === 'attention' || s.status === 'starting') { s.argsChanged = true; return; }
+  // (enterAt : Entrée tapée ; pas inputAt, qui compte aussi les réponses automatiques du terminal)
+  const last = Math.max(s.promptAt || 0, s.enterAt || 0), left = last > (s.statusSince || 0) ? last + 10e3 - Date.now() : 0; // rien n'a bougé depuis : Claude ne l'a pas encore pris
+  if (left > 0 && s.status === 'idle') { // ou il n'en a rien fait (menu, commande) : relancée ensuite
+    clearTimeout(s.relaunchLater); s.relaunchLater = setTimeout(() => { if (sessions.has(s.id)) ctx.relaunchForArgs(s); }, left + 100); s.relaunchLater.unref?.();
+    return;
+  }
+  if (s.queue?.length || s.status === 'working' || s.status === 'attention' || s.status === 'starting') { s.argsChanged = true; return; }
   restartSession(s).catch(e => console.error('relance (modèle changé ailleurs)', s.name, e.message));
 };
 // session lancée avec d'autres réglages que ceux qu'elle doit avoir maintenant (ex. garde-fous de collaboration, lib/salons.js)
