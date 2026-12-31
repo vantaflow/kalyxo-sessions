@@ -71,9 +71,11 @@ async function saveSettings(patch) {
   try { SETTINGS = await api('PUT', '/api/settings', patch); } catch (e) { toast(t('Réglage non enregistré : ') + e.message, true); }
 }
 
+// Kalyxo injoignable (coupure, redémarrage) : dit en clair, pas « Failed to fetch »
+const reach = (url, o) => fetch(url, o).catch(() => { throw new Error(t('Kalyxo ne répond pas : réessaie dans un instant')); });
 async function api(method, url, body) {
   if (url === '/api/pick-folder' && window.csmServerFolder) return { path: await window.csmServerFolder(body?.initial) }; // hébergé (public/serverfolders.js)
-  const r = await fetch(url, {
+  const r = await reach(url, {
     method, headers: { 'Content-Type': 'application/json', 'X-CSM-Token': TOKEN, 'X-CSM-Unlock': window.csmUnlockHeader?.() || '', 'X-CSM-Master': window.csmMaster?.ticket || '' },
     body: body ? JSON.stringify(body) : undefined,
   });
@@ -762,13 +764,16 @@ function playSound(kind = SETTINGS.sound) {
 }
 
 // Rappels : session qui attend depuis longtemps / qui travaille depuis trop longtemps.
+// début du travail en cours : statusSince repart à chaque outil de Claude, l'alerte ne venait jamais
+const workingSince = new Map();
 const reminded = new Map();
 setInterval(() => {
   const now = Date.now();
   for (const s of sessions.values()) {
-    const key = `${s.id}:${s.status}:${s.statusSince}`;
+    if (s.status === 'working') { if (!workingSince.has(s.id)) workingSince.set(s.id, s.statusSince); } else if (s.status !== 'attention') workingSince.delete(s.id);
+    const since = s.status === 'working' ? workingSince.get(s.id) : s.statusSince, key = `${s.id}:${s.status}:${since}`;
     if (reminded.get(s.id) === key) continue;
-    const mins = (now - s.statusSince) / 60000;
+    const mins = (now - since) / 60000;
     if (s.status === 'attention' && SETTINGS.waitingMinutes > 0 && mins >= SETTINGS.waitingMinutes) {
       reminded.set(s.id, key); alertUser(s, t('attend toujours une réponse'), `${Math.round(mins)} min`);
     } else if (s.status === 'working' && SETTINGS.longRunMinutes > 0 && mins >= SETTINGS.longRunMinutes) {
@@ -992,7 +997,13 @@ function renderStFilter() {
   }
 }
 
+// Doigt ou souris posés sur la liste : redessinée une fois relâchés, sinon le clic tombait dans le vide (beaucoup de sessions au travail)
+let pressed = 0, renderDue = false;
+$('#list').addEventListener('pointerdown', () => { pressed = Date.now(); });
+for (const ev of ['pointerup', 'pointercancel', 'dragend', 'blur']) window.addEventListener(ev, () => { if (pressed) { pressed = 0; setTimeout(() => { if (renderDue && !pressed) render(); }, 0); } });
 function render() {
+  if (pressed && Date.now() - pressed < 3000) { renderDue = true; return; }
+  renderDue = false;
   const ul = $('#list');
   ul.innerHTML = '';
   renderStFilter();
@@ -1302,7 +1313,7 @@ function showMenu(items, x, y) {
     b.lastChild.textContent = o.kbd || '';
     if (o.danger) b.className = 'danger';
     b.disabled = !!o.disabled;
-    b.onclick = () => { hideMenu(); fn(); };
+    b.onclick = () => { hideMenu(); tell(fn()); };
     menu.appendChild(b);
   }
   // barre de titre intégrée (Windows) : les boutons de la fenêtre restent par-dessus la page ; le menu commence en dessous
@@ -1565,7 +1576,9 @@ const resume = id => {
   if (s?.home) return window.csmFeatures.homeTake(id);
   return s?.onServer ? window.csmFeatures.serverBring(id) : api('POST', `/api/sessions/${id}/restart`);
 };
-$('#btnRestart').onclick = () => active && resume(active);
+// échec d'un geste : toujours dit
+const tell = p => Promise.resolve(p).catch(e => toast(t(e.message), true));
+$('#btnRestart').onclick = () => active && tell(resume(active));
 function openItems(id) {
   return [
     [t('Dans l’éditeur'), () => openIn(id, 'editor'), { kbd: `${CTRL_ALT}E` }],
@@ -1678,7 +1691,7 @@ async function changeFolder(s) {
 // Réduire (bouton de la fenêtre) va dans la barre des tâches ; la zone de notification se choisit ici
 const trayItems = () => (window.csmNative?.toTray ? ['-', [trayLabel(), () => window.csmNative.toTray()]] : []);
 const trayLabel = () => window.csmNative?.platform === 'darwin' ? t('Réduire dans la barre des menus') : t('Réduire dans la zone de notification');
-$('#btnKill').onclick = () => active && api('POST', `/api/sessions/${active}/kill`);
+$('#btnKill').onclick = () => active && tell(api('POST', `/api/sessions/${active}/kill`));
 // Pause : arrêt, puis mémoire et synchro enregistrées avant de rendre la main (le serveur attend les deux)
 async function pauseSession(id) {
   toast(t('Mise en pause… (mémoire et synchro)'));
@@ -1938,7 +1951,7 @@ function renderHistory() {
     c.textContent = h.cwd || '';
     d2.textContent = h.branch || '';
     p.textContent = h.lastPrompt;
-    li.onclick = () => resumeHistory(h);
+    li.onclick = () => tell(resumeHistory(h));
     li.oncontextmenu = e => {
       e.preventDefault(); e.stopPropagation();
       histSel = i; [...ul.children].forEach((x, j) => x.classList.toggle('sel', j === i));
@@ -2006,7 +2019,7 @@ $('#histSearch').oninput = () => { histSel = 0; renderHistory(); };
 $('#histSearch').onkeydown = e => {
   if (e.key === 'ArrowDown') { histSel++; renderHistory(); e.preventDefault(); }
   else if (e.key === 'ArrowUp') { histSel = Math.max(0, histSel - 1); renderHistory(); e.preventDefault(); }
-  else if (e.key === 'Enter') { const it = renderHistory()[histSel]; if (it) resumeHistory(it).catch(() => { }); }
+  else if (e.key === 'Enter') { const it = renderHistory()[histSel]; if (it) tell(resumeHistory(it)); }
 };
 $('#dlgHistory').addEventListener('close', () => focusOn(active));
 

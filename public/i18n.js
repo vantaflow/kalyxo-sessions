@@ -979,6 +979,8 @@ const EN = {
   "message trop long (100 000 caractères au plus) : enregistre-le dans un fichier et joins-le": "message too long (100,000 characters at most): save it to a file and attach it",
   "manquée : Kalyxo était fermé ou l’ordinateur en veille": "missed: Kalyxo was closed or the computer was asleep",
   "des messages attendent dans sa file : ils la réveilleraient aussitôt": "messages are waiting in its queue: they would wake it right away",
+  "Kalyxo ne répond pas : réessaie dans un instant": "Kalyxo isn’t responding: try again in a moment",
+  "suppression impossible : des modifications non commitées (utiliser « forcer »)": "cannot delete: uncommitted changes (use “force”)",
   "Bibliothèque illisible pour le moment : rien n’a été changé": "Library can’t be read right now: nothing was changed",
   "La méthode Chantier est désactivée.": "The Chantier method is turned off.",
   "Abandonner ce que tu as écrit ?": "Discard what you wrote?",

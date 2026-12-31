@@ -1576,6 +1576,14 @@ test('gestes : double clic sur Fermer, menu d’une autre session, Entrée dans 
   }
 });
 
+test('liste des sessions : pas redessinée sous le doigt ; geste refusé ou Kalyxo injoignable : toujours dit', async () => {
+  const seen = () => win.evaluate(() => { const x = document.querySelector('#list li[data-id]'); if (x) x.dataset.essai = '1'; render(); return !!document.querySelector('#list [data-essai]'); });
+  assert.equal(await seen(), false, 'redessinée en temps normal');
+  const box = await win.locator('#list li[data-id]').first().boundingBox(); await win.mouse.move(box.x + 20, box.y + box.height / 2); await win.mouse.down();
+  assert.equal(await seen(), true, 'appuyé : elle attend'); await win.mouse.up(); await win.waitForFunction(() => !document.querySelector('#list [data-essai]'));
+  await win.route('**/kill', r => r.abort()); try { await win.evaluate(() => document.querySelector('#btnKill').onclick()); await win.waitForFunction(() => document.body.innerText.includes('Kalyxo ne répond pas')); } finally { await win.unroute('**/kill'); }
+});
+
 test('texte jamais perdu quand un envoi est refusé : nouvelle session, file d’attente, envoi groupé, bibliothèque ; modèles jamais remplacés', async () => {
   const id = await win.evaluate(() => active), no = r => r.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"essai"}' });
   const on = (glob, method) => win.route(glob, r => (r.request().method() === method ? no(r) : r.continue())), off = glob => win.unroute(glob), puts = [];

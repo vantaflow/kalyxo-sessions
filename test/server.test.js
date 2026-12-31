@@ -1259,6 +1259,7 @@ test('worktree : création, modifications, commit, fusion, suppression', async (
 
   const refused = await req('POST', `/api/sessions/${W.id}/worktree/merge`, {});
   assert.equal(refused.status, 400, 'fusion refusée tant que non commité');
+  const keep = await req('POST', `/api/sessions/${W.id}/worktree/remove`, {}); assert.equal(keep.status, 400); assert.equal((await session(W.id)).alive, true, 'suppression refusée : la session tourne toujours');
   await api('POST', `/api/sessions/${W.id}/git/commit`, { message: 'Ajoute nouveau.txt', all: true });
   await api('POST', `/api/sessions/${W.id}/worktree/merge`, {});
   assert.ok(fs.existsSync(path.join(repo, 'nouveau.txt')), 'fusionné dans main');

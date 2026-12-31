@@ -52,6 +52,13 @@ test('recherche, « Mes prompts » et export d’une très grosse conversation :
   assert.equal(x.markdown.split('## 🧑 Vous').length - 1, TURNS + 1); assert.ok(x.markdown.includes(`réponse ${TURNS - 1} `)); assert.equal(r.results.length, 1);
 });
 
+test('ménage : fichiers en lecture seule effacés, lien jamais suivi, restes anciens seulement', () => {
+  const { rmTree, sweep } = require('../lib/rmtree'), out = path.join(TMP, 'dehors'), at = n => path.join(TMP, 'essai-' + n), mk = d => { fs.mkdirSync(path.join(d, 'objets'), { recursive: true }); fs.writeFileSync(path.join(d, 'objets', 'x'), 'x', { mode: 0o444 }); fs.chmodSync(path.join(d, 'objets'), 0o555); };
+  fs.mkdirSync(out); fs.writeFileSync(path.join(out, 'garde'), 'g', { mode: 0o444 }); const mode = fs.statSync(path.join(out, 'garde')).mode;
+  mk(at(1)); fs.symlinkSync(out, path.join(at(1), 'lien'), 'junction'); rmTree(at(1)); assert.ok(!fs.existsSync(at(1))); assert.equal(fs.readFileSync(path.join(out, 'garde'), 'utf8'), 'g'); assert.equal(fs.statSync(path.join(out, 'garde')).mode, mode);
+  mk(at(2)); mk(at(3)); const old = new Date(Date.now() - 2 * 86400e3); fs.utimesSync(at(2), old, old); assert.equal(sweep(TMP, 'essai-'), 1); assert.ok(!fs.existsSync(at(2))); assert.ok(fs.existsSync(at(3))); rmTree(at(3)); rmTree(at(4));
+});
+
 test('mémoire en fin de réponse : même fiche qu’en une fois, sans figer ; reprise là où elle en était', async () => {
   const lib = require('../lib/memory'), { ctx, say } = make(lib), s = ctx.sessions.get('s1');
   const done = async off => { for (const end = Date.now() + 60000; Date.now() < end; await new Promise(r => setTimeout(r, 20))) if (ctx.memory.get(ID)?.off === off) return ctx.memory.get(ID); throw new Error('fiche jamais à jour'); };

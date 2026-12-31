@@ -77,6 +77,13 @@ test('suite de la conversation : seule la partie ajoutée est relue ; ligne inco
   assert.equal((await cs.search('gamma')).results.length, 1);
 });
 
+test('conversation supprimée : son texte ne reste pas sur le disque ; dossier illisible : rien n’est touché', async () => {
+  const { data, file, cs } = setup(), text = path.join(data, 'conv-text', 'aaaaaaaa-1111-2222-3333-444444444444.txt'), other = path.join(path.dirname(file), 'cccccccc-1111-2222-3333-444444444444.jsonl');
+  fs.writeFileSync(file, user('mot-a-effacer', '2026-12-01T10:00:00Z')); assert.equal((await cs.search('mot-a-effacer')).results.length, 1); assert.ok(fs.existsSync(text));
+  fs.rmSync(file); await cs.search('mot-a-effacer'); assert.ok(fs.existsSync(text), 'plus aucune conversation : peut-être un dossier illisible');
+  fs.writeFileSync(other, user('autre', '2026-12-01T10:00:00Z')); assert.equal((await cs.search('mot-a-effacer')).results.length, 0); assert.ok(!fs.existsSync(text));
+});
+
 test('caractères spéciaux de la recherche pris tels quels ; une occurrence par message', async () => {
   const { file, cs } = setup();
   fs.writeFileSync(file, user('a.b a.b (x) [y]', '2026-12-01T10:00:00Z') + user('axb', '2026-12-01T10:00:01Z'));
