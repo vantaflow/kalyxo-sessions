@@ -124,7 +124,22 @@ dialog{width:calc(100vw - 24px)}
   <main>
     <div class="view" data-view="accueil">
       <section class="box"><h2>À traiter</h2><div id="todo" aria-live="polite"><div class="empty">Chargement…</div></div></section>
-      <section class="box" id="placesBox" hidden><h2><span class="grow">Personnes sur ton Kalyxo en ligne</span><span id="placesTag" class="muted small"></span></h2><div id="places"></div></section>
+      <section class="box" id="placesBox" hidden><h2><span class="grow">Personnes sur ton Kalyxo en ligne</span><span id="placesTag" class="muted small"></span></h2><div class="pad" id="placesSet"></div><div id="places"></div>
+        <details class="pad" id="placesHelp"><summary>Comment ça marche ?</summary>
+          <ol style="padding-left:20px;line-height:1.6">
+            <li><b>Invite la personne.</b> Rubrique Invitations : crée son compte de synchro et donne-lui le code. Sans compte, elle ne peut rien demander.</li>
+            <li><b>Elle demande un espace.</b> Dans Mon compte, avec son code. Un code court s’affiche chez elle et ici.</li>
+            <li><b>Une demande ne prend pas de place.</b> La place est prise quand tu acceptes. Tout est pris : les nouveaux voient « Places épuisées », et les demandes se rouvrent seules dès qu’une place se libère.</li>
+            <li><b>Appelle-la avant d’accepter.</b> Si elle te lit le même code court, c’est bien elle. Le nom affiché ne prouve rien.</li>
+            <li><b>Accepte.</b> Son espace se crée en quelques minutes. Elle clique « Ouvrir mes sessions » et connecte son propre compte Claude.</li>
+            <li><b>Pour arrêter.</b> « Retirer » ferme son accès en une à deux minutes. Éteindre l’interrupteur ferme tous les espaces, sauf le tien. Rien n’est effacé : 30 jours après un retrait, tu reçois un rappel que ses données sont encore là.</li>
+          </ol>
+          <p><b>Ce qu’elle voit :</b> ses sessions, ses fichiers et son Coffre. <b>Ce qu’elle ne voit pas :</b> tes sessions, tes projets, tes clés, ton compte Claude.</p>
+          <p><b>Elle ne peut pas parler à tes sessions, ni chercher dans tes discussions ou ta mémoire.</b> Toi non plus : ses sessions n’apparaissent ni dans ta liste, ni dans tes recherches. Les contacts et les sessions partagées n’existent que dans l’application d’ordinateur, jamais en ligne ; accepter un espace n’en crée aucun. Seul l’accès technique au serveur (root), que tu as, permet d’ouvrir ses fichiers : dis-le-lui.</p>
+          <p><b>Avec ses propres ordinateurs,</b> tout marche comme pour toi : messages dans les deux sens, même ordinateur éteint, envoi en ligne et retour. Tant que son ordinateur est ouvert, son espace reste éveillé. Une seule chose reste fermée : ouvrir une nouvelle session sur son ordinateur depuis son espace.</p>
+          <p><b>Dis-lui avant :</b> la personne qui gère un serveur peut techniquement lire ce qu’il contient. Ce qu’elle fait sort sur Internet avec l’adresse de ton serveur.</p>
+          <p><b>Limites :</b> 1 Go de mémoire par personne, soit environ 2 sessions éveillées, et 10 Go de disque. Un espace s’endort après 30 minutes sans activité et se réveille à l’ouverture ; ses tâches programmées ne partent pas pendant ce temps. Réserve ces places à des proches de confiance.</p>
+        </details></section>
       <div class="stats" id="stats"></div>
       <section class="box"><h2><span class="grow">Dernière activité</span><button class="btn ghost sm" data-go="journal">Tout voir</button></h2><div id="auditShort"></div></section>
     </div>
@@ -256,7 +271,7 @@ setInterval(function () {
 async function load() {
   if (loading) return; loading = true;
   
-  try { var j = await api('spaces'); data = j.spaces; meta = j; places = j.places ? await api('places').catch(function () { return places; }) : null; extras(); if (!expires) expires = Date.now() + 30 * 60e3; render(); }
+  try { var j = await api('spaces'); data = j.spaces; meta = j; places = await api('places').catch(function () { return places; }); extras(); if (!expires) expires = Date.now() + 30 * 60e3; render(); }
   catch (x) { if (x.message !== 'session') $('#todo').innerHTML = '<div class="empty">Chargement impossible : ' + esc(x.message) + '</div>'; }
   finally { loading = false; }
 }
@@ -364,11 +379,23 @@ var drawn = [];
 var places = null;
 // demandes d'espace en ligne (src/places.js) : acceptées ou refusées ici, une par une
 function placesHtml(p) {
+  var SAY = { pret: 'Ouvert', attente: 'En préparation', erreur: 'Bloqué', ferme: 'Fermé' };
   return p.list.map(function (x) {
     var at = ' data-place="' + esc(x.space) + '"', wait = x.state === 'demande';
-    return '<div class="dev"><span class="tag ' + (wait ? 'warn">Demande' : 'ok">Acceptée') + '</span><div class="grow"><b>' + esc(x.name) + '</b><div class="muted small">' + (wait ? 'Code à vérifier avec la personne : <b class="code" style="white-space:nowrap">' + esc(x.code) + '</b> · ' : 'Depuis le ') + esc(day(wait ? x.at : x.decided)) + '</div></div>'
-      + (wait ? '<button class="btn sm"' + at + ' data-do="non">Refuser</button><button class="btn pri sm"' + at + ' data-do="oui"' + (p.used < p.max ? '' : ' disabled') + '>Accepter</button>' : '<button class="btn bad sm"' + at + ' data-do="retirer">Retirer</button>') + '</div>';
+    return '<div class="dev"><span class="tag ' + (wait ? 'warn">Demande' : 'ok">Acceptée') + '</span><div class="grow"><b>' + esc(x.name) + '</b><div class="muted small">' + (wait ? 'Code à vérifier avec la personne : <b class="code" style="white-space:nowrap">' + esc(x.code) + '</b> · ' : 'Depuis le ') + esc(day(wait ? x.at : x.decided)) + (wait ? '' : ' · ' + (p.on ? SAY[x.space_state] || 'En préparation' : 'Fermé') + (p.on && x.error ? ' : ' + esc(x.error) : '')) + (wait && p.on && p.used >= p.max ? ' · <b>plus de place libre</b> : retire quelqu’un ou augmente le nombre de places' : '') + '</div></div>'
+      + (wait ? '<button class="btn sm"' + at + ' data-do="non">Refuser</button><button class="btn pri sm"' + at + ' data-do="oui"' + (p.on && p.used < p.max ? '' : ' disabled') + '>Accepter</button>' : '<button class="btn bad sm"' + at + ' data-do="retirer">Retirer</button>') + '</div>';
   }).join('') || '<div class="empty">Personne n’a demandé d’espace.</div>';
+}
+function placesLeft(p) { return (p.left ? p.left + (p.left > 1 ? ' places libres' : ' place libre') : 'Places épuisées') + ' sur ' + p.max + (p.waiting ? ' · ' + p.waiting + (p.waiting > 1 ? ' demandes en attente' : ' demande en attente') : ''); }
+// interrupteur : éteint au départ ; fermé tant que le serveur ne s'est pas signalé ou manque de mémoire (p.why)
+function placesSetHtml(p) {
+  var s = p.server, go = function (v) { return (v / 1024).toFixed(1).replace('.', ',') + ' Go'; };
+  var opts = ''; for (var k = 1; k <= Math.max(1, p.top); k++) opts += '<option value="' + k + '"' + (k === p.max ? ' selected' : '') + '>' + k + (k > 1 ? ' personnes' : ' personne') + '</option>';
+  return '<div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center"><div class="grow"><b>' + (p.on ? 'Allumé' : 'Éteint') + '</b><div class="muted small">' + (p.on ? '<b style="font-size:16px">' + placesLeft(p) + '</b><br>' + (p.left ? 'Tes proches peuvent demander un espace. Rien ne s’ouvre sans ton accord.' : 'Personne d’autre ne peut faire de demande. Retire quelqu’un ou augmente le nombre de places pour rouvrir.') : 'Personne ne peut demander d’espace, et aucun autre espace que le tien n’est ouvert.') + '</div></div>'
+    + '<label class="sr" for="placesMax">Nombre de personnes</label><select class="inp" id="placesMax" style="width:auto"' + (p.top ? '' : ' disabled') + '>' + opts + '</select>'
+    + (p.on ? '<button class="btn sm" data-places="regler"' + (p.why ? ' disabled' : '') + '>Changer le nombre</button><button class="btn bad sm" data-places="eteindre">Éteindre</button>' : '<button class="btn pri sm" data-places="allumer"' + (p.why ? ' disabled' : '') + '>Allumer</button>') + '</div>'
+    + (p.why ? '<p class="small" style="margin:10px 0 0">' + esc(p.why) + '</p>' : '')
+    + (s ? '<p class="muted small" style="margin:10px 0 0">Mémoire libre sur le serveur : <b>' + go(s.free) + '</b> sur ' + go(s.total) + '. Une place en demande ' + go(p.need) + ', soit environ 2 sessions éveillées pour cette personne.' + '</p>' + s.kept.map(function (x) { var long = Date.now() - x.since >= 30 * DAY; return '<p class="small' + (long ? '' : ' muted') + '" style="margin:6px 0 0">' + (long ? '<b>Données encore gardées.</b> ' : '') + 'Espace n° ' + Number(x.n) + ', fermé le ' + esc(day(x.since)) + ' : ' + (x.stuck ? '<b>il ne s’arrête pas</b>, regarde le service kalyxo-espaces.' : 'ses données restent sur le disque, rien ne s’efface tout seul.') + '</p>'; }).join('') : '');
 }
 function render() {
   var devs = []; data.forEach(function (s) { s.devices.forEach(function (d) { devs.push([d, s]); }); });
@@ -378,7 +405,7 @@ function render() {
   if (document.querySelector('.more[open]')) return; // menu ouvert : liste gardée jusqu'au prochain passage
   drawn = data; // les boutons visent la liste affichée, jamais celle qui vient d'arriver
   $('#todo').innerHTML = todoHtml();
-  $('#placesBox').hidden = !places; if (places) { $('#places').innerHTML = placesHtml(places); $('#placesTag').textContent = places.used + ' sur ' + places.max; }
+  $('#placesBox').hidden = !places; if (places) { $('#places').innerHTML = placesHtml(places); if (document.activeElement !== $('#placesMax')) $('#placesSet').innerHTML = placesSetHtml(places); $('#placesTag').textContent = places.on ? placesLeft(places) : ''; }
   var sum = data.reduce(function (x, s) { return x + (s.bytes || 0); }, 0), st = function (go, big, small) { return '<button type="button" class="stat" ' + go + '><b>' + big + '</b><span>' + small + '</span></button>'; };
   $('#stats').innerHTML = st('data-go="comptes"', data.length, data.length > 1 ? 'Comptes' : 'Compte') + st('data-sf="active"', data.filter(FILTERS.active.test).length, 'Actifs aujourd’hui') + st('data-mf="on"', devs.filter(function (x) { return online(x[0]); }).length + ' / ' + devs.length, 'Machines en ligne') + st('data-go="comptes"', size(sum), 'Stockage utilisé');
   var one = opened && data.find(function (s) { return s.space === opened; }); $('#spBar').hidden = !!one;
@@ -526,6 +553,17 @@ function ask(o) {
     d.returnValue = ''; d.showModal(); (input || ok).focus();
   });
 }
+document.querySelector('main').addEventListener('click', async function (e) {
+  var b = e.target.closest('button[data-places]'); if (!b || !places) return;
+  var n = Number(($('#placesMax') || {}).value) || 1, off = b.dataset.places === 'eteindre', who = n + (n > 1 ? ' personnes' : ' personne');
+  try {
+    var less = !off && places.on && places.used > n;
+    var r = await ask(off ? { title: 'Éteindre les espaces en ligne ?', text: (places.used ? 'Les espaces des autres personnes se ferment en une à deux minutes, même si elles travaillent. ' : '') + 'Rien n’est effacé : tu pourras rallumer.', ok: 'Éteindre', danger: true }
+      : { title: places.on ? 'Passer à ' + who + ' ?' : 'Allumer pour ' + who + ' ?', text: less ? 'Il y a déjà ' + places.used + ' personnes : elles gardent leur espace. Les nouvelles demandes sont bloquées tant qu’il n’y a pas de place libre.' : 'Tu devras accepter chaque personne une par une, après l’avoir appelée.', ok: places.on ? 'Changer' : 'Allumer' });
+    if (!r) return;
+    await api('places', off ? { on: false } : { on: true, max: n }); toast(off ? 'Espaces en ligne éteints' : 'Espaces en ligne allumés : ' + who); document.activeElement && document.activeElement.blur(); await load();
+  } catch (y) { if (y.message !== 'session') toast(y.message, 'bad'); }
+});
 document.querySelector('main').addEventListener('click', async function (e) {
   var b = e.target.closest('button[data-place]'), x = b && places && places.list.find(function (y) { return y.space === b.dataset.place; }); if (!x) return;
   var SAY = { oui: { title: 'Accepter « ' + x.name + ' » ?', text: 'Appelle cette personne et vérifie qu’elle voit exactement ce code : <b class="code">' + esc(x.code) + '</b>. Le nom, lui, ne prouve rien.<br><br>Elle aura son propre espace sur ton serveur, avec son compte Claude. Elle ne verra rien du tien.', check: 'Elle m’a donné ce code de vive voix', ok: 'Accepter' },

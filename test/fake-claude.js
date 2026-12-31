@@ -301,6 +301,8 @@ async function prompt(text, said = text) {
 }
 
 void (async () => {
+  // touches lues dès le lancement et gardées jusqu'à l'invite : sans cela, le terminal coupait un long message arrivé pendant le démarrage
+  const early = [], keepEarly = c => early.push(c); process.stdin.setRawMode?.(true); process.stdin.on('data', keepEarly);
   await hook('SessionStart', { source: resume ? 'resume' : 'startup' });
   if (argv.includes('--chrome')) out('CHROME:oui\r\n');
   const rtkHook = (settings.hooks?.PreToolUse || []).flatMap(g => g.hooks || []).find(h => /hook claude/.test(h.command || ''));
@@ -329,7 +331,7 @@ void (async () => {
   const ESC = String.fromCharCode(27); // Échap, sans caractère de contrôle dans les expressions régulières
   const askKey = new RegExp(`[\\r\\n12${ESC}]`), askChoice = new RegExp(`[12${ESC}]`);
   const PASTE_ON = `${ESC}[200~`, PASTE_OFF = `${ESC}[201~`;
-  process.stdin.setRawMode?.(true);
+  process.stdin.off('data', keepEarly);
   process.stdin.on('data', chunk => {
     // comme Claude Code : un collage (entre ESC[200~ et ESC[201~) peut arriver en plusieurs morceaux, ses retours à la
     // ligne font partie du texte ; seul Entrée hors collage envoie. Une marque coupée en fin de morceau attend la suite.
@@ -375,4 +377,5 @@ void (async () => {
       } else cur += ch === '\r' ? '\n' : ch;
     }
   });
+  for (const c of early) process.stdin.emit('data', c);
 })();

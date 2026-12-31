@@ -86,7 +86,10 @@ function wsClient() {
   const ws = new WebSocket(`ws://127.0.0.1:${PORT}/ws?token=${token}`, { headers: { Host: `127.0.0.1:${PORT}` } });
   const out = {};
   ws.on('message', raw => { const m = JSON.parse(raw); if (m.t === 'out' || m.t === 'replay') out[m.id] = (out[m.id] || '') + m.d; });
-  return new Promise(r => ws.on('open', () => r({ ws, out, input: (id, d) => ws.send(JSON.stringify({ t: 'input', id, d })) })));
+  const input = (id, d) => ws.send(JSON.stringify({ t: 'input', id, d }));
+  // répond dès que la sortie contient `re`, sans attendre le prochain tour de waitFor (150 ms, bien plus sur une machine chargée)
+  const answer = (id, re, d) => { const on = () => { if (re.test(out[id] || '')) { ws.off('message', on); input(id, d); } }; ws.on('message', on); };
+  return new Promise(r => ws.on('open', () => r({ ws, out, input, answer })));
 }
 const session = async id => (await api('GET', '/api/sessions')).find(s => s.id === id);
 // ticket à usage unique, comme l'app (lib/wipe.js)
@@ -251,7 +254,7 @@ test('mémoire IA : outil de recherche pour Claude (MCP), jeton des hooks limit�
   rpc(90, 'tools/call', { name: 'tracabilite', arguments: { dossier: chantier, etape: 'decoupage', depot: chantier } });
   const trace = (await answer(90)).result; assert.ok(!trace.isError, JSON.stringify(trace)); assert.match(trace.content[0].text, /- CR-2 : aucune story ne la couvre[\s\S]*TRAÇABILITÉ : INCOMPLÈTE/);
   rpc(91, 'tools/call', { name: 'tracabilite', arguments: { dossier: 'relatif', etape: 'final' } }); const refus = await answer(91); assert.match(JSON.stringify(refus), /chemin absolu attendu/);
-  fs.rmSync(chantier, { recursive: true, force: true });
+  fs.rmSync(chantier, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   rpc(3, 'tools/call', { name: 'chercher', arguments: { q: 'choix' } });
   const found = (await answer(3)).result.content[0].text;
   const id = (found.match(/· id ([\w-]+:\d+)$/m) || [])[1];
@@ -578,11 +581,23 @@ test('maquettes du dossier : page rendue avec ses styles, scripts et images, à 
     for (const f of ['../secret.png', 'notes.txt', '.cache/x.html', '../' + path.basename(dir) + '/.cache/x.html', '/etc/passwd', '', null]) assert.equal((await page(f)).status, 404, String(f));
     const { url } = (await page('site/accueil.html')).body; assert.match(url, /^\/maquette\/[0-9a-f]{48}$/);
     const r = await new Promise((ok, ko) => http.get({ host: '127.0.0.1', port: PORT, path: url }, x => { let b = ''; x.on('data', d => { b += d; }); x.on('end', () => ok({ code: x.statusCode, csp: x.headers['content-security-policy'], text: b })); }).on('error', ko)); // sans jeton : un cadre ne peut pas l'envoyer
-    assert.equal(r.code, 200); assert.match(r.csp, /connect-src 'none'/); assert.match(r.csp, /sandbox allow-scripts allow-forms$/); assert.doesNotMatch(r.csp, /allow-same-origin/);
+    assert.equal(r.code, 200); assert.match(r.csp, /connect-src 'none'/); assert.match(r.csp, /sandbox allow-scripts allow-forms$/); assert.doesNotMatch(r.csp, /allow-same-origin/); assert.match(r.csp, /img-src data: blob:;/, 'image du web : son adresse emporterait des données'); assert.doesNotMatch(r.csp, /https:[ ;]/, 'pas de site au choix de la page');
     const png = Buffer.from('PNG').toString('base64'); assert.equal(r.text.split(`data:image/png;base64,${png}`).length, 3, 'image, et fond du style'); assert.ok(r.text.includes('window.ok = "<\\/script>$&";')); assert.ok(r.text.includes('https://exemple.test/x.css'));
     for (const s of ['DEHORS', 'CACHÉ']) assert.ok(!r.text.includes(Buffer.from(s).toString('base64')), s); assert.ok(!r.text.includes('SECRET=1')); assert.ok(!r.text.includes(token));
     assert.equal((await req('GET', '/maquette/' + '0'.repeat(48))).status, 404); assert.equal((await req('POST', url)).status === 200, false);
   } finally { await api('DELETE', `/api/sessions/${S.id}`); }
+});
+
+test('git arrêté d’un coup sans rien dire : une lecture est relancée ; une écriture jamais refaite ; un vrai refus rendu tel quel', { skip: process.platform === 'win32' }, async () => {
+  const bin = fs.mkdtempSync(path.join(TMP, 'git-faux-')), log = path.join(bin, 'log'), was = process.env.PATH, runs = () => fs.readFileSync(log, 'utf8').trim().split('\n').length;
+  fs.writeFileSync(path.join(bin, 'git'), `#!/bin/sh\necho x >> ${log}\n[ -f ${bin}/refus ] && { echo 'fatal: refus' >&2; exit 128; }\n[ $(wc -l < ${log}) -lt 3 ] && kill -9 $$\necho ok\n`, { mode: 0o755 });
+  const { git } = require('../lib/git'), again = () => fs.rmSync(log, { force: true });
+  try {
+    process.env.PATH = bin + path.delimiter + was;
+    assert.equal((await git(TMP, ['rev-parse', '--show-toplevel'])).out.trim(), 'ok'); assert.equal(runs(), 3, 'relancée deux fois');
+    again(); await assert.rejects(git(TMP, ['commit', '-m', 'x']), /SIGKILL/); assert.equal(runs(), 1, 'écriture : une seule fois');
+    again(); fs.writeFileSync(path.join(bin, 'refus'), ''); assert.equal((await git(TMP, ['status'], { allowFail: true })).code, 128); assert.equal(runs(), 1); await assert.rejects(git(TMP, ['status']), /^Error: fatal: refus$/);
+  } finally { process.env.PATH = was; }
 });
 
 test('tests du projet : reconnaissance de la commande selon le projet', () => {
@@ -1124,8 +1139,15 @@ test('ramener une session de terminal : le modèle de la conversation est conser
   const reg = path.join(HOME, '.claude', 'sessions');
   fs.mkdirSync(reg, { recursive: true });
   fs.writeFileSync(path.join(reg, `${process.pid}.json`), JSON.stringify({ pid: process.pid, sessionId: id, cwd: WORK, kind: 'interactive', entrypoint: 'cli', status: 'idle', startedAt: Date.now() }));
-  const ext = (await api('GET', '/api/external')).find(x => x.sessionId === id);
-  assert.ok(ext, 'session de terminal détectée');
+  const find = async () => (await api('GET', '/api/external')).find(x => x.sessionId === id);
+  // fiche d'un autre Kalyxo qui gère cette session : à jour, elle est à lui ; laissée par un Kalyxo arrêté net, dont le numéro a été repris par
+  // un programme en marche (ici, ce test) : elle ne compte plus
+  const engine = path.join(os.tmpdir(), 'csm-engines', `${process.pid}.json`); fs.mkdirSync(path.dirname(engine), { recursive: true }); fs.writeFileSync(engine, JSON.stringify({ pid: process.pid, port: 1, ids: [id], pids: [] }));
+  try {
+    assert.equal(await find(), undefined, 'gérée par un autre Kalyxo ouvert');
+    fs.utimesSync(engine, new Date(), new Date(Date.now() - 10 * 60e3)); assert.ok(await find(), 'fiche périmée : session de terminal montrée');
+  } finally { fs.rmSync(engine, { force: true }); }
+  const ext = await find(); assert.ok(ext, 'session de terminal détectée');
   const r = await api('POST', '/api/import', { mode: 'copy', items: [ext] }); // « Copier » : le processus du terminal n'est pas arrêté
   assert.equal(r.errors.length, 0);
   assert.match(r.done[0].args, /--model claude-sonnet-4-5/);
@@ -1963,7 +1985,7 @@ test('synchro : serveur reparti de zéro (nouvelle époque de stockage) : règle
   } finally {
     await api('PUT', '/api/settings', { syncCode: '' });
     fake.srv.close();
-    fs.rmSync(path.join(C, 'skills', 'epoque'), { recursive: true, force: true });
+    fs.rmSync(path.join(C, 'skills', 'epoque'), { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   }
 });
 
@@ -2098,9 +2120,9 @@ test('synchro : règles, skills, agents et mémoire de Claude partagés entre ma
     assert.equal(get('agents/autre.md'), null);
   } finally {
     await api('PUT', '/api/settings', { syncCode: '', syncClaudeAgents: true, claudeSyncReview: false });
-    fs.rmSync(C + '/agents', { recursive: true, force: true });
+    fs.rmSync(C + '/agents', { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
     for (const f of ['CLAUDE.md', 'REGLES.md']) fs.rmSync(path.join(C, f), { force: true });
-    fs.rmSync(path.join(C, 'skills'), { recursive: true, force: true });
+    fs.rmSync(path.join(C, 'skills'), { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
     fake.srv.close();
   }
 });
@@ -2976,7 +2998,7 @@ test('mémoire centrale : index par le sens gardé s’il existe, jamais créé 
     await waitFor(async () => (await sem()).docs > docs, 15000, 'index tenu à jour');
     // machine sans index (supprimé, puis redémarrage) : rien de construit, en pause
     await stopServer();
-    fs.rmSync(SEM, { recursive: true, force: true });
+    fs.rmSync(SEM, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
     await startServer();
     await waitFor(async () => (await centralOf()).active, 15000, 'active après redémarrage (état du compte gardé)');
     await api('PUT', '/api/settings', { memoryServer: true });
@@ -3390,7 +3412,7 @@ test('synchro : dossier partagé « Kalyxo Drive » — fichier créé sur une m
   } finally {
     await api('PUT', '/api/settings', { syncCode: '' });
     await B.stop(); fake.srv.close();
-    fs.rmSync(dirA, { recursive: true, force: true });
+    fs.rmSync(dirA, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   }
 });
 
@@ -3398,7 +3420,7 @@ test('synchro : dossier partagé « Kalyxo Drive » — fichier créé sur une m
 test('synchro : ancien dossier « CSM Partage » renommé au démarrage, rien d’effacé ni de renvoyé, les deux noms de dossier se parlent', { timeout: 90000 }, async () => {
   const { encodeCode } = require('../lib/sync'), KEY = 'd'.repeat(32), fake = await fakeSyncServer([KEY]);
   const dirA = path.join(HOME, 'Kalyxo Drive'), homeB = path.join(TMP, 'home-b'), neu = path.join(homeB, 'Kalyxo Drive'), old = path.join(homeB, 'CSM Partage'), stateB = path.join(TMP, 'data-b', 'sync-state.json');
-  for (const d of [neu, old]) fs.rmSync(d, { recursive: true, force: true });
+  for (const d of [neu, old]) fs.rmSync(d, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   let B = await secondServer();
   const both = async () => { await api('POST', '/api/sync/now'); await B.call('POST', '/api/sync/now'); };
   try {
@@ -3417,7 +3439,7 @@ test('synchro : ancien dossier « CSM Partage » renommé au démarrage, rien d�
     fs.rmSync(path.join(dirA, 'notes', 'deux.txt')); await waitFor(async () => { await both(); return !fs.existsSync(path.join(neu, 'notes', 'deux.txt')); }, 20000, 'suppression suivie');
   } finally {
     await api('PUT', '/api/settings', { syncCode: '' }); await B.stop(); fake.srv.close();
-    try { fs.unlinkSync(old); } catch { /* pas de lien */ } for (const d of [dirA, neu, old]) fs.rmSync(d, { recursive: true, force: true });
+    try { fs.unlinkSync(old); } catch { /* pas de lien */ } for (const d of [dirA, neu, old]) fs.rmSync(d, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   }
 });
 
@@ -3481,7 +3503,7 @@ test('synchro : fichier trop gros, dossier déplacé, casse changée, disparitio
   } finally {
     for (const s of (await api('GET', '/api/sessions')).filter(x => x.name === 'survit-a-la-coupure')) await api('DELETE', `/api/sessions/${s.id}`);
     await api('PUT', '/api/settings', { syncCode: '' }); await B.stop(); fake.srv.close();
-    for (const d of [dirA, dirA + ' ailleurs']) fs.rmSync(d, { recursive: true, force: true });
+    for (const d of [dirA, dirA + ' ailleurs']) fs.rmSync(d, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   }
 });
 
@@ -3507,7 +3529,7 @@ test('synchro : dossier partagé — un fichier introuvable sur le serveur (404)
   } finally {
     await api('PUT', '/api/settings', { syncCode: '' });
     await B.stop(); fake.srv.close();
-    fs.rmSync(dirA, { recursive: true, force: true });
+    fs.rmSync(dirA, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   }
 });
 
@@ -3537,7 +3559,7 @@ test('synchro fluide : un gros rattrapage avance par tranches, en tours enchaîn
   } finally {
     await api('PUT', '/api/settings', { syncCode: '' });
     await B.stop(); fake.srv.close();
-    fs.rmSync(dirA, { recursive: true, force: true });
+    fs.rmSync(dirA, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   }
 });
 
@@ -3582,7 +3604,7 @@ test('démarrage : les sessions ouvertes sur la dernière machine en ligne sont 
     await api('PUT', '/api/settings', { syncCode: '' });
     await api('DELETE', `/api/sessions/${S.id}`); await api('DELETE', `/api/sessions/${T.id}`);
     fake.srv.close();
-    fs.rmSync(path.join(TMP, 'data-b'), { recursive: true, force: true });
+    fs.rmSync(path.join(TMP, 'data-b'), { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   }
 });
 
@@ -3696,7 +3718,7 @@ test('configuration de Claude : copies de plus de 30 jours effacées', () => {
   const sc = claudesync({ DATA: D, settings: () => ({}), status: {} });
   sc.purge(true);
   assert.ok(!fs.existsSync(old) && fs.existsSync(recent));
-  fs.rmSync(D, { recursive: true, force: true });
+  fs.rmSync(D, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   // chemins reçus : pas de dossier caché, pas de sortie de ~/.claude
   assert.equal(claudesync.toLocal('skills/a/.git/hooks/x', '/c', '/h'), null);
   assert.equal(claudesync.toLocal('../x.md', '/c', '/h'), null);
@@ -4037,7 +4059,7 @@ test('token-optimizer retiré s’il est là : service, plugin, marketplace et d
     } finally { await api('PUT', '/api/settings', { syncCode: '', claudeSyncReview: false }); fake.srv.close(); }
   } finally {
     files.forEach((f, i) => { if (saved[i]) fs.writeFileSync(f, saved[i]); else fs.rmSync(f, { force: true }); });
-    fs.rmSync(path.join(plug, 'cache', 'alexgreensh-token-optimizer'), { recursive: true, force: true });
+    fs.rmSync(path.join(plug, 'cache', 'alexgreensh-token-optimizer'), { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
     fs.rmSync(marker, { force: true });
   }
 });
@@ -4086,8 +4108,8 @@ test('relance pour réglages en fin de tour : un message tapé juste après n’
     await waitFor(async () => (await session(S.id)).status === 'working', 5000, 'au travail');
     await api('PUT', '/api/settings', { replyLanguage: 'en' });
     assert.ok((await api('POST', '/api/apply-settings')).later >= 1, 'relance remise à la fin du tour');
+    c.answer(S.id, /echo: travail-long/, 'travail-long-bis\r'); // dans les 800 ms qui précèdent la relance ; tour de 2,4 s qu'elle couperait
     await waitFor(() => /echo: travail-long/.test(c.out[S.id] || ''), 10000, 'fin du long tour');
-    c.input(S.id, 'travail-long-bis\r'); // dans les 800 ms qui précèdent la relance ; tour de 2,4 s qu'elle couperait
     await waitFor(() => /echo: travail-long-bis/.test(c.out[S.id] || ''), 10000, 'message traité, pas coupé par la relance');
     await waitFor(() => /LANGUE:english/.test(c.out[S.id] || ''), 15000, 'relancée à la fin de ce tour-là');
   } finally { c.ws.close(); await api('PUT', '/api/settings', { replyLanguage: 'app' }); await api('DELETE', `/api/sessions/${S.id}`); }
@@ -4667,7 +4689,7 @@ test('chantiers : dépôt verrouillé jamais lu, nom porté par deux projets non
     await api('PUT', '/api/settings', { chantier: false });
     assert.equal((await req('POST', '/api/chantiers/say', { session: ids[0], slug: 'hors-depot' })).status, 409, 'méthode désactivée');
     await req('POST', `/api/sessions/${A.id}/unlock-remove`, { password: 'motdepasse' });
-  } finally { await api('PUT', '/api/settings', { chantier: true }); for (const id of ids) await req('DELETE', `/api/sessions/${id}`); fs.rmSync(out, { recursive: true, force: true }); }
+  } finally { await api('PUT', '/api/settings', { chantier: true }); for (const id of ids) await req('DELETE', `/api/sessions/${id}`); fs.rmSync(out, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); }
 });
 
 test('boutique : liste, installation en un clic, refus (inconnue, déjà installée, mauvais fichier), panne annoncée', async () => {
@@ -5743,7 +5765,7 @@ test('Skills : création d’un skill ou d’un agent (personnel ou du dossier),
     assert.equal(by('@agent-cree')?.kind, 'agent'); assert.equal(by('@kalyxo:relecteur')?.kind, 'agent');
   } finally {
     await api('DELETE', `/api/sessions/${S.id}`);
-    for (const f of [path.dirname(userSkill), userAgent, path.join(WORK, '.claude', 'skills')]) fs.rmSync(f, { recursive: true, force: true });
+    for (const f of [path.dirname(userSkill), userAgent, path.join(WORK, '.claude', 'skills')]) fs.rmSync(f, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   }
 });
 
@@ -5918,7 +5940,7 @@ test('Chantier coupé : matrice de non-régression (extensions, lancement, MCP, 
     }
     await req('DELETE', '/api/extensions/nr-ext');
     if (oldInst) fs.writeFileSync(inst, oldInst); else fs.rmSync(inst, { force: true });
-    for (const f of mine) fs.rmSync(f, { recursive: true, force: true });
+    for (const f of mine) fs.rmSync(f, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   }
 });
 
@@ -6024,20 +6046,25 @@ test('audit : hooks d’un claude arrêté ignorés ; modèle d’un sous-agent 
 });
 
 test('audit : texte collé sans Échap ni contrôles ; messages WebSocket invalides ignorés', async () => {
-  const S = await api('POST', '/api/sessions', { cwd: WORK, name: 'collage' });
-  await idle(S.id);
-  const c = await wsClient();
   const log = path.join(DATA, 'server.log'), before = fs.statSync(log).size;
-  try {
-    await api('POST', `/api/sessions/${S.id}/prompt`, { text: 'colle-a\x1b[201~b\x07c' });
-    await waitFor(() => (c.out[S.id] || '').includes('echo: colle-a[201~bc'), 10000, 'collage nettoyé');
-    for (const raw of ['null', '5', '[]', '"x"', JSON.stringify({ t: 'input', id: S.id, d: 42 })]) c.ws.send(raw);
-    await sleep(300);
-    c.input(S.id, 'apres\r');
-    await waitFor(() => (c.out[S.id] || '').includes('echo: apres'), 10000, 'saisie toujours reçue')
-      .catch(async e => { throw new Error(`${e.message}\nstatut : ${(await session(S.id))?.status}\nfin de la sortie : ${JSON.stringify((c.out[S.id] || '').slice(-600))}`); });
-    assert.ok(!fs.readFileSync(log, 'utf8').slice(before).includes('uncaught'), 'aucune exception');
-  } finally { c.ws.close(); await api('DELETE', `/api/sessions/${S.id}`); }
+  const run = async () => {
+    const S = await api('POST', '/api/sessions', { cwd: WORK, name: 'collage' });
+    await idle(S.id);
+    const c = await wsClient();
+    try {
+      await api('POST', `/api/sessions/${S.id}/prompt`, { text: 'colle-a\x1b[201~b\x07c' });
+      await waitFor(() => (c.out[S.id] || '').includes('echo: colle-a[201~bc'), 10000, 'collage nettoyé');
+      for (const raw of ['null', '5', '[]', '"x"', JSON.stringify({ t: 'input', id: S.id, d: 42 })]) c.ws.send(raw);
+      await sleep(300);
+      c.input(S.id, 'apres\r');
+      await waitFor(() => (c.out[S.id] || '').includes('echo: apres'), 10000, 'saisie toujours reçue')
+        .catch(async e => { const status = (await session(S.id))?.status; throw Object.assign(new Error(`${e.message}\nstatut : ${status}\nfin de la sortie : ${JSON.stringify((c.out[S.id] || '').slice(-600))}`), { died: status === 'exited' && /session terminée \(code undefined\)/.test(c.out[S.id] || '') }); });
+    } finally { c.ws.close(); await api('DELETE', `/api/sessions/${S.id}`); }
+  };
+  // Windows de GitHub : le système arrête parfois un programme sans code de sortie (vu aussi avec git). Tout est alors refait une fois ;
+  // si les messages invalides en étaient la cause, l'essai refait échouerait de même.
+  await run().catch(e => { if (!e.died) throw e; console.log('faux Claude arrêté par le système, essai refait'); return run(); });
+  assert.ok(!fs.readFileSync(log, 'utf8').slice(before).includes('uncaught'), 'aucune exception');
 });
 
 test('audit : discussion d’avant compaction — présélection sans analyser le JSON', async () => {
@@ -6101,7 +6128,7 @@ test('audit : plafond de quota — reprise automatique réessayée si la relance
     const reset = Date.now() + 9000;
     await api('POST', '/api/hook', { csm: S.id, event: 'quota', data: { pct: 10, resetAt: Date.now() + 3600e3, seven: { pct: 96, resetAt: reset } } });
     await waitFor(async () => { const s = await session(S.id); return !s.alive && s.paused && s.quotaStop.stage === 'done'; }, 15000, 'mise en pause');
-    fs.rmSync(dir, { recursive: true, force: true }); // dossier disparu : la reprise échoue
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); // dossier disparu : la reprise échoue
     const failed = await waitFor(async () => { const s = await session(S.id); return s.message === 'dossier introuvable' && s; }, 20000, 'reprise échouée');
     assert.equal(failed.paused, true, 'toujours en pause');
     assert.equal(failed.quotaStop.stage, 'done');
@@ -6572,7 +6599,7 @@ test('skills : /api/skills liste ceux du dossier, les personnels et les commande
     assert.deepEqual([by['/srv-cmd']?.kind, by['/srv-cmd']?.source, by['/srv-cmd']?.description], ['command', 'project', 'Commande du dossier'], 'commande (commands/*.md) du dossier listée');
     assert.ok(!(await api('GET', '/api/skills?cwd=' + encodeURIComponent(path.join(TMP, 'absent')))).some(s => s.source === 'project'), 'dossier absent : pas de skills de dossier');
     assert.equal((await req('GET', '/api/skills', undefined, { headers: { 'X-CSM-Token': 'faux' } })).status, 401, 'jeton exigé');
-  } finally { fs.rmSync(sk, { recursive: true, force: true }); fs.rmSync(psk, { recursive: true, force: true }); fs.rmSync(path.join(WORK, '.claude', 'commands', 'srv-cmd.md'), { force: true }); }
+  } finally { fs.rmSync(sk, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); fs.rmSync(psk, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); fs.rmSync(path.join(WORK, '.claude', 'commands', 'srv-cmd.md'), { force: true }); }
 });
 
 test('veille : session au repos arrêtée et gardée, jamais si affichée, « jamais en veille » ou commande en cours ; réveil par message ou affichage', async () => {
@@ -6687,16 +6714,18 @@ test('courrier : une session du Kalyxo en ligne écrit à une session d’un ord
   } finally { if (A) await api('DELETE', `/api/sessions/${A.id}`); delete ENV.CSM_SERVER; await stopServer(); await startServer(); }
 });
 
-test('courrier, sur l’ordinateur : lettre donnée seule à une session au repos qui demande des autorisations ; mode changé au clavier : refusée avant d’être lue, à l’écran, donnée une fois acceptée', { timeout: 120000 }, async () => {
+test('courrier, sur l’ordinateur : lettre donnée seule à une session au repos qui demande des autorisations ; mode changé au clavier : refusée avant d’être lue, à l’écran, donnée une fois acceptée', { timeout: 180000 }, async () => {
   const A = await api('POST', '/api/sessions', { cwd: WORK, name: 'au-repos' }), B = await api('POST', '/api/sessions', { cwd: WORK, name: 'touche' }); let c = null;
   try {
     // courrier coupé le temps de changer le mode : sinon, sur une machine lente, la lettre partait avant la touche, et était acceptée à raison
     for (const x of [A, B]) await idle(x.id); await api('PUT', '/api/settings', { serverMail: false }); await stopServer();
     const l = (n, s, text) => ({ id: String(n).repeat(24), session: s.id, to: s.name, from: 'en-ligne', at: Date.now(), text }); fs.writeFileSync(path.join(DATA, 'courrier-recu.json'), JSON.stringify({ letters: [l(1, A, 'lettre-pour-a'), l(2, B, 'lettre-pour-b')], got: [] }));
-    await startServer(); c = await wsClient(); c.ws.send(JSON.stringify({ t: 'shown', ids: [A.id, B.id] })); await idle(A.id); await idle(B.id); c.input(B.id, '\x1b[Z'); await sleep(500);
+    await startServer(); c = await wsClient(); c.ws.send(JSON.stringify({ t: 'shown', ids: [A.id, B.id] })); await idle(A.id); await idle(B.id);
+    // le faux Claude traite ses touches dans l'ordre : sa réponse à /rename (sans tour ni signal) prouve que le mode a déjà changé
+    c.input(B.id, '\x1b[Z'); c.input(B.id, '/rename touche\r'); await waitFor(() => (c.out[B.id] || '').includes('RENOMMÉE:touche'), 15000, 'mode changé au clavier');
     await api('PUT', '/api/settings', { serverMail: true }); await api('POST', `/api/sessions/${A.id}/restart`).catch(() => { }); // un événement de session relance la remise
     const given = x => (c.out[x.id] || '').includes('Do you want to proceed?'), kept = () => JSON.parse(fs.readFileSync(path.join(DATA, 'courrier-recu.json'), 'utf8')).letters.map(x => x.text); // le faux Claude répond ainsi à « demande l’accord »
-    await waitFor(() => given(A), 20000, 'donnée seule'); await waitFor(() => (c.out[B.id] || '').includes('REFUSÉ:Kalyxo : message de ton Kalyxo en ligne retenu'), 20000, 'refusée par Kalyxo, avant d’être lue'); assert.deepEqual(kept(), ['lettre-pour-b']); assert.equal((await session(B.id)).status, 'idle');
+    await waitFor(() => given(A), 20000, 'donnée seule'); await waitFor(() => (c.out[B.id] || '').includes('REFUSÉ:Kalyxo : message de ton Kalyxo en ligne retenu'), 45000, 'refusée par Kalyxo, avant d’être lue').catch(async e => { const b = await session(B.id); throw new Error(`${e.message}\nétat : ${b?.status} « ${b?.message} », lettres : ${kept()}, sortie : ${JSON.stringify((c.out[B.id] || '').slice(-400))}`); }); assert.deepEqual(kept(), ['lettre-pour-b']); assert.equal((await session(B.id)).status, 'idle');
     const [q] = await waitFor(async () => { const v = await api('GET', '/api/courrier'); return v.length && v; }, 10000, 'à l’écran'); assert.deepEqual([q.name, q.text], ['touche', 'lettre-pour-b']); assert.ok(!given(B));
     const h = { headers: { 'X-CSM-Token': await tokenOf(B.id) } }; assert.equal((await req('POST', '/api/courrier/answer', { id: q.id, ok: true }, h)).status, 401, 'la session ne répond pas à sa place');
     assert.equal((await api('POST', '/api/courrier/answer', { id: q.id, session: q.session, ok: true })).given, true); await waitFor(() => given(B), 20000, 'donnée après accord'); assert.deepEqual(kept(), []);
@@ -7344,7 +7373,7 @@ test('synchro : rattrapage 3.75, une carte fermée ici avant est retirée des au
   const KEY = 'f'.repeat(32);
   const fake = await fakeSyncServer([KEY]);
   const data = path.join(TMP, 'data-b');
-  fs.rmSync(data, { recursive: true, force: true }); fs.mkdirSync(data, { recursive: true });
+  fs.rmSync(data, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); fs.mkdirSync(data, { recursive: true });
   const t0 = Date.now() - 60000;
   // fermée sur cette machine (Fermer d'avant 3.75), restée en pause ailleurs ; l'autre reprise ailleurs depuis
   fake.put(KEY, { uid: 'fermee-avant', updatedAt: t0, origin: 'mac', data: { name: 'vieille', cwd: '{home}', paused: true } });
@@ -7366,7 +7395,7 @@ test('synchro : rattrapage 3.75, une carte fermée ici avant est retirée des au
     assert.ok(!(await B.call('GET', '/api/sessions')).body.length, 'rien remis dans la liste d’ici');
   } finally {
     await B.stop(); fake.srv.close();
-    fs.rmSync(data, { recursive: true, force: true });
+    fs.rmSync(data, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   }
 });
 
@@ -7389,7 +7418,7 @@ test('confiance : dossier de la session approuvé d’avance dans .claude.json, 
     assert.equal(fs.readFileSync(file, 'utf8'), '{ illisible', 'fichier illisible jamais réécrit');
     fs.unlinkSync(file);
     assert.equal(trustFolder(WORK, file), true, 'fichier absent : créé');
-  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  } finally { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); }
 });
 
 test('redémarrage de l’app : sessions au repos et non affichées laissées en veille, réveillées à l’affichage', async () => {
@@ -7820,7 +7849,7 @@ test('synchro : dossier partagé, une ancienne version remise par le serveur n�
     T.meta.set(uid, old.meta); for (const [k, v] of old.chunks) T.chunks.set(k, v);
     for (let i = 0; i < 3; i++) await syncB();
     assert.equal(read(), 'version 2, plus longue');
-  } finally { await sync0(); await B.stop(); fake.srv.close(); fs.rmSync(dir, { recursive: true, force: true }); }
+  } finally { await sync0(); await B.stop(); fake.srv.close(); fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); }
 });
 
 test('synchro : code masqué partout pour un pilote ; changement de code : raison et nouvel espace annoncés au serveur', { timeout: 60000 }, async () => {
@@ -8670,7 +8699,7 @@ test('S-01 caractérisation : environnement et arguments d’une session non par
     if (restore) await restore().catch(() => { });
     for (const k of ['CSM_RTK_BIN', 'S01_HERITE', 'FAKE_ENV_SHOW']) delete ENV[k];
     for (const [k, v] of Object.entries(saved)) if (v === undefined) delete ENV[k]; else ENV[k] = v;
-    try { if (madeTools) fs.rmSync(tools, { recursive: true, force: true }); } catch { }
+    try { if (madeTools) fs.rmSync(tools, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); } catch { }
     await stopServer().catch(() => { }); await startServer();
   }
 });
@@ -8971,7 +9000,7 @@ test('S-03 environnement et arguments : liste blanche, caches propres, aucun sec
     if (vault) await api('DELETE', `/api/vault/${vault.id}`).catch(() => { });
     if (restore) await restore().catch(() => { });
     for (const k of Object.keys(fakeVars)) delete ENV[k];
-    try { if (madeTools) fs.rmSync(tools, { recursive: true, force: true }); } catch { }
+    try { if (madeTools) fs.rmSync(tools, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); } catch { }
     await stopServer().catch(() => { }); await startServer();
   }
 });
@@ -9201,7 +9230,7 @@ test('revue S-03 SEC-4 : dossier de cache préexistant en lien symbolique → se
     S = await api('POST', '/api/sessions', { cwd: WORK, name: 'sec4' });
     await idle(S.id);
     root = path.join(os.tmpdir(), `csm-collab-${S.id}`);
-    fs.rmSync(root, { recursive: true, force: true });
+    fs.rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
     fs.symlinkSync(evil, root);
     x = await s03Share([S.id]);
     const p0 = s03Pids(S.id);
@@ -9222,7 +9251,7 @@ test('revue S-03 SEC-4 : dossier de cache préexistant en lien symbolique → se
     if (x) await x.cleanup();
     if (S) await api('DELETE', `/api/sessions/${S.id}`).catch(() => { });
     try { if (root && fs.lstatSync(root).isSymbolicLink()) fs.unlinkSync(root); } catch { }
-    try { if (root) fs.rmSync(root, { recursive: true, force: true }); } catch { }
+    try { if (root) fs.rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); } catch { }
   }
 });
 
@@ -9376,7 +9405,7 @@ test('revue S-04 : dépôt piégé, rien n’est lancé hors du bac à sable (ba
     await req('POST', '/api/hook', { csm: S.id, event: 'idle', data: {} }, asSession(hk)); await x.cleanup(); x = null; const first = await req('GET', '/api/peers', undefined, asSession(ts)); assert.ok([401, 403].includes(first.status), first.text);
     const neu = await tokenOf(S.id, ts); await waitFor(async () => { const s = await session(S.id); return s?.alive && s.status === 'idle' && !s.isolation; }, 30000, 'relancée hors partage');
     for (const old of [ts, hk]) assert.equal((await req('GET', '/api/peers', undefined, asSession(old))).status, 401); assert.equal((await req('GET', '/api/peers', undefined, asSession(neu))).status, 200);
-  } finally { if (x) await x.cleanup(); if (S) await api('DELETE', `/api/sessions/${S.id}`).catch(() => { }); fs.rmSync(piege, { recursive: true, force: true }); }
+  } finally { if (x) await x.cleanup(); if (S) await api('DELETE', `/api/sessions/${S.id}`).catch(() => { }); fs.rmSync(piege, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); }
 });
 
 test('relance de Kalyxo : la session reçoit une fois la liste de ses tâches de fond et rappels ; arrêtée par l’utilisateur, ou réglage coupé : rien', { timeout: 180000 }, async () => {
@@ -9422,5 +9451,5 @@ test('partage fini par le contact : session arrêtée, jamais relancée seule av
     git('config', 'core.fsmonitor', script); await api('GET', `/api/sessions/${S.id}/git`); assert.ok(!fs.existsSync(seen), 'programme du dépôt non lancé après le partage');
     await s03Restart(S.id); await waitFor(async () => { const s = await session(S.id); return s?.alive && !s.isolation && s.status === 'idle'; }, 30000, 'relancée par l’utilisateur');
     await api('GET', `/api/sessions/${S.id}/git`); assert.ok(!fs.existsSync(seen), 'toujours prudent une fois relancée');
-  } finally { c?.ws.close(); if (x) await x.cleanup(); if (S) await api('DELETE', `/api/sessions/${S.id}`).catch(() => { }); fs.rmSync(dir, { recursive: true, force: true }); }
+  } finally { c?.ws.close(); if (x) await x.cleanup(); if (S) await api('DELETE', `/api/sessions/${S.id}`).catch(() => { }); fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); }
 });

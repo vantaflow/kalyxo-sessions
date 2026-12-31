@@ -14,7 +14,7 @@ const CONC = '# Conception\n\n| D-1 | index local | simple |\n- D-2 : pas de ré
 const story = (n, couvre, crit, extra = '') => `# S-0${n} — titre ${n}\n\n**En tant que** client, **je veux** x, **afin de** y.\n\n- Epic : 1 — socle\n- Dépend de : ${extra || '—'}\n- Couvre : ${couvre}\n- Sensible : non\n\n## Critères d'acceptation\n\n${crit.map((c, i) => `${i + 1}. ${c}`).join('\n')}\n\n## Notes\n1. pas un critère\n`;
 function chantier(t, files = {}) {
   const depot = fs.mkdtempSync(path.join(os.tmpdir(), 'csm-trace-')), dossier = path.join(depot, 'docs', 'chantiers', 'x');
-  t.after(() => fs.rmSync(depot, { recursive: true, force: true }));
+  t.after(() => fs.rmSync(depot, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }));
   fs.mkdirSync(path.join(depot, '.git'), { recursive: true });
   const all = { 'brief.md': BRIEF, 'conception.md': CONC, 'stories/S-01.md': story(1, 'CR-1, D-1', ['Étant donné a, quand b, alors c [CR-1]', 'Étant donné d, quand e, alors f']), 'stories/S-02.md': story(2, 'CR-2 ; D-2', ['Étant donné g, quand h, alors i\n   sur deux lignes [CR-2]'], 'S-01'), 'stories/S-02.plan.md': '- Couvre : CR-99\n', ...files };
   for (const [f, body] of Object.entries(all)) { if (body === null) continue; const p = f.startsWith('/') ? path.join(depot, f) : path.join(dossier, f); fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, body); }
@@ -94,7 +94,7 @@ test('critère retiré : numéro gardé, rien à prouver ; exigence abandonnée 
 });
 
 test('documentation d’une application : chaque fichier cité existe et contient la ligne ; adresses et heures ignorées', t => {
-  const depot = fs.mkdtempSync(path.join(os.tmpdir(), 'csm-doc-')), dossier = path.join(depot, 'docs', 'application'); t.after(() => fs.rmSync(depot, { recursive: true, force: true }));
+  const depot = fs.mkdtempSync(path.join(os.tmpdir(), 'csm-doc-')), dossier = path.join(depot, 'docs', 'application'); t.after(() => fs.rmSync(depot, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }));
   const put = (f, b) => { const p = path.join(depot, f); fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, b); };
   fs.mkdirSync(path.join(depot, '.git')); put('src/a.js', 'un\ndeux\ntrois\n'); put('src/Mon Dossier/b.cs', 'x\n'); put('Makefile', 'x\n');
   put('docs/application/README.md', '# App\nCommit documenté : abc\n- écrit (`src/a.js:3`), lit src/a.js:1-2, `src/Mon Dossier/b.cs:1`, `Makefile:1`\nhttp://localhost:3000 à 12:30, http://x.test/a.js:99, 127.0.0.1:8080\n');

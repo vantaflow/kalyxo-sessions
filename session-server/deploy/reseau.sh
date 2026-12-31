@@ -9,7 +9,7 @@ rule() { # table chaîne règle… : ajoutée une seule fois
 unrule() { t=$1 c=$2; shift 2; while iptables -t "$t" -D "$c" "$@" 2>/dev/null; do :; done; }
 case "${1:-}" in
   ouvrir)
-    ip netns list | grep -qw "$NS" || ip netns add "$NS"
+    [ -e "/run/netns/$NS" ] || ip netns add "$NS"
     ip link show vkalyxo >/dev/null 2>&1 || ip link add vkalyxo type veth peer name ens0 netns "$NS"
     ip addr replace 10.77.0.1/30 dev vkalyxo; ip link set vkalyxo up
     ip -n "$NS" addr replace 10.77.0.2/30 dev ens0; ip -n "$NS" link set lo up; ip -n "$NS" link set ens0 up
@@ -27,7 +27,7 @@ case "${1:-}" in
     sysctl -qw net.ipv4.ip_forward=1
     ;;
   fermer)
-    sysctl -qw net.ipv4.ip_forward=0
+    # ip_forward n'est pas remis à 0 : il couperait aussi le VPN et les espaces d'autres personnes (FORWARD reste fermé par défaut)
     unrule nat POSTROUTING -s 10.77.0.2/32 -o "$OUT" -j MASQUERADE
     unrule filter FORWARD -i "$OUT" -o vkalyxo -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
     unrule filter FORWARD -i vkalyxo -o "$OUT" -j ACCEPT

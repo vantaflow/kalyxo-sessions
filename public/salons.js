@@ -42,6 +42,7 @@
   }
 
   // ---- Collaboration 2 (3.96) : un contact = un salon à deux ; accepté des deux côtés avant tout échange
+  const ONLINE = document.documentElement.dataset.serveur !== undefined; // Kalyxo en ligne : les contacts restent dans l'application d'ordinateur
   let D = null, lastSig = '', reloadT = null; // dernier état (/api/salons), partages déjà affichés dans la liste
   const contactOf = s => s.peer?.name || '';
   const isRequest = s => s.peer?.joined && !s.peer.allowed && !s.closed; // il a saisi mon code : à accepter
@@ -68,6 +69,7 @@
     try { const r = await api('POST', '/api/vault/admin-link'); window.open(r.url, '_blank', 'noopener'); } catch (x) { toast(t(x.message), true); }
   };
   async function load() {
+    if (ONLINE) return null;
     try { D = await api('GET', '/api/salons'); } catch (e) { $('#coList').innerHTML = `<li class="empty"><small>${esc(e.message)}</small></li>`; return null; }
     // liste des sessions redessinée seulement si les partages ont changé (l'activité arrive toutes les quelques secondes)
     const sig = JSON.stringify(contacts().map(x => [x.peer.name, x.sessionIds]));
@@ -278,6 +280,7 @@
   }
   // éléments ajoutés au menu clic droit d'une session (public/app.js sessionItems)
   window.csmFeatures.collabItems = sid => {
+    if (ONLINE) return [];
     // pas encore de contact (ou collaboration désactivée) : un seul élément, qui mène à Réglages › Collaboration
     if (!D?.on || !contacts().length) return [[t('Collaborer avec quelqu\'un…'), () => { window.csmFeatures.openSettings?.('friends'); }]];
     const co = window.csmFeatures.collabOf(sid);
@@ -346,6 +349,7 @@
   // ---- 3.93 : demander son nom une fois (utilisateurs de la synchro), pour les salons et le backoffice du serveur
   async function askName() {
     if (!SETTINGS.onboarded || !SETTINGS.syncCode) return;
+    if (ONLINE) return;
     let d; try { d = await api('GET', '/api/salons'); } catch { return; }
     if (d.identity.chosen) return;
     for (let i = 0; i < 30 && document.querySelector('dialog[open]'); i++) await new Promise(r => setTimeout(r, 2000)); // après les autres fenêtres

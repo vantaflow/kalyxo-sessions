@@ -524,11 +524,12 @@ $('#passRetry').onclick = function () { passGo(); };
 $('#passHome').onclick = function () { passTo = toApp = ''; document.body.classList.remove('passing'); $('#pass').hidden = true; document.title = 'Mon compte · Kalyxo Sessions'; history.replaceState(null, '', location.pathname); };
 function filesLink(d) {
   var a = $('#navFiles'), s = $('#navSessions');
-  if (!(d.memory && d.memory.docs)) { a.hidden = s.hidden = true; if (toApp) { toApp = ''; passEnd('Ce compte n’a pas de sessions en ligne.'); } if (view === 'fichiers') show('accueil'); return; }
-  if (files.app) { a.hidden = s.hidden = false; if (view === 'fichiers') filesOpen(); return; }
+  var place = !!(d.place && d.place.ready);
+  if (!(d.memory && d.memory.docs) && !place) { a.hidden = s.hidden = true; if (toApp) { toApp = ''; passEnd('Ce compte n’a pas de sessions en ligne.'); } if (view === 'fichiers') show('accueil'); return; }
+  if (files.app) { a.hidden = place; s.hidden = false; if (view === 'fichiers') { if (place) show('accueil'); else filesOpen(); } return; }
   fetch('/serveur/info').then(function (r) { return r.ok ? r.json() : {}; }).then(function (j) {
     if (!/^https:\/\/[\w.-]+$/.test(j.app || '')) throw new Error('pas de Kalyxo hébergé');
-    files.app = j.app; a.hidden = s.hidden = false; if (toApp) { toApp = ''; passGo(); } else if (view === 'fichiers') filesOpen();
+    files.app = j.app; a.hidden = place; s.hidden = false; if (toApp) { toApp = ''; passGo(); } else if (view === 'fichiers') { if (place) show('accueil'); else filesOpen(); }
   }).catch(function () { if (toApp) { toApp = ''; passEnd('Le serveur des sessions ne répond pas.'); } if (view === 'fichiers') show('accueil'); });
 }
 function filesReset() { files.frame = null; files.ready = false; $('#files').replaceChildren(); }
@@ -545,12 +546,18 @@ function filesFrame(src, next) {
   setTimeout(check, 15000);
   files.ready = false; files.frame = f; f.src = src; $('#files').replaceChildren(f);
 }
+// adresse annoncée par le serveur, ou sa sœur : chaque personne a la sienne (app.exemple.fr, app2.exemple.fr)
+function ours(url) {
+  var u, m; try { u = new URL(url); m = new URL(files.app); } catch (e) { return false; }
+  var up = function (h) { return h.slice(h.indexOf('.') + 1); };
+  return u.protocol === 'https:' && u.pathname === '/__porte' && u.port === m.port && (u.hostname === m.hostname || (up(u.hostname) === up(m.hostname) && up(m.hostname).indexOf('.') > 0));
+}
 // entrée demandée à la porte avec la clé de la page : adresse à usage unique, ou '' (refus, porte injoignable)
 async function serverEnter(next, remember) {
   try {
     var r = await fetch('/serveur/entrer', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key: key, remember: remember, next: next }) });
     var url = String((await r.json()).url || '');
-    return r.ok && url.indexOf(files.app + '/__porte?') === 0 ? url : '';
+    return r.ok && ours(url) ? url : '';
   } catch (e) { return ''; }
 }
 async function filesEnter() {
@@ -704,9 +711,11 @@ function placeHtml(p) {
   var note = function (t) { return '<p class="muted" style="margin:0">' + t + '</p>'; };
   if (p.state === 'demande') return '<p style="margin:0"><b>Demande envoyée</b> au nom de ' + esc(p.name) + ', ' + esc(when(p.at)) + '.</p>'
     + note('Donne ce code à la personne qui gère le serveur, de vive voix ou par téléphone. Elle voit le même : <b class="code" style="white-space:nowrap">' + esc(p.code) + '</b>') + note('Rien n’est ouvert avant son accord. Sans réponse, la demande s’efface au bout de 14 jours.') + '<div><button type="button" class="btn sm" data-a="placecancel">Annuler la demande</button></div>';
+  if (p.state === 'oui' && p.ready) return '<p style="margin:0"><b>Ton espace est prêt.</b></p>' + note('Tes sessions y tournent ordinateurs éteints, avec ton propre compte Claude. Environ deux à la fois, et 10 Go de fichiers. La personne qui gère le serveur peut techniquement lire ce qu’il contient.') + '<div><button type="button" class="btn pri" data-a="placeopen">Ouvrir mes sessions</button></div>';
   if (p.state === 'oui') return '<p style="margin:0"><b>Demande acceptée.</b></p>' + note('Ton espace est en préparation. Tu y entreras avec ton code de synchro, et tu y connecteras ton propre compte Claude.');
   if (p.state === 'non') return note('Tu n’as pas d’espace sur ce serveur. Tu pourras en redemander un à partir du ' + esc(when(p.again)) + '.');
-  return note('Tes sessions Claude peuvent tourner sur le serveur, ordinateurs éteints, dans un espace à toi. La personne qui gère le serveur accepte chaque demande elle-même. Elle peut techniquement lire ce que contient son serveur.') + '<div><button type="button" class="btn pri" data-a="placeask">Demander un espace</button></div>';
+  if (!p.left) return '<p style="margin:0"><b>Places épuisées.</b></p>' + note('Toutes les places de ce serveur sont prises. Réessaie plus tard : une place peut se libérer.');
+  return '<p style="margin:0"><b>Il reste ' + p.left + (p.left > 1 ? ' places' : ' place') + '.</b></p>' + note('Tes sessions Claude peuvent tourner sur le serveur, ordinateurs éteints, dans un espace à toi. La personne qui gère le serveur accepte chaque demande elle-même. Elle peut techniquement lire ce que contient son serveur.') + '<div><button type="button" class="btn pri" data-a="placeask">Demander un espace</button></div>';
 }
 var ACTOR = { admin: 'Administrateur', compte: 'Page Mon compte', machine: 'Une machine', serveur: 'Serveur' };
 function render() {
@@ -1164,6 +1173,7 @@ document.addEventListener('click', async function (e) {
     if (a === 'block') { if (!(await ask({ title: 'Bloquer tout ton espace ?', text: 'Toutes tes machines perdent aussitôt l’accès au serveur (synchro, salons). Rien n’est effacé ; tu pourras débloquer ici avec ton code.', ok: 'Bloquer', danger: true }))) return; await api('/block', { blocked: true }); toast('Espace bloqué'); }
     if (a === 'unblock') { await api('/block', { blocked: false }); toast('Espace débloqué'); }
     if (a === 'placeask') { var pn = await askText('Demander un espace en ligne', 'Ton nom, tel que la personne qui gère le serveur le connaît.', data.user || ''); if (!pn) return; await api('/place', { name: pn }); toast('Demande envoyée'); }
+    if (a === 'placeopen') { sessionsOpen('/'); return; }
     if (a === 'placecancel') { await api('/place', { cancel: true }); toast('Demande annulée'); }
     if (a === 'rename') { var nn = await askText('Renommer « ' + name + ' »', 'Visible ici, dans Kalyxo (Réglages › Sécurité) et pour l’administrateur. Vide : nom d’origine.', (x && x.label) || ''); if (nn === null) return; await api('/device-name', { dev: dev, name: nn }); toast('Machine renommée'); }
     if (a === 'gdconnect') { await storageBusy(mirrorConnect); return; }

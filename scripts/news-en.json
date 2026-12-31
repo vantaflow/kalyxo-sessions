@@ -1,9 +1,15 @@
 {
+  "3.159.0": [
+    "Online Kalyxo for other people, off at first. A switch in the administration turns it on and sets the number of places; you accept each person yourself.",
+    "A session on a computer can write to a session of your online Kalyxo.",
+    "Contacts and shared sessions: in the computer app only.",
+    "A file dropped in chat mode: the “Drop” frame no longer stays on the terminal."
+  ],
   "3.158.0": [
+    "Preview: mockups and pages designed by Claude in the session’s folder show up without starting anything, on the computer, online and on the phone.",
     "Between sessions: “activate session X and tell it…” also works when X is waiting for your approval. Its pending request is refused, never accepted, then X gets the message and carries on. A session only does this if you ask it to, and never twice within a minute.",
-    "Messages left by your online Kalyxo: all those for the same session appear in a single window and are given with one click.",
-    "Settings › Sync: the explanation of this computer’s identifier now sits below the identifier.",
-    "Chat mode: after your approval, a second, empty request no longer appears once the action is done. The session goes back to “working” without waiting for the next action."
+    "“Continue on the server”: a session resumed on the computer stays in your online Kalyxo’s list, asleep, and its conversation follows there.",
+    "“Continue on the server”: much faster sending, several pieces at a time, up to 10 GB."
   ],
   "3.157.0": [
     "Chat mode: when Claude calls another computer, a phone vibrates above “Send”, with the name of that computer.",

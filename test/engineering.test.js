@@ -229,7 +229,7 @@ test('export .csmx et synchro : listSyncExtensions / plain ne contiennent jamais
     }
   } finally {
     if (prev === undefined) delete process.env.CLAUDE_CONFIG_DIR; else process.env.CLAUDE_CONFIG_DIR = prev;
-    for (const d of [data, conf]) fs.rmSync(d, { recursive: true, force: true });
+    for (const d of [data, conf]) fs.rmSync(d, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   }
 });
 
@@ -333,7 +333,7 @@ test('extensions : bloc chargé (plugin confidentiel, importée non), fichier é
     assert.equal(saved.engineering.capabilities[0].kind, 'review');
   } finally {
     if (prev === undefined) delete process.env.CLAUDE_CONFIG_DIR; else process.env.CLAUDE_CONFIG_DIR = prev;
-    for (const d of [data, conf, inst]) fs.rmSync(d, { recursive: true, force: true });
+    for (const d of [data, conf, inst]) fs.rmSync(d, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   }
 });
 
@@ -346,7 +346,7 @@ function isolated(fn) {
     process.env.CLAUDE_CONFIG_DIR = conf; process.env.CSM_SECRETS_FILE_ONLY = '1';
     try { await fn({ conf, data }); } finally {
       for (const [k, v] of Object.entries(prev)) if (v === undefined) delete process.env[k]; else process.env[k] = v;
-      for (const d of [conf, data]) fs.rmSync(d, { recursive: true, force: true });
+      for (const d of [conf, data]) fs.rmSync(d, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
     }
   };
 }
@@ -488,7 +488,7 @@ test('S-02 coffre : hasEnv vrai pour une variable appliquée ou le PAT du dossie
     assert.equal(ctx.vault.hasEnv('INCONNUE', dir), false);
     for (const bad of [undefined, null, 42, '', { toString: () => 'OUTIL_TOKEN' }]) assert.equal(ctx.vault.hasEnv(bad, dir), false);
     for (const n of ['OUTIL_TOKEN', 'AZURE_DEVOPS_PAT']) assert.equal(typeof ctx.vault.hasEnv(n, dir), 'boolean');
-  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  } finally { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); }
 }));
 
 // ---------------------------------------------------------------- tâche 5 : agents (listAgents)
@@ -509,7 +509,7 @@ test('S-02 agents : listAgents (dossier, personnel, plugin activé, livrés selo
     const off = new Set(listAgents(dir, { chantier: false, csmTools: false }));
     assert.ok(!off.has('@chantier:securite') && !off.has('@kalyxo:relecteur'), 'livrés coupés par les réglages');
     assert.ok(!new Set(listAgents('', {})).has('@du-dossier'), 'sans dossier : agents du dossier absents');
-  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  } finally { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); }
 }));
 
 // Revue de sécurité S-04 (P1b) : l'agent d'une capacité n'est jamais résolu vers un agent du dossier (.claude/agents, non fiable)
@@ -535,7 +535,7 @@ test('SEC S-04 : agent de capacité sans préfixe → personnel ou livré seulem
     assert.equal(by('dossier').statut, 'indisponible');
     assert.equal(by('perso').statut, 'disponible');
     assert.equal(by('livre').statut, 'disponible');
-  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  } finally { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); }
 }));
 
 // ---------------------------------------------------------------- tâche 6 : serveurs MCP (mcpNames)
@@ -577,8 +577,8 @@ test('S-02 mcp : mcpNames (.claude.json racine et projet, .mcp.json du dossier, 
     // absent : vide, sans limitation
     fs.rmSync(path.join(conf, '.claude.json'));
     assert.deepEqual(mcpNames(sub, {}).limitations, []);
-    fs.rmSync(other, { recursive: true, force: true });
-  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+    fs.rmSync(other, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+  } finally { fs.rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); }
 }));
 
 // ---------------------------------------------------------------- tâches 7 et 8 : agrégation
@@ -655,7 +655,7 @@ test('S-02 capacités : agrégation, statut, manquants typés, aucune fuite, lim
     assert.ok((await capabilities(ctx3, { cwd: dir, phase: 'story' })).capabilities.some(c => c.id === 'jamais'));
   } finally {
     if (prevEnv === undefined) delete process.env[ENV_OK]; else process.env[ENV_OK] = prevEnv;
-    fs.rmSync(dir, { recursive: true, force: true });
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   }
 }));
 
@@ -727,7 +727,7 @@ test('SEC-1 lecteur borné : fichier ordinaire seulement, taille bornée, liens 
     assert.deepEqual(readBounded(path.join(d, 'gros.json'), 10), { refused: true });
     assert.deepEqual(readBounded(path.join(d, 'lien.json'), 100, { follow: false }), { refused: true });
     assert.deepEqual(readBounded(path.join(d, 'ok.json'), 100, { follow: false }), { text: '{"a":1}' });
-  } finally { fs.rmSync(d, { recursive: true, force: true }); }
+  } finally { fs.rmSync(d, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); }
 });
 
 test('SEC-1 : .mcp.json, réglages et agents du dossier piégés (/dev/zero, FIFO, 300 Kio) ignorés en moins d’1 s, limitation sans chemin', { skip: IS_WIN }, isolated(async ({ conf, data }) => {
@@ -759,7 +759,7 @@ test('SEC-1 : .mcp.json, réglages et agents du dossier piégés (/dev/zero, FIF
       assert.deepEqual(c.capabilities[0].manquants, [{ type: 'mcp', nom: 'm' }, { type: 'agent', nom: 'piege' }]);
       assert.ok(!JSON.stringify(c).includes(dir));
       assert.ok(Date.now() - t0 < 1000, `${kind} : ${Date.now() - t0} ms`);
-    } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+    } finally { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); }
   }
   void conf;
 }));
@@ -785,7 +785,7 @@ test('statut : un serveur du .mcp.json du dossier ne compte que s’il est appro
     assert.deepEqual(names(), ['un'], 'approuvé dans les réglages du dossier');
     fs.writeFileSync(path.join(dir, '.claude', 'settings.local.json'), JSON.stringify({ enableAllProjectMcpServers: true }));
     assert.deepEqual(names(), ['deux', 'trois', 'un']);
-  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  } finally { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); }
 }));
 
 test('SEC-2 : globs compilés une fois, budget en opérations de caractères par appel (C-4), limitation au-delà', isolated(async ({ data }) => {
@@ -877,7 +877,7 @@ test('S-03 export .csmx : importée exportée sans bloc engineering, extension d
     assert.deepEqual(exts.map(e => e.id).sort(), ['importee', 'masquee'], 'importées seulement');
     for (const e of exts) assert.ok(!('engineering' in e) && !('engineeringError' in e), e.id);
     for (const s of ['engineering', 'ext-plugin', 'audit-sql', 'jamais-vue', 'barriere']) assert.ok(!raw.includes(s), s);
-  } finally { fs.rmSync(out, { recursive: true, force: true }); }
+  } finally { fs.rmSync(out, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); }
 }));
 
 // ---------------------------------------------------------------- tâche 2 : contrat (schéma et .d.ts)
@@ -912,7 +912,7 @@ test('S-03 contrat : réponse réelle conforme (avec et sans phase, liste vide)'
     assert.ok(r.capabilities.length >= 3 && r.capabilities.some(c => c.manquants.length) && r.capabilities.some(c => c.plugin));
     assert.deepEqual(SV.validate(S, await capabilities(ctx, { cwd: dir })), []);
     assert.deepEqual(SV.validate(S, await capabilities({ getSettings: () => ({}) }, {})), []);
-  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  } finally { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); }
 }));
 
 test('S-03 contrat : réponses invalides refusées (statut, propriété inconnue, chemins, contrôle, version)', isolated(async ({ conf, data }) => {
@@ -1066,7 +1066,7 @@ test('S-03 route : applicable selon phase, fichiers (répétés), sensibilité (
   } finally {
     if (prevHome === undefined) delete process.env.HOME; else process.env.HOME = prevHome;
     if (prevProfile === undefined) delete process.env.USERPROFILE; else process.env.USERPROFILE = prevProfile;
-    for (const d of [home, out]) fs.rmSync(d, { recursive: true, force: true });
+    for (const d of [home, out]) fs.rmSync(d, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   }
 }));
 
@@ -1087,7 +1087,7 @@ test('S-03 route : options transmises à ctx.capabilities (cwd réel, listes, q)
   } finally {
     if (prevHome === undefined) delete process.env.HOME; else process.env.HOME = prevHome;
     if (prevProfile === undefined) delete process.env.USERPROFILE; else process.env.USERPROFILE = prevProfile;
-    fs.rmSync(home, { recursive: true, force: true });
+    fs.rmSync(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   }
 }));
 
@@ -1170,7 +1170,7 @@ test('C-1 synchro A↔B : le bloc engineering local est gardé, l’extension re
     assert.equal(saved.name, 'Renommée');
     assert.deepEqual(saved.engineering, src.engineering, 'bloc local gardé tel quel');
     assert.ok(!a.enabledExtensions().some(x => x.id === 'avec-bloc'), 'changée : désactivée en attendant');
-  } finally { fs.rmSync(dataB, { recursive: true, force: true }); }
+  } finally { fs.rmSync(dataB, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); }
 }));
 
 // ---------------------------------------------------------------- C-2 : bloc invalide gardé dans le fichier
@@ -1258,7 +1258,7 @@ test('C-14 commandes : même règle qu’envintel ; « psql.exe » cherché tel 
     assert.deepEqual(await E.findBin('psql', { dirs: [dir], platform: 'win32', env }), { file: path.join(dir, 'psql.exe'), kind: 'exe' });
     assert.deepEqual(await E.findBin('outil.CMD', { dirs: [dir], platform: 'win32', env }), { file: path.join(dir, 'outil.CMD'), kind: 'cmd' });
     assert.equal(await E.findBin('psql.exe.exe', { dirs: [dir], platform: 'win32', env }), null);
-  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  } finally { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); }
 });
 
 // ---------------------------------------------------------------- C-15 : mot-clé sans lettre ni chiffre refusé
@@ -1327,7 +1327,7 @@ test('C-17 files : absolu sous le dossier ramené en relatif ; sinon compté et 
     const lim = c.limitations.find(l => /fichier.* ignoré/.test(l.reason));
     assert.ok(lim && lim.reason.startsWith('1 '), JSON.stringify(c.limitations));
     assert.ok(!JSON.stringify(c).includes(dir), 'aucun chemin rendu');
-  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  } finally { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); }
 }));
 
 // ---------------------------------------------------------------- C-20 : 200 capacités au plus
@@ -1353,7 +1353,7 @@ test('C-21 .mcp.json JSON non objet : limitation comme illisible', isolated(() =
     }
     fs.rmSync(path.join(dir, '.mcp.json'));
     assert.deepEqual(mcpNames(dir, {}).limitations, [], 'absent : rien');
-  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  } finally { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); }
 }));
 
 test('C-19 approbation : ~/.claude/settings.json lu ; disabledMcpjsonServers retire le serveur partout', isolated(({ conf }) => {
@@ -1372,7 +1372,7 @@ test('C-19 approbation : ~/.claude/settings.json lu ; disabledMcpjsonServers ret
     assert.deepEqual(names(), ['un'], 'désactivé dans le dossier');
     fs.writeFileSync(path.join(conf, '.claude.json'), JSON.stringify({ projects: { [dir]: { disabledMcpjsonServers: ['un'] } } }));
     assert.deepEqual(names(), [], 'désactivé dans le projet de .claude.json');
-  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  } finally { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); }
 }));
 
 // ---------------------------------------------------------------- C-8 : cache court des serveurs MCP et des agents
@@ -1403,7 +1403,7 @@ test('C-8 cache : plugins et agents relus au plus toutes les 10 s par dossier, a
   } finally {
     Object.assign(skills, orig);
     E.clearCapCache();
-    for (const d of [dir, dir2]) fs.rmSync(d, { recursive: true, force: true });
+    for (const d of [dir, dir2]) fs.rmSync(d, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   }
 }));
 
@@ -1431,7 +1431,7 @@ test('C-5 coffre : hasEnv égal aux variables que vaultEnv donne à une session 
     }
     assert.equal(ctx.vault.hasEnv('AZURE_DEVOPS_EXT_PAT', dir), true, 'PAT du dossier');
     assert.equal(ctx.vault.hasEnv('OUTIL_TOKEN'), false, 'sans dossier : rien n’est donné');
-  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  } finally { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); }
 }));
 
 // ---------------------------------------------------------------- C-9 : jetons de session indexés et purgés
@@ -1493,7 +1493,7 @@ test('C-25 MUT-1 : .mcp.json lien vers un JSON ordinaire → refusé, serveur ab
     fs.rmSync(path.join(dir, '.mcp.json'));
     fs.copyFileSync(path.join(ailleurs, 'mcp.json'), path.join(dir, '.mcp.json'));
     assert.ok(mcpNames(dir, {}).names.has('par-lien'));
-  } finally { for (const d of [dir, ailleurs]) fs.rmSync(d, { recursive: true, force: true }); }
+  } finally { for (const d of [dir, ailleurs]) fs.rmSync(d, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); }
 }));
 
 // ---------------------------------------------------------------- C-26 (MUT-2 à MUT-16)
@@ -1549,7 +1549,7 @@ test('C-26 MUT-2 : contrat de readBounded / readUntrusted (absent : ENOENT, ENOT
     } finally { Object.assign(fs, { openSync, closeSync }); }
     assert.equal(opened.length, 3);
     assert.deepEqual(closed, opened);
-  } finally { fs.rmSync(d, { recursive: true, force: true }); }
+  } finally { fs.rmSync(d, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); }
 });
 
 test('C-26 MUT-3 : pas de .mcp.json → aucune limitation ; JSON invalide → limitation', isolated(() => {
@@ -1559,7 +1559,7 @@ test('C-26 MUT-3 : pas de .mcp.json → aucune limitation ; JSON invalide → li
     assert.deepEqual(mcpNames(dir, {}).limitations, []);
     fs.writeFileSync(path.join(dir, '.mcp.json'), '{pas du json');
     assert.equal(mcpNames(dir, {}).limitations.length, 1);
-  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  } finally { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); }
 }));
 
 test('C-26 MUT-4, 5, 12, 15 : api, phase, mots-clés et messages ciblés ; invisible → espace', () => {
@@ -1616,7 +1616,7 @@ test('C-26 MUT-9, 11 : sans cwd, dossier (racine git) de la session appelante ; 
     assert.equal(seen[0].cwd, fs.realpathSync(repo), 'racine git de la session');
     await call('/api/engineering/capabilities?phase=story');
     assert.equal(seen[1].cwd, '', 'jeton de l’app sans cwd : aucun dossier');
-  } finally { fs.rmSync(repo, { recursive: true, force: true }); }
+  } finally { fs.rmSync(repo, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); }
 }));
 
 test('C-26 MUT-11 : sans dossier, rien n’est lu dans le dossier du processus', isolated(async () => {
@@ -1629,7 +1629,7 @@ test('C-26 MUT-11 : sans dossier, rien n’est lu dans le dossier du processus',
     process.chdir(d);
     assert.deepEqual(mcpNames('', {}).limitations, [], '.mcp.json du dossier courant jamais lu');
     assert.deepEqual(mcpNames(undefined, {}).limitations, []);
-  } finally { process.chdir(prev); fs.rmSync(d, { recursive: true, force: true }); }
+  } finally { process.chdir(prev); fs.rmSync(d, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); }
 }));
 
 test('C-26 MUT-10, 16 : cas nominal sans autre limitation ; plugin inconnu nommé « d’un plugin inconnu »', async () => {

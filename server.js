@@ -614,7 +614,7 @@ function dropSharedSettings(id) {
 sessions.delete = function (id) { sessionTokens.drop(id); dropSharedSettings(id); return Map.prototype.delete.call(this, id); };
 
 // Champs ajoutés par les modules (lib/*) : mémorisés et envoyés à l'interface tels quels.
-const EXTRA_FIELDS = ['group', 'pinned', 'color', 'worktree', 'queue', 'quotaWait', 'alerts', 'remote', 'syncId', 'origin', 'syncCwd', 'type', 'paused', 'quotaStop', 'sleeping', 'noSleep', 'sonar', 'sonarState', 'usedAt', 'onServer', 'sendKey', 'returned', 'awayOn', 'wasShared', 'autoName', 'note', 'askTrust', 'bringOk'];
+const EXTRA_FIELDS = ['group', 'pinned', 'color', 'worktree', 'queue', 'quotaWait', 'alerts', 'remote', 'syncId', 'origin', 'syncCwd', 'type', 'paused', 'quotaStop', 'sleeping', 'homeOn', 'serverCopy', 'noSleep', 'sonar', 'sonarState', 'usedAt', 'onServer', 'sendKey', 'returned', 'awayOn', 'wasShared', 'autoName', 'note', 'askTrust', 'bringOk'];
 const extra = s => Object.fromEntries(EXTRA_FIELDS.filter(k => s[k] !== undefined).map(k => [k, s[k]]));
 
 // Appelés après chaque écriture de sessions.json (lib/sync : repère les changements à envoyer).
@@ -667,6 +667,8 @@ function publicView(s) {
     statusSince: s.statusSince, alive: !!s.pty, bgShells: s.pty && s.bgShells || undefined, order: s.order, ...extra(s),
     // copie d'une session ouverte ou partagée sur une autre machine (lib/sync.js) : affichée comme telle ici
     liveOn: !s.pty && s.liveOn && ctx.machineFresh?.(s.liveOn) ? s.liveOn : undefined, sharedOn: s.sharedOn || undefined, awayOn: !s.onServer && s.awayOn || undefined,
+    leaving: s.leaving ? true : undefined, // en train de partir sur le serveur (lib/serverpc.js)
+    home: ctx.homeView?.(s), // ouverte sur un ordinateur, endormie ici (lib/serverkeep.js)
     chantier: ctx.chantierView?.(s), // chantier où elle travaille : onglet « Affichage » (lib/chantiers.js)
     typeInfo: s.type ? ctx.typeInfo?.(s) || null : undefined, // type de session d'une extension (lib/extensions.js)
     live: s.pty && !s.lock && s.live || undefined, // modèle, contexte et mode dits par Claude Code (barre du mode chat) ; rien pour une session verrouillée
@@ -964,6 +966,7 @@ function endShare(s) {
 }
 function spawnSession(s, { resume, fork, restored, prepared } = {}, waitedSince = 0) {
   if (ctx.isWiping?.()) return; // effacement en cours (lib/wipe.js) : aucun claude n'est relancé
+  if (s.homeOn || s.onServer || s.leaving) return; // jamais deux Claude : l'autre côté a la main, ou la prend (lib/serverkeep.js, lib/serverpc.js)
   // attendre la fin de la mise à jour de Claude Code : nouvel essai toutes les 3 s, au plus CLAUDE_WAIT_MS
   const waitClaude = () => {
     const since = waitedSince || Date.now();
@@ -1451,6 +1454,7 @@ function pidAlive(pid) { try { process.kill(pid, 0); return true; } catch (e) { 
 // avec ses données : chacun publie ici les sessions qu'il gère, et aucun ne présente celles d'un autre comme
 // « ouvertes dans un terminal » (sinon « Déplacer » les arrêtait chez l'autre).
 const ENGINES = path.join(os.tmpdir(), 'csm-engines');
+const ENGINE_OLD = 4 * 60e3;
 let engineSaid = '', engineAt = -Infinity;
 function publishEngine() {
   const body = JSON.stringify({
@@ -1458,11 +1462,11 @@ function publishEngine() {
     ids: [...sessions.values()].map(s => s.claudeSessionId).filter(Boolean),
     pids: [...sessions.values()].filter(s => s.pty).map(s => s.pty.pid),
   });
-  if (body === engineSaid && performance.now() - engineAt < 60e3) return; // inchangé : réécrit une fois par minute, au cas où le dossier temporaire serait vidé
+  if (body === engineSaid && Math.abs(Date.now() - engineAt) < 60e3) return; // inchangé : réécrit une fois par minute (dossier temporaire vidé, fiche crue périmée) ; heure réelle : aussitôt au réveil de l'ordinateur
   try {
     fs.mkdirSync(ENGINES, { recursive: true });
     fs.writeFileSync(path.join(ENGINES, `${process.pid}.json`), body);
-    engineSaid = body; engineAt = performance.now();
+    engineSaid = body; engineAt = Date.now();
   } catch { }
 }
 function otherEngines() {
@@ -1472,6 +1476,8 @@ function otherEngines() {
     const owner = Number(f.slice(0, -5));
     if (owner === process.pid) continue;
     if (!pidAlive(owner)) { try { fs.unlinkSync(path.join(ENGINES, f)); } catch { } continue; }
+    // réécrite toutes les minutes : plus vieille, son Kalyxo s'est arrêté net et son numéro a été repris par un autre programme (Windows)
+    try { if (Date.now() - fs.statSync(path.join(ENGINES, f)).mtimeMs > ENGINE_OLD) continue; } catch { continue; }
     try { const o = JSON.parse(fs.readFileSync(path.join(ENGINES, f), 'utf8')); (o.ids || []).forEach(x => ids.add(x)); (o.pids || []).forEach(x => pids.add(x)); } catch { }
   }
   return { ids, pids };
@@ -1761,6 +1767,8 @@ const server = http.createServer(async (req, res) => {
 
   try {
     if (p === '/api/version' && req.method === 'GET') return json(res, 200, { version: VERSION, pid: process.pid, runtime: process.versions.electron ? 'electron' : 'node' });
+    // contacts et sessions partagées : application d'ordinateur seulement, jamais dans le Kalyxo en ligne
+    if (process.env.CSM_SERVER === '1' && /^\/api\/salons(\/|$)/.test(p)) { req.resume(); return json(res, 403, { error: 'Les contacts s’utilisent dans l’application d’ordinateur.' }); }
     if (p === '/api/upload' && req.method === 'POST') {
       const file = await saveUpload(req, String(req.headers['x-filename'] || ''));
       return json(res, 200, { path: file });
@@ -1926,6 +1934,8 @@ const server = http.createServer(async (req, res) => {
     }
     if (s && m[2] === 'restart' && req.method === 'POST') {
       if (s.onServer) return json(res, 409, { error: 'cette session continue sur le serveur : « Reprendre ici » la ramène' }); // jamais deux Claude sur la même
+      if (s.homeOn) return json(res, 409, { error: `cette session est ouverte sur « ${s.homeOn} » : « Reprendre ici » la demande` });
+      if (s.leaving) return json(res, 409, { error: 'cette session est en train de partir sur le serveur' });
       if (s.awayOn && !s.pty) return json(res, 409, { error: `cette session continue sur le serveur : reprends-la depuis « ${s.awayOn} »` });
       await restartSession(s);
       return json(res, 200, publicView(s));
@@ -2047,6 +2057,8 @@ async function pauseAndSave(s) {
 const restarting = new Map();
 const PREPARE_MAX_MS = Number(process.env.CSM_PREPARE_MAX_MS) || 20000;
 function restartSession(s) {
+  if (s.homeOn) return Promise.reject(Object.assign(new Error(`cette session est ouverte sur « ${s.homeOn} »`), { code: 409 })); // jamais deux Claude à la fois (lib/serverkeep.js)
+  if (s.onServer || s.leaving) return Promise.reject(Object.assign(new Error('cette session continue sur le serveur : « Reprendre ici » la ramène'), { code: 409 }));
   if (restarting.has(s.id)) return restarting.get(s.id);
   const run = (async () => {
     // conversation modifiée sur une autre machine (lib/sync) ; un échec n'empêche pas la relance

@@ -23,7 +23,7 @@ function start(name, port, more = {}) {
   procs.push(spawn(process.execPath, [path.join(ROOT, 'server.js')], { env, stdio: 'ignore' }));
   const token = () => fs.readFileSync(path.join(data, 'token'), 'utf8').trim();
   const api = (method, p, body) => new Promise((resolve, reject) => {
-    const r = http.request({ host: '127.0.0.1', port, path: p, method, headers: { Host: `127.0.0.1:${port}`, 'X-CSM-Token': token(), 'Content-Type': 'application/json' } }, res => { let b = ''; res.on('data', c => b += c); res.on('end', () => { let j = null; try { j = JSON.parse(b); } catch { } resolve({ status: res.statusCode, body: j }); }); });
+    const r = http.request({ host: '127.0.0.1', port, path: p, method, agent: false, /* connexion neuve : une ancienne, refermée au même instant, donnait EPIPE sur une machine chargée */ headers: { Host: `127.0.0.1:${port}`, 'X-CSM-Token': token(), 'Content-Type': 'application/json' } }, res => { let b = ''; res.on('data', c => b += c); res.on('end', () => { let j = null; try { j = JSON.parse(b); } catch { } resolve({ status: res.statusCode, body: j }); }); });
     r.on('error', reject); r.end(body ? JSON.stringify(body) : undefined);
   });
   return { home, data, api, list: async () => (await api('GET', '/api/sessions')).body };
@@ -31,6 +31,7 @@ function start(name, port, more = {}) {
 async function until(fn, what, ms = 25000) { const end = Date.now() + ms; let last; while (Date.now() < end) { try { last = await fn(); if (last) return last; } catch (e) { last = e; } await sleep(150); } throw new Error(`délai dépassé : ${what} (${last instanceof Error ? last.message : JSON.stringify(last)})`); }
 const git = (cwd, ...a) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', '-c', 'core.autocrlf=false', ...a], { cwd, encoding: 'utf8' }).trim();
 let mac, srv, repo;
+const MAC = { CSM_SERVER_PULL_MS: '400', CSM_KEEP_MS: '400', CSM_REMOVED_SWEEP: '1000', CSM_MAIL_EVERY_MS: '500' };
 const KNOWN = '11111111-2222-4333-8444-555555555555', LONG = '11111111-2222-4333-8444-666666666666'; // conversations de l'essai de la mémoire
 
 before(async () => {
@@ -40,7 +41,7 @@ before(async () => {
   fs.writeFileSync(path.join(cards, 'fiche-serveur.json'), JSON.stringify({ v: 1, id: 'fiche-serveur', updated: 1000, summary: { title: 'Fait sur le serveur' }, project: '~/projets/x', machine: 'serveur', obs: [] }));
   const kept = path.join(TMP, 'mac', 'data', 'memory', 'ai'); fs.mkdirSync(kept, { recursive: true });
   fs.writeFileSync(path.join(kept, KNOWN + '.json'), JSON.stringify({ v: 1, id: KNOWN, updated: Date.now(), analyzedUntil: Date.now(), summary: { title: 'Déjà retenu', request: 'r', state: 's', next: 'n' }, project: '~/x', machine: 'mac', obs: [{ id: KNOWN + ':0', type: 'fix', title: 'Vu là-bas', body: 'b', createdAt: 1000 }] }));
-  srv = start('serveur', P + 1, { CSM_SERVER: '1' }); mac = start('mac', P, { CSM_SERVER_PULL_MS: '400', CSM_REMOVED_SWEEP: '1000', CSM_MAIL_EVERY_MS: '500' });
+  srv = start('serveur', P + 1, { CSM_SERVER: '1', CSM_FRESH_MS: '2500' }); mac = start('mac', P, MAC);
   porte = createPorte({ loginUrl: `http://127.0.0.1:${GATE}`, appUrl: `http://localhost:${GATE}`, checkUrl: `http://127.0.0.1:${P + 3}/`, keysFile: path.join(TMP, 'cles'), stateFile: path.join(TMP, 'acces.json'), upstreamHost: '127.0.0.1', upstreamPort: P + 1, kalyxoHost: `127.0.0.1:${P + 1}` });
   await new Promise(r => porte.listen(GATE, '127.0.0.1', r));
   await until(async () => (await mac.list()) && (await srv.list()), 'démarrage');
@@ -165,6 +166,83 @@ test('dossier ordinaire : proposé, envoyé à l’octet près, revenu sans rien
   assert.ok(fs.readFileSync(path.join(dir, 'a.shortcut')).equals(bin), 'original intact'); assert.ok(fs.readFileSync(path.join(dir, 'c.shortcut')).equals(bin)); assert.ok(!fs.existsSync(path.join(dir, '.claude')));
   await until(async () => !(await mac.list()).find(s => s.id === id).onServer, 'reprise ici');
 });
+test('gros dossier : envoyé en morceaux, plusieurs à la fois, avancée annoncée ; identique à l’arrivée, rien ne traîne sur le serveur', { timeout: 90000 }, async () => {
+  const dir = path.join(mac.home, 'Documents', 'gros'), big = crypto.randomBytes(21 * 1048576 + 7), seen = []; fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, 'gros.bin'), big);
+  const WebSocket = require('ws'), ws = new WebSocket(`ws://127.0.0.1:${P}/ws?token=${fs.readFileSync(path.join(mac.data, 'token'), 'utf8').trim()}`); ws.on('message', d => { const m = JSON.parse(d); if (m.t === 'sending') seen.push(m); }); await new Promise((ok, ko) => { ws.on('open', ok); ws.on('error', ko); });
+  const id = (await mac.api('POST', '/api/sessions', { cwd: dir, name: 'Gros' })).body.id; await until(async () => (await mac.list()).find(s => s.id === id)?.status === 'idle', 'session prête');
+  try {
+    const r = await mac.api('POST', `/api/serverlink/${id}/send`, { repos: [dir], words: [] }); assert.equal(r.status, 200, JSON.stringify(r.body));
+    const far = await until(async () => (await srv.list()).find(x => x.name === 'Gros' && x.status === 'idle'), 'prête là-bas'), depots = path.join(far.cwd, 'depots');
+    assert.ok(fs.readFileSync(path.join(depots, fs.readdirSync(depots)[0], 'gros.bin')).equals(big), 'à l’octet près');
+    const steps = seen.map(m => m.step), sent = seen.filter(m => m.step === 'send'); assert.equal(steps[0], 'pack'); assert.equal(steps.at(-1), 'open'); assert.ok(sent.length >= 2); assert.equal(sent.at(-1).done, sent.at(-1).size); assert.ok(sent.every((m, i) => !i || m.done >= sent[i - 1].done));
+    assert.deepEqual(fs.readdirSync(path.join(srv.home, 'projets')).filter(n => n.startsWith('.recu-')), []);
+  } finally { ws.close(); await mac.api('POST', `/api/serverlink/${id}/drop`).catch(() => { }); }
+});
+test('envoi en morceaux : serveur pas à jour, morceau perdu, envoi incomplet ou abîmé', async () => {
+  const { sendParts, partsReceiver, PART } = require('../lib/serverparts'), file = path.join(TMP, 'paquet-essai'), data = crypto.randomBytes(PART * 2 + 5), size = data.length; fs.writeFileSync(file, data);
+  const no = code => Object.assign(new Error('x' + code), { code });
+  assert.equal(await sendParts(file, size, async () => { throw no(404); }), null, 'ancien serveur : d’un seul tenant');
+  const got = new Map(); let lost = 2, most = 0, now = 0;
+  const body = JSON.parse(await sendParts(file, size, async (m, p, o) => { if (m === 'POST') return { id: 'a' }; most = Math.max(most, ++now); await sleep(30); now--; if (lost-- > 0) throw no(502); got.set(Number(p.split('/').at(-1)), Buffer.from(o.body)); return {}; }));
+  assert.ok(Buffer.concat([0, 1, 2].map(n => got.get(n))).equals(data)); assert.equal(most, 3, 'en même temps');
+  // connexions lentes : il s'en ajoute tant que ça accélère, puis plus
+  let top = 0, open2 = 0; const many = path.join(TMP, 'paquet-long'), small = 262144, long = small * 420; fs.writeFileSync(many, ''); fs.truncateSync(many, long); // fichier creux et petits morceaux : ni disque ni mémoire
+  await sendParts(many, long, async m => { if (m === 'POST') return { id: 'a' }; top = Math.max(top, ++open2); await sleep(open2 > 32 ? 12 * open2 : 380); open2--; return {}; }, undefined, small); assert.ok(top > 16 && top <= 64, String(top)); assert.equal(body.sha256, crypto.createHash('sha256').update(data).digest('hex'));
+  await assert.rejects(sendParts(file, size, async m => { if (m === 'POST') return { id: 'a' }; throw no(404); }), /x404/, 'serveur redémarré : pas d’essais inutiles');
+  const routes = {}, out = [], root = path.join(TMP, 'morceaux'), rx = partsReceiver({ root, max: 50 * 1048576, readBody: async q => q.json, json: (r, c, b) => { out.push([c, b]); }, route: (m, re, fn) => { routes[m] = [re, fn]; } });
+  const { Readable } = require('node:stream'), open = async s => { await routes.POST[1]({ req: { json: { size: s, part: PART } }, res: {} }); return out.at(-1); }, put = async (id, n, b) => { await routes.PUT[1]({ req: Readable.from([b]), res: {}, m: [0, id, String(n)] }); return out.at(-1)[0]; };
+  assert.equal((await open(60 * 1048576))[0], 413); assert.equal((await open('x'))[0], 413); await routes.POST[1]({ req: { json: { size: 9, part: 5 } }, res: {} }); assert.equal(out.at(-1)[0], 400); const id = (await open(size))[1].id, cut = n => data.subarray(n * PART, (n + 1) * PART), sha256 = body.sha256;
+  assert.equal(await put(id, 0, cut(0)), 200); assert.equal(await put(id, 1, cut(1).subarray(1)), 400, 'trop court'); assert.equal(await put(id, 2, Buffer.alloc(6)), 400, 'trop long'); assert.equal(await put(id, 3, Buffer.alloc(1)), 404, 'hors du paquet'); assert.equal(await put('0'.repeat(32), 0, cut(0)), 404);
+  await assert.rejects(rx.join({ parts: id, sha256 }, path.join(TMP, 'x1')), /incomplet/); await assert.rejects(rx.join({ parts: id, sha256 }, path.join(TMP, 'x1')), /interrompu/, 'morceaux effacés');
+  const again = (await open(size))[1].id; for (const n of [2, 0, 1]) assert.equal(await put(again, n, cut(n)), 200); await assert.rejects(rx.join({ parts: again, sha256: 'faux' }, path.join(TMP, 'x2')), /abîmé/);
+  const good = (await open(size))[1].id; for (const n of [1, 2, 0]) await put(good, n, cut(n)); await rx.join({ parts: good, sha256 }, path.join(TMP, 'x3')); assert.ok(fs.readFileSync(path.join(TMP, 'x3')).equals(data)); assert.deepEqual(fs.readdirSync(root), []);
+});
+test('une session, deux endroits : reprise sur l’ordinateur, elle dort sur le serveur et la discussion y suit ; relancée là-bas, elle s’endort ici, avec le code changé', { timeout: 120000 }, async () => {
+  const dir = path.join(mac.home, 'Documents', 'duo'); fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, 'page.txt'), 'v1\n');
+  const id = (await mac.api('POST', '/api/sessions', { cwd: dir, name: 'Duo' })).body.id, post = (p, b = {}) => mac.api('POST', `/api/serverlink/${id}/${p}`, b);
+  const M = async () => (await mac.list()).find(s => s.id === id), V = async () => (await srv.list()).find(s => s.name === 'Duo'), rest = (f, what) => until(async () => { const s = await f(); return s?.alive && s.status === 'idle' && s; }, what);
+  const talk = async (box, sid) => { const s = (await box.list()).find(x => x.id === sid), root = path.join(box.home, '.claude', 'projects'); for (const d of fs.readdirSync(root)) { const f = path.join(root, d, `${s.claudeSessionId}.jsonl`); if (fs.existsSync(f)) return fs.readFileSync(f, 'utf8'); } return ''; };
+  await rest(M, 'prête'); await mac.api('POST', `/api/sessions/${id}/chat`, { text: 'premier message' }); await until(async () => (await talk(mac, id)).includes('echo: premier message') && (await M()).status === 'idle', 'premier tour');
+  assert.equal((await post('send', { repos: [dir], words: [], full: true })).status, 200); const far = await rest(V, 'là-bas');
+  const back = await post('bring'); assert.equal(back.status, 200, JSON.stringify(back.body)); await rest(M, 'de retour ici');
+  // elle n'a pas quitté la liste du serveur : elle y dort, et ne peut pas y démarrer en double
+  let v = await V(); assert.ok(v, 'toujours dans la liste du serveur'); assert.equal(v.id, far.id); assert.equal(v.alive, false); assert.equal(v.home.on, true); assert.equal((await srv.api('POST', `/api/sessions/${v.id}/restart`)).status, 409); assert.equal((await srv.api('POST', `/api/sessions/${v.id}/chat`, { text: 'non' })).status, 409);
+  await sleep(1800); const said = await mac.api('POST', `/api/sessions/${id}/chat`, { text: 'suite ecrite ici' }); assert.equal(said.status, 200, JSON.stringify(said.body)); await until(async () => (await talk(srv, v.id)).includes('echo: suite ecrite ici'), 'la discussion suit sur le serveur'); await until(async () => (await M()).status === 'idle', 'au repos');
+  // relancée depuis le serveur : l'ordinateur s'endort, le fichier changé ici arrive là-bas, l'ancienne version y est gardée
+  fs.writeFileSync(path.join(dir, 'page.txt'), 'v2 faite ici\n'); const asked = await srv.api('POST', `/api/server/home/${v.id}`, {}); assert.equal(asked.body.waiting, true); assert.match(asked.body.busy, /^(works)?$/, 'au repos, ou vue au travail une fraction de seconde plus tôt');
+  v = await rest(V, 'démarrée sur le serveur'); assert.equal(v.home, undefined); await until(async () => { const m = await M(); return !m.alive && m.onServer && !m.serverCopy; }, 'endormie sur l’ordinateur');
+  const depots = path.join(v.cwd, 'depots'); assert.equal(fs.readFileSync(path.join(depots, fs.readdirSync(depots)[0], 'page.txt'), 'utf8'), 'v2 faite ici\n'); assert.equal(v.id, far.id, 'la même session');
+  await until(async () => (await V()).status === 'idle', 'au repos là-bas'); await srv.api('POST', `/api/sessions/${v.id}/chat`, { text: 'suite ecrite la-bas' }); await until(async () => (await talk(mac, id)).includes('echo: suite ecrite la-bas'), 'et la discussion suit sur l’ordinateur');
+  // et de nouveau ici : même session, toujours des deux côtés, une seule discussion
+  await until(async () => (await V()).status === 'idle', 'au repos là-bas'); assert.equal((await post('bring')).status, 200); await rest(M, 'encore ici'); v = await V(); assert.equal(v.id, far.id); assert.equal(v.home.on, true);
+  await until(async () => (await talk(mac, id)) === (await talk(srv, v.id)), 'les deux discussions sont identiques'); for (const x of ['premier message', 'suite ecrite ici', 'suite ecrite la-bas']) assert.equal((await talk(mac, id)).split(`echo: ${x}`).length, 2, x);
+  // plus de copie : la session quitte le serveur, rien ne bouge ici
+  assert.equal((await post('copy', {})).status, 200); assert.equal(await V(), undefined); assert.equal((await M()).serverCopy, undefined); assert.equal((await M()).alive, true); await mac.api('DELETE', `/api/sessions/${id}`);
+});
+test('deux endroits : mot à garder ici, fichier à confirmer, ordinateur éteint puis rallumé ; jamais deux Claude, rien de perdu', { timeout: 150000 }, async () => {
+  const dir = path.join(mac.home, 'Documents', 'duo2'); fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, 'a.txt'), 'v1\n');
+  const id = (await mac.api('POST', '/api/sessions', { cwd: dir, name: 'Duo2' })).body.id, post = (p, b = {}) => mac.api('POST', `/api/serverlink/${id}/${p}`, b), say = async (box, sid, text) => { const r = await box.api('POST', `/api/sessions/${sid}/chat`, { text }); assert.equal(r.status, 200, JSON.stringify(r.body)); };
+  const M = async () => (await mac.list()).find(s => s.id === id), V = async () => (await srv.list()).find(s => s.name === 'Duo2'), calm = (f, what) => until(async () => { const s = await f(); return s?.alive && s.status === 'idle' && s; }, what);
+  const near = async () => { const c = (await M()).claudeSessionId, root = path.join(mac.home, '.claude', 'projects'); return fs.readdirSync(root).map(d => path.join(root, d, `${c}.jsonl`)).filter(f => fs.existsSync(f)).map(f => fs.readFileSync(f, 'utf8')).join(''); };
+  const far = async () => { const s = await V(), root = path.join(srv.home, '.claude', 'projects'); return fs.readdirSync(root).map(d => path.join(root, d, `${s.claudeSessionId}.jsonl`)).filter(f => fs.existsSync(f)).map(f => fs.readFileSync(f, 'utf8')).join(''); };
+  await calm(M, 'prête'); await say(mac, id, 'bonjour duo'); await until(async () => /echo: bonjour duo/.test(await near()), 'premier tour'); await calm(M, 'au repos'); assert.equal((await post('send', { repos: [dir], words: ['zibeline'], full: true })).status, 200); await calm(V, 'là-bas'); assert.equal((await post('bring')).status, 200); await calm(M, 'ici'); await sleep(1500);
+  // mot à garder ici, écrit après coup : plus rien ne part tant que l'utilisateur ne l'a pas permis
+  await say(mac, id, 'la zibeline est secrete'); await until(async () => (await M()).serverCopy.held === 'mot interdit', 'envoi arrêté'); await sleep(1200); assert.doesNotMatch(await far(), /zibeline/); assert.equal((await post('copy', { allow: true })).status, 200); await until(async () => /zibeline/.test(await far()), 'permis : la suite arrive');
+  // fichier à confirmer : la session ne part pas, repart ici, et le serveur dit pourquoi
+  await calm(M, 'au repos'); fs.writeFileSync(path.join(dir, 'b.txt'), 'une zibeline\n'); assert.equal((await srv.api('POST', `/api/server/home/${(await V()).id}`, {})).body.waiting, true);
+  const no = await until(async () => { const v = await V(); return v.home?.why && v; }, 'refus dit sur le serveur'); assert.match(no.home.why, /à confirmer sur l’ordinateur/); assert.equal(no.home.want, false); assert.equal(no.alive, false); await calm(M, 'repartie ici'); assert.ok((await M()).serverCopy);
+  // confirmé sur l'ordinateur, par « Continuer sur le serveur… » : la même session là-bas, jamais une deuxième ; ce fichier accepté ne redemande plus
+  const twice = async () => (await srv.list()).filter(s => s.name === 'Duo2').length, first = await post('send', { repos: [dir], full: true }); assert.equal(first.status, 409); assert.equal((await post('send', { repos: [dir], full: true, accept: first.body.confirm })).status, 200, JSON.stringify(first.body));
+  await calm(V, 'confirmée, là-bas'); assert.equal(await twice(), 1, 'une seule session en ligne'); assert.equal((await post('bring')).status, 200); await calm(M, 'de nouveau ici'); assert.equal(await twice(), 1); fs.writeFileSync(path.join(dir, 'a.txt'), 'v2\n');
+  await srv.api('POST', `/api/server/home/${(await V()).id}`, {}); await calm(V, 'repartie sans rien redemander'); await until(async () => (await M()).onServer, 'endormie ici'); await calm(V, 'au repos'); assert.equal((await post('bring')).status, 200); await calm(M, 'ici encore'); fs.rmSync(path.join(dir, 'b.txt'));
+  // ordinateur éteint : rien ne démarre sans l'accord de l'utilisateur ; à son retour, il voit que la main est là-bas et s'endort
+  const proc = procs.at(-1); proc.kill(); await until(async () => (await V()).home.on === false, 'ordinateur vu éteint', 20000); const v = await V(), off = (await srv.api('POST', `/api/server/home/${v.id}`, {})).body; assert.equal(off.off, true); assert.ok(off.synced > 0); assert.equal((await V()).alive, false);
+  assert.equal((await srv.api('POST', `/api/server/home/${v.id}`, { force: true })).body.started, true); await calm(V, 'démarrée là-bas'); assert.equal((await V()).home, undefined);
+  mac = start('mac', P, MAC); await until(async () => mac.list(), 'ordinateur rallumé'); const m = await until(async () => { const s = await M(); return s?.onServer && !s.alive && s; }, 'endormie ici'); assert.equal(m.onServer.split, undefined); assert.equal(m.serverCopy, undefined);
+  await calm(V, 'au repos là-bas'); await say(srv, v.id, 'pendant ton absence'); const local = async () => { const s = await M(), root = path.join(mac.home, '.claude', 'projects'); return fs.readdirSync(root).map(d => path.join(root, d, `${s.claudeSessionId}.jsonl`)).filter(f => fs.existsSync(f)).map(f => fs.readFileSync(f, 'utf8')).join(''); }; await until(async () => /echo: pendant ton absence/.test(await local()), 'la discussion suit de nouveau');
+  // fermée ici : la session du serveur reste, libre
+  await calm(V, 'au repos là-bas'); assert.equal((await post('bring')).status, 200); await calm(M, 'ici'); await mac.api('DELETE', `/api/sessions/${id}`); await until(async () => { const x = await V(); return x && !x.home; }, 'libre là-bas');
+});
 test('retour piégé : types, noms et tailles inattendus refusés', async () => {
   const { writeArchive } = require('../lib/transfer'), { readReturn } = require('../lib/serverlink');
   const read = async recs => { const f = path.join(TMP, 'piege'); await writeArchive(f, '', (async function* () { yield* recs; })()); return readReturn(f, fs.mkdtempSync(path.join(TMP, 'r-')), ['a']); };
@@ -177,8 +255,11 @@ test('mémoire : une fiche écrite sur le serveur arrive ici ; corrigée ou oubl
   const card = async () => (await mac.api('GET', '/api/memory/ai/cards/fiche-serveur')), change = b => srv.api('PATCH', '/api/memory/ai/cards/fiche-serveur', b);
   assert.equal((await mac.api('PUT', '/api/settings', { memoryAI: true })).status, 200);
   await until(async () => (await card()).body?.title === 'Fait sur le serveur', 'fiche reçue');
+  // une connexion coupée en route : la suivante suffit, la mémoire ne s'arrête pas cinq minutes
+  let cut = 0; const cutter = q => { if (!cut && q.url === '/api/server/cards') { cut++; q.socket.destroy(); } }; porte.prependListener('request', cutter); await until(() => cut, 'coupure');
   assert.equal((await change({ title: 'Titre corrigé' })).status, 200);
   await until(async () => (await card()).body?.title === 'Titre corrigé', 'correction reçue');
+  porte.off('request', cutter);
   assert.equal((await change({ forget: true })).status, 200);
   await until(async () => (await card()).status === 404, 'oubliée ici aussi');
 });
@@ -231,7 +312,26 @@ test('reprendre ici une session née sur le serveur : son dossier n’y bouge pa
   assert.equal(state(), was, 'dépôt du serveur inchangé'); assert.ok(fs.existsSync(path.join(far, 'neuf.txt')));
   await until(async () => { const [s] = await here(); return s.alive && !s.onServer && !s.paused; }, 'reprise ici'); assert.equal((await here()).length, 1);
   const got = fs.readdirSync(path.join(mac.home, '.claude', 'projects'), { recursive: true }).map(f => path.join(mac.home, '.claude', 'projects', String(f))).find(f => f.endsWith(`${cid}.jsonl`)); assert.ok(fs.readFileSync(got, 'utf8').startsWith(talk), 'même historique');
-  await until(async () => !await one(), 'partie de là-bas'); assert.ok(!(await srv.api('GET', '/api/server/talks')).body.talks.some(x => x.id === cid), 'plus proposée aux autres ordinateurs');
+  const v = await one(); assert.ok(v && !v.alive && v.home?.on, 'gardée là-bas, endormie'); assert.match((await srv.api('POST', `/api/server/talks/${cid}/take`, { by: 'autre-ordinateur' })).body.error, /ouverte sur/, 'un autre ordinateur ne la prend pas');
+  await mac.api('DELETE', `/api/sessions/${r.body.id}`); await until(async () => { const x = await one(); return x && !x.home; }, 'fermée ici : libre là-bas'); await srv.api('DELETE', `/api/sessions/${born.id}`);
+});
+test('née sur le serveur, deux endroits : elle y reste endormie et la discussion suit ; relancée là-bas, le code d’ici est rangé à côté, son dossier n’est pas touché', { timeout: 120000 }, async () => {
+  const far = path.join(srv.home, 'projets', 'nee-duo'), dir = path.join(mac.home, 'Documents', 'nee-duo'); for (const d of [far, dir]) fs.mkdirSync(d, { recursive: true }); fs.writeFileSync(path.join(far, 'page.txt'), 'du serveur\n');
+  const born = (await srv.api('POST', '/api/sessions', { cwd: far, name: 'Née duo' })).body, V = async () => (await srv.list()).find(s => s.id === born.id), calm = (f, what) => until(async () => { const s = await f(); return s?.alive && s.status === 'idle' && s; }, what);
+  const say = async (box, id, text) => { const r = await box.api('POST', `/api/sessions/${id}/chat`, { text }); assert.equal(r.status, 200, JSON.stringify(r.body)); }, talk = async (box, f) => { const c = (await f()).claudeSessionId, root = path.join(box.home, '.claude', 'projects'), at = fs.readdirSync(root).map(d => path.join(root, d, `${c}.jsonl`)).find(x => fs.existsSync(x)); return at ? fs.readFileSync(at, 'utf8') : ''; };
+  await calm(V, 'prête là-bas'); await say(srv, born.id, 'commence dev.azure.com'); await until(async () => /echo: commence/.test(await talk(srv, V)) && (await V()).status === 'idle', 'premier tour');
+  const cid = (await V()).claudeSessionId, r = await mac.api('POST', `/api/serverlink/talks/${cid}/take`, { dir }); assert.equal(r.status, 200, JSON.stringify(r.body)); const id = r.body.id, M = async () => (await mac.list()).find(s => s.id === id);
+  await calm(M, 'ici'); let v = await V(); assert.ok(v && !v.alive && v.home?.on, 'toujours là-bas, endormie'); assert.equal((await srv.api('POST', `/api/sessions/${born.id}/restart`)).status, 409); assert.ok((await M()).serverCopy.born);
+  // consigne de retour (fichiers rapportés) écrite dans le terminal : prise par le chat, comme à l'écran
+  await sleep(2500); await mac.api('POST', `/api/sessions/${id}/chat/draft`, { seen: '', auto: false }); await say(mac, id, 'suite faite ici'); await until(async () => /echo: suite faite ici/.test(await talk(srv, V)), 'la discussion suit'); await calm(M, 'au repos'); fs.writeFileSync(path.join(dir, 'page.txt'), 'changé ici\n');
+  // la main repart là-bas
+  assert.equal((await srv.api('POST', `/api/server/home/${born.id}`, {})).body.waiting, true); await until(async () => { const m = await M(); return !m.alive && m.onServer?.born && !m.serverCopy; }, 'endormie ici'); await until(async () => /echo: Cette session revient/.test(await talk(srv, V)), 'prévenue'); v = await V(); assert.equal(v.home, undefined);
+  const aside = path.join(srv.home, 'projets', '.ordinateur'), [one, ...more] = fs.readdirSync(aside); assert.deepEqual(more, []); assert.ok((await talk(srv, V)).includes(one)); assert.equal(fs.readFileSync(path.join(aside, one, 'page.txt'), 'utf8'), 'changé ici\n'); assert.equal(fs.readFileSync(path.join(far, 'page.txt'), 'utf8'), 'du serveur\n', 'son dossier n’a pas bougé');
+  await calm(V, 'au repos là-bas'); await say(srv, born.id, 'suite faite la-bas'); await until(async () => /echo: suite faite la-bas/.test(await talk(mac, M)), 'et suit ici'); await calm(V, 'au repos là-bas');
+  // de nouveau ici, puis un fichier à garder : elle repart sans lui, et Claude le dit
+  assert.equal((await mac.api('POST', `/api/serverlink/${id}/bring`, {})).status, 200); await calm(M, 'encore ici'); assert.ok((await V()).home?.on); assert.equal((await srv.list()).filter(s => s.name === 'Née duo').length, 1); fs.writeFileSync(path.join(dir, 'acces.txt'), `-----BEGIN ${'PRIVATE'} KEY-----\n`);
+  await srv.api('POST', `/api/server/home/${born.id}`, {}); await until(async () => /Resté sur l’ordinateur/.test(await talk(srv, V)), 'le code resté ici est annoncé', 30000); assert.ok(!fs.readdirSync(aside, { recursive: true }).some(f => String(f).endsWith('acces.txt')), 'le secret n’est pas parti');
+  await calm(V, 'au repos'); await mac.api('POST', `/api/serverlink/${id}/forget`); await until(async () => !await M(), 'abandonnée ici'); assert.ok(await V(), 'elle reste là-bas');
 });
 test('reprendre ici : dossier ordinaire, session déjà fermée là-bas ; abandon : tout reste sur le serveur', async () => {
   const far = path.join(srv.home, 'projets', 'simple'), dir = path.join(mac.home, 'Documents', 'reprise'), cid = '55555555-5555-4555-8555-555555555555'; fs.mkdirSync(far, { recursive: true }); fs.mkdirSync(dir, { recursive: true });
@@ -310,7 +410,7 @@ test('reprendre ici : copie locale disparue, ou /clear sans message là-bas : le
   const cut = cutting('/return'); await until(async () => (await now()).status !== 'starting', 'lancée là-bas'); await srv.api('POST', '/api/hook', { csm: far.id, event: 'idle', data: { session_id: t.cid } }); assert.notEqual((await t.take()).status, 200); cut();
   assert.equal((await srv.api('POST', '/api/hook', { csm: far.id, event: 'idle', data: { session_id: fresh } })).status, 200); assert.equal((await now()).claudeSessionId, fresh);
   const r = await t.take(); assert.equal(r.status, 200, JSON.stringify(r.body)); assert.ok(fs.readFileSync(t.copy(), 'utf8').startsWith(all));
-  await until(async () => !await now(), 'partie de là-bas');
+  await until(async () => { const s = await now(); return s && !s.alive && s.home; }, 'gardée là-bas, endormie');
 });
 test('les autres ordinateurs savent d’où la session a été envoyée', () => {
   const { cleanMeta } = require('../lib/sync');
@@ -361,4 +461,16 @@ test('« ramène la session ici » : demandée sur le serveur ; question sur l�
   await bring({ session: 'Travail' }); await until(() => one('Travail'), 'de nouveau demandée');
   // question acceptée : envoyée par la fenêtre habituelle, la demande est finie
   const r = await mac.api('POST', `/api/serverlink/${pro}/send`, { repos: [], full: false, words: [] }); assert.equal(r.status, 200, JSON.stringify(r.body)); await until(async () => !(await asked()).length && !(await box()).length, 'demande finie par le menu'); assert.equal(await there('Travail'), true);
+});
+
+test('un ordinateur écrit à une session en ligne (machine « serveur ») : reçue, avec de quoi répondre ; projet d’entreprise, réglage coupé ou inconnue : refusé', { timeout: 60000 }, async () => {
+  const dir = path.join(mac.home, 'Projets', 'ecrit'), firm = path.join(mac.home, 'Projets', 'ecrit-firme'), there = path.join(srv.home, 'projets', 'ecrit');
+  for (const d of [dir, firm, there]) { fs.mkdirSync(d, { recursive: true }); git(d, 'init', '-q', '-b', 'main'); } git(firm, 'remote', 'add', 'origin', 'https://dev.azure.com/societe/x/_git/y');
+  const made = async (k, cwd, name) => { const s = (await k.api('POST', '/api/sessions', { cwd, name })).body; await until(async () => (await k.list()).find(x => x.id === s.id)?.status === 'idle', 'prête ' + name); return s.id; };
+  const [me, pro, target] = [await made(mac, dir, 'Ici'), await made(mac, firm, 'Firme'), await made(srv, there, 'Là-bas')];
+  const wake = (from, b) => fetch(`http://127.0.0.1:${P}/api/peers/wake`, { method: 'POST', headers: { 'X-CSM-Token': fs.readFileSync(path.join(mac.home, '.fake-tokens', from), 'utf8'), 'X-CSM-From': from, 'Content-Type': 'application/json' }, body: JSON.stringify(b) }).then(async r => ({ status: r.status, body: await r.json() }));
+  const m = { session: 'Là-bas', machine: 'serveur', message: 'Le mot est framboise' }, r = await wake(me, m); assert.equal(r.status, 200, JSON.stringify(r.body));
+  const got = await until(async () => { const t = JSON.stringify((await srv.api('GET', `/api/sessions/${target}/chat`)).body); return t.includes('framboise') && t; }, 'reçue en ligne'); assert.match(got, /la session « Ici » de l’ordinateur .+ \(pour lui répondre : outil reveiller/);
+  assert.equal((await wake(me, { ...m, session: 'Personne' })).status, 404); const twin = await made(srv, there, 'Là-bas'), two = await wake(me, m); assert.ok(two.status >= 400); assert.match(two.body.error, /plusieurs sessions/); assert.equal((await srv.api('DELETE', `/api/sessions/${twin}`)).status, 200); assert.equal((await wake(me, { ...m, message: '' })).status, 400); assert.equal((await wake(pro, m)).status, 403); assert.equal((await wake(me, { ...m, message: 'voir https://dev.azure.com/x' })).status, 403);
+  assert.equal((await mac.api('PUT', '/api/settings', { serverMail: false })).status, 200); assert.equal((await wake(me, m)).status, 403); await mac.api('PUT', '/api/settings', { serverMail: true });
 });

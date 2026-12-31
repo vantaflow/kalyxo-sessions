@@ -25,7 +25,7 @@
       $('#authRenew').classList.toggle('primary', !st.renewing);
       $('#authLater').hidden = !!st.expired || st.renewing;
     }
-    if (dlg.open) {
+    if (dlg.open && st) { // état pas encore reçu : la fenêtre se remplit à la réponse
       $('#authStep').textContent = st.renewing
         ? t('Le navigateur s’est ouvert sur la page de connexion de Claude : connecte-toi et autorise. Si une page affiche un code, colle-le ci-dessous.')
         : st.error ? `${t('Échec')} : ${st.error}` : t('Lance la connexion : le navigateur s’ouvre sur la page de Claude.');
@@ -41,8 +41,13 @@
   async function load() { const mine = ++turn; try { const x = await api('GET', '/api/auth'); if (mine === turn) { st = x; render(); } } catch { } }
   async function renew() {
     const dlg = $('#dlgAuth');
-    if (!dlg.open) { dlg.returnValue = ''; dlg.showModal(); }
-    try { st = await api('POST', '/api/auth/renew'); wasRenewing = !!st.renewing; watch(); } catch (e) { toast(e.message, true); }
+    if (!dlg.open) { dlg.returnValue = ''; dlg.showModal(); render(); } // déjà lancé tout seul : le lien est là tout de suite
+    const mine = ++turn; // réponse arrivée après le lien et le champ du code (message en direct) : elle les effacerait une seconde
+    try {
+      const x = await api('POST', '/api/auth/renew');
+      if (mine === turn) st = x;
+      wasRenewing = !!st.renewing; watch();
+    } catch (e) { toast(e.message, true); }
     render();
   }
   $('#authRenew').onclick = renew;

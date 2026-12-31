@@ -3,23 +3,43 @@
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; versions [SemVer](https://semver.org/lang/fr/).
 
 ## [Non publié]
+### Corrigé
+- Windows : une session ouverte dans un terminal ne reste plus cachée après un arrêt brutal de Kalyxo.
+- Long message envoyé dès l'ouverture d'une session : il attend une seconde que Claude soit prêt à lire. Trop tôt, il pouvait arriver coupé, surtout sur Mac.
+
+## [3.159.0] — 2026-12-30
 ### Ajouté
-- Aperçu : les maquettes et les pages dessinées par Claude dans le dossier de la session s'affichent sans rien lancer, sur l'ordinateur, en ligne et sur le téléphone. Elles se mettent à jour à la fin de chaque réponse, et se voient comme sur téléphone ou sur ordinateur. Bouton « Ouvrir Claude Design ».
+- Kalyxo en ligne pour d'autres personnes, éteint au départ. Un interrupteur dans l'administration l'allume et règle le nombre de places ; tu acceptes chaque personne toi-même. Chacune a son espace à part, à sa propre adresse. Les places libres sont affichées, et les nouveaux venus voient « Places épuisées » quand tout est pris.
+- Une session d'un ordinateur peut écrire à une session du Kalyxo en ligne (outil `reveiller`, machine « serveur »), avec de quoi répondre. Jamais seule depuis un projet d'entreprise.
 
 ### Modifié
-- Mode chat : les recherches de Claude qui se suivent tiennent sur une seule ligne, avec une image animée qui change selon l'endroit : sa mémoire, tes documents, le web, les fichiers du projet, tes mails. Fini, elle se résume ; le détail s'ouvre d'un clic.
-- Fenêtre Skills : ce que la méthode Chantier lance toute seule est rangé à part et replié. « Sécurité » et « transactions » n'apparaissent plus en double.
-- Agent @kalyxo:securite : il vérifie maintenant les mêmes points que celui des chantiers. Les descriptions disent quand se servir de chacun.
+- Contacts et sessions partagées : dans l'application d'ordinateur seulement. Le Kalyxo en ligne ne les propose plus et les refuse. Ceux de tes ordinateurs ne changent pas.
+
+### Corrigé
+- Fichier déposé dans le mode chat : le cadre « Déposer pour joindre à la session » ne reste plus affiché sur le terminal.
+- Connexion à Claude lancée juste après l'ouverture de Kalyxo, avant que son état soit connu : elle démarre. Dans la 3.158.0, la fenêtre restait vide et il fallait recommencer.
 
 ## [3.158.0] — 2026-12-30
 ### Ajouté
+- Aperçu : les maquettes et les pages dessinées par Claude dans le dossier de la session s'affichent sans rien lancer, sur l'ordinateur, en ligne et sur le téléphone. Elles se mettent à jour à la fin de chaque réponse, et se voient comme sur téléphone ou sur ordinateur. Bouton « Ouvrir Claude Design ».
 - Sessions entre elles : « active la session X et dis-lui… » marche aussi quand X attend ton accord. Sa demande en attente est refusée, jamais acceptée, puis X reçoit le message et repart. Une session ne le fait que si tu le lui demandes, et jamais deux fois en une minute.
 
 ### Modifié
+- « Continuer sur le serveur » : une session reprise sur l'ordinateur reste dans la liste du Kalyxo en ligne, en veille, et sa discussion y suit. « Reprendre ici » depuis le web : l'ordinateur finit sa réponse, s'endort et la rend, avec le code changé. Ordinateur éteint : Kalyxo le dit et te laisse choisir. Un fichier secret, un mot à garder ou un dépôt d'entreprise que tu n'as pas déjà accepté arrête l'envoi, et la carte de la session le dit. Verrouillée, elle quitte le Kalyxo en ligne avec sa discussion. Session née en ligne : pareil ; à son retour, le code de l'ordinateur est rangé à côté et le dossier du serveur n'est pas touché.
+- « Continuer sur le serveur » : envoi bien plus rapide, en plusieurs morceaux à la fois, et jusqu'à 10 Go. La fenêtre montre le poids de chaque dossier, puis la quantité envoyée, la vitesse et le temps restant. Un morceau perdu est renvoyé seul.
+- Mode chat : le téléphone sonne aussi quand Claude écrit à une autre session par sa messagerie intégrée.
+- Mode chat : les recherches de Claude qui se suivent tiennent sur une seule ligne, avec une image animée qui change selon l'endroit : sa mémoire, tes documents, le web, les fichiers du projet, tes mails. Fini, elle se résume ; le détail s'ouvre d'un clic.
+- Fenêtre Skills : ce que la méthode Chantier lance toute seule est rangé à part et replié. « Sécurité » et « transactions » n'apparaissent plus en double.
+- Agent @kalyxo:securite : il vérifie maintenant les mêmes points que celui des chantiers. Les descriptions disent quand se servir de chacun.
 - Messages laissés par ton Kalyxo en ligne : tous ceux d'une même session s'affichent dans une seule fenêtre, et se donnent d'un clic. Un par un, la fenêtre semblait revenir sans fin.
 - Réglages › Synchronisation : l'explication de l'identifiant de cette machine passe sous l'identifiant.
 
 ### Corrigé
+- « Renouveler » la connexion à Claude, sur une machine chargée : le lien et le champ du code ne disparaissent plus un instant.
+- Mémoire commune : une connexion coupée une seule fois n'arrête plus pendant cinq minutes l'arrivée des fiches du Kalyxo en ligne.
+- Deux messages envoyés presque en même temps à une session (toi et une autre session, ou la file d'attente) arrivent l'un après l'autre. Avant, ils pouvaient se coller en un seul.
+- Aperçu : une maquette ne charge plus d'image ni de fichier du web, sauf les bibliothèques et polices publiques connues. Une page piégée aurait pu envoyer ainsi le contenu de ses fichiers voisins.
+- Windows à court de ressources : une lecture de git interrompue est relancée. Avant, Kalyxo pouvait dire « pas un dépôt git » à tort.
 - Mode chat : après ton accord, une seconde demande vide ne s'affiche plus quand l'action est finie. La session repasse à « travaille » sans attendre l'action suivante.
 - Kalyxo en ligne : Claude ne répond plus en anglais quand aucune langue n'est choisie. Il suit la langue de la discussion.
 - Kalyxo en ligne : les boutons en bas de la barre latérale ne sont plus coupés.

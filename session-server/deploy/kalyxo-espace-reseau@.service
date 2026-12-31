@@ -1,0 +1,11 @@
+[Unit]
+Description=Kalyxo - reseau de l'espace %i
+After=network-online.target ufw.service kalyxo-reseau.service
+Wants=network-online.target
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/opt/kalyxo-espaces/reseau-espace.sh ouvrir %i
+ExecStop=/opt/kalyxo-espaces/reseau-espace.sh fermer %i
+[Install]
+WantedBy=multi-user.target

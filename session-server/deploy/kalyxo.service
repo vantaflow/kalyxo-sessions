@@ -35,6 +35,7 @@ PrivateTmp=yes
 PrivateDevices=yes
 # autres applications du serveur : à fermer aussi dans kalyxo.service.d/serveur.conf
 InaccessiblePaths=-/etc/csm-sync -/etc/csm-memoire -/etc/caddy -/etc/kalyxo-porte -/var/lib/kalyxo-porte -/run/dbus -/run/systemd/private -/run/caddy
+InaccessiblePaths=-/srv/kalyxo-espaces -/etc/kalyxo-espaces -/var/lib/kalyxo-espaces
 NoNewPrivileges=yes
 CapabilityBoundingSet=
 ProtectKernelTunables=yes

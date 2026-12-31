@@ -9,6 +9,10 @@ chown -R root:root "$D"; chmod -R go-w,a+rX "$D"
 install -m 644 "$D/session-server/porte.js" "$D/session-server/page.js" /opt/kalyxo-porte/
 ln -sfn "versions/$2" /opt/kalyxo/courant
 systemctl restart kalyxo kalyxo-porte; sleep 4; systemctl is-active kalyxo kalyxo-porte
+# espaces d'autres personnes éveillés : même version, une fois le propriétaire reparti. Les endormis la prendront à leur réveil
+for u in $(systemctl list-units --state=active --plain --no-legend --no-pager 'kalyxo-espace@*.service' | awk '{print $1}'); do
+  systemctl restart "$u" && echo "relancé : $u" || echo "pas relancé : $u" >&2
+done
 # ménage, seulement une fois les services repartis (set -e) : version en service et précédente gardées, plus toute version encore utilisée
 V=/opt/kalyxo/versions; NEW=$(readlink -f "$D")
 case "$OLD" in "$V"/?*) ;; *) echo "version précédente inconnue : aucun ménage" >&2; exit 0;; esac
