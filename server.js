@@ -85,11 +85,7 @@ process.on('unhandledRejection', e => console.error('unhandled', e));
 process.on('exit', code => { if (!ctx.isWiping?.()) console.error(`arrêt du serveur (code ${code}, pid ${process.pid})`); });
 
 // Jeton anti-CSRF : un site tiers ne peut pas lire la page, donc ne peut pas connaître le jeton.
-const TOKEN_FILE = path.join(DATA, 'token');
-const TOKEN = fs.existsSync(TOKEN_FILE)
-  ? fs.readFileSync(TOKEN_FILE, 'utf8').trim()
-  : (() => { const t = crypto.randomBytes(24).toString('hex'); fs.writeFileSync(TOKEN_FILE, t, { mode: 0o600 }); return t; })();
-try { fs.chmodSync(TOKEN_FILE, 0o600); } catch { }
+const appToken = require('./lib/apptoken')(DATA, { keep: process.env.CSM_SERVER === '1' }), TOKEN = appToken.token; // neuve à chaque démarrage
 // clé des requêtes rejouées par le relais du pilotage à distance (lib/remote/host.js) : en mémoire seulement, jamais
 // écrite ni donnée à la page ou aux sessions. Une requête marquée « autre machine » (X-CSM-Remote) sans elle est
 // refusée : une session ne peut pas se faire passer pour une autre machine (saisie directe, lib/peers.js).
@@ -1726,13 +1722,29 @@ function readBody(req) {
 const ROUTES = [];
 function route(method, re, fn) { ROUTES.push({ method, re, fn }); }
 
+const { pageKey, proof, CLOSED } = require('./lib/pagekey');
+const pages = pageKey(TOKEN);
+let witnesses = 0; // réponses « ici » gardées ouvertes
 const server = http.createServer(async (req, res) => {
   if (!hostOk(req)) { res.writeHead(403); return res.end('bad host'); }
   const url = new URL(req.url, `http://${req.headers.host}`);
   const p = url.pathname;
 
+  if (req.method === 'GET' && p === '/ici') {
+    const mine = proof(TOKEN, url.searchParams.get('n'));
+    res.writeHead(200, { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' });
+    // garde : la réponse reste ouverte ; coupée, elle dit aussitôt à l'application que ce serveur n'est plus là (electron/main.js)
+    if (!mine || !url.searchParams.has('garde') || witnesses >= 20) return res.end(mine);
+    witnesses++; res.on('close', () => { witnesses--; });
+    res.write(mine); return;
+  }
   if (req.method === 'GET' && (p === '/' || p === '/index.html')) {
+    // clé de l'application dans la page : jamais à un autre compte de l'ordinateur (lib/pagekey.js)
+    const online = process.env.CSM_SERVER === '1';
+    if (!online && /^localhost(:|$)/i.test(req.headers.host)) { res.writeHead(302, { Location: `http://127.0.0.1:${PORT}/${url.search}`, 'Cache-Control': 'no-store' }); return res.end(); } // clé de page gardée par adresse : une seule
+    if (!online && !pages.allowed(req, url)) { res.writeHead(200, { 'Content-Type': MIME['.html'], 'Cache-Control': 'no-store', ...SECURITY_HEADERS }); return res.end(CLOSED); }
     const html = fs.readFileSync(path.join(ROOT, 'public', 'index.html'), 'utf8').replace('__CSM_TOKEN__', TOKEN)
+      .replace('__CSM_PAGE__', online || req.headers['x-csm-remote'] ? '' : pages.page) // jamais à un pilote distant
       .replace('<html ', process.env.CSM_SERVER === '1' ? `<html data-serveur data-compte="${ACCOUNT_PAGE}" ` : '<html ') // hébergé (session-server/) : sans la page Synchronisation
       // version des fichiers sur disque (relue à chaque fois) : diffère de VERSION si le code a changé depuis le démarrage
       .replace('__CSM_LANG__', /^(fr|en)$/.exec(ctx.getSettings?.().lang)?.[0] || '') // langue choisie : connue dès le départ, sans recharger la page
@@ -1891,6 +1903,8 @@ const server = http.createServer(async (req, res) => {
       broadcast({ t: 'session', s: publicView(s) });
       return json(res, 200, hookOut);
     }
+    // adresse à usage unique pour ouvrir la page dans un navigateur (commande « kalyxo », bin/csm.js)
+    if (p === '/api/page-link' && req.method === 'POST') return isApp && !req.headers['x-csm-remote'] ? json(res, 200, { path: pages.link() }) : json(res, 403, { error: 'réservé à cet ordinateur' });
     if (p === '/api/sessions' && req.method === 'GET') return json(res, 200, [...sessions.values()].map(publicView));
     if (p === '/api/sessions' && req.method === 'POST') {
       const b = await readBody(req);
@@ -2278,7 +2292,7 @@ const ctx = {
   convs: convSearch, // Savoir (lib/hub)
   sessionsLost,
   ptyInput, sessionOut: appendOut, route, on, emit, json, readBody, sessions, publicView, persist, persistHooks, broadcast, broadcastLocal, createSession, killSession, spawnSession,
-  renameSession, history, warmHistory, transcriptPath, UPLOADS, setStatus, pauseAndSave, restartSession, liveRename, lockedResume, splitArgs, DATA, ROOT, PORT, VERSION, IS_WIN, IS_MAC, TOKEN_FILE, CLAUDE_INSTALL, TOKEN, REMOTE_KEY,
+  renameSession, history, warmHistory, transcriptPath, UPLOADS, setStatus, pauseAndSave, restartSession, liveRename, lockedResume, splitArgs, DATA, ROOT, PORT, VERSION, IS_WIN, IS_MAC, TOKEN_FILE: appToken.file, CLAUDE_INSTALL, TOKEN, REMOTE_KEY,
 };
 // réglages de lancement changés sans passer par l'interface (RTK installé) : chaque session ouverte est relancée
 // dans sa conversation à la fin de son prochain tour
@@ -2311,9 +2325,9 @@ for (const mod of ['csmcontext', 'lock', 'master', 'git', 'checkpoints', 'settin
 }
 if (process.uptime() > 3) console.error(`démarrage lent : modules chargés après ${Math.round(process.uptime() * 1000)} ms`);
 
-server.on('error', e => { console.error('écoute impossible', e.message); process.exit(1); }); // ex. déjà lancé
+server.on('error', e => { appToken.drop(); console.error('écoute impossible', e.message); process.exit(1); }); // ex. déjà lancé
 server.listen(PORT, HOST, () => {
-  fs.writeFileSync(path.join(DATA, 'server.pid'), String(process.pid));
+  appToken.settle(); fs.writeFileSync(path.join(DATA, 'server.pid'), String(process.pid));
   console.log(`Kalyxo Sessions -> http://${HOST}:${PORT}  (claude: ${CLAUDE})`);
   if (ctx.isWiping?.()) ctx.resumeWipe?.(); else restoreSessions();
 });

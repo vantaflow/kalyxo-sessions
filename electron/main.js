@@ -37,6 +37,7 @@ app.setName('Kalyxo Sessions');
 if (process.argv.includes('--csm-leave')) { app.dock?.hide?.(); if (IS_WIN) app.setAppUserModelId('com.claude-sessions.app'); void app.whenReady().then(() => { try { setLoginItem(false); } catch { } app.exit(0); }); return; }
 // désinstallation en cours : l'app se ferme sans rien écrire ni relancer (le programme détaché attend sa fin)
 const { leaving, PROFILE, read: readMark } = require('../lib/wipemark');
+const { proof, CLOSED } = require('../lib/pagekey'), ownsPort = require('../lib/portowner');
 const leave = () => { if (!leaving(DATA)) return false; app.exit(0); return true; };
 if (leave()) return;
 // Autre port = instance séparée (tests, essais) : profil et verrou d'instance unique distincts.
@@ -44,6 +45,7 @@ if (PORT !== 7890) app.setPath('userData', path.join(DATA, 'electron'));
 // profil de la fenêtre : dossier d'avant le changement de nom (3.129.4), gardé pour ne perdre ni réglages d'affichage ni verrou
 // d'instance unique. Dossier des applications inconnu de Windows (profil abîmé, essais) : celui qu'Electron choisit
 else try { app.setPath('userData', path.join(app.getPath('appData'), 'Claude Sessions')); } catch (e) { console.error('profil de la fenêtre :', e.message); }
+app.commandLine.appendSwitch('disable-http-cache'); // tout vient du serveur local : rien à garder d'un autre programme passé par ce port
 const APP_ID = 'com.claude-sessions.app';
 if (IS_WIN) app.setAppUserModelId(APP_ID); // notifications Windows rattachées à l'app
 // ouverte pendant que l'installeur remplace l'app : refermée aussitôt, la fenêtre d'installation passe devant (wininstall.js)
@@ -113,18 +115,116 @@ function notify(title, body, sessionId) {
   return 'native';
 }
 
-// Lecture d'un réglage du serveur (le jeton est dans le dossier de données, lisible par l'utilisateur seul).
-function serverGet(p) {
+// Demande au serveur local. Une connexion neuve à chaque fois (agent: false) : gardée ouverte, elle pourrait mener encore au programme d'un autre
+// compte qui tenait le port avant nous. total : délai de bout en bout. → { status, body }, ou null (pas de réponse)
+let lastToken = ''; // dernière clé prouvée : effacement complet, le fichier part avant la fin
+const readToken = () => { try { return fs.readFileSync(path.join(DATA, 'token'), 'utf8').trim() || lastToken; } catch { return lastToken; } };
+function local(method, p, { headers = {}, body = '', total = 3000 } = {}) {
   return new Promise(resolve => {
-    let token = ''; try { token = fs.readFileSync(path.join(DATA, 'token'), 'utf8').trim(); } catch { }
-    const req = http.get(`${ORIGIN}${p}`, { headers: { 'X-CSM-Token': token }, timeout: 2000 }, res => {
-      let b = ''; res.on('data', c => b += c); res.on('end', () => { try { resolve(JSON.parse(b)); } catch { resolve(null); } });
+    const req = http.request(`${ORIGIN}${p}`, { method, agent: false, headers: { ...headers, ...(method === 'GET' ? {} : { 'Content-Length': Buffer.byteLength(body) }) } }, res => {
+      let b = ''; res.on('data', c => { b += c; }); res.on('end', () => { clearTimeout(timer); resolve({ status: res.statusCode, body: b }); });
     });
-    req.on('error', () => resolve(null)); req.on('timeout', () => { req.destroy(); resolve(null); });
+    const timer = setTimeout(() => { req.destroy(); resolve(null); }, total);
+    req.on('error', () => { clearTimeout(timer); resolve(null); });
+    req.end(body);
   });
 }
+// Lecture d'un réglage du serveur (la clé est dans le dossier de données, lisible par l'utilisateur seul ; neuve à chaque démarrage, lib/apptoken.js).
+async function serverGet(p) {
+  const r = await ourServer('GET', p);
+  try { return JSON.parse(r.body); } catch { return null; }
+}
+// demande avec la clé : seulement à notre serveur
+// un seul essai court : figé, le serveur doit pouvoir être arrêté et le menu de l'icône s'ouvrir
+const ourServer = async (method, p, { headers = {}, ...o } = {}) => (witness || await serverIsOurs(3000) === true ? local(method, p, { ...o, headers: { ...headers, 'X-CSM-Token': readToken() } }) : null);
 
 // ---------------------------------------------------------------- serveur
+// Le port peut être tenu par le programme d'un autre compte de l'ordinateur : le serveur prouve qu'il a la même clé que nous (lib/pagekey.js)
+// avant que la fenêtre charge quoi que ce soit de lui. true, false, ou null (pas de réponse).
+// La preuve arrive sur une connexion qui reste ouverte (witness) : tant qu'elle l'est, c'est lui qui tient le port. Son arrêt la coupe aussitôt.
+let witness = null;
+function ask(p, total) {
+  return new Promise(resolve => {
+    let done = r => { done = () => { }; clearTimeout(timer); resolve(r); };
+    const req = http.request(`${ORIGIN}${p}`, { agent: false }, res => {
+      let b = ''; res.on('data', c => { b += c; if (b.length >= 64) done({ status: res.statusCode, body: b, req }); }); res.on('end', () => done({ status: res.statusCode, body: b, req }));
+    });
+    const timer = setTimeout(() => { done(null); req.destroy(); }, total);
+    req.on('error', () => done(null)); req.on('close', () => { if (witness === req) witness = null; });
+    req.end();
+  });
+}
+async function serverIsOurs(total = 8000) {
+  const n = require('node:crypto').randomBytes(16).toString('hex'), token = readToken(), r = await ask(`/ici?n=${n}&garde=1`, total);
+  if (!r) return null;
+  if (token && r.status === 200 && r.body === proof(token, n)) {
+    const before = witness; witness = r.req.destroyed ? null : r.req; before?.destroy();
+    lastToken = token; return true;
+  }
+  r.req.destroy();
+  return r.status === 404 && !!token && !token.startsWith('k') && oldServer();
+}
+// Première ouverture après la mise à jour : le serveur d'avant tourne encore (il survit à l'app), sans savoir prouver qu'il est le nôtre ; la page
+// propose de le redémarrer. Reconnu si c'est bien son processus qui tient le port (lib/portowner.js), une fois pour toutes. Plus jamais ensuite :
+// la clé écrite par un serveur récent commence par « k »
+let oldPid = 0;
+async function oldServer() {
+  let pid = 0; try { pid = Number(fs.readFileSync(path.join(DATA, 'server.pid'), 'utf8')); } catch { }
+  if (!pid || pid === oldPid) { try { return !!pid && process.kill(pid, 0); } catch { return false; } }
+  if (!(await ownsPort(pid, PORT))) return false;
+  oldPid = pid; return true;
+}
+// serveur occupé : on attend sa réponse tant qu'il tient le port
+async function proven() {
+  for (let i = 0; i < 30; i++) {
+    const ours = await serverIsOurs();
+    if (ours !== null || !(await portTaken())) return ours;
+  }
+  return null;
+}
+// connexion témoin encore ouverte : rien à redemander (une page qui s'ouvre fait des dizaines de demandes). setImmediate : une coupure qui vient
+// d'arriver est vue d'abord
+let proving = null;
+async function provenNow() {
+  await new Promise(r => { setImmediate(r); });
+  if (witness) return true;
+  proving ??= proven().catch(() => null).finally(() => { proving = null; });
+  return await proving === true;
+}
+// Page de Kalyxo dans la fenêtre : jamais celle d'un autre programme, elle aurait les fonctions natives. Pas le nôtre : page qui dit quoi faire,
+// puis nouvel essai toutes les dix secondes (l'autre compte quitte : did-fail-load relance notre serveur). Rien sur le port : même chemin
+const opening = new WeakSet();
+async function loadPage(w) {
+  if (!w || w.isDestroyed() || opening.has(w)) return;
+  opening.add(w);
+  try {
+    let n = 0; // essais
+    while (!w.isDestroyed()) {
+      if (await serverIsOurs() !== false) { await openPage(w); return; }
+      if (n === 3 && !w.isDestroyed()) w.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(CLOSED)).catch(() => { });
+      await new Promise(r => { setTimeout(r, n < 3 ? 1000 : 10000); });
+      n++;
+    }
+  } finally { opening.delete(w); }
+}
+// connexions gardées par la fenêtre fermées d'abord : même raison que agent: false
+async function openPage(w) {
+  await session.defaultSession.closeAllConnections().catch(() => { });
+  if (!w.isDestroyed()) w.loadURL(URL_).catch(() => { }); // clé et preuve : guardPage ; échec : did-fail-load
+}
+// Rien ne part de la fenêtre vers ce port (page, F5, demandes d'une page restée ouverte, connexion en direct) sans preuve : pendant un redémarrage,
+// un autre compte peut le tenir. Refusé : la page dit que Kalyxo ne répond pas et réessaie ; son chargement repasse par did-fail-load
+let pageToken = ''; // clé que la page ouverte connaît
+function guardPage(ses) {
+  ses.webRequest.onBeforeSendHeaders({ urls: [`${ORIGIN}/*`, `ws://127.0.0.1:${PORT}/*`] }, async (d, cb) => {
+    const page = d.resourceType === 'mainFrame'; // la page a les fonctions natives : preuve neuve à chaque chargement
+    if (page ? await proven().catch(() => null) !== true : !(await provenNow())) return cb({ cancel: true });
+    if (!page) return cb({});
+    pageToken = readToken();
+    return cb({ requestHeaders: { ...d.requestHeaders, 'X-CSM-Token': pageToken } });
+  });
+  ses.clearStorageData({ origin: ORIGIN, storages: ['serviceworkers', 'cachestorage'] }).catch(() => { }); // Kalyxo n'en pose pas
+}
 function isUp() {
   return new Promise(resolve => {
     const req = http.get(URL_, { timeout: 800 }, res => { res.resume(); resolve(res.statusCode === 200); });
@@ -221,14 +321,7 @@ const inBackground = () => windowAway() || !win.isFocused();
 // Arrêt propre : le serveur mémorise les sessions ouvertes et fait une dernière synchro (≤ 12 s) avant de sortir.
 // Demandé par /api/shutdown (sous Windows, process.kill termine le processus net, sans synchro) ; serveur
 // injoignable ou toujours là après 20 s : arrêt forcé.
-function serverPost(p) {
-  return new Promise(resolve => {
-    let token = ''; try { token = fs.readFileSync(path.join(DATA, 'token'), 'utf8').trim(); } catch { }
-    const req = http.request(`${ORIGIN}${p}`, { method: 'POST', headers: { 'X-CSM-Token': token, 'Content-Length': 0 }, timeout: 3000 }, res => { res.resume(); resolve(res.statusCode === 200); });
-    req.on('error', () => resolve(false)); req.on('timeout', () => { req.destroy(); resolve(false); });
-    req.end();
-  });
-}
+const serverPost = async p => (await ourServer('POST', p))?.status === 200;
 async function stopServer() {
   serverPaused++;
   try { await stopServerNow(); } finally { setTimeout(() => { serverPaused--; }, 15000); } // le temps de la relance qui suit
@@ -373,10 +466,10 @@ function createWindow({ hidden = false } = {}) {
     if (!isMain) return;
     // Serveur pas encore prêt ou arrêté : on le relance puis on recharge.
     // fenêtre capturée (w) : le global win a pu être recréé ou remis à null entre-temps
-    if (await ensureServer()) setTimeout(() => !w.isDestroyed() && w.loadURL(URL_), 300);
+    if (await ensureServer()) setTimeout(loadPage, 300, w);
     else (process.env.CSM_HIDE_WINDOW ? (t, m) => console.error(m) : dialog.showErrorBox)('Kalyxo Sessions', `Le serveur local ne démarre pas.\n\nJournal : ${path.join(DATA, 'server.log')}`);
   });
-  win.loadURL(URL_);
+  void loadPage(win); // un échec passe par did-fail-load
 }
 
 // Recrée la fenêtre après un plantage de l'affichage ou du GPU, en gardant son état (visible ou cachée).
@@ -450,14 +543,15 @@ async function wipeTicket(kind, bio) {
   const verified = kind !== 'local' && bio && await presence.verify(kind === 'rescue' ? L('régler ton code de secours', 'set your recovery code') : L('effacer entièrement une autre de tes machines', 'completely erase another of your machines'));
   if (bio && !verified) return { error: 'identité non vérifiée' };
   try {
-    const r = await fetch(`${ORIGIN}/api/wipe/ticket`, { method: 'POST', headers: { 'X-CSM-Token': read('token'), 'Content-Type': 'application/json' }, body: JSON.stringify({ app: read('app-key'), kind, verified }), signal: AbortSignal.timeout(5000) });
-    return await r.json();
+    const r = await ourServer('POST', '/api/wipe/ticket', { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ app: read('app-key'), kind, verified }), total: 10000 });
+    return r ? JSON.parse(r.body) : { error: 'Kalyxo ne répond pas' };
   } catch (e) { return { error: e.message }; }
 }
 
 // ---------------------------------------------------------------- sécurité de la session web
 function hardenSession() {
   const ses = session.defaultSession;
+  guardPage(ses);
   const allowed = new Set(['notifications', 'clipboard-read', 'clipboard-sanitized-write', 'fullscreen']);
   ses.setPermissionRequestHandler((wc, perm, cb, details) => cb(allowed.has(perm) && sameOrigin(details.requestingUrl || wc.getURL())));
   ses.setPermissionCheckHandler((wc, perm, origin) => allowed.has(perm) && sameOrigin(origin + '/'));
@@ -580,11 +674,18 @@ function registerIpc() {
   ipcMain.handle('csm:wipe-ticket', (e, kind, bio) => (trusted(e) && ['local', 'remote', 'rescue'].includes(kind) ? wipeTicket(kind, bio === true) : null));
   ipcMain.handle('csm:presence', e => (trusted(e) ? presence.kind() : ''));
   ipcMain.on('csm:app-version', e => { e.returnValue = trusted(e) ? app.getVersion() : ''; });
+  // page restée ouverte pendant un redémarrage du serveur : sa nouvelle clé, sur des connexions neuves
+  ipcMain.handle('csm:token', async e => {
+    if (!trusted(e) || await serverIsOurs() !== true) return '';
+    const token = readToken();
+    if (token !== pageToken) await session.defaultSession.closeAllConnections().catch(() => { }); // simple coupure du direct : un envoi en cours continue
+    pageToken = token; return token;
+  });
   ipcMain.handle('csm:restart-server', async e => {
     if (!trusted(e)) return false;
     await stopServer();
     const ok = await ensureServer();
-    if (ok && win && !win.isDestroyed()) win.loadURL(URL_);
+    if (ok) await loadPage(win);
     return ok;
   });
 }
@@ -730,7 +831,7 @@ function buildTray() {
     { label: 'Rechercher des mises à jour', click: () => updates?.check(), visible: !!updates && app.isPackaged },
     { label: 'Lancer au démarrage de l’ordinateur', type: 'checkbox', checked: loginItem(), click: i => setLoginItem(i.checked), visible: !process.windowsStore }, // version Store : non géré par l'app
     { label: 'Recharger la fenêtre', click: reloadWindow },
-    { label: 'Redémarrer le serveur (les sessions reviennent)', click: async () => { await stopServer(); await ensureServer(); win?.loadURL(URL_); } },
+    { label: 'Redémarrer le serveur (les sessions reviennent)', click: async () => { await stopServer(); await ensureServer(); await loadPage(win); } },
     { type: 'separator' },
     updates?.readyOnQuit?.()
       ? { label: `Quitter et installer la version ${updates.state.version} (les sessions reprennent au prochain lancement)`, click: quitApp }

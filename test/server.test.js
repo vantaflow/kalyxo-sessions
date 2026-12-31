@@ -111,6 +111,18 @@ test('sécurité : jeton et en-tête Host exigés', async () => {
   assert.equal((await req('GET', '/', undefined, { host: 'evil.example:80' })).status, 403);
   const page = await req('GET', '/');
   assert.match(page.text, /name="csm-token"/);
+  // autre compte du même ordinateur : la page sans la clé ; aucune adresse à lui donner
+  const no = { headers: { 'X-CSM-Token': '' } }, raw = (p, headers = {}) => new Promise((ok, ko) => { http.get({ host: '127.0.0.1', port: PORT, path: p, headers: { Host: `127.0.0.1:${PORT}`, ...headers } }, r => { let b = ''; r.on('data', c => { b += c; }); r.on('end', () => ok({ status: r.statusCode, headers: r.headers, text: b })); }).on('error', ko); });
+  const pageKeyOf = html => /name="csm-page" content="(\w*)"/.exec(html)?.[1];
+  for (const [p, h] of [['/', {}], ['/?cle=' + '0'.repeat(48), {}], ['/?cle=', {}], ['/', { 'X-CSM-Token': 'mauvais' }]]) { const r = await raw(p, h); assert.equal(r.status, 200); assert.ok(!r.text.includes(token)); assert.equal(pageKeyOf(r.text), undefined); assert.match(r.text, /pas dans cette fenêtre/); }
+  assert.equal((await req('POST', '/api/page-link', {}, no)).status, 401); assert.equal((await req('POST', '/api/page-link', {}, { headers: { 'x-csm-remote': 'pilote' } })).status, 403);
+  assert.equal(pageKeyOf((await raw('/', { 'X-CSM-Token': token, 'x-csm-remote': 'pilote' })).text), '', 'clé de page jamais donnée à un pilote distant');
+  // navigateur autorisé par une adresse à usage unique ; ensuite, l'onglet se recharge avec sa clé de page. Aucun cookie : il irait à tous les ports
+  const { path: once } = await api('POST', '/api/page-link', {}), r1 = await raw(once), again = pageKeyOf(r1.text); assert.ok(r1.text.includes(token)); assert.equal(r1.headers['set-cookie'], undefined); assert.match(again, /^[0-9a-f]{48}$/); assert.notEqual(again, token);
+  assert.ok(!(await raw(once)).text.includes(token), 'une seule fois'); for (let i = 0; i < 2; i++) assert.ok((await raw('/?cle=' + again)).text.includes(token));
+  const local = await raw('/?cle=' + again, { Host: `localhost:${PORT}` }); assert.equal(local.status, 302); assert.equal(local.headers.location, `http://127.0.0.1:${PORT}/?cle=${again}`);
+  // preuve du serveur : juste pour notre clé seulement, sans la donner
+  const { proof } = require('../lib/pagekey'), n = 'ab'.repeat(16); assert.equal((await raw('/ici?n=' + n)).text, proof(token, n)); assert.notEqual(proof('autre', n), proof(token, n)); assert.equal(proof('', n), ''); assert.equal((await raw('/ici?n=x')).text, ''); assert.equal((await raw('/ici')).text, '');
   assert.equal((await api('GET', '/api/version')).version, require('../package.json').version);
 });
 
@@ -6556,8 +6568,9 @@ test('synchro : version de l’autre ordinateur impossible à lire (réseau coup
   const fromPc = (text, updatedAt) => { const raw = Buffer.from(text), ver = txVersion(KEY, raw), blob = seal(KEY, raw, `t|${x.uid}|${x.cid}|${ver}|${updatedAt}`); T.chunks.set(`${x.uid}/${ver}/0`, blob); T.meta.set(x.uid, { cid: x.cid, ver, chunks: 1, size: blob.length, updatedAt, origin: 'pc' }); return ver; };
   try {
     await api('PUT', '/api/settings', { syncCode: encodeCode(fake.url, KEY), syncMachine: 'mac-coupe' }); x = await syncedConversation(fake, KEY, c, 'coupee'); await sleep(50);
-    const pc = fromPc(fs.readFileSync(x.file, 'utf8') + convLine(x.cid, 'user', 'suite-du-pc'), Date.now()); await sleep(50); fs.appendFileSync(x.file, convLine(x.cid, 'user', 'suite-du-mac'));
+    // coupé avant que la version du PC arrive : sinon la synchro automatique peut la lire entre-temps, et réunir les deux normalement
     intercept(fake, (q, r) => { if (!cut || q.method !== 'GET' || !q.url.startsWith(`/transcripts/${x.uid}/`)) return false; q.socket.destroy(); return true; });
+    const pc = fromPc(fs.readFileSync(x.file, 'utf8') + convLine(x.cid, 'user', 'suite-du-pc'), Date.now()); await sleep(50); fs.appendFileSync(x.file, convLine(x.cid, 'user', 'suite-du-mac'));
     for (let i = 0; i < 2; i++) await api('POST', '/api/sync/now'); assert.equal(onServer(), pc, 'la version du PC est toujours là'); assert.equal(copies().length, 0);
     cut = false; await waitFor(async () => { await api('POST', '/api/sync/now'); return onServer() !== pc; }, 20000, 'la nôtre part ensuite'); assert.ok(copies().some(t => t.includes('suite-du-pc')), 'celle du PC a été copiée');
     // ouverte ici avec un texte commencé : la suite écrite ailleurs attend ; le code change, elle ne doit pas partir avec l'ancien espace
@@ -9670,4 +9683,43 @@ test('partage fini par le contact : session arrêtée, jamais relancée seule av
     await s03Restart(S.id); await waitFor(async () => { const s = await session(S.id); return s?.alive && !s.isolation && s.status === 'idle'; }, 30000, 'relancée par l’utilisateur');
     await api('GET', `/api/sessions/${S.id}/git`); assert.ok(!fs.existsSync(seen), 'toujours prudent une fois relancée');
   } finally { c?.ws.close(); if (x) await x.cleanup(); if (S) await api('DELETE', `/api/sessions/${S.id}`).catch(() => { }); fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); }
+});
+
+test('page réservée : adresse à usage unique périmée après une minute ; clé de page propre à chaque démarrage', () => {
+  let at = 1000; const { pageKey } = require('../lib/pagekey'), k = pageKey('cle-a', () => at), q = (p, headers = {}) => [{ headers }, new URL(p, 'http://127.0.0.1')];
+  const l = k.link(); at += 61e3; assert.equal(k.allowed(...q(l)), false); assert.equal(k.allowed(...q(k.link())), true); assert.equal(k.allowed(...q('/', { 'x-csm-token': 'cle-a' })), true);
+  assert.equal(k.allowed(...q('/?cle=' + k.page)), true); assert.equal(k.allowed(...q('/?cle=' + pageKey('cle-a').page)), false, 'Kalyxo redémarré'); assert.equal(k.allowed(...q('/')), false);
+  assert.equal(pageKey('').allowed(...q('/')), false, 'clé vide : personne'); assert.equal(pageKey('').allowed(...q('/', { 'x-csm-token': '' })), false);
+});
+
+test('clé de l’application : neuve à chaque démarrage, mise en place une fois le port obtenu ; gardée en ligne ; abîmée ou disque plein', () => {
+  const dir = fs.mkdtempSync(path.join(TMP, 'cle-')), f = path.join(dir, 'token'), start = o => require('../lib/apptoken')(dir, o), read = () => fs.readFileSync(f, 'utf8'), ok = /^k[0-9a-f]{48}$/;
+  const a = start(); assert.match(a.token, ok); assert.equal(fs.existsSync(f), false); a.settle(); assert.equal(read(), a.token); if (process.platform !== 'win32') assert.equal(fs.statSync(f).mode & 0o777, 0o600);
+  const second = start(); assert.notEqual(second.token, a.token); second.drop(); assert.equal(read(), a.token, 'port déjà pris : rien ne change'); assert.deepEqual(fs.readdirSync(dir), ['token']); const b = start(); b.settle(); assert.equal(read(), b.token); assert.deepEqual(fs.readdirSync(dir), ['token'], 'rien ne traîne');
+  const online = start({ keep: true }); online.settle(); assert.equal(online.token, b.token); assert.equal(read(), b.token);
+  // fichier tenu par un antivirus : écrite directement, jamais une erreur qui empêcherait les sessions de revenir
+  const rn = fs.renameSync; try { fs.renameSync = () => { throw new Error('EPERM'); }; const held = start(); held.settle(); assert.equal(read(), held.token); assert.deepEqual(fs.readdirSync(dir), ['token']); } finally { fs.renameSync = rn; } fs.writeFileSync(f, b.token);
+  // espace en ligne neuf : clé lisible par les applications déjà installées
+  fs.rmSync(f); const place = start({ keep: true }); place.settle(); assert.match(place.token, /^[0-9a-f]{48}$/); assert.match(fs.readFileSync(path.join(ROOT, 'lib', 'serverlink.js'), 'utf8'), /\\b\[0-9a-f\]\{48\}\\b/); assert.equal(/\b[0-9a-f]{48}\b/.exec(`content="${place.token}"`)[0], place.token);
+  fs.writeFileSync(f, '0'.repeat(48)); assert.equal(start({ keep: true }).token, '0'.repeat(48), 'en ligne : clé d’avant gardée'); fs.writeFileSync(f, ''); assert.match(start({ keep: true }).token, /^[0-9a-f]{48}$/, 'vide : jamais prise'); fs.writeFileSync(f, b.token);
+  const w = fs.writeFileSync, err = console.error; try { console.error = () => { }; fs.writeFileSync = () => { throw new Error('ENOSPC'); }; const full = start(); full.settle(); assert.equal(full.token, b.token, 'disque plein : celle d’avant'); } finally { fs.writeFileSync = w; console.error = err; }
+});
+
+test('port tenu par notre processus : lu chez le système, jamais seulement son numéro', async () => {
+  const owns = require('../lib/portowner'), srv = http.createServer(); await new Promise(r => { srv.listen(0, '127.0.0.1', r); }); const { port } = srv.address();
+  try { assert.equal(await owns(process.pid, port), true); assert.equal(await owns(process.pid, 1), false); assert.equal(await owns(2 ** 22 + 1, port), false); } finally { srv.close(); }
+  const { fromNetstat, fromProc } = owns; assert.deepEqual(fromNetstat('  TCP    127.0.0.1:7890         0.0.0.0:0              ABHÖREN         4321\r\n  TCP    127.0.0.1:7890         127.0.0.1:50000        HERGESTELLT     99\r\n  TCP    0.0.0.0:7890           0.0.0.0:0              LISTENING       7', 7890), [4321]);
+  assert.deepEqual(fromProc('  sl\n   0: 0100007F:1ED2 00000000:0000 0A 00000000:00000000 00:00000000 00000000  1001        0 5\n   1: 0100007F:1ED2 0100007F:9999 01 0:0 0:0 0  1002 0 6', 7890), [1001]);
+});
+
+test('preuve du serveur sur une connexion qui reste ouverte : coupée dès qu’il s’arrête ; vingt au plus', { timeout: 60000 }, async () => {
+  const { proof } = require('../lib/pagekey'), n = 'cd'.repeat(16), open = [], hold = () => new Promise((ok, ko) => { const w = { body: '', ended: false, closed: false }; w.req = http.get({ host: '127.0.0.1', port: PORT, path: `/ici?n=${n}&garde=1`, agent: false, headers: { Host: `127.0.0.1:${PORT}` } }, r => { r.on('data', c => { w.body += c; ok(w); }); r.on('end', () => { w.ended = true; }); r.on('error', () => { }); }); w.req.on('close', () => { w.closed = true; }); w.req.on('error', ko); open.push(w); });
+  const a = await hold(); assert.equal(a.body, proof(token, n)); await sleep(1200); assert.equal(a.closed, false); assert.equal((await req('GET', '/ici?n=x&garde=1')).text, '', 'sans preuve : jamais gardée');
+  for (let i = 0; i < 19; i++) await hold(); const extra = await hold(); assert.equal(extra.body, proof(token, n)); await waitFor(() => extra.ended, 3000, 'au-delà de vingt : close'); for (const w of open.slice(1)) w.req.destroy(); await sleep(200); assert.equal(a.closed, false);
+  a.req.on('error', () => { }); const t0 = Date.now(); server.kill('SIGKILL'); await waitFor(() => a.closed, 3000, 'coupée'); assert.ok(Date.now() - t0 < 1500); await stopServer().catch(() => { }); await startServer();
+});
+
+test('Kalyxo relancé : ancienne clé refusée, second serveur sur le même port sans effet', { timeout: 90000 }, async () => {
+  const old = token; await stopServer(); await startServer(); assert.notEqual(token, old); assert.equal((await req('GET', '/api/version', undefined, { headers: { 'X-CSM-Token': old } })).status, 401); assert.equal((await req('GET', '/api/version')).status, 200);
+  const p = spawn(process.execPath, [path.join(ROOT, 'server.js')], { env: ENV, stdio: 'ignore' }); const code = await new Promise(r => { p.on('exit', r); }); assert.equal(code, 1); assert.equal(fs.readFileSync(path.join(DATA, 'token'), 'utf8').trim(), token); assert.equal((await req('GET', '/api/version')).status, 200);
 });

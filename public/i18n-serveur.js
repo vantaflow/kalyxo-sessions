@@ -4,7 +4,7 @@
 Object.assign(EN, {
   "hooks d'une session partagée : jeton de hook exigé": 'hooks of a shared session: hook token required',
   'indisponible dans une session partagée avec un contact': 'not available in a session shared with a contact',
-  'effacement en cours': 'erasure in progress', 'effacement déjà en cours': 'erasure already in progress',
+  'réservé à cet ordinateur': 'reserved to this computer', 'effacement en cours': 'erasure in progress', 'effacement déjà en cours': 'erasure already in progress',
   'requête à distance non signée par le relais': 'remote request not signed by the relay',
   'Les contacts s’utilisent dans l’application d’ordinateur.': 'Contacts are used in the desktop app.',
   'nom vide': 'empty name', 'conversation introuvable': 'conversation not found', 'session inconnue': 'unknown session',
