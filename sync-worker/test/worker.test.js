@@ -173,6 +173,13 @@ test('grosse conversation : 150 morceaux au plus', async () => {
   assert.equal((await s.putPart(uid, V('b'), 149, blob)).status, 200); assert.equal((await s.putPart(uid, V('b'), 150, blob)).status, 400);
   assert.equal((await s.j('PUT', `/transcripts/${uid}`, { cid: 'c', ver: V('b'), chunks: 151, updatedAt: 2 })).status, 400);
 });
+test('version en service : ses morceaux ne sont jamais remplacés par un second envoi', async () => {
+  const s = await space(), uid = 'sess-double', first = crypto.randomBytes(1000);
+  await s.putPart(uid, V('a'), 0, first);
+  assert.equal((await s.j('PUT', `/transcripts/${uid}`, { cid: 'c', ver: V('a'), chunks: 1, updatedAt: 1 })).body.applied, true);
+  assert.equal((await s.putPart(uid, V('a'), 0, crypto.randomBytes(1000))).status, 200);
+  assert.ok(Buffer.from(await (await s.getPart(uid, V('a'), 0)).arrayBuffer()).equals(first), 'morceau d’origine gardé');
+});
 test('conversation : envoi, relecture, nouvelle version, suppression de la session', async () => {
   const s = await space(), uid = 'sess-aaaaaa', blob = crypto.randomBytes(300000);
   for (const n of [0, 1]) assert.equal((await s.putPart(uid, V('a'), n, blob)).status, 200);

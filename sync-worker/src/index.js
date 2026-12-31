@@ -372,8 +372,11 @@ async function transcripts(req, env, space, parts, ctx) {
   if (n !== undefined && req.method === 'PUT') {
     const body = await readBody(req, CHUNK_MAX);
     if (!body?.length) return json({ error: 'chunk too large' }, 413);
-    // version déjà en service (envoyée par une autre machine) : ses morceaux ne sont jamais remplacés, chiffrés autrement ils la rendraient illisible
-    if (await env.DB.prepare('SELECT 1 AS x FROM csm_transcripts WHERE space = ? AND uid = ? AND ver = ? AND chunks > ?').bind(space, uid, ver, idx).first()) return json({ ok: true });
+    // version déjà en service (envoyée par une autre machine) : ses morceaux ne sont jamais remplacés, chiffrés autrement ils la rendraient illisible.
+    // La copie Drive repart de celui qui est gardé ; un morceau perdu est réécrit
+    const served = await env.DB.prepare('SELECT 1 AS x FROM csm_transcripts WHERE space = ? AND uid = ? AND ver = ? AND chunks > ?').bind(space, uid, ver, idx).first();
+    const kept = served && await store(env).get(partKey(space, uid, ver, idx));
+    if (kept) { mirrorPut(env, ctx, space, partKey(space, uid, ver, idx), new Uint8Array(kept)); return json({ ok: true }); }
     const prev = await env.DB.prepare('SELECT size FROM csm_parts WHERE space = ? AND uid = ? AND ver = ? AND n = ?').bind(space, uid, ver, idx).first();
     if (!prev) {
       // envois en attente récents seulement (ceux de plus d'une heure sont abandonnés, retirés la nuit)
