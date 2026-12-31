@@ -985,6 +985,69 @@ const EN = {
   "Kalyxo ne répond pas : réessaie dans un instant": "Kalyxo isn’t responding: try again in a moment",
   "suppression impossible : des modifications non commitées (utiliser « forcer »)": "cannot delete: uncommitted changes (use “force”)",
   "file d’attente pleine (50 messages)": "queue is full (50 messages)",
+  // relevé du 31/12/2026 : textes de la page restés en français
+  "Échap": "Esc",
+  "Même connexion que": "Same sign-in as",
+  "dans Claude Code : rien n'est enregistré par l'app. Les sessions ouvertes utilisent la nouvelle connexion dès leur prochain échange (sinon « Relancer »).": "in Claude Code: the app stores nothing. Open sessions use the new sign-in from their next exchange (otherwise “Restart”).",
+  "Le nom est aussi enregistré dans la conversation Claude (historique,": "The name is also saved in the Claude conversation (history,",
+  "sont remplacés par le quota atteint et sa valeur.": "are replaced with the quota reached and its value.",
+  "dans la session active (pour un agent : « Utilise l'agent… ») : ajoute ta demande puis Entrée.": "in the active session (for an agent: “Utilise l'agent…”): add your request, then press Enter.",
+  "ajoute un skill ou un agent.": "adds a skill or an agent.",
+  "(texte sélectionné dans le terminal).": "(text selected in the terminal).",
+  "Le nom est celui de la variable d'environnement donnée aux sessions : lettres, chiffres et _, sans espace. Claude et les outils du service (CLI, SDK) l'utilisent sans la voir écrite nulle part. Un PAT Azure DevOps est donné, lui, dans": "The name is that of the environment variable given to sessions: letters, digits and _, no spaces. Claude and the service’s tools (CLI, SDK) use it without it being written anywhere. An Azure DevOps PAT is given in",
+  "Windows : plus fluide": "Windows: smoother",
+  "L’antivirus Defender examine chaque programme que lancent Kalyxo et Claude Code, et chaque fichier qu’ils lisent ou écrivent : c’est ce qui ralentit le plus sous Windows. Exclure leurs dossiers et programmes de l’examen en temps réel rend l’app nettement plus fluide. Windows demande ton autorisation (administrateur).": "The Defender antivirus scans every program Kalyxo and Claude Code start, and every file they read or write: this is what slows things down most on Windows. Excluding their folders and programs from real-time scanning makes the app much smoother. Windows asks for your permission (administrator).",
+  "Exclure Kalyxo et Claude Code de l’examen de l’antivirus…": "Exclude Kalyxo and Claude Code from antivirus scanning…",
+  "Effacer les historiques de sous-agents de Claude plus vieux que": "Delete Claude’s subagent histories older than",
+  "Claude garde sans limite l'historique de chaque sous-agent et les grosses sorties de ses outils (plusieurs Go à la longue). Aucune reprise de session ne s'en sert. Nettoyés une fois par jour ; tes conversations, elles, ne sont jamais effacées.": "Claude keeps the history of every subagent and the large outputs of its tools without limit (several GB over time). No session needs them to resume. Cleaned once a day; your conversations are never deleted.",
+  "Lance chaque session avec": "Starts each session with",
+  ": Claude peut piloter Chrome (extension Claude in Chrome requise). Vaut aussi pour les sessions déjà créées, à leur prochain lancement ou reprise.": ": Claude can control Chrome (Claude in Chrome extension required). Also applies to existing sessions, the next time they start or resume.",
+  "dans les arguments d'une session l'exclut.": "in a session’s arguments leaves it out.",
+  "Aussi avec les sessions de mes autres machines": "Also with the sessions on my other machines",
+  "dans la palette) : la session les traite comme si je les tapais ici": "in the palette): the session treats them as if I typed them here",
+  "Avec la synchronisation, une session peut écrire à une session d'une autre machine, ou la réveiller, pour lui demander ce que seule cette machine peut faire (une clé, un accès, son réseau). Les messages passent par le relais chiffré du pilotage à distance, limité à ces messages : la machine n'est pas pilotable pour autant. Réglable seulement sur la machine elle-même.": "With sync, a session can write to a session on another machine, or wake it up, to ask for what only that machine can do (a key, an access, its network). Messages go through the encrypted remote-control relay, limited to these messages: the machine cannot be controlled through it. Can only be set on the machine itself.",
+  "Dire à chaque session qu'elle tourne dans Kalyxo": "Tell each session it is running in Kalyxo",
+  ", avec ses règles : autres sessions en parallèle, ne jamais arrêter Kalyxo, veille et reprise, mémoire, coffre, commits sans signature, analyse Sonar… Donné à Claude au démarrage, à la reprise et après un compactage.": ", with its rules: other sessions in parallel, never stop Kalyxo, sleep and resume, memory, vault, commits without a signature, Sonar analysis… Given to Claude on start, on resume and after compaction.",
+  "Analyser le code écrit par Claude": "Analyze the code Claude writes",
+  "à la fin de chaque tour, avec les règles Sonar, sur cette machine. S'il y a des problèmes dans les lignes qu'il vient d'écrire, Claude les corrige avant de rendre la main. Rien n'est envoyé : ni compte, ni serveur. Se règle aussi pour une seule session (clic droit sur la session).": "at the end of each turn, with the Sonar rules, on this machine. If there are issues in the lines it just wrote, Claude fixes them before handing back. Nothing is sent: no account, no server. Can also be set for a single session (right-click the session).",
+  "claude-mem reste actif dans Claude Code lancé hors de l'app (console, terminal). Dans les sessions de l'app, il est coupé : la mémoire IA le remplace.": "claude-mem stays active in Claude Code started outside the app (console, terminal). In the app’s sessions it is off: AI memory replaces it.",
+  "Une extension est un fichier": "An extension is a",
+  "qui ajoute des modèles de session, des prompts et des types de session (un affichage dédié et des actions), sans rien exécuter dans l'app. Partage-le en privé ; un plugin Claude Code peut aussi en fournir. Glisse un fichier ici ou :": "file that adds session templates, prompts and session types (a dedicated view and actions), without running anything in the app. Share it privately; a Claude Code plugin can also provide one. Drop a file here or:",
+  ". Dépôt privé : connecte la CLI GitHub (": ". Private repository: connect the GitHub CLI (",
+  "Couper l'accès d'une machine (perdue, volée, vendue)": "Cut off a machine (lost, stolen, sold)",
+  "Crée un": "Creates a",
+  "Aucune donnée n'est perdue": "No data is lost",
+  "Façon de voir la session": "How to view the session",
+  "Fichiers à joindre": "Files to attach",
+  "Aperçu de l'application lancée par la session (serveur local)": "Preview of the app started by the session (local server)",
+  [String.raw`C:\chemin\du\projet`]: String.raw`C:\path\to\project`,
+  "Nouveau prompt à mettre en file": "New prompt to queue",
+  "Prompt à envoyer": "Prompt to send",
+  "Filtrer les prompts": "Filter prompts",
+  "Ouvre le back-office avec le code à 6 chiffres déjà saisi (secret TOTP rangé dans le Coffre) ; le mot de passe reste à taper": "Opens the back office with the 6-digit code already entered (TOTP secret kept in the Vault); you still type the password",
+  "Revue du matin": "Morning review",
+  "Relis les modifications d'hier et résume ce qui reste à faire.": "Review yesterday’s changes and summarize what is left to do.",
+  "Source de la mémoire": "Memory source",
+  "Chercher dans la mémoire": "Search memory",
+  "Fichier d’extension à importer": "Extension file to import",
+  "Fichier .csmx à importer": ".csmx file to import",
+  "Mot de passe d’accès web": "Web access password",
+  "Lien d’accès web": "Web access link",
+  "Filtrer les journaux": "Filter logs",
+  "Coût estimé aux tarifs API publics ; indicatif (inclus dans un abonnement Claude).": "Cost estimated at public API prices; for reference only (included in a Claude subscription).",
+  "de synchronisation. Tout ce qui est sur cette machine (sessions, mémoire, coffre, réglages) part dans un nouvel espace, puis l'ancien espace est effacé du serveur.": "for sync. Everything on this machine (sessions, memory, vault, settings) goes to a new space, then the old space is erased from the server.",
+  ": chaque machine garde les siennes sur son disque. Les autres machines arrêtent de se synchroniser jusqu'à ce que tu y saisisses le nouveau code (Réglages › Synchronisation › « J'ai déjà un code ») ; une machine qui reçoit le nouveau code retrouve tout comme avant. Celle qui ne le reçoit pas (la machine perdue) n'a plus accès à rien. Annulable tant que l'ancien espace n'est pas effacé.": ": each machine keeps its own on its disk. The other machines stop syncing until you enter the new code there (Settings › Sync › “I already have a code”); a machine that gets the new code finds everything as before. The one that doesn’t (the lost machine) no longer has access to anything. Can be cancelled as long as the old space has not been erased.",
+  "Sessions arrêtées, en pause ou endormies": "Stopped, paused or sleeping sessions",
+  "Nom impossible sur un autre ordinateur (\" : * ? < > |), gardé seulement ici :": "Name not possible on another computer (\" : * ? < > |), kept only here:", "Renomme-le pour le partager.": "Rename it to share it.",
+  "Dossier partagé : au-delà de": "Shared folder: beyond", "fichiers, les suivants restent seulement ici.": "files, the next ones stay only here.",
+  "Ton dernier paiement a été refusé : mets ta carte à jour dans Mon compte › Mon offre. Ne reprends pas un second abonnement.": "Your last payment was declined: update your card in My account › My plan. Do not take out a second subscription.",
+  "Ton abonnement est actif, mais son dernier paiement n’est pas arrivé ici : n’en prends pas un second, écris au propriétaire du serveur.": "Your subscription is active, but its last payment has not reached this server: do not take out a second one, write to the server owner.",
+  "erreur du service de Claude : nouvel essai dans quelques minutes": "Claude service error: retrying in a few minutes",
+  "arrêtée par une erreur de Claude : écris « continue » pour reprendre": "stopped by a Claude error: type “continue” to resume",
+  "arrêtée : compte Claude à vérifier (connexion ou paiement)": "stopped: check your Claude account (sign-in or billing)",
+  "Ton abonnement est en pause : reprends-le dans Mon compte › Mon offre. N’en prends pas un second.": "Your subscription is paused: resume it in My account › My plan. Do not take out a second one.",
+  "Tes données restent sur tes machines.": "Your data stays on your machines.",
+  "Un abonnement payé n'est pas résilié par l'effacement : résilie-le d'abord dans Mon compte › Mon offre, sinon il continue d'être prélevé.": "Erasing does not cancel a paid subscription: cancel it first in My account › My plan, otherwise you keep being charged.",
   "Bibliothèque illisible pour le moment : rien n’a été changé": "Library can’t be read right now: nothing was changed",
   "La méthode Chantier est désactivée.": "The Chantier method is turned off.",
   "Abandonner ce que tu as écrit ?": "Discard what you wrote?",
@@ -1597,6 +1660,13 @@ function setLang(pref) {
   const was = LANG; LANG = l;
   let kept = false; try { localStorage.setItem('csm.lang', l); kept = localStorage.getItem('csm.lang') === l; } catch { }
   if (l !== was && kept) location.reload(); // pas gardée (stockage du navigateur plein ou bloqué) : recharger recommencerait sans fin
+}
+// message d'erreur du serveur : tel quel, sinon « début connu : détail » (détail d'un autre programme, laissé tel quel)
+function tErr(s) {
+  s = String(s ?? '');
+  if (LANG !== 'en' || EN[s]) return t(s);
+  const i = s.indexOf(' : '), head = i > 0 && EN[s.slice(0, i)];
+  return head ? `${head}: ${tErr(s.slice(i + 3))}` : s;
 }
 function t(s) { return LANG === 'en' ? (EN[s] ?? EN[String(s).trim()] ?? s) : s; }
 

@@ -21,7 +21,7 @@ const ENV = {
   CSM_SHARE_CONFIRM: '1', // pas de bac à sable sur ces machines : partage permis pour essayer le reste (interdit sinon, test à part)
   CSM_REMOTE_KEY_TEST: 'cle-du-relais-de-test',
   ...process.env, CSM_PORT: String(PORT), CSM_DATA: DATA, CSM_SECRETS_FILE_ONLY: '1', CSM_HARDWARE_FILE: path.join(DATA, '..', 'materiel.txt'), HOME, USERPROFILE: HOME,
-  CSM_SYNC_INTERVAL: '700', CSM_SYNC_DELAY: '300', CSM_SYNC_NET_WAIT_MS: '100', CSM_MEM_DB: path.join(TMP, 'mem', 'claude-mem.db'), CSM_NO_PLUGIN_INSTALL: '1', CSM_NO_RTK: '1', CSM_EXT_ALLOW_LOCAL: '1', CSM_SHOP_URL: `http://127.0.0.1:${PORT + 4}/b/`, CSM_SHOP_SIGNER: SHOP_KEY.signer, CSM_SEMANTIC_FAKE: '1', CSM_SEMANTIC_DELAY: '300', CSM_CHECKPOINT_MAX_FILES: '40', CSM_SLEEP_PRESSURE: '0', CSM_SLEEP_RESTORE: '0', CSM_TOKENOPT_DELAY: '86400000', CSM_DEFAULT_SYNC_SERVER: 'http://127.0.0.1:9', CSM_QUOTA_MARGIN: '300', CSM_SCHEDULE_EVERY: '300', CSM_SYS_LANG: 'fr', CSM_GITHUB_API: `http://127.0.0.1:${PORT + 3}`, CSM_NO_GH_TOKEN: '1',
+  CSM_FAIL_RETRY_MS: '700', CSM_SYNC_INTERVAL: '700', CSM_SYNC_DELAY: '300', CSM_SYNC_NET_WAIT_MS: '100', CSM_MEM_DB: path.join(TMP, 'mem', 'claude-mem.db'), CSM_NO_PLUGIN_INSTALL: '1', CSM_NO_RTK: '1', CSM_EXT_ALLOW_LOCAL: '1', CSM_SHOP_URL: `http://127.0.0.1:${PORT + 4}/b/`, CSM_SHOP_SIGNER: SHOP_KEY.signer, CSM_SEMANTIC_FAKE: '1', CSM_SEMANTIC_DELAY: '300', CSM_CHECKPOINT_MAX_FILES: '40', CSM_SLEEP_PRESSURE: '0', CSM_SLEEP_RESTORE: '0', CSM_TOKENOPT_DELAY: '86400000', CSM_DEFAULT_SYNC_SERVER: 'http://127.0.0.1:9', CSM_QUOTA_MARGIN: '300', CSM_SCHEDULE_EVERY: '300', CSM_SYS_LANG: 'fr', CSM_GITHUB_API: `http://127.0.0.1:${PORT + 3}`, CSM_NO_GH_TOKEN: '1',
   CSM_QUOTA7_MIN_H: '0.000001', CSM_SCROLL_SAVE_MS: '500', CSM_SONAR_FAKE: path.join(TMP, 'sonar-fake.json'),
   CSM_MEMAI_CENTRAL_COOLDOWN: '1500', CSM_MEMAI_IDLE: '400', CSM_MEMAI_END_DELAY: '200', CSM_MEMAI_QUOTA_RETRY: '400', CSM_MEMAI_BACKLOG_GAP: '300', CSM_AZDO_BASE: `http://127.0.0.1:${PORT + 7}`,
   // effacement : claude, trousseau, désinstalleur et arrêt de processus faux ; ces tests refusent de démarrer hors cage et CI
@@ -359,6 +359,13 @@ test('mémoire IA : fiche oubliée pendant l’analyse jamais recréée ; fiche 
   assert.doesNotMatch(input, /ancien-un/, 'partie déjà analysée sur l’autre machine non renvoyée');
   assert.match(input, /Demande : nouveau-un/);
   assert.match(input, /Fiche du PC/, 'résumé reçu mis à jour');
+  // continuée et analysée sur l'autre machine, puis reprise ici, où une partie l'avait déjà été : seule la suite l'est
+  await waitFor(() => { const e = JSON.parse(fs.readFileSync(aiFile(cid), 'utf8')); return e.machine !== 'pc' && e.analyzedUntil > t; }, 15000, 'fiche écrite ici'); await stopServer();
+  const conv = fs.readdirSync(path.join(HOME, '.claude', 'projects')).map(d => path.join(HOME, '.claude', 'projects', d, `${cid}.jsonl`)).find(fs.existsSync), iso = new Date().toISOString();
+  fs.appendFileSync(conv, [{ type: 'user', timestamp: iso, message: { role: 'user', content: 'fait-sur-le-pc' } }, { type: 'assistant', timestamp: iso, message: { role: 'assistant', content: [{ type: 'text', text: 'réponse-du-pc' }] } }].map(o => JSON.stringify(o) + '\n').join(''));
+  fs.writeFileSync(aiFile(cid), JSON.stringify({ ...JSON.parse(fs.readFileSync(aiFile(cid), 'utf8')), machine: 'pc', analyzedUntil: Date.parse(iso), updated: Date.now() })); await sleep(50);
+  await startServer(); await idle(B.id); const n1 = aiCalls().length; await talk(B.id, 'retour-ici'); await waitFor(() => aiCalls().slice(n1).some(x => x.input.includes('retour-ici')), 15000, 'suite analysée');
+  assert.ok(!aiCalls().slice(n1).some(x => /fait-sur-le-pc|réponse-du-pc/.test(x.input)), 'déjà analysé là-bas : pas une seconde fois');
   await api('DELETE', `/api/sessions/${B.id}`);
 });
 
@@ -596,7 +603,7 @@ test('git arrêté d’un coup sans rien dire : une lecture est relancée ; une 
     process.env.PATH = bin + path.delimiter + was;
     assert.equal((await git(TMP, ['rev-parse', '--show-toplevel'])).out.trim(), 'ok'); assert.equal(runs(), 3, 'relancée deux fois');
     again(); await assert.rejects(git(TMP, ['commit', '-m', 'x']), /SIGKILL/); assert.equal(runs(), 1, 'écriture : une seule fois');
-    again(); fs.writeFileSync(path.join(bin, 'refus'), ''); assert.equal((await git(TMP, ['status'], { allowFail: true })).code, 128); assert.equal(runs(), 1); await assert.rejects(git(TMP, ['status']), /^Error: fatal: refus$/);
+    again(); fs.writeFileSync(path.join(bin, 'refus'), ''); assert.equal((await git(TMP, ['rev-parse', 'HEAD'], { allowFail: true })).code, 128); assert.equal(runs(), 1); await assert.rejects(git(TMP, ['status']), /^Error: fatal: refus$/); // status : précédé du relevé des filtres du dépôt
   } finally { process.env.PATH = was; }
 });
 
@@ -922,6 +929,7 @@ test('fichiers : dépôt d’image', async () => {
   assert.equal(r.status, 200);
   assert.ok(fs.existsSync(r.body.path));
   assert.doesNotMatch(r.body.path, /\s/, 'chemin sans espace (détection par Claude)');
+  if (process.platform !== 'win32') { assert.equal(fs.statSync(r.body.path).mode & 0o077, 0, 'illisible pour les autres comptes'); assert.equal(fs.statSync(path.dirname(r.body.path)).mode & 0o077, 0); }
 });
 
 test('file d’attente : prompts envoyés un par un quand la session a fini', async () => {
@@ -962,6 +970,27 @@ test('file d’attente : en pause près de la limite des 5 h, reprise à la réi
     c.ws.close();
     await api('DELETE', `/api/sessions/${Q.id}`);
   }
+});
+
+test('tour coupé par une erreur de Claude : plus « au travail » sans fin, « continue » un peu plus tard, puis la file ; quatre échecs ou compte à vérifier : l’utilisateur est prévenu', async () => {
+  const S = await api('POST', '/api/sessions', { cwd: WORK, name: 'erreur-claude' }), c = await wsClient(), out = () => c.out[S.id] || '', count = () => out().split('echo: continue').length - 1;
+  const ev = (event, data = {}) => api('POST', '/api/hook', { csm: S.id, event, data });
+  try {
+    await idle(S.id); await ev('working', { tool_name: 'Bash' }); await api('PUT', `/api/sessions/${S.id}/queue`, [{ text: 'apres-erreur' }]);
+    await ev('fail', { error: 'server_error' }); const s = await session(S.id); assert.equal(s.status, 'idle'); assert.match(s.message, /nouvel essai/); assert.equal(s.queue.length, 1, 'la file attend');
+    await waitFor(() => count() === 1, 8000, '« continue » envoyé'); await waitFor(() => out().includes('echo: apres-erreur'), 8000, 'puis la file'); await idle(S.id);
+    // réponse tapée avant l'essai : rien d'autre n'est envoyé
+    await ev('working'); await ev('fail', { error: 'server_error' }); await ev('working', { tool_name: 'Bash' }); await new Promise(r => setTimeout(r, 1200)); assert.equal(count(), 1);
+    await ev('fail', { error: 'authentication_failed' }); assert.deepEqual([(await session(S.id)).status, /compte Claude/.test((await session(S.id)).message)], ['attention', true]);
+    await ev('idle'); for (let i = 0; i < 3; i++) { await ev('fail', { error: 'server_error' }); assert.equal((await session(S.id)).status, 'idle'); } await ev('fail', { error: 'server_error' }); assert.match((await session(S.id)).message, /écris « continue »/);
+    await ev('idle'); await ev('fail', { error: 'invalid_request' }); assert.equal((await session(S.id)).status, 'attention', 'demande refusée : jamais répétée seule');
+    assert.deepEqual(require('../lib/hookdata').shape('fail', { error: 'server_error', error_details: 'texte privé', last_assistant_message: 'texte privé' }).error, 'server_error'); assert.ok(!JSON.stringify(require('../lib/hookdata').shape('fail', { error: 'x', error_details: 'privé', last_assistant_message: 'privé' })).includes('privé'));
+  } finally { c.ws.close(); await api('DELETE', `/api/sessions/${S.id}`); }
+});
+
+test('fenêtre en retard : sa connexion est coupée pour qu’elle se reconnecte, au lieu de rester sur un état périmé', () => {
+  let cut = 0; const ready = require('../lib/backlog')(100), c = (readyState, bufferedAmount) => ({ readyState, bufferedAmount, terminate() { cut++; this.readyState = 3; } });
+  assert.equal(ready(c(1, 99)), true); assert.equal(ready(c(0, 0)), false); assert.equal(cut, 0); const late = c(1, 100); assert.equal(ready(late), false); assert.equal(ready(late), false); assert.equal(cut, 1);
 });
 
 test('file d’attente : session réveillée pendant une pause de quota ; message arrivé pendant que Claude s’arrête ; texte trop long refusé', async () => {
@@ -1610,6 +1639,7 @@ function fakeSyncServer(keys, { liveDelay = 0 } = {}) {
         const T = txOf(sp), [, uid, ver, n] = t;
         if (!uid) stats.lists++;
         if (!uid) return send(200, { items: [...T.meta.entries()].map(([uid, m]) => ({ uid, ...m })), ...(stats.epoch ? { epoch: stats.epoch } : {}) });
+        if (n !== undefined && q.method === 'PUT' && device.full && raw.length > 3000) return send(413, { error: 'space full' }); // espace plein : une ligne de quelques octets passe encore
         if (n !== undefined && q.method === 'PUT') { T.chunks.set(`${uid}/${ver}/${n}`, raw); return send(200, { ok: true }); }
         if (n !== undefined) {
           const c = T.chunks.get(`${uid}/${ver}/${n}`);
@@ -1628,6 +1658,7 @@ function fakeSyncServer(keys, { liveDelay = 0 } = {}) {
         return send(200, { rev, items: [...rows.values()].filter(x => x.rev > since).sort((a, b) => a.rev - b.rev) });
       }
       let applied = 0;
+      if (device.full && JSON.parse(b).items.some(it => !it.deleted && !rows.has(it.uid))) return send(413, { error: 'space full' }); // comme le Worker : le lot entier
       for (const it of JSON.parse(b).items) {
         const cur = rows.get(it.uid);
         if (cur && cur.updatedAt >= it.updatedAt) continue;
@@ -3114,6 +3145,9 @@ test('synchro : coffre chiffré, conflit sans écrasement, suppression, valeur c
     // le PC le change (rien changé ici depuis) : pris
     put('sec-0123456789ab', { v: 1, id: '0123456789ab', name: 'PAT du PC', kind: 'azure-pat', targets: {}, value: 'pat-du-pc-v2', updated: t + 1000, origin: 'pc-bureau' });
     await waitFor(async () => { await sync(); return (await api('POST', '/api/vault/0123456789ab/reveal')).value === 'pat-du-pc-v2'; }, 10000, 'nouvelle valeur prise');
+    // une version plus ancienne remise par le serveur (base restaurée, serveur compromis) : refusée, et la bonne repart
+    put('sec-0123456789ab', { v: 1, id: '0123456789ab', name: 'PAT du PC', kind: 'azure-pat', targets: {}, value: 'pat-venu-du-pc', updated: t, origin: 'pc-bureau' });
+    await waitFor(async () => { await sync(); return plain('sec-0123456789ab')?.value === 'pat-du-pc-v2'; }, 10000, 'la version en vigueur repart'); assert.equal((await api('POST', '/api/vault/0123456789ab/reveal')).value, 'pat-du-pc-v2', 'ancienne valeur jamais reprise');
     // changé des deux côtés : rien écrasé, conflit, puis choix
     await api('PATCH', '/api/vault/0123456789ab', { value: 'pat-change-ici' });
     put('sec-0123456789ab', { v: 1, id: '0123456789ab', name: 'PAT du PC', kind: 'azure-pat', targets: {}, value: 'pat-change-la-bas', updated: Date.now() + 5000, origin: 'pc-bureau' });
@@ -3532,6 +3566,8 @@ test('synchro : fichier trop gros, dossier déplacé, casse changée, disparitio
     fs.renameSync(a('Rapport.txt'), a('rapport.txt'));
     for (let i = 0; i < 4; i++) { await both(); await sleep(200); }
     assert.equal(fs.readFileSync(b('rapport.txt'), 'utf8'), 'casse'); assert.equal(fs.readFileSync(a('rapport.txt'), 'utf8'), 'casse');
+    // autre dossier au même endroit (disque débranché, le point de montage reste vide) : rien supprimé sur B
+    fs.renameSync(dirA, dirA + ' débranché'); fs.mkdirSync(dirA); await arrives(a('note-13.txt'), 'rempli de nouveau'); assert.ok(fs.existsSync(b('note-0.txt')) && fs.existsSync(b('dump.sql'))); fs.rmSync(dirA + ' débranché', { recursive: true, force: true });
     // dossier déplacé : rempli de nouveau, rien supprimé sur B
     fs.renameSync(dirA, dirA + ' ailleurs');
     await arrives(a('note-13.txt'), 'dossier rempli de nouveau');
@@ -6174,6 +6210,7 @@ test('audit : heure de réinitialisation dans le fuseau indiqué entre parenthè
   assert.equal(parseReset('resets 7pm (UTC)', now), Date.parse('2026-11-01T19:00:00Z'));
   assert.equal(parseReset('resets 7pm (Asia/Tokyo)', now), Date.parse('2026-11-02T10:00:00Z'), '19 h à Tokyo = maintenant : le lendemain');
   assert.equal(parseReset('resets 7:45 PM (America/New_York)', now), Date.parse('2026-11-02T00:45:00Z'));
+  assert.equal(parseReset('resets Nov 5, 3pm (UTC)', now), Date.parse('2026-11-05T15:00:00Z'), 'limite de la semaine'); assert.equal(parseReset('resets Jan 2 at 9am (UTC)', now), Date.parse('2027-01-02T09:00:00Z'));
   const local = new Date(now); local.setHours(15, 0, 0, 0); if (local <= now) local.setDate(local.getDate() + 1);
   assert.equal(parseReset('resets 3pm (Pas/Un_Fuseau)', now), local.getTime(), 'fuseau inconnu : heure locale');
   assert.equal(parseReset('resets 3pm', now), local.getTime());
@@ -6284,6 +6321,10 @@ test('audit : extensions — variables sensibles refusées, texte envoyé au ter
   for (const v of ['PATH', 'Path', 'PATHEXT', 'NODE_OPTIONS', 'LD_PRELOAD', 'DYLD_INSERT_LIBRARIES', 'BASH_ENV', 'ENV', 'COMSPEC', 'PYTHONPATH', 'JAVA_TOOL_OPTIONS', 'HOME', 'USERPROFILE', 'APPDATA', 'SHELL', 'CLAUDE_CONFIG_DIR', 'CSM_DATA', 'ANTHROPIC_API_KEY', 'GIT_ASKPASS', 'HTTPS_PROXY'])
     assert.equal(safeEnvName(v), false, v);
   for (const v of ['GITHUB_TOKEN', 'AZURE_DEVOPS_EXT_PAT', 'OUTIL_TOKEN']) assert.equal(safeEnvName(v), true, v);
+  // rangée par une session : en plus, rien qui change ce que lancent les outils des autres sessions ; leurs jetons, si
+  const { fromSessionOk } = require('../lib/vault');
+  for (const v of ['LESSOPEN', 'LESSCLOSE', 'GOFLAGS', 'GOPROXY', 'GOTOOLCHAIN', 'PIP_INDEX_URL', 'UV_INDEX_URL', 'POETRY_HOME', 'CARGO_HOME', 'RUSTC_WRAPPER', 'RUSTFLAGS', 'MAKEFLAGS', 'CC', 'CXX', 'MANPAGER', 'DOCKER_HOST', 'KUBECONFIG', 'PSMODULEPATH', 'BUN_INSTALL', 'DENO_DIR', 'MAVEN_ARGS', 'NUGET_PACKAGES', 'HOMEBREW_PREFIX', 'TAR_OPTIONS']) assert.equal(fromSessionOk(v), false, v);
+  for (const v of ['GITHUB_TOKEN', 'AZURE_DEVOPS_EXT_PAT', 'OUTIL_TOKEN', 'ZAPEA_LISTE_ESSAI', 'GOOGLE_API_KEY', 'DOCKER_TOKEN', 'PIPEDRIVE_TOKEN', 'CCP_SQL_USER', 'NUGET_API_KEY', 'CARGO_REGISTRY_TOKEN', 'POETRY_PYPI_TOKEN_PYPI', 'COMPOSER_AUTH']) assert.equal(fromSessionOk(v), true, v);
   const ext = cleanExtension({ csm: 1, id: 'env-test', secrets: [
     { id: 'chemin', env: 'PATH' }, { id: 'node', env: 'NODE_OPTIONS' },
     { id: 'ok', env: 'OUTIL_TOKEN', alsoEnv: ['LD_PRELOAD', 'OUTIL_TOKEN_RO', 'CLAUDE_CODE_X'] },
@@ -6453,6 +6494,87 @@ test('synchro : liste des sessions refusée, les conversations passent ; espace 
     await api('PUT', '/api/settings', { syncCode: '' });
     fake.srv.close();
   }
+});
+
+test('synchro : espace plein, les suppressions libèrent quand même la place ; fichiers du dossier partagé qui ne partent pas : dits', { timeout: 120000 }, async () => {
+  const { encodeCode } = require('../lib/sync'), KEY = 'p1'.repeat(16), fake = await fakeSyncServer([KEY]), dir = path.join(HOME, 'Kalyxo Drive'), c = await wsClient(); let N;
+  const files = () => [...fake.tx(KEY).meta.keys()].filter(u => u.startsWith('fs-')).length;
+  try {
+    fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, 'gros.bin'), require('crypto').randomBytes(200000));
+    await api('PUT', '/api/settings', { syncCode: encodeCode(fake.url, KEY), syncMachine: 'mac-plein' }); const x = await syncedConversation(fake, KEY, c, 'a-supprimer');
+    await waitFor(async () => { await api('POST', '/api/sync/now'); return files() >= 1; }, 20000, 'fichier envoyé'); const n = files();
+    // plus de place : une session et un fichier nouveaux attendent ; supprimer passe devant
+    fake.device.full = true; N = await api('POST', '/api/sessions', { cwd: WORK, name: 'nouvelle-en-attente' }); fs.writeFileSync(path.join(dir, 'autre.bin'), require('crypto').randomBytes(200000));
+    for (let i = 0; i < 2; i++) await api('POST', '/api/sync/now');
+    await api('DELETE', `/api/sessions/${x.S.id}`); fs.rmSync(path.join(dir, 'gros.bin')); const gone = [...fake.tx(KEY).meta.entries()].filter(([u]) => u.startsWith('fs-')).map(([u, m]) => [u, m.size]);
+    await waitFor(async () => { await api('POST', '/api/sync/now'); return !fake.tx(KEY).meta.has(x.uid); }, 15000, 'conversation supprimée du serveur');
+    await waitFor(async () => { await api('POST', '/api/sync/now'); return gone.some(([u, size]) => size > 100000 && fake.tx(KEY).meta.get(u)?.size < 3000); }, 15000, 'gros fichier remplacé par sa suppression'); assert.equal(files(), n);
+    // noms impossibles sous Windows, et au-delà du nombre permis : dits dans les Réglages
+    fake.device.full = false;
+    if (process.platform !== 'win32') { fs.writeFileSync(path.join(dir, 'compte: rendu?.txt'), 'x'); await api('POST', '/api/sync/now'); assert.deepEqual((await api('GET', '/api/sync')).shareBad, ['compte: rendu?.txt']); }
+    assert.equal((await api('GET', '/api/sync')).shareMore, false);
+  } finally { c.ws.close(); await sync0(); if (N) await api('DELETE', `/api/sessions/${N.id}`); fake.srv.close(); fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); }
+});
+
+test('synchro : code saisi de nouveau, rien n’est retéléchargé ni copié en double ; session fermée ailleurs pendant une réponse, sa conversation ne revient pas sur le serveur', { timeout: 120000 }, async () => {
+  const { encodeCode } = require('../lib/sync'), KEY = 'p2'.repeat(16), fake = await fakeSyncServer([KEY]), code = encodeCode(fake.url, KEY), c = await wsClient(), B = await secondServer(); let x, reads = 0;
+  const copies = () => { try { return fs.readdirSync(path.join(DATA, 'transcript-backup'), { recursive: true }).filter(f => f.includes(x.cid)).length; } catch { return 0; } };
+  try {
+    await api('PUT', '/api/settings', { syncCode: code, syncMachine: 'mac-resaisi' }); x = await syncedConversation(fake, KEY, c, 'resaisie');
+    // copie d'ici plus ancienne en date que l'envoi (fichier recopié, horloge) : même contenu, donc rien à recevoir
+    const past = new Date(Date.now() - 3600e3); fs.utimesSync(x.file, past, past); intercept(fake, q => { if (q.method === 'GET' && q.url.startsWith(`/transcripts/${x.uid}/`)) reads++; return false; });
+    const before = copies(); await sync0(); await api('PUT', '/api/settings', { syncCode: code, syncMachine: 'mac-resaisi' }); for (let i = 0; i < 3; i++) await api('POST', '/api/sync/now');
+    assert.equal(reads, 0, 'contenu identique : rien de retéléchargé'); assert.equal(copies(), before, 'ni copié');
+    // en retard d'une suite écrite ailleurs : reçue, et la version d'ici, déjà contenue dedans, n'est pas copiée
+    await B.call('PUT', '/api/settings', { syncCode: code, syncMachine: 'pc-resaisi' }); const b = await waitFor(async () => { await B.call('POST', '/api/sync/now'); return (await B.call('GET', '/api/sessions')).body.find(s => s.syncId === x.uid && s.claudeSessionId === x.cid); }, 20000, 'reçue sur B');
+    const fb = await waitFor(() => fs.readdirSync(path.join(TMP, 'home-b', '.claude', 'projects'), { recursive: true }).map(f => path.join(TMP, 'home-b', '.claude', 'projects', f)).find(f => f.endsWith(`${x.cid}.jsonl`)), 5000, 'fichier de B');
+    await sync0(); fs.appendFileSync(fb, convLine(x.cid, 'user', 'suite-du-pc')); await waitFor(async () => { await B.call('POST', '/api/sync/now'); return x.plain().includes('suite-du-pc'); }, 15000, 'suite envoyée');
+    await api('PUT', '/api/settings', { syncCode: code, syncMachine: 'mac-resaisi' }); await waitFor(async () => { await api('POST', '/api/sync/now'); return fs.readFileSync(x.file, 'utf8').includes('suite-du-pc'); }, 20000, 'suite reçue'); assert.equal(copies(), before, 'pas de copie : rien n’est perdu');
+    // fermée sur B pendant une longue réponse ici : la conversation effacée du serveur n'y est pas renvoyée
+    await api('POST', `/api/sessions/${x.S.id}/restart`); await idle(x.S.id); await api('POST', '/api/sync/now'); c.input(x.S.id, 'travail-long\r'); await waitFor(async () => (await session(x.S.id)).status === 'working', 8000, 'au travail');
+    await waitFor(async () => { await B.call('POST', '/api/sync/now'); return !(await B.call('GET', '/api/sessions')).body.find(s => s.id === b.id)?.alive; }, 8000, 'B à jour'); await B.call('DELETE', `/api/sessions/${b.id}`); await waitFor(async () => { await B.call('POST', '/api/sync/now'); return !fake.tx(KEY).meta.has(x.uid); }, 15000, 'effacée du serveur');
+    for (let i = 0; i < 3; i++) { fs.appendFileSync(x.file, convLine(x.cid, 'user', 'encore ' + i)); await api('POST', '/api/sync/now'); assert.ok(!fake.tx(KEY).meta.has(x.uid), 'pas renvoyée'); }
+  } finally { c.ws.close(); await sync0(); if (x) await api('DELETE', `/api/sessions/${x.S.id}`).catch(() => { }); await B.stop(); fake.srv.close(); }
+});
+
+test('synchro : horloge de cet ordinateur en avance de plusieurs heures : la conversation part quand même, à l’heure du serveur', { timeout: 60000 }, async () => {
+  const { encodeCode } = require('../lib/sync'), KEY = 'p4'.repeat(16), fake = await fakeSyncServer([KEY]), c = await wsClient(), late = 5 * 3600e3; let x;
+  // serveur en retard de 5 h sur cet ordinateur : il refuse, comme le Worker, une date à plus d'une heure de la sienne
+  intercept(fake, async (q, r) => {
+    r.sendDate = false; r.setHeader('date', new Date(Date.now() - late).toUTCString()); if (q.method !== 'PUT' || !/^\/transcripts\/[^/]+$/.test(q.url)) return false;
+    const orig = q.on.bind(q); let b = ''; const body = await new Promise(done => { const parts = []; orig('data', d => { parts.push(d); b += d; }); orig('end', () => done(Buffer.concat(parts))); });
+    if (JSON.parse(b).updatedAt > Date.now() - late + 3600e3) { r.writeHead(400, { 'content-type': 'application/json' }); r.end('{"error":"date dans le futur"}'); return true; }
+    q.on = (ev, fn) => { if (ev === 'data') setImmediate(() => fn(body)); else if (ev === 'end') setTimeout(fn, 5); return q; }; return false;
+  });
+  try { await api('PUT', '/api/settings', { syncCode: encodeCode(fake.url, KEY), syncMachine: 'mac-en-avance' }); x = await syncedConversation(fake, KEY, c, 'en-avance'); assert.ok(fake.tx(KEY).meta.get(x.uid).updatedAt <= Date.now() - late + 3600e3); assert.ok((await api('GET', '/api/sync')).clock > 200, 'et c’est dit'); }
+  finally { c.ws.close(); await sync0(); if (x) await api('DELETE', `/api/sessions/${x.S.id}`).catch(() => { }); fake.srv.close(); }
+});
+
+test('synchro : version de l’autre ordinateur impossible à lire (réseau coupé) : jamais écrasée sans copie ; suite pas encore reçue : changer de code garde l’ancien espace', { timeout: 120000 }, async () => {
+  const { encodeCode, seal, txVersion } = require('../lib/sync'), KEY = 'p5'.repeat(16), fake = await fakeSyncServer([KEY]), c = await wsClient(); let x, cut = true;
+  const T = fake.tx(KEY), onServer = () => T.meta.get(x.uid).ver, copies = () => { try { return fs.readdirSync(path.join(DATA, 'transcript-backup'), { recursive: true }).filter(f => f.includes(x.cid)).map(f => fs.readFileSync(path.join(DATA, 'transcript-backup', f), 'utf8')); } catch { return []; } };
+  const fromPc = (text, updatedAt) => { const raw = Buffer.from(text), ver = txVersion(KEY, raw), blob = seal(KEY, raw, `t|${x.uid}|${x.cid}|${ver}|${updatedAt}`); T.chunks.set(`${x.uid}/${ver}/0`, blob); T.meta.set(x.uid, { cid: x.cid, ver, chunks: 1, size: blob.length, updatedAt, origin: 'pc' }); return ver; };
+  try {
+    await api('PUT', '/api/settings', { syncCode: encodeCode(fake.url, KEY), syncMachine: 'mac-coupe' }); x = await syncedConversation(fake, KEY, c, 'coupee'); await sleep(50);
+    const pc = fromPc(fs.readFileSync(x.file, 'utf8') + convLine(x.cid, 'user', 'suite-du-pc'), Date.now()); await sleep(50); fs.appendFileSync(x.file, convLine(x.cid, 'user', 'suite-du-mac'));
+    intercept(fake, (q, r) => { if (!cut || q.method !== 'GET' || !q.url.startsWith(`/transcripts/${x.uid}/`)) return false; q.socket.destroy(); return true; });
+    for (let i = 0; i < 2; i++) await api('POST', '/api/sync/now'); assert.equal(onServer(), pc, 'la version du PC est toujours là'); assert.equal(copies().length, 0);
+    cut = false; await waitFor(async () => { await api('POST', '/api/sync/now'); return onServer() !== pc; }, 20000, 'la nôtre part ensuite'); assert.ok(copies().some(t => t.includes('suite-du-pc')), 'celle du PC a été copiée');
+    // ouverte ici avec un texte commencé : la suite écrite ailleurs attend ; le code change, elle ne doit pas partir avec l'ancien espace
+    await api('POST', `/api/sessions/${x.S.id}/restart`); await idle(x.S.id); await api('POST', '/api/sync/now'); c.input(x.S.id, 'texte'); await sleep(300); fromPc(fs.readFileSync(x.file, 'utf8') + convLine(x.cid, 'user', 'suite-tardive'), Date.now() + 1000);
+    const r = await api('POST', '/api/sync/rotate', {}); assert.equal(r.kept, true); assert.equal(r.partial, true); assert.deepEqual(fake.device.space, []);
+  } finally { c.ws.close(); await sync0(); if (x) await api('DELETE', `/api/sessions/${x.S.id}`).catch(() => { }); fake.srv.close(); }
+});
+
+test('changer de code, « conversations » décoché : ce qui n’existe que sur l’ancien espace n’est pas effacé', { timeout: 90000 }, async () => {
+  const { encodeCode } = require('../lib/sync'), KEY = 'p3'.repeat(16), fake = await fakeSyncServer([KEY]), code = encodeCode(fake.url, KEY), c = await wsClient(), B = await secondServer(); let x;
+  try {
+    await api('PUT', '/api/settings', { syncCode: code, syncMachine: 'mac-seule' }); x = await syncedConversation(fake, KEY, c, 'seule-copie');
+    await B.call('PUT', '/api/settings', { syncCode: code, syncMachine: 'pc-sans-conv', syncTranscripts: false }); await waitFor(async () => { await B.call('POST', '/api/sync/now'); return (await B.call('GET', '/api/sessions')).body.some(s => s.syncId === x.uid); }, 20000, 'session reçue sans sa conversation');
+    const r = (await B.call('POST', '/api/sync/rotate', {})).body; assert.equal(r.kept, true, JSON.stringify(r)); assert.equal(r.partial, true); assert.deepEqual(fake.device.space, [], 'ancien espace gardé'); assert.ok(fake.tx(KEY).meta.has(x.uid));
+    // rien d'autre que ce qui est déjà ici : effacé comme avant
+    const y = (await api('POST', '/api/sync/rotate', {})).kept; assert.equal(y, undefined); assert.equal(fake.device.space.length, 1);
+  } finally { c.ws.close(); await sync0(); if (x) await api('DELETE', `/api/sessions/${x.S.id}`).catch(() => { }); await B.stop(); fake.srv.close(); }
 });
 
 test('synchro : version distante datée à plus d’un jour dans le futur — ne remplace pas le travail d’ici', async () => {
@@ -8719,7 +8841,7 @@ test('S-01 caractérisation : réglages --settings d’une session non partagée
     // (c) outils du MCP kalyxo-mem autorisés d'office (mémoire IA + sessions entre elles + ami)
     assert.deepEqual(st.permissions.allow, ['savoir', 'chercher', 'details', 'chronologie', 'sessions', 'reveiller', 'ami', 'amis'].map(x => `mcp__kalyxo-mem__${x}`));
     // (d) six évènements ; PreToolUse : hook CSM « working » d'abord, rtk en dernier, aucun garde-fou (guard)
-    assert.deepEqual(Object.keys(st.hooks), ['SessionStart', 'UserPromptSubmit', 'PreToolUse', 'Notification', 'Stop', 'SessionEnd']);
+    assert.deepEqual(Object.keys(st.hooks), ['SessionStart', 'UserPromptSubmit', 'PreToolUse', 'Notification', 'Stop', 'SessionEnd', 'StopFailure']);
     const pre = st.hooks.PreToolUse;
     assert.match(pre[0].hooks[0].command, / working$|[?&]e=working" \|\| exit 0$/); // Windows : curl
     assert.equal(pre.at(-1).matcher, 'Bash');

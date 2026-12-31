@@ -751,7 +751,7 @@ npx wrangler deploy                       # affiche l'adresse https://csm-sync.<
 
 Mise à jour d'un serveur existant : `npx wrangler d1 execute csm-sync --remote --file migrations/2026-10-02-parts-ok.sql` une fois, puis `npx wrangler deploy`. Pour la 3.128, **avant** le déploiement : `migrations/2026-12-22-securite-comptes.sql` (rejouable, tables nouvelles seulement ; le Worker précédent continue de marcher avec).
 
-Pour la 3.129, **avant** le déploiement : `migrations/2026-12-23-invitations.sql` (mêmes garanties). Pour la 3.130 : `migrations/2026-12-23-effacement.sql`, de la même façon. Sans autre réglage, rien ne change : l'inscription reste libre.
+Pour la 3.129, **avant** le déploiement : `migrations/2026-12-23-invitations.sql` (mêmes garanties). Pour la 3.130 : `migrations/2026-12-23-effacement.sql`, de la même façon. Et à chaque version suivante : passer d'abord, dans l'ordre des dates, les fichiers de `migrations/` ajoutés depuis la version installée. Sans autre réglage, rien ne change : l'inscription reste libre.
 
 **Inscription sur invitation (facultatif, 3.129)** : pour un serveur réservé à des personnes choisies.
 
@@ -761,7 +761,7 @@ Pour la 3.129, **avant** le déploiement : `migrations/2026-12-23-invitations.sq
 | `SIGNUP_CONTACT` | Facultatif : à qui demander un code (affiché dans Kalyxo). |
 | `MACHINE_SECRET` | Conseillé : secret (16 caractères au moins, `openssl rand -hex 32`), hors de la base. Mêlé aux empreintes gardées : une copie de la base ne permet plus de retrouver un numéro de série par essais. À poser **avant** `SIGNUP=invite`. Le changer : garder l'ancien dans `MACHINE_SECRET_OLD` quelques semaines. Sans l'ancien, les machines reconnues à leur clé le restent, mais les machines attendues (invitation réservée, admise d'avance, changement de code en cours) sont à approuver, et une clé copiée n'est pas repérée tant que la vraie machine ne s'est pas reconnectée. |
 | `PUBLIC_URL` | Facultatif : adresse publique du serveur (`https://…`). Utile derrière un relais TLS, pour administrer depuis un navigateur ancien (sans `Sec-Fetch-Site`). |
-| `CREEM_API_KEY`, `CREEM_WEBHOOK_SECRET`, `CREEM_PRODUCTS` | Facultatif : abonnements payés chez [Creem](https://www.creem.io). Clé limitée à la lecture des paiements (`checkouts`), secret du webhook `https://ton-serveur/billing/creem`, et produits avec leur nombre de machines (`prod_xxx=2,prod_yyy=5`). Adresse de retour des produits : `https://ton-serveur/merci`. Un paiement affiche le code d'invitation et chaque mois payé prolonge l'accès. Avant le Worker : `migrations/2026-12-24-abonnements.sql`. |
+| `CREEM_API_KEY`, `CREEM_WEBHOOK_SECRET`, `CREEM_PRODUCTS` | Facultatif : abonnements payés chez [Creem](https://www.creem.io). Clé limitée à la lecture des paiements (`checkouts`) et des abonnements (`subscriptions`), secret du webhook `https://ton-serveur/billing/creem`, et produits avec leur nombre de machines (`prod_xxx=2,prod_yyy=5`). Adresse de retour des produits : `https://ton-serveur/merci`. Un paiement affiche le code d'invitation et chaque mois payé prolonge l'accès. Avant le Worker : `migrations/2026-12-24-abonnements.sql`. |
 | `RESEND_API_KEY`, `MAIL_FROM` | Facultatif, avec Creem : le code d'accès part aussi par e-mail après le paiement, par [Resend](https://resend.com) (clé limitée à l'envoi). `MAIL_FROM` : adresse d'un domaine vérifié chez Resend, ex. `Mon service <bonjour@exemple.com>`. Migration `2026-12-24-abonnements-mail.sql` à appliquer avant. Un envoi raté est repris par la minuterie des 5 minutes (sinon une fois par jour), puis une alerte est donnée et le code se redonne depuis l'administration |
 | `OWNER_SPACE` | Empreinte de ton espace (administration › Comptes › ton compte, bouton « Copier »). Ton compte n'est alors jamais limité, et ses machines entrent sans approbation. Une machine ainsi ajoutée synchronise, mais ne change le code et n'efface qu'une fois confirmée (Réglages › Sécurité sur une de tes machines, ou `/admin`). À régler **avant** `SIGNUP`. |
 
@@ -777,7 +777,7 @@ Pour la 3.129, **avant** le déploiement : `migrations/2026-12-23-invitations.sq
 - **Sauvegarde** : la table `csm_server` garde le sel. S'il est perdu, toutes les machines sont à approuver de nouveau.
 - **Alertes** : `ALERT_WEBHOOK` accepte Discord, Slack ou un sujet ntfy (hôte `ntfy.…`, sinon `ALERT_FORMAT=ntfy`).
 
-**Place** : par espace et au total selon le stockage (`src/store.js`), ou `SPACE_MAX_MB` et `TOTAL_MAX_MB` dans `[vars]`. Les espaces créés depuis la 3.128 et vieux de moins de 30 jours se partagent la moitié du total au plus, et ceux créés depuis une même adresse la place d'un seul : le reste est réservé aux comptes en place. Régler la place d'un espace dans le backoffice le dispense de cette règle. Les fichiers de salons en transit prennent un tiers de la place de leur créateur au plus.
+**Place** : 900 Mo par compte et 4,5 Go en tout avec le stockage par défaut, 1 Go par compte avec R2 ou S3 (`src/store.js`), ou `SPACE_MAX_MB` et `TOTAL_MAX_MB` dans `[vars]`. Les espaces créés depuis la 3.128 et vieux de moins de 30 jours se partagent la moitié du total au plus, et ceux créés depuis une même adresse la place d'un seul : le reste est réservé aux comptes en place. Régler la place d'un espace dans le backoffice le dispense de cette règle. Les fichiers de salons en transit prennent un tiers de la place de leur créateur au plus.
 
 **Stockage des conversations chiffrées** (`STORE` dans `sync-worker/wrangler.toml`, code dans `sync-worker/src/store.js`) :
 
@@ -830,6 +830,12 @@ La nouvelle époque (`STORE_EPOCH`) prévient les apps (3.84.3 et plus) que le s
 Les tests du Worker : `cd sync-worker && npm install && npm test` (serveur local, deux séries : Durable Objects, puis S3 contre un faux serveur S3) ; GitHub Actions les lance à chaque modification et déploie au tag si le secret `CLOUDFLARE_API_TOKEN` est configuré.
 
 Chaque code a son propre espace. Le serveur refuse tout code qu'il n'a pas créé et ne stocke que les champs listés plus haut.
+
+**Abonnement au serveur de Kalyxo** (facultatif, [tarifs](https://kalyxo.cc/sessions/tarifs.html)) :
+
+- **Changer d'offre** : [Mon compte › Mon offre](https://compte.kalyxo.cc/#offre) › **Changer d'offre**. Plus d'ordinateurs : ouverts dès que Creem a encaissé la différence, dont le montant est affiché avant de confirmer. Moins d'ordinateurs : tu as trois jours pour retirer ceux en trop, sinon les moins utilisés perdent la synchronisation (rien n'y est effacé). N'achète pas une seconde fois depuis la page des tarifs : ce serait un second abonnement.
+- **Paiement refusé** : mets ta carte à jour au même endroit. L'accès reste ouvert trois jours, puis passe en lecture seule pendant trente jours.
+- **Code de synchro perdu** (plus affiché sur aucun ordinateur) : personne ne peut le retrouver, et ce qui est en ligne devient illisible. Écris à hello@kalyxo.cc : un nouveau code d'accès t'est donné, ton abonnement continue, rien à racheter. Tes ordinateurs gardent tout.
 
 ### 16 ter bis. Coffre : PAT et secrets
 
@@ -925,7 +931,7 @@ Sur Mac, <kbd>Ctrl</kbd>+<kbd>Alt</kbd> = <kbd>Ctrl</kbd>+<kbd>Option</kbd>. Dan
 - **Fenêtre isolée** : pas d'accès système depuis la page, navigation limitée au serveur local, liens externes ouverts dans ton navigateur, permissions limitées aux notifications et au presse-papiers, aucun script extérieur (CSP).
 - **Données de l'app** : `%APPDATA%\claude-sessions` (Windows), `~/Library/Application Support/claude-sessions` (macOS) — sessions, réglages, modèles, prompts, demandes programmées, jeton, journal, copies et journal de la synchro de `~/.claude`. Désinstaller l'app ne les supprime pas.
 - **Mémoire des sessions** : `memory/` dans les données de l'app (§ 16 ter). Elle reste locale, sauf si la synchro et son option *Mémoire des sessions* sont actives ; elle est alors envoyée chiffrée.
-- **Jeton par session** : les hooks et le serveur MCP kalyxo-mem d'une session parlent à Kalyxo avec un jeton qui n'est valable que pour elle ; une session partagée avec un contact n'a accès ni à la mémoire, ni aux autres sessions, ni au coffre, ni à l'environnement, ni aux capacités. Limite : ce jeton ne protège pas contre du code lancé sous ton propre compte (il peut lire l'environnement des autres processus) ; un bac à sable des sessions partagées est prévu.
+- **Jeton par session** : les hooks et le serveur MCP kalyxo-mem d'une session parlent à Kalyxo avec un jeton qui n'est valable que pour elle ; une session partagée avec un contact n'a accès ni à la mémoire, ni aux autres sessions, ni au coffre, ni à l'environnement, ni aux capacités. Limite : ce jeton ne protège pas contre du code lancé sous ton propre compte (il peut lire l'environnement des autres processus) ; les commandes d'une session partagée avec un contact tournent, elles, dans un bac à sable (macOS, et Linux avec `bubblewrap` et `socat`).
 - **Environnement détecté** : cache `envintel/` dans les données de l'app (présence et versions des outils, empreintes des fichiers de configuration, aucun chemin), local, jamais synchronisé, supprimable.
 - **Conversations** : ce sont celles de Claude Code, dans `~/.claude/projects` ; l'app les lit (historique, consommation, export) et n'y écrit que le nom d'une session renommée, ou la conversation reçue d'une autre machine quand la synchro est active (envoyée chiffrée, voir § 16 bis).
 
@@ -946,7 +952,7 @@ Sur Mac, <kbd>Ctrl</kbd>+<kbd>Alt</kbd> = <kbd>Ctrl</kbd>+<kbd>Option</kbd>. Dan
 <a id="installation-en-ligne-de-commande-sans-application"></a><a id="commandes"></a><a id="options"></a>
 ## 21. Ligne de commande `kalyxo` (sans l'application)
 
-Pour utiliser Kalyxo Sessions dans un navigateur, sans l'application de bureau (prérequis : [Node.js](https://nodejs.org) 18+) :
+Pour utiliser Kalyxo Sessions dans un navigateur, sans l'application de bureau (prérequis : [Node.js](https://nodejs.org) 22.13 ou plus récent) :
 
 ```sh
 git clone https://github.com/vantaflow/kalyxo-sessions.git ~/kalyxo-sessions
@@ -1024,6 +1030,7 @@ Un message fait 20 000 caractères au plus. Plus long, il est refusé : envoie-l
 
 - Ce qui est dangereux attend toujours l'accord du propriétaire de l'ordinateur : effacer, envoyer du code, déployer, lancer une commande système.
 - Une session partagée ne voit ni ton coffre, ni ta mémoire, ni tes autres sessions.
+- Ses commandes tournent dans un bac à sable : elles ne lisent que le projet et les outils. Sans bac à sable (Windows, ou Linux sans `bubblewrap` et `socat`), le partage est refusé.
 - Les messages et les fichiers sont chiffrés entre vos deux ordinateurs : le serveur ne peut pas les lire.
 - Une session partagée tourne quand même sur ton ordinateur : ne partage qu'avec quelqu'un en qui tu as confiance.
 

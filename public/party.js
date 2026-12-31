@@ -165,7 +165,7 @@
   const usable = () => ['claude', ...(setup?.vibe?.installed ? ['vibe'] : []), ...(setup?.others || []).filter(o => o.safe).map(o => o.ai)];
   async function check(btn) {
     btn.disabled = true; btn.textContent = t('Vérification…');
-    try { setup = await api('POST', '/api/party/setup/check'); recheck = false; } catch (e) { toast(/installation/.test(e.message) ? t('Installation en cours : réessaie après.') : errMsg(e), true); }
+    try { setup = await api('POST', '/api/party/setup/check'); recheck = false; } catch (e) { toast(/installation/.test(e.raw || e.message) ? t('Installation en cours : réessaie après.') : errMsg(e), true); }
     renderSetup();
   }
   // activer ne lance rien ; Vibe absent : la fenêtre d'installation est proposée (rien sans clic sur « Installer »)
@@ -191,7 +191,7 @@
     $('#ptInstGo').disabled = true; $('#ptInstStep').textContent = t('Démarrage de l\'installation…');
     installing = true;
     try { await api('POST', '/api/party/setup/install'); } catch (e) {
-      if (!/en cours/.test(e.message)) { installing = false; $('#ptInstGo').disabled = false; $('#ptInstStep').textContent = errMsg(e); }
+      if (!/en cours/.test(e.raw || e.message)) { installing = false; $('#ptInstGo').disabled = false; $('#ptInstStep').textContent = errMsg(e); }
     }
   };
   $('#ptInstLater').onclick = () => inst.close();

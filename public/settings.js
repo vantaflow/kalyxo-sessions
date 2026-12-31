@@ -369,6 +369,8 @@
     const clock = st.clock > 0 ? 'L’horloge de cet ordinateur avance de {n} min : remets-la à l’heure.' : 'L’horloge de cet ordinateur retarde de {n} min : remets-la à l’heure.';
     const notes = [
       st.shareBig?.length ? `${t('Trop gros pour le dossier partagé (30 Mo au plus par fichier), gardé seulement ici :')} ${list(st.shareBig)}.` : '',
+      st.shareBad?.length ? `${t('Nom impossible sur un autre ordinateur (" : * ? < > |), gardé seulement ici :')} ${list(st.shareBad)}. ${t('Renomme-le pour le partager.')}` : '',
+      st.shareMore ? `${t('Dossier partagé : au-delà de')} ${st.shareMore} ${t('fichiers, les suivants restent seulement ici.')}` : '',
       st.shareStuck?.length ? `${t('Reçu, mais impossible à écrire pour l’instant (fichier ouvert dans un autre programme ?) :')} ${list(st.shareStuck)}. ${t('Nouvel essai automatique.')}` : '',
       st.talksBig?.length ? `${t('Conversations trop longues pour la synchro, plus à jour sur tes autres machines :')} ${list(st.talksBig)}. ${t('Tape /compact ou /clear dans la session pour repartir plus léger.')}` : '',
       st.conflict ? t('« {nom} » a avancé sur deux machines à la fois ({machine}) : la plus récente est gardée, l’autre version est copiée dans le dossier de données, « transcript-backup ».').replace('{nom}', st.conflict.name).replace('{machine}', st.conflict.from) : '',
@@ -446,9 +448,16 @@
   // compte à durée : rappel 14 jours avant la fin, 3 jours avant, le jour même, puis en lecture seule ; une fois chacun
   function renderAccess(st) {
     const a = st.access, left = a ? Math.ceil((a.until - Date.now()) / 864e5) : Infinity, date = x => new Date(x).toLocaleDateString();
-    const next = a?.plan ? 'Ton abonnement ne se renouvelle plus. Pour continuer : kalyxo.cc/sessions/tarifs.html' : 'Pour continuer, demande une prolongation au propriétaire du serveur.';
-    const text = !a || left > 14 ? '' : a.readonly || left <= 0 ? `${t('Accès au serveur terminé : lecture seule jusqu’au')} ${date(a.closes)}. ${t('Tes données restent sur tes machines. Pour continuer, demande une prolongation au propriétaire du serveur.')}`
-      : `${t('Ton accès au serveur se termine le')} ${date(a.until)}. ${t(next)}`;
+    // paiement refusé ou en pause : l'abonnement existe toujours, en reprendre un ferait payer deux fois
+    const PLAN = { actif: 'Ton abonnement est actif, mais son dernier paiement n’est pas arrivé ici : n’en prends pas un second, écris au propriétaire du serveur.', 'paiement refusé': 'Ton dernier paiement a été refusé : mets ta carte à jour dans Mon compte › Mon offre. Ne reprends pas un second abonnement.', 'en pause': 'Ton abonnement est en pause : reprends-le dans Mon compte › Mon offre. N’en prends pas un second.' };
+    const ended = a?.plan ? 'Ton abonnement ne se renouvelle plus. Pour continuer : kalyxo.cc/sessions/tarifs.html' : 'Pour continuer, demande une prolongation au propriétaire du serveur.', next = PLAN[a?.plan] || ended;
+    const over = () => {
+      const kept = a.plan ? `${t('Tes données restent sur tes machines.')} ${t(next)}` : t('Tes données restent sur tes machines. Pour continuer, demande une prolongation au propriétaire du serveur.');
+      return `${t('Accès au serveur terminé : lecture seule jusqu’au')} ${date(a.closes)}. ${kept}`;
+    };
+    const soon = () => `${t('Ton accès au serveur se termine le')} ${date(a.until)}. ${t(next)}`;
+    let text = '';
+    if (a && left <= 14) text = a.readonly || left <= 0 ? over() : soon();
     $('#syncAccess').hidden = !text; $('#syncAccess').textContent = text;
     if (!text) return;
     const step = `${a.until}:${left <= 0 ? 'fin' : left <= 1 ? 'jour' : left <= 3 ? '3' : '14'}`;
@@ -685,7 +694,7 @@
       alert(t('Nouveau code (à saisir sur tes autres machines, Réglages › Synchronisation › J’ai déjà un code) :') + '\n\n' + r.code
         + (r.kept ? '\n\n' + t(r.partial ? 'Tout n’a pas pu être synchronisé avant le changement : l’ancien espace est gardé, rien n’est perdu. Quand tout est bien arrivé, supprime-le dans la page Mon compte (Supprimer mon espace), avec l’ancien code :' : 'L’ancien espace n’a pas pu être effacé, car il ne reconnaît pas cette machine : ses données y restent, et une machine volée peut encore les lire. Supprime-le dans la page Mon compte (Supprimer mon espace), avec l’ancien code :') + '\n\n' + r.old + '\n' + r.account : ''));
       loadSync().catch(() => { });
-    } catch (e) { (/annulé/.test(e.message) ? toast : alert)(e.message); }
+    } catch (e) { (/annulé/.test(e.raw || e.message) ? toast : alert)(e.message); }
     finally { b.disabled = false; b.textContent = t('Changer de code…'); c.hidden = true; renderMachines(true).catch(() => { }); }
   };
   $('#syncRotateCancel').onclick = async () => {

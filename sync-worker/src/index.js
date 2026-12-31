@@ -49,11 +49,11 @@ import REMOTE_CRYPTO from '../web/remote-crypto.txt';
 import { store, storeKind, blobHandler } from './store.js';
 import { ipOf, jsonBody, burst, count, room, NO_ROOM, spaceMax, totalMax, spaceLimit, EXTRA, TOTAL, ROW_COST, NEW_IP, rowsStmt } from './limits.js';
 import { readBody } from './read-body.js';
-import { salonRoutes } from './salon.js';
+import { salonRoutes, dropOldMessages } from './salon.js';
 import { approveReady, news } from './approve.js';
-import { forgetPlace, hasPlace, serverKnown, serverReport } from './places.js';
+import { hasPlace, serverKnown, serverReport } from './places.js';
 import { actionRoutes, dropOpens, isOwnerSpace, takeOpens } from './owner-entry.js';
-import { gate, wipeRoutes, wipeDone, wipeAnswer, wipeReport, adminRoutes, accountRoutes, audit, alert, placeMails, tellSpaceLeft, blockedStop, eachSalon, ownerAlone, OWNER_KEEPS } from './security.js';
+import { gate, wipeRoutes, wipeDone, wipeAnswer, wipeReport, adminRoutes, accountRoutes, audit, sureAlert, alert, placeMails, tellSpaceLeft, forgetSpaceStmts, blockedStop, eachSalon, ownerAlone, OWNER_KEEPS } from './security.js';
 import { whoIs, devOf, deviceKeyRoute, browserSession, cutSockets } from './devices.js';
 import { ACCOUNT_PAGE, framesOf } from './account-page.js';
 import { gdriveConnect, gdriveCallback, gdriveDisconnect, gdriveForget } from './gdrive-routes.js';
@@ -330,6 +330,8 @@ export class Hub {
   webSocketError(ws) { try { ws.close(1011, 'error'); } catch { } }
 }
 const PENDING_MAX = 200;                   // morceaux envoyés mais pas encore validés, par espace
+const FREES_MAX = 4096;                     // taille d'une suppression de fichier partagé, au plus
+const SENDING_MS = 5 * 60e3;                // envoi d'une même version par une autre machine : attendu tant qu'un morceau est arrivé depuis moins longtemps
 // Place occupée = octets de tous les morceaux présents (validés ou en attente), comptés par le serveur à la
 // réception (jamais la taille annoncée par l'app) ; recalculée chaque nuit (scheduled) contre toute dérive.
 const usedBytes = async (env, space) => (await env.DB.prepare('SELECT bytes FROM csm_usage WHERE space = ?').bind(space).first())?.bytes || 0;
@@ -377,31 +379,40 @@ async function transcripts(req, env, space, parts, ctx) {
     const served = await env.DB.prepare('SELECT 1 AS x FROM csm_transcripts WHERE space = ? AND uid = ? AND ver = ? AND chunks > ?').bind(space, uid, ver, idx).first();
     const kept = served && await store(env).get(partKey(space, uid, ver, idx));
     if (kept) { mirrorPut(env, ctx, space, partKey(space, uid, ver, idx), new Uint8Array(kept)); return json({ ok: true }); }
+    // la même version arrive d'une autre machine en ce moment, chiffrée autrement : la sienne ira au bout, ce morceau n'est pas gardé (l'envoi d'ici
+    // sera répondu « pas appliqué », et la version relue au tour suivant). Envoi abandonné depuis 5 min : repris par celle-ci
+    const dev = devOf(req);
+    if (await env.DB.prepare('SELECT 1 AS x FROM csm_parts WHERE space = ? AND uid = ? AND ver = ? AND ok = 0 AND dev <> ? AND at > ? LIMIT 1').bind(space, uid, ver, dev, Date.now() - SENDING_MS).first()) return json({ ok: true });
     const prev = await env.DB.prepare('SELECT size FROM csm_parts WHERE space = ? AND uid = ? AND ver = ? AND n = ?').bind(space, uid, ver, idx).first();
     if (!prev) {
       // envois en attente récents seulement (ceux de plus d'une heure sont abandonnés, retirés la nuit)
       const pend = await env.DB.prepare('SELECT COUNT(*) AS c FROM csm_parts WHERE space = ? AND ok = 0 AND at > ?').bind(space, Date.now() - 3600e3).first();
       if (pend.c >= PENDING_MAX) return json({ error: 'too many pending chunks' }, 429);
     }
-    const why = await room(env, space, body.length - (prev?.size || 0));
+    // suppression d'un fichier partagé : quelques octets qui remplacent une version plus grosse. Acceptée même au-delà de la place : c'est elle qui en rend
+    const frees = body.length <= FREES_MAX && idx === 0 && !!(await env.DB.prepare('SELECT 1 AS x FROM csm_transcripts WHERE space = ? AND uid = ? AND size > ?').bind(space, uid, FREES_MAX).first());
+    const why = frees ? '' : await room(env, space, body.length - (prev?.size || 0));
     if (why) return json({ error: NO_ROOM[why][0] }, NO_ROOM[why][1]);
     // la ligne d'abord (en attente) : si l'écriture du morceau échoue, le ménage nocturne la retire. Place prise et ligne
     // écrite dans la même transaction, bornes revérifiées dans l'écriture : des envois en parallèle ne les dépassent pas
     const D = '(?2 - COALESCE((SELECT size FROM csm_parts WHERE space = ?1 AND uid = ?3 AND ver = ?4 AND n = ?5), 0))';
     const [, , took] = await env.DB.batch([
       env.DB.prepare('INSERT INTO csm_usage (space, bytes) VALUES (?, 0) ON CONFLICT(space) DO NOTHING').bind(space),
-      env.DB.prepare(`UPDATE csm_usage SET bytes = MAX(0, bytes + ${D}) WHERE space = ?1 AND (${D} <= 0 OR (bytes + ${D} + ${EXTRA} <= ?6 AND ${TOTAL} + ${D} <= ?7))`)
-        .bind(space, body.length, uid, ver, idx, await spaceLimit(env, space), totalMax(env)),
-      env.DB.prepare(`INSERT INTO csm_parts (space, uid, ver, n, size, at, ok) SELECT ?1, ?3, ?4, ?5, ?2, ?6, 0 WHERE changes() > 0
-        ON CONFLICT(space, uid, ver, n) DO UPDATE SET size = excluded.size, at = excluded.at`).bind(space, body.length, uid, ver, idx, Date.now()),
+      env.DB.prepare(`UPDATE csm_usage SET bytes = MAX(0, bytes + ${D}) WHERE space = ?1 AND (${D} <= 0 OR ?8 = 1 OR (bytes + ${D} + ${EXTRA} <= ?6 AND ${TOTAL} + ${D} <= ?7))`)
+        .bind(space, body.length, uid, ver, idx, await spaceLimit(env, space), totalMax(env), frees ? 1 : 0),
+      env.DB.prepare(`INSERT INTO csm_parts (space, uid, ver, n, size, at, ok, dev) SELECT ?1, ?3, ?4, ?5, ?2, ?6, 0, ?7 WHERE changes() > 0
+        ON CONFLICT(space, uid, ver, n) DO UPDATE SET size = excluded.size, at = excluded.at, dev = excluded.dev`).bind(space, body.length, uid, ver, idx, Date.now(), dev),
     ]);
     if (!took.meta?.changes) return json({ error: 'space full' }, 413);
     await store(env).put(partKey(space, uid, ver, idx), body);
     // session supprimée (ou espace) pendant l'écriture : sans sa ligne, le morceau resterait hors de tout compte
-    if (!(await env.DB.prepare('SELECT 1 AS x FROM csm_parts WHERE space = ? AND uid = ? AND ver = ? AND n = ?').bind(space, uid, ver, idx).first())) {
+    const row = await env.DB.prepare('SELECT dev FROM csm_parts WHERE space = ? AND uid = ? AND ver = ? AND n = ?').bind(space, uid, ver, idx).first();
+    if (!row) {
       await store(env).del([partKey(space, uid, ver, idx)]);
       return json({ error: 'effacé pendant l’envoi' }, 409);
     }
+    // l'autre machine a écrit sa ligne au même instant : le contenu gardé est peut-être le nôtre. Morceau retiré, il manquera à la validation, et l'envoi est refait
+    if (row.dev !== dev) { await dropParts(env, [{ space, uid, ver, n: idx }]); return json({ ok: true }); }
     // copie Google Drive après coup (waitUntil) : sans effet sur la réponse ni sur le serveur
     mirrorPut(env, ctx, space, partKey(space, uid, ver, idx), body);
     return json({ ok: true });
@@ -412,8 +423,9 @@ async function transcripts(req, env, space, parts, ctx) {
     const chunks = Number(b.chunks);
     if (!/^[0-9a-f]{32}$/.test(b.ver || '') || !/^[\w-]{1,64}$/.test(b.cid || '') || !(Number.isInteger(chunks) && chunks >= 1 && chunks <= MAX_CHUNKS)) return json({ error: 'bad meta' }, 400);
     // taille comptée ici, à partir des morceaux reçus (0..chunks-1 tous présents)
-    const have = await env.DB.prepare('SELECT COUNT(*) AS c, COALESCE(SUM(size), 0) AS size FROM csm_parts WHERE space = ? AND uid = ? AND ver = ? AND n < ?')
-      .bind(space, uid, b.ver, chunks).first();
+    const have = await env.DB.prepare('SELECT COUNT(*) AS c, COALESCE(SUM(size), 0) AS size, COALESCE(SUM(ok = 0 AND dev <> ?), 0) AS others FROM csm_parts WHERE space = ? AND uid = ? AND ver = ? AND n < ?')
+      .bind(devOf(req), space, uid, b.ver, chunks).first();
+    if (have.others) return json({ applied: false }); // morceaux d'une autre machine : c'est elle qui valide cette version
     if (have.c !== chunks) return json({ error: 'missing chunks' }, 409);
     const cap = Date.now() + FUTURE_MS;
     if ((Number(b.updatedAt) || 0) > cap) return json({ error: 'date dans le futur (horloge de la machine en avance ?)' }, 400);
@@ -655,6 +667,7 @@ async function clearSpace(env, space, { keepAccess = false, ctx, salons = '', ne
     await eachSalon(env, space, 'admin-close');
     await env.DB.batch([
       env.DB.prepare(`INSERT OR REPLACE INTO csm_salon_meta (id, k, v) SELECT id, 'closed', ?2 FROM csm_salons WHERE space = ?1`).bind(space, String(Date.now())),
+      env.DB.prepare('DELETE FROM csm_salon_msgs WHERE id IN (SELECT id FROM csm_salons WHERE space = ?)').bind(space), // au-delà des salons fermés un par un
       env.DB.prepare('DELETE FROM csm_salons WHERE space = ?').bind(space),
     ]);
   }
@@ -708,8 +721,9 @@ async function announce(env, ctx) {
   const known = async key => !!await env.DB.prepare('SELECT 1 AS x FROM csm_audit WHERE action = ? AND detail = ?').bind(NEWS, key).first();
   for (const { key, text } of await news(env, known)) {
     if (await known(key)) continue;
-    await audit(env, ctx, null, 'serveur', NEWS, { detail: key });
-    await alert(env, ctx, text);
+    await audit(env, null, null, 'serveur', NEWS, { detail: key });
+    // pas partie : redite au passage suivant
+    if (!(await sureAlert(env, 'annonce:' + key, text))) await env.DB.prepare('DELETE FROM csm_audit WHERE action = ? AND detail = ?').bind(NEWS, key).run();
   }
 }
 // porte des sessions du serveur (session-server/porte.js), qui ne garde que l'empreinte du compte : ce code vaut-il encore, est-ce celui du
@@ -719,10 +733,11 @@ async function gateAccount(req, env) {
   const ip = ipOf(req); if (ip && !burst(`porte:${ip}`, 30, 60e3)) return json({ error: 'trop de demandes' }, 429);
   const { b } = await jsonBody(req, 256), space = String(b?.space || '');
   if (!HEX64.test(space)) return json({ error: 'space' }, 400);
-  const r = await env.DB.prepare('SELECT EXISTS (SELECT 1 FROM csm_spaces WHERE space = ?1) AS made, EXISTS (SELECT 1 FROM csm_blocked WHERE space = ?1) AS blocked, EXISTS (SELECT 1 FROM csm_accounts WHERE space = ?1 AND replaced IS NOT NULL) AS replaced').bind(space).first();
+  // cut : dernière machine coupée, refusée ou à effacer ; un accès ouvert avant est à redemander (elle l'avait peut-être ouvert)
+  const r = await env.DB.prepare('SELECT MAX(COALESCE((SELECT MAX(at) FROM csm_device_blocks WHERE space = ?1), 0), COALESCE((SELECT MAX(at) FROM csm_wipes WHERE space = ?1), 0)) AS cut, EXISTS (SELECT 1 FROM csm_spaces WHERE space = ?1) AS made, EXISTS (SELECT 1 FROM csm_blocked WHERE space = ?1) AS blocked, EXISTS (SELECT 1 FROM csm_accounts WHERE space = ?1 AND replaced IS NOT NULL) AS replaced').bind(space).first();
   const on = !!r.made && !r.blocked && !r.replaced;
   const owner = on && await isOwnerSpace(env, space);
-  return json({ on, owner, place: on && !owner && await hasPlace(env, space) }); // place : espace en ligne accordé à une autre personne (src/places.js)
+  return json({ on, owner, cut: on ? r.cut : 0, place: on && !owner && await hasPlace(env, space) }); // place : espace en ligne accordé à une autre personne (src/places.js)
 }
 // adresses de la page Mon compte (src/security.js, accountRoutes)
 const ACCOUNT_PATHS = new Set(['', '/block', '/device', '/device-approve', '/browsers-close', '/plan-code', '/wipe', '/wipe-card', '/web', '/device-name', '/forget', '/place', '/place/libre', '/place/mail', '/place/mail-code', '/salons', '/salon-close', '/log', '/delete-space', '/gdrive/connect', '/gdrive/disconnect'].map(p => '/account' + p));
@@ -838,7 +853,7 @@ export default {
       await audit(env, null, req, 'machine', `espace effacé (${why})`, { space, dev: devOf(req) });
       void alert(env, ctx, `espace ${space.slice(0, 12)}… effacé (${why})`, space);
       await clearSpace(env, space, { ctx, heir, keepRight: true, suite: b?.why !== 'effacement' && HEX64.test(b?.next || '') ? b.next : '', ...(b?.why === 'effacement' ? { salons: 'close' } : HEX64.test(b?.next || '') && (whoIs(req).verified || !whoIs(req).keyed) ? { salons: 'move', next: b.next } : {}) });
-      if (b?.why === 'effacement') { await tellSpaceLeft(env, ctx, space); await env.DB.batch(forgetPlace(env, space)); } // compte effacé : sa place en ligne se libère
+      if (b?.why === 'effacement') { await tellSpaceLeft(env, ctx, space); await env.DB.batch(forgetSpaceStmts(env, space)); } // compte effacé : noms des ordinateurs oubliés, sa place en ligne se libère
       return json({ ok: true });
     }
 
@@ -921,6 +936,7 @@ export default {
       await trimPlaces(env, ctx); // offre réduite : ordinateurs en trop, après trois jours
       await mailCodes(env, ctx); // codes d'accès pas encore partis par e-mail
       await placeMails(env, ctx);
+      await dropOldMessages(env);
       try { await announce(env, ctx); } catch (e) { console.error('annonces', e.message); } // GitHub muet : au passage suivant
       try { await mirrorCatchUp(env, { spaces: 10, calls: 200, subs: 400 }); } catch { }
       return;
@@ -930,6 +946,7 @@ export default {
     await trimPlaces(env, ctx);
     await mailCodes(env, ctx); // sans la minuterie des 5 minutes : au moins une reprise ou une alerte par jour
     await placeMails(env, ctx); // et le ménage des espaces en ligne
+    await dropOldMessages(env);
     const hourAgo = Date.now() - 3600e3;
     // conversation sans ligne de session (cf- configuration, nm-, ob- et mem- mémoires, sec- coffre, fs- dossier partagé : jamais de session)
     await env.DB.prepare(

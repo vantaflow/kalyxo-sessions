@@ -31,7 +31,7 @@ import { listBilling, billingCode, offerInfo, attachCode, billingOn, overUntil }
 import { ownerEntry, takeTicket, entryReady, entryOnly, entryUsable, linkSession, sessionStands, forgetBrowsers, isOwnerSpace, trustedBrowser } from './owner-entry.js';
 import { askMail, askPlace, cancelPlace, confirmMail, decidePlace, forgetPlace, hostFree, mailPlaces, placeSeen, placesList, placesMax, setNames, setPlaces, spaceLeft } from './places.js';
 import { approveReady, list as pullList, merge as pullMerge, publish as pullPublish } from './approve.js';
-import { policy, overStop, isOwner as signupOwner, signupState, accountsState, listInvitations, goneAccounts, adminSignup, modeOf, planOf, SLOT_USED, contactOf } from './signup.js';
+import { policy, overStop, isOwner as signupOwner, ownerSet as signupOwnerSet, ownerOf, OWNERS, signupState, accountsState, listInvitations, goneAccounts, adminSignup, modeOf, planOf, SLOT_USED, contactOf } from './signup.js';
 
 const json = (body, status = 200, headers = {}) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', ...headers } });
 const GDRIVE_PURGE_MAX = 3; // espaces branchés à Drive nettoyés par purge (budget de sous-requêtes)
@@ -61,16 +61,22 @@ export function audit(env, ctx, req, actor, action, { space = '', dev = '', deta
 const ALERTS_PER_HOUR = 20;
 export function alert(env, ctx, text, space = '') {
   const url = String(env.ALERT_WEBHOOK || '');
-  if (!/^https:\/\//.test(url)) return Promise.resolve();
+  if (!url.startsWith('https://')) return Promise.resolve(true);
   return later(ctx, (async () => {
     const n = space ? await count(env, 'alerte:' + space, 3600e3) : 0;
-    if (n > ALERTS_PER_HOUR) return;
+    if (n > ALERTS_PER_HOUR) return true;
     const content = ('Kalyxo · ' + text + (n === ALERTS_PER_HOUR ? ' (alertes suivantes de cet espace tues pendant une heure : voir le journal)' : '')).slice(0, 1900);
     const ntfy = env.ALERT_FORMAT === 'ntfy' || /^https:\/\/ntfy\./.test(url);
-    const r = await fetch(url, ntfy ? { method: 'POST', headers: { title: 'Kalyxo' }, body: content.replace(/^Kalyxo · /, '') }
-      : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ content, text: content, allowed_mentions: { parse: [] } }) });
+    const signal = AbortSignal.timeout(8000), r = await fetch(url, ntfy ? { method: 'POST', signal, headers: { title: 'Kalyxo' }, body: content.replace(/^Kalyxo · /, '') }
+      : { method: 'POST', signal, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ content, text: content, allowed_mentions: { parse: [] } }) });
     if (!r.ok) console.error('alerte refusée par le webhook : HTTP ' + r.status);
+    return r.ok;
   })());
+}
+// alerte dite une seule fois : false si elle n'est pas partie, à redire au passage suivant (douze essais au plus : un webhook en panne ne
+// fait pas tourner la minuterie sans fin)
+export async function sureAlert(env, key, text) {
+  return await alert(env, null, text) === true || await count(env, 'alerte-ratee:' + key, 864e5) >= 12;
 }
 // nom lisible d'un espace pour les alertes : libellé de l'administrateur, sinon nom choisi dans CSM, sinon empreinte
 async function spaceName(env, space) {
@@ -384,16 +390,20 @@ async function planInfo(env, space) {
 }
 // machines qui attendent l'accord d'une machine autorisée (src/devices.js)
 // admin : hors du nombre de machines du compte, à approuver par l'administrateur (src/signup.js)
-const pendingOf = async (env, space) => Promise.all((await env.DB.prepare(`SELECT k.dev, k.name, k.at, k.h, COALESCE(m.need, '') AS need, k.state FROM csm_device_keys k LEFT JOIN csm_machines m ON m.space = k.space AND m.dev = k.dev WHERE k.space = ? AND (k.state = 'pending' OR (k.state = 'ok' AND m.need = 'neuve')) ORDER BY k.at DESC LIMIT 50`).bind(space).all()).results
+const pendingOf = async (env, space) => Promise.all((await env.DB.prepare(`SELECT k.dev, k.name, k.at, k.h, COALESCE(m.need, '') AS need, k.state FROM csm_device_keys k LEFT JOIN csm_machines m ON m.space = k.space AND m.dev = k.dev WHERE k.space = ? AND (k.state = 'pending' OR (k.state = 'ok' AND m.need = 'neuve')) AND NOT EXISTS (SELECT 1 FROM csm_device_blocks b WHERE b.space = k.space AND b.dev = k.dev) ORDER BY k.at DESC LIMIT 50`).bind(space).all()).results
   .map(async ({ h, need, state, ...r }) => {
     const out = { ...r, code: await shortCode(h) };
     if (state === 'ok') out.joined = true; else if (modeOf(env) !== 'open' && await full(env, space, r.dev, need)) out.admin = true;
     return out;
   }));
+// demandes refusées par le compte : hors de la liste des machines (jamais entrées), montrées à part pour pouvoir revenir dessus
+const refusedOf = async (env, space) => (await env.DB.prepare(`SELECT b.dev, k.name, b.at FROM csm_device_blocks b JOIN csm_device_keys k ON k.space = b.space AND k.dev = b.dev AND k.state = 'pending' WHERE b.space = ?1 AND b.origin = 'compte'
+  AND NOT EXISTS (SELECT 1 FROM csm_devices d WHERE d.space = b.space AND d.dev = b.dev) ORDER BY b.at DESC LIMIT 50`).bind(space).all()).results;
+// codes de secours : déjà effacés par clearSpace, qui accepte un serveur d'avant leur table
 // lignes d'un espace supprimé (en plus de clearSpace) ; les effacements en attente restent : la machine perdue doit
 // encore recevoir son ordre, avec l'ancien code (revokedRoute)
 export const forgetSpaceStmts = (env, space) => [
-  ...['csm_devices', 'csm_blocked', 'csm_device_blocks', 'csm_device_labels', 'csm_space_names', 'csm_admin_labels', 'csm_quota', 'csm_rescue', 'csm_rescue_old'].map(t => env.DB.prepare(`DELETE FROM ${t} WHERE space = ?`).bind(space)), ...forgetPlace(env, space),
+  ...['csm_devices', 'csm_blocked', 'csm_device_blocks', 'csm_device_labels', 'csm_space_names', 'csm_admin_labels', 'csm_quota'].map(t => env.DB.prepare(`DELETE FROM ${t} WHERE space = ?`).bind(space)), ...forgetPlace(env, space),
   env.DB.prepare('DELETE FROM csm_wipes WHERE space = ? AND done IS NOT NULL').bind(space),
   env.DB.prepare('DELETE FROM csm_wipe_orders WHERE space = ?1 AND proof IS NULL AND NOT EXISTS (SELECT 1 FROM csm_wipes w WHERE w.space = ?1 AND w.dev = csm_wipe_orders.dev)').bind(space),
 ];
@@ -424,8 +434,9 @@ export async function accountRoutes(req, env, url, space, ctx, { spaceLimit, usa
         // activité de l'espace (sans les libellés privés de l'administrateur ni les adresses)
         env.DB.prepare(`SELECT at, actor, action, dev, detail FROM csm_audit WHERE space = ? AND action <> 'libellé' ORDER BY id DESC LIMIT 50`).bind(space),
         env.DB.prepare('SELECT w, dev, updatedAt, fails, failAt FROM csm_web WHERE space = ? ORDER BY updatedAt DESC').bind(space),
-        // versions vues sur le serveur : la plus récente sert de repère « à mettre à jour »
-        env.DB.prepare(`SELECT DISTINCT ver FROM csm_devices WHERE ver <> '' LIMIT 200`),
+        // versions vues chez soi et chez le propriétaire : la plus récente sert de repère « à mettre à jour ». Jamais celle d'un autre compte : une
+        // machine annonce ce qu'elle veut
+        env.DB.prepare(`SELECT DISTINCT ver FROM csm_devices WHERE ver <> '' AND (space = ?1 OR space IN (${OWNERS})) LIMIT 200`).bind(space, ownerOf(env)),
         env.DB.prepare('SELECT COUNT(*) AS n FROM csm_salons WHERE space = ?').bind(space),
       ]);
       const i = info.results[0] || {};
@@ -443,7 +454,7 @@ export async function accountRoutes(req, env, url, space, ctx, { spaceLimit, usa
         salons: salons.results[0]?.n || 0,
         log: log.results.map(r => ({ ...r, detail: r.actor === 'admin' ? '' : r.detail })),
         access: whoIs(req).access || undefined, plan: await planInfo(env, space), wipeHere: !wipeStop(req), ...await rescueInfo(env, space), // effacer : pas au code seul si le compte a une clé
-        mirror, browsers, pending: await pendingOf(env, space), ...(extraBytes ? await extraBytes(env, space) : {}),
+        mirror, browsers, pending: await pendingOf(env, space), refused: await refusedOf(env, space), ...(extraBytes ? await extraBytes(env, space) : {}),
         place: await isOwnerSpace(env, space) ? undefined : await placeSeen(env, space), // espace en ligne à demander
         memory: memoryAccount ? await memoryAccount(env, url, space) : undefined, // carte Mémoire IA (absente sans la fonction)
       }, 200, sec);
@@ -696,6 +707,8 @@ const LAST_ACTIVITY = `MAX(s.createdAt,
   COALESCE((SELECT seen FROM csm_space_names n WHERE n.space = s.space), 0),
   COALESCE((SELECT MAX(at) FROM csm_parts p WHERE p.space = s.space), 0),
   COALESCE((SELECT MAX(updatedAt) FROM csm_sessions x WHERE x.space = s.space), 0))`;
+// compte dont l'accès est payé, ou l'était il y a moins de 30 jours (paiement refusé, retenté) : jamais « inactif », même si ses ordinateurs sont éteints depuis longtemps
+const PAYING = `EXISTS (SELECT 1 FROM csm_accounts a WHERE a.space = s.space AND a.kind = 'payant' AND (a.until IS NULL OR a.until > (CAST(strftime('%s', 'now') AS INTEGER) - 30 * 86400) * 1000))`;
 const SALONS_SHOWN = 40; // une requête à chaque salon (limite de sous-requêtes d'un Worker gratuit : 50)
 
 // écriture demandée par la page elle-même, en plus du cookie SameSite=Strict. Derrière un relais TLS, wrangler dev réécrit en
@@ -805,7 +818,7 @@ export async function adminRoutes(req, env, url, { clearSpace, spaceLimit, defau
       return json({
         approve: approveReady(env), dns: env.DNS_PAGE === '1', // rubrique « À approuver » et raccourci DNS
         defaultMax: defaultLimit ? defaultLimit(env) : null, serverMax: totalMax(env),
-        latest: devices.reduce((v, d) => newer(d.ver, v) ? d.ver : v, ''), signup,
+        latest: (signupOwnerSet(env) ? devices.filter(d => accOf(d).owner) : devices).reduce((v, d) => newer(d.ver, v) ? d.ver : v, ''), signup,
         spaces: results.map(s => ({ ...s, account: accOf(s), waiting: of(waiting, s), dropped: of(st.dropped, s)[0]?.n || 0, machines: of(st.machines, s), devices: of(devices, s), wipes: of(wipes, s), deviceBlocks: of(blocks, s) })),
       }, 200, sec);
     }
@@ -829,7 +842,7 @@ export async function adminRoutes(req, env, url, { clearSpace, spaceLimit, defau
           (SELECT bytes FROM csm_usage u WHERE u.space = s.space) AS bytes,
           (SELECT label FROM csm_admin_labels l WHERE l.space = s.space) AS label,
           (SELECT name FROM csm_space_names n WHERE n.space = s.space) AS user
-        FROM csm_spaces s) WHERE last < ? ORDER BY last LIMIT 200`).bind(Date.now() - days * 864e5).all();
+        FROM csm_spaces s WHERE NOT ${PAYING}) WHERE last < ? ORDER BY last LIMIT 200`).bind(Date.now() - days * 864e5).all();
       return json({ days, spaces: results }, 200, sec);
     }
     return json({ error: 'not found' }, 404, sec);
@@ -852,8 +865,8 @@ export async function adminRoutes(req, env, url, { clearSpace, spaceLimit, defau
     // branchés par appel ; les suivants restent dans la liste (more), effacés au clic suivant
     let done = 0, gd = 0, more = false;
     await oneByOne(list, async space => {
-      const r = await env.DB.prepare(`SELECT ${LAST_ACTIVITY} AS last, EXISTS (SELECT 1 FROM csm_gdrive g WHERE g.space = s.space AND g.tok IS NOT NULL) AS gd FROM csm_spaces s WHERE s.space = ?`).bind(space).first()
-        .catch(() => env.DB.prepare(`SELECT ${LAST_ACTIVITY} AS last, 0 AS gd FROM csm_spaces s WHERE s.space = ?`).bind(space).first());
+      const r = await env.DB.prepare(`SELECT ${LAST_ACTIVITY} AS last, EXISTS (SELECT 1 FROM csm_gdrive g WHERE g.space = s.space AND g.tok IS NOT NULL) AS gd FROM csm_spaces s WHERE s.space = ? AND NOT ${PAYING}`).bind(space).first()
+        .catch(() => env.DB.prepare(`SELECT ${LAST_ACTIVITY} AS last, 0 AS gd FROM csm_spaces s WHERE s.space = ? AND NOT ${PAYING}`).bind(space).first());
       if (!r || r.last >= Date.now() - days * 864e5) return;
       if (r.gd && ++gd > GDRIVE_PURGE_MAX) { more = true; return; }
       const who = await spaceName(env, space);
@@ -905,14 +918,20 @@ export async function adminRoutes(req, env, url, { clearSpace, spaceLimit, defau
   if (url.pathname === '/admin/api/account-delete') {
     if (b.confirm !== 'SUPPRIMER' || !clearSpace) return json({ error: 'confirmation manquante' }, 400, sec);
     if (await isOwnerSpace(env, space)) return json({ error: 'le compte du propriétaire ne se supprime pas ici' }, 403, sec);
+    // lost : code de synchro perdu. Ce qui est en ligne est illisible sans lui, donc effacé ; le droit au compte, abonnement compris, est
+    // rendu par un nouveau code, le client n'a rien à racheter. check : dit seulement si ce serait accepté, avant de couper l'accès
+    const lost = b.lost === true, acc = await env.DB.prepare('SELECT kind, until, replaced, prev, gone FROM csm_accounts WHERE space = ?').bind(space).first();
+    if (!lost && acc?.kind === 'payant' && (!acc.until || acc.until > Date.now())) return json({ error: 'abonnement en cours : arrête-le d’abord (code de synchro perdu : lui en rendre un)' }, 409, sec);
+    if (lost && (!acc || acc.replaced || acc.prev || acc.gone)) return json({ error: 'ce compte n’est pas en service : rien à rendre' }, 409, sec);
+    if (b.check === true) return json({ ok: true }, 200, sec);
     if ((await env.DB.prepare('SELECT origin FROM csm_blocked WHERE space = ?').bind(space).first())?.origin !== 'admin') return json({ error: 'révoque d’abord son accès' }, 409, sec);
-    const acc = await env.DB.prepare('SELECT kind, until FROM csm_accounts WHERE space = ?').bind(space).first();
-    if (acc?.kind === 'payant' && (!acc.until || acc.until > Date.now())) return json({ error: 'abonnement en cours : arrête-le d’abord' }, 409, sec);
     const who = await spaceName(env, space);
-    await clearSpace(env, space, { ctx, salons: 'close' });
+    await clearSpace(env, space, { ctx, salons: 'close', keepRight: lost });
     await tellSpaceLeft(env, ctx, space);
     await env.DB.batch(forgetSpaceStmts(env, space));
-    await env.DB.prepare('DELETE FROM csm_invitations WHERE space = ? AND used IS NOT NULL').bind(space).run(); // servie, et son compte n'existe plus
+    if (lost) { void log('code perdu : compte effacé, droit gardé', { space, detail: who }); return adminSignup(env, 'account-restore', { space }, log, sec); }
+    // servie, et son compte n'existe plus ; gardée tant qu'un paiement tardif peut arriver, sinon il créerait un code neuf en silence
+    await env.DB.prepare('DELETE FROM csm_invitations WHERE space = ?1 AND used IS NOT NULL AND NOT EXISTS (SELECT 1 FROM csm_billing b WHERE b.invite = csm_invitations.id AND b.until > ?2)').bind(space, Date.now() - 30 * 864e5).run();
     void log('compte supprimé', { space, detail: who });
     return json({ ok: true }, 200, sec);
   }

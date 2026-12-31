@@ -220,7 +220,7 @@
       ...actions(),
       ...prompts.map(p => ({ sec: 'prompt', icon: 'note', label: p.title, sub: p.text.slice(0, 90), run: () => insertPrompt(active, p) })),
       ...extPrompts.map(p => ({ sec: 'prompt', icon: 'puzzle', label: p.title, sub: `${p.extName} · ${p.text.slice(0, 80)}`, run: () => insertPrompt(active, p) })),
-      ...skills.map(x => ({ sec: 'skill', icon: 'puzzle', label: x.command, sub: (x.plugin ? x.plugin + ' · ' : '') + x.description.slice(0, 110), run: () => F.useSkill?.(x.command) })),
+      ...skills.map(x => ({ sec: 'skill', icon: 'puzzle', label: x.command, sub: (x.plugin ? x.plugin + ' · ' : '') + skillText(x).slice(0, 110), run: () => F.useSkill?.(x.command) })),
       ...templates.map(x => ({ sec: 'template', icon: 'bolt', label: x.name, sub: x.cwd, run: () => openNew(x) })),
       ...(q.length >= 2 && !mode ? pastOnes().slice(0, 200).map(({ h, at, older }) => ({ sec: 'history', icon: 'chat', label: h.title, sub: [h.cwd || '', new Date(at).toLocaleDateString(LANG), h.elsewhere && `${t('continuée sur')} ${h.elsewhere.name}`, older && `${older} ${t(older > 1 ? 'plus anciennes dans l’Historique' : 'plus ancienne dans l’Historique')}`].filter(Boolean).join(' · '), run: () => resumeHistory(h) })) : []),
     ].filter(x => !mode || x.sec === mode);

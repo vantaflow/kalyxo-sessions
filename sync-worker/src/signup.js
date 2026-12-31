@@ -9,7 +9,7 @@
 // réinstallée : acceptée, son ancienne clé tombe. Une empreinte se falsifie dans un client modifié : seule, elle n'ouvre rien.
 //
 // Comptes d'avant les invitations (sans ligne csm_accounts) : gardés ; leurs machines sont enregistrées à leur passage.
-import { audit, alert, sha256 } from './security.js';
+import { audit, alert, sureAlert, sha256 } from './security.js';
 import { count, ipOf, plain } from './limits.js';
 import { placesStmt, resumeStmt } from './billing.js';
 import { movePlace } from './places.js';
@@ -22,8 +22,10 @@ export const modeOf = env => { const v = String(env.SIGNUP ?? '').trim().toLower
 export const managed = env => modeOf(env) !== 'open';
 export const contactOf = env => String(env.SIGNUP_CONTACT || '').replace(/\p{C}/gu, ' ').trim().slice(0, 200);
 // un seul propriétaire à la fois : OWNER_SPACE, ou le compte qui en est la suite par changement de code
-const ownerOf = env => { const s = String(env.OWNER_SPACE || '').trim().toLowerCase(); return HEX64.test(s) ? s : ''; };
+export const ownerOf = env => { const s = String(env.OWNER_SPACE || '').trim().toLowerCase(); return HEX64.test(s) ? s : ''; };
 export const ownerSet = env => !!ownerOf(env);
+// espaces du propriétaire, ?2 étant ownerOf(env) (vide : aucun)
+export const OWNERS = `SELECT space FROM csm_accounts WHERE ?2 <> '' AND owner = ?2 AND replaced IS NULL UNION SELECT ?2 WHERE ?2 <> '' AND NOT EXISTS (SELECT 1 FROM csm_accounts WHERE space = ?2 AND replaced IS NOT NULL)`;
 export const isOwner = (env, space, row) => { const o = ownerOf(env); return !!o && !row?.replaced && (space === o || row?.owner === o); };
 
 const hexOf = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
@@ -354,8 +356,9 @@ export const accountGone = (env, space, keep, suite = '') => [
   env.DB.prepare(`UPDATE csm_accounts SET next = COALESCE((SELECT x.next FROM csm_accounts x WHERE x.space = ?1), '') WHERE next = ?1 AND EXISTS (SELECT 1 FROM csm_accounts x WHERE x.space = ?1 AND x.next <> '')`).bind(space),
   ...(keep ? keepRight(env, space) : [env.DB.prepare('DELETE FROM csm_accounts WHERE space = ?').bind(space)]),
 ];
+// espace déjà effacé (deux demandes ensemble) : son droit est peut-être déjà rendu, jamais recréé à neuf, sans fin ni lignée
 const keepRight = (env, space) => [
-  env.DB.prepare(`INSERT INTO csm_accounts (space, gone, at, owner, machines) SELECT ?1, ?2, ?2, ?3, ${LIVE_N('?1')} WHERE ?4 = 1 OR EXISTS (SELECT 1 FROM csm_accounts WHERE space = ?1) ON CONFLICT(space) DO UPDATE SET gone = excluded.gone, machines = MAX(machines, excluded.machines), owner = CASE WHEN excluded.owner <> '' THEN excluded.owner ELSE owner END WHERE prev = ''`).bind(space, Date.now(), ownerOf(env) === space ? space : '', managed(env) ? 1 : 0),
+  env.DB.prepare(`INSERT INTO csm_accounts (space, gone, at, owner, machines) SELECT ?1, ?2, ?2, ?3, ${LIVE_N('?1')} WHERE (?4 = 1 AND NOT EXISTS (SELECT 1 FROM csm_revoked WHERE h = ?1)) OR EXISTS (SELECT 1 FROM csm_accounts WHERE space = ?1) ON CONFLICT(space) DO UPDATE SET gone = excluded.gone, machines = MAX(machines, excluded.machines), owner = CASE WHEN excluded.owner <> '' THEN excluded.owner ELSE owner END WHERE prev = ''`).bind(space, Date.now(), ownerOf(env) === space ? space : '', managed(env) ? 1 : 0),
   env.DB.prepare('UPDATE csm_accounts SET hold = MAX(hold, ?) WHERE prev = ?').bind(Date.now() + HELD_MS, space),
   env.DB.prepare(`DELETE FROM csm_accounts WHERE space = ? AND (replaced IS NOT NULL OR prev <> '')`).bind(space),
 ];
@@ -375,11 +378,12 @@ export async function accessSweep(env) {
   const closed = [];
   for (const a of results) {
     if (isOwner(env, a.space, a)) continue;
-    const over = a.until < now - READ_MS, who = plain(a.person || a.space.slice(0, 12) + '…');
-    await env.DB.prepare('UPDATE csm_accounts SET told = ? WHERE space = ? AND until = ?').bind(over ? 2 : 1, a.space, a.until).run();
-    await audit(env, null, null, 'serveur', over ? 'accès terminé : synchro fermée' : 'accès terminé : lecture seule', { space: a.space });
-    await alert(env, null, over ? `accès de « ${who} » fermé depuis la fin de ses 30 jours de lecture : à prolonger ou à supprimer (rien n'est effacé)` : `accès de « ${who} » terminé le ${day(a.until)} : lecture seule pendant 30 jours`);
+    const over = a.until < now - READ_MS, step = over ? 2 : 1, who = plain(a.person || a.space.slice(0, 12) + '…');
     if (over) closed.push(a.space);
+    await env.DB.prepare('UPDATE csm_accounts SET told = ? WHERE space = ? AND until = ?').bind(step, a.space, a.until).run();
+    const sent = await sureAlert(env, `fin:${a.space}:${step}`, over ? `accès de « ${who} » fermé depuis la fin de ses 30 jours de lecture : à prolonger ou à supprimer (rien n'est effacé)` : `accès de « ${who} » terminé le ${day(a.until)} : lecture seule pendant 30 jours`);
+    if (sent) await audit(env, null, null, 'serveur', over ? 'accès terminé : synchro fermée' : 'accès terminé : lecture seule', { space: a.space });
+    else await env.DB.prepare('UPDATE csm_accounts SET told = ? WHERE space = ? AND until = ? AND told = ?').bind(a.told, a.space, a.until, step).run(); // pas partie : redite au passage suivant
   }
   return closed;
 }
@@ -401,7 +405,7 @@ export async function accountsState(env) {
 }
 const stateOf = (i, now) => (i.used ? 'used' : i.revoked ? 'revoked' : i.exp <= now ? 'expired' : 'waiting');
 export async function listInvitations(env) {
-  const now = Date.now(), { results } = await env.DB.prepare(`SELECT id, person, kind, months, note, machine, machines, created, exp, used, space, revoked FROM csm_invitations ORDER BY created DESC LIMIT 500`).all();
+  const now = Date.now(), { results } = await env.DB.prepare(`SELECT id, person, kind, months, note, machine, machines, created, exp, used, space, revoked, line <> '' AS given FROM csm_invitations ORDER BY created DESC LIMIT 500`).all();
   return results.map(i => ({ ...i, state: stateOf(i, now) }));
 }
 // comptes dont l'espace a été supprimé : droit gardé, à rendre
@@ -425,8 +429,16 @@ export async function adminSignup(env, p, b, log, sec) {
     return out({ ok: true });
   }
   // ligne qui ne sert plus à rien : révoquée, expirée, ou compte disparu. En attente, ou compte en service : gardée
+  // compte rendu, code perdu avant d'avoir servi ou périmé : un autre, pour la même lignée (son abonnement continue de la suivre)
+  if (p === 'invite-renew') {
+    const code = freshCode(), r = await env.DB.prepare(`UPDATE csm_invitations SET h = ?2, exp = ?3 WHERE id = ?1 AND line <> '' AND used IS NULL AND revoked IS NULL AND NOT EXISTS (${ACTIVE_IN('csm_invitations.line')})`).bind(String(b.id || ''), await hashCode(code), Date.now() + 30 * DAY).run();
+    if (!r.meta?.changes) return out({ error: 'plus rien à redonner : code déjà utilisé, ou un autre code de ce compte est en service' }, 409);
+    void log('nouveau code pour un compte rendu', { detail: String(b.id) });
+    return out({ code: code.match(/.{4}/g).join('-') });
+  }
   if (p === 'invite-drop') {
-    const r = await env.DB.prepare(`DELETE FROM csm_invitations WHERE id = ?1 AND ((used IS NULL AND (revoked IS NOT NULL OR exp <= ?2)) OR (used IS NOT NULL AND NOT EXISTS (SELECT 1 FROM csm_spaces s WHERE s.space = csm_invitations.space))) RETURNING person`).bind(String(b.id || ''), Date.now()).first();
+    const r = await env.DB.prepare(`DELETE FROM csm_invitations WHERE id = ?1 AND ((used IS NULL AND (revoked IS NOT NULL OR exp <= ?2)) OR (used IS NOT NULL AND NOT EXISTS (SELECT 1 FROM csm_spaces s WHERE s.space = csm_invitations.space))) AND NOT EXISTS (SELECT 1 FROM csm_billing b WHERE b.invite = csm_invitations.id AND b.until > ?2 - ${30 * 864e5})
+      AND NOT (line <> '' AND used IS NULL AND revoked IS NULL AND EXISTS (SELECT 1 FROM csm_billing b JOIN csm_invitations i ON i.id = b.invite WHERE ${LINE('i.space')} = csm_invitations.line AND b.until > ?2 - ${30 * 864e5})) RETURNING person`).bind(String(b.id || ''), Date.now()).first();
     if (!r) return out({ error: 'cette invitation sert encore' }, 409);
     void log('invitation retirée de la liste', { detail: r.person });
     return out({ ok: true });
@@ -437,6 +449,8 @@ export async function adminSignup(env, p, b, log, sec) {
     const code = freshCode(), id = randomHex(8), now = Date.now();
     const [made] = await env.DB.batch([
       env.DB.prepare(`INSERT INTO csm_invitations (id, h, person, kind, months, note, machines, until, owner, line, created, exp) SELECT ?2, ?3, CASE WHEN person = '' THEN 'Compte rendu' ELSE person END, kind, 0, 'compte rendu', MAX(machines, 1), until, owner, ${LINE('?1')}, ?4, ?5 FROM csm_accounts WHERE space = ?1 AND gone IS NOT NULL AND NOT EXISTS (${ACTIVE_IN(LINE('?1'))})`).bind(space, id, await hashCode(code), now, now + 30 * DAY),
+      // abonnement rattaché en cours de route à ce compte-ci : il reste à la lignée, que le compte effacé ne dira plus
+      env.DB.prepare(`UPDATE csm_invitations SET space = ${LINE('?1')} WHERE space = ?1 AND used IS NOT NULL AND EXISTS (SELECT 1 FROM csm_invitations WHERE id = ?2)`).bind(space, id),
       env.DB.prepare('DELETE FROM csm_accounts WHERE space = ? AND gone IS NOT NULL AND EXISTS (SELECT 1 FROM csm_invitations WHERE id = ?)').bind(space, id),
     ]);
     if (!made.meta?.changes) return out({ error: 'aucun compte à rendre : déjà rendu, ou un autre code de ce compte est en service' }, 409);

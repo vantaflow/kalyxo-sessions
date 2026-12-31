@@ -128,7 +128,7 @@
   // cible qui contient déjà une autre valeur (posée par un autre outil) : remplacée seulement après confirmation
   async function withOverwrite(call) {
     try { return await call({}); } catch (e) {
-      if (!/déjà une autre valeur/.test(e.message) || !confirm(t('Cette cible (trousseau ou variable) contient déjà une autre valeur, posée par un autre outil. La remplacer ?'))) throw e;
+      if (!/déjà une autre valeur/.test(e.raw || e.message) || !confirm(t('Cette cible (trousseau ou variable) contient déjà une autre valeur, posée par un autre outil. La remplacer ?'))) throw e;
       return call({ overwrite: true });
     }
   }

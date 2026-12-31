@@ -46,7 +46,7 @@
   function render() {
     const keys = skillKeys(), slotOf = c => Object.keys(keys).find(k => keys[k] === c);
     const words = q.toLowerCase().split(/\s+/).filter(Boolean);
-    const shown = list.filter(x => words.every(w => `${x.command} ${x.description} ${x.plugin}`.toLowerCase().includes(w)));
+    const shown = list.filter(x => words.every(w => `${x.command} ${skillText(x)} ${x.plugin}`.toLowerCase().includes(w)));
     const s = sessions.get(active);
     // étapes et agents que la méthode Chantier lance elle-même : à part et repliés, l'utilisateur ne se sert que de « /chantier » et de « documenter »
     const inner = x => x.origin === 'kalyxo' && x.plugin === 'chantier' && !['/chantier:chantier', '/chantier:documenter'].includes(x.command);
@@ -64,10 +64,11 @@
     from('plugin', x => `${t('Ajoutés par le plugin Claude Code')} ${x.plugin}`, '');
     for (const x of shown.filter(x => x.source === 'project')) add(`${t('Dossier de la session active')}${s ? ' · ' + s.name : ''}`, x);
     const item = x => {
-      const k = slotOf(x.command);
-      return `<li data-c="${esc(x.command)}"><div class="pmeta"><span class="skName">${esc(x.command)}${x.kind === 'command' || x.kind === 'agent' ? ` <span class="skKind">${t(x.kind === 'agent' ? 'agent' : 'commande')}</span>` : ''}${x.args ? ` <small>${esc(x.args)}</small>` : ''}</span>
+      const k = slotOf(x.command), KINDS = { command: t('commande'), agent: t('agent') };
+      const kind = KINDS[x.kind] ? ` <span class="skKind">${KINDS[x.kind]}</span>` : '', args = x.args ? ` <small>${esc(t(x.args))}</small>` : '';
+      return `<li data-c="${esc(x.command)}"><div class="pmeta"><span class="skName">${esc(x.command)}${kind}${args}</span>
         <span class="acts"><button data-a="key" class="${k ? 'on' : ''}" title="${k ? t('Retirer le raccourci') : t('Donner un raccourci Ctrl+Maj+1…9')}">${k ? `⌨ ${k}` : '⌨'}</button><button data-a="use" title="${t('Écrire la commande dans la saisie de la session active')}">${t('Lancer')}</button></span></div>
-        <div class="ptext">${esc(x.description || t('(sans description)'))}</div></li>`;
+        <div class="ptext">${esc(skillText(x) || t('(sans description)'))}</div></li>`;
     };
     const fav = Object.keys(keys).sort((a, b) => a.localeCompare(b)).map(k => ({ k, cmd: keys[k] }));
     const favHtml = fav.length && !words.length

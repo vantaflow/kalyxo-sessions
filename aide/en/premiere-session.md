@@ -30,7 +30,7 @@ The **Mode** setting says what Claude can do without asking you:
 1. Click in the large text area.
 2. Write your request, then press Enter.
 3. To start a new line without sending: Alt+Enter. On Mac, Option+Enter or ⌘+Enter.
-4. To interrupt Claude, press Esc.
+4. To interrupt Claude, press Esc. In chat mode, click ■.
 
 To attach an image or a file, drag it onto the session. The limit is 30 MB per file.
 

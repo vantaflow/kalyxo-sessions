@@ -758,6 +758,7 @@
             <label class="check"><input type="checkbox" id="wipeAccount" checked> <span><b>Déconnecter le compte Claude</b></span></label>
             <label class="check"><input type="checkbox" id="wipeUninstall"> <span><b>Désinstaller aussi Kalyxo</b><small class="setHint">Avec « Dossier de Claude Code » coché : le programme Claude Code est retiré aussi</small><small class="setHint" id="wipeAppHint"></small></span></label>
             <label class="check"><input type="checkbox" id="wipeOnline"> <span>Effacer aussi mes données en ligne (toutes mes machines perdent alors la synchronisation de ces données)</span></label>
+            <p class="hint">Un abonnement payé n'est pas résilié par l'effacement : résilie-le d'abord dans Mon compte › Mon offre, sinon il continue d'être prélevé.</p>
             <p class="hint">Pas touchés : tes dossiers de code, les autres logiciels, tes autres machines. Ce qui n'a pas pu être effacé te sera signalé. Ce n'est pas un effacement sécurisé du disque : FileVault ou BitLocker protègent ce qui pourrait être récupéré.</p>
             <div class="row"><input id="wipeConfirm" aria-label="Confirmation : tape EFFACER" placeholder="Tape EFFACER" autocomplete="off"> <button id="wipeGo" class="danger" disabled>Tout effacer sur cette machine</button></div>
           </div>
@@ -1107,6 +1108,7 @@
 </dialog>
 
 <script src="i18n.js"></script>
+<script src="i18n-serveur.js"></script>
 <script src="xterm.js"></script>
 <script src="addon-fit.js"></script>
 <script src="addon-web-links.js"></script>

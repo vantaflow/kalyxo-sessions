@@ -110,7 +110,7 @@ const warn = async (env, ctx, sub, msg) => { if (await count(env, 'alerte-abo:' 
 async function paid(env, ctx, req, o) {
   const sub = String(o.id || ''), product = String(o.product?.id || o.product || ''), end = Date.parse(o.current_period_end_date || '');
   if (!SUB.test(sub) || !Number.isFinite(end)) { await warn(env, ctx, sub, 'événement de paiement Creem illisible : à vérifier dans Creem, un client attend peut-être son accès'); return json({ error: 'abonnement illisible' }, 400); }
-  const before = await env.DB.prepare('SELECT until, product, machines, status FROM csm_billing WHERE sub = ?').bind(sub).first();
+  const before = await env.DB.prepare('SELECT until, product, machines, status, person FROM csm_billing WHERE sub = ?').bind(sub).first();
   // produit retiré des réglages (hausse des prix) : l'abonné en place garde son offre. Produit jamais vu : refusé (503), Creem renvoie
   // l'événement plus tard, le temps d'ajouter le produit
   // même période, autre offre : montée d'offre, ou vieil événement renvoyé ? L'abonnement est relu chez Creem
@@ -134,13 +134,22 @@ async function paid(env, ctx, req, o) {
     env.DB.prepare('DELETE FROM csm_rise WHERE sub = ?').bind(sub),
     env.DB.prepare('DELETE FROM csm_billing WHERE until < ?').bind(now - KEEP),
   ]);
+  if (o.status === 'scheduled_cancel') await setStatus(env, sub, 'résilié', until); // ce mois est payé, le suivant ne le sera pas
   ctx.waitUntil(mailCodes(env, ctx, sub));
   if (less) await tooMany(env, ctx, sub, who);
+  // même période, abonnement noté résilié ou en pause : vieil événement renvoyé, ou reprise ? Relu chez Creem, après la réponse. Creem muet :
+  // l'état d'avant reste, et la minuterie le relira (elle ne relit pas un « actif » avant son échéance)
+  if (before && before.status !== 'actif' && before.until === until) ctx.waitUntil(noted(env, ctx, sub, o.status === 'scheduled_cancel' ? 'résilié' : before.status));
+  // code déjà utilisé, et plus aucun compte derrière (effacé par le client ou l'administrateur) : il paie chaque mois pour rien. Pas pendant un
+  // changement de code, ni quand l'administrateur a rendu le compte et que son nouveau code n'a pas encore servi
+  if (before && await env.DB.prepare(`SELECT 1 AS x FROM csm_invitations i JOIN csm_billing b ON b.invite = i.id WHERE b.sub = ?1 AND i.used IS NOT NULL AND NOT EXISTS (SELECT 1 FROM csm_accounts a WHERE a.gone IS NULL AND a.replaced IS NULL AND (${LINE('a.space')} = ${LINE('i.space')} OR (a.prev <> '' AND a.hold > ?2 AND ${LINE('a.prev')} = ${LINE('i.space')})))
+    AND NOT EXISTS (SELECT 1 FROM csm_invitations n WHERE n.line <> '' AND n.line = ${LINE('i.space')} AND n.used IS NULL AND n.revoked IS NULL AND n.exp > ?2)`).bind(sub, now).first())
+    await warn(env, ctx, 'sans-compte:' + sub, `${plain(known || before.person || who)} a été prélevé, mais son compte n’existe plus : abonnement à résilier dans Creem, et paiement à rembourser s’il ne le reprend pas`);
   if (!before) {
     // même client déjà abonné : il a peut-être voulu changer d'offre, et paie maintenant deux fois
-    const twin = await env.DB.prepare(`SELECT o.machines FROM csm_billing o JOIN csm_billing n ON n.sub = ?1 WHERE o.sub <> ?1 AND o.status IN ('actif', 'paiement refusé') AND o.until > ?2 AND ((n.customer <> '' AND o.customer = n.customer) OR (n.email <> '' AND o.email = n.email)) LIMIT 1`).bind(sub, now).first();
+    const twin = await env.DB.prepare(`SELECT o.machines, o.status FROM csm_billing o JOIN csm_billing n ON n.sub = ?1 WHERE o.sub <> ?1 AND o.status IN ('actif', 'paiement refusé', 'en pause', 'résilié') AND o.until > ?2 AND ((n.customer <> '' AND o.customer = n.customer) OR (n.email <> '' AND o.email = n.email)) ORDER BY o.status = 'résilié', o.until DESC LIMIT 1`).bind(sub, now - 10 * DAY).first(); // 10 jours : accès fini, mais Creem retente peut-être encore le paiement
     void audit(env, ctx, req, 'serveur', 'abonnement payé', { detail: `${who} · ${offerOf(machines)}` });
-    const twice = twin ? ` — déjà abonné (${offerOf(twin.machines)}) : il paie peut-être deux fois, à vérifier dans Creem` : '';
+    const twice = twin ? ` — déjà abonné (${offerOf(twin.machines)}, ${twin.status}) : il paie peut-être deux fois, à vérifier dans Creem` : '';
     void alert(env, ctx, `nouvel abonnement ${offerOf(machines)} : ${plain(who)}${twice}`);
   }
   return json({ ok: true });
@@ -244,13 +253,23 @@ async function backOf(env, o, t, why) {
   await env.DB.prepare('INSERT INTO csm_refunds (id, tx, amount, at) VALUES (?1, ?2, ?3, ?4) ON CONFLICT(id) DO NOTHING').bind(id.slice(0, 80), tx.slice(0, 80), amount, Date.now()).run();
   return (await env.DB.prepare('SELECT SUM(amount) AS n FROM csm_refunds WHERE tx = ?').bind(tx.slice(0, 80)).first())?.n || amount;
 }
+async function goesOn(env, ctx, sub, person, why) {
+  const o = await current(env, ctx, sub);
+  if (o && !['active', 'trialing', 'past_due', 'unpaid', 'paused'].includes(o.status)) return;
+  await warn(env, ctx, 'suite:' + sub, o ? `l’abonnement de ${plain(person)} continue chez Creem après ce ${why} : à résilier là-bas, sinon le client sera prélevé de nouveau`
+    : `Creem ne répond pas : vérifier là-bas que l’abonnement de ${plain(person)} est bien résilié après ce ${why}, sinon le client sera prélevé de nouveau`);
+}
 // remboursement ou litige : l'accès s'arrête. Un remboursement partiel ne fait que prévenir
 async function stopped(env, ctx, req, o, why) {
   const t = o.transaction || {}, sub = String(o.subscription?.id || o.subscription || t.subscription || ''), 
     // vu en vrai : transaction.refunded_amount encore vide à l'envoi, le montant est dans refund_amount
     back = Math.max(await backOf(env, o, t, why), Number(t.refunded_amount) || 0), full = why === 'litige' || (back > 0 && back >= Number(t.amount_paid));
   if (why !== 'litige' && /^(failed|cancell?ed)$/.test(String(o.status))) return json({ ok: true, ignored: 'remboursement échoué' });
-  if (!SUB.test(sub)) return json({ ok: true, ignored: 'sans abonnement' });
+  if (!SUB.test(sub)) {
+    const tx = text(t.id || o.id, 60);
+    if (full) await warn(env, ctx, 'sans-abonnement:' + tx, `${why} sans abonnement indiqué (paiement ${plain(tx) || 'inconnu'}) : à vérifier dans Creem, l’accès du client n’a pas changé`);
+    return json({ ok: true, ignored: 'sans abonnement' });
+  }
   const b = await env.DB.prepare('SELECT person, until, at FROM csm_billing WHERE sub = ?').bind(sub).first();
   // offre changée puis réduite : Creem rembourse en entier l'ajustement payé à la montée (vu en vrai : « Subscription proration charge »),
   // jamais le mois lui-même. L'abonnement reste payé : l'accès aussi
@@ -275,7 +294,7 @@ async function stopped(env, ctx, req, o, why) {
   const now = Date.now(), end = Number(t.period_end) > 0 ? Number(t.period_end) : b.until - GRACE, late = full && end + GRACE < b.until; // mois déjà passé : l'accès en cours est payé
   // période absente et abonnement de plus d'un mois : impossible de savoir quel mois est remboursé, l'administrateur décide
   if (full && !(Number(t.period_end) > 0) && b.at < now - 35 * DAY) { void alert(env, ctx, `${why} pour l'abonnement de ${plain(b.person)}, sans période : accès gardé, à terminer à la main si c'est le mois en cours`); return json({ ok: true }); }
-  void alert(env, ctx, `${why}${full ? '' : ' partiel'} pour l'abonnement de ${plain(b.person)}${full && !late ? ' : accès terminé' : ''}`);
+  await warn(env, ctx, `${why}:${text(o.id, 60) || sub}`, `${why}${full ? '' : ' partiel'} pour l'abonnement de ${plain(b.person)}${full && !late ? ' : accès terminé' : ''}`); // événement renvoyé : pas une seconde alerte
   if (!full || late) return json({ ok: true });
   // stop : cette période ne rouvre plus l'accès, même si son paiement arrive après
   await env.DB.batch([
@@ -283,6 +302,8 @@ async function stopped(env, ctx, req, o, why) {
     ...applied(env, sub),
   ]);
   void audit(env, ctx, req, 'serveur', 'abonnement : ' + why, { detail: b.person });
+  // rembourser ne résilie pas : le client serait prélevé de nouveau le mois suivant
+  ctx.waitUntil(goesOn(env, ctx, sub, b.person, why)); // après la réponse : Creem n'attend pas cette lecture
   return json({ ok: true });
 }
 // Offre réduite par le client, avec plus d'ordinateurs que permis : trois jours pour choisir, puis les moins récemment vus sont retirés de
@@ -354,7 +375,8 @@ async function trimOne(env, ctx, { line, sub, since, extra }, now) {
 // offre réduite chez Creem : le nombre d'ordinateurs suit tout de suite ; la fin d'accès, elle, ne bouge qu'avec un paiement
 async function changed(env, ctx, event) {
   // relu chez Creem : un vieil événement renvoyé ne remet pas l'ancienne offre, et une montée dont le paiement est refusé n'ouvre rien
-  const seen = await current(env, ctx, String(event.id || '')), o = seen || event;
+  const known = await untilOfSub(env, String(event.id || '')), seen = await current(env, ctx, String(event.id || '')), o = seen || event;
+  if (seen && known !== undefined && STATUS[seen.status]) await setStatus(env, seen.id, STATUS[seen.status], known); // résiliation annulée, reprise après une pause…
   if (!settled(o)) return json({ ok: true, ignored: 'non payé' });
   const sub = String(o.id || ''), product = String(o.product?.id || o.product || ''), machines = productsOf(env).get(product);
   const b = SUB.test(sub) && await env.DB.prepare(`SELECT person, machines FROM csm_billing WHERE sub = ? AND status NOT IN ('remboursement', 'litige')`).bind(sub).first();
@@ -400,31 +422,47 @@ export async function reconcile(env, ctx) {
 async function reread(env, ctx) {
   const now = Date.now();
   // mois terminé depuis plus de 6 h sans nouvel événement, jusqu'à 10 jours après la fin de l'accès
-  const list = (await env.DB.prepare(`SELECT sub, until FROM csm_billing WHERE status IN ('actif', 'paiement refusé', 'résilié') AND until < ?1 AND until > ?2
-    AND NOT EXISTS (SELECT 1 FROM csm_rate r WHERE r.k = 'creem-relu:' || sub AND r.win = ?3) ORDER BY until LIMIT 10`).bind(now + GRACE - 6 * HOUR, now - 10 * DAY, Math.floor(now / (6 * HOUR))).all()).results;
+  // un abonnement qui n'est pas « actif » est relu aussi bien avant : reprise ou résiliation annulée dont l'événement s'est perdu
+  const list = (await env.DB.prepare(`SELECT sub, until FROM csm_billing WHERE status IN ('actif', 'paiement refusé', 'résilié', 'terminé', 'en pause') AND (until < ?1 OR status <> 'actif') AND until > ?2
+    AND NOT EXISTS (SELECT 1 FROM csm_rate r WHERE r.k = 'creem-relu:' || sub AND r.win = ?3) ORDER BY until >= ?1, status IN ('terminé', 'en pause'), until LIMIT 10`).bind(now + GRACE - 6 * HOUR, now - 10 * DAY, Math.floor(now / (6 * HOUR))).all()).results;
   for (const b of list) {
     if (await count(env, 'creem-relu:' + b.sub, 6 * HOUR) > 1) continue;
     try {
       const o = await subscriptionOf(env, ctx, b.sub);
-      if (settled(o) && Date.parse(o.current_period_end_date || '') + GRACE > b.until) { if ((await paid(env, ctx, null, o)).ok) void audit(env, ctx, null, 'serveur', 'paiement rattrapé', { detail: b.sub.slice(0, 10) }); }
-      else if (o?.status === 'canceled') await env.DB.prepare(`UPDATE csm_billing SET status = 'résilié' WHERE sub = ? AND status NOT IN ('remboursement', 'litige')`).bind(b.sub).run();
+      // avant l'échéance, seul l'état est repris : la période, elle, attend le paiement (ou 6 h après la fin du mois)
+      if (b.until < now + GRACE - 6 * HOUR && settled(o) && Date.parse(o.current_period_end_date || '') + GRACE > b.until) { if ((await paid(env, ctx, null, o)).ok) void audit(env, ctx, null, 'serveur', 'paiement rattrapé', { detail: b.sub.slice(0, 10) }); }
+      else if (STATUS[o?.status]) await setStatus(env, b.sub, STATUS[o.status], b.until);
     } catch (e) { console.error('abonnement relu :', e.message); }
   }
 }
 const NOTED = { 'subscription.scheduled_cancel': 'résilié', 'subscription.canceled': 'résilié', 'subscription.past_due': 'paiement refusé', 'subscription.unpaid': 'paiement refusé', 'subscription.expired': 'terminé', 'subscription.paused': 'en pause' };
+// état d'un abonnement lu chez Creem → le nôtre
+const STATUS = { active: 'actif', trialing: 'actif', scheduled_cancel: 'résilié', canceled: 'résilié', past_due: 'paiement refusé', unpaid: 'paiement refusé', expired: 'terminé', paused: 'en pause' };
+// until : fin de période connue avant de relire Creem. Un paiement traité pendant cette lecture (8 s au plus) l'a déplacée : son état reste
+const setStatus = (env, sub, status, until) => env.DB.prepare(`UPDATE csm_billing SET status = ?1 WHERE sub = ?2 AND until = ?3 AND status NOT IN ('remboursement', 'litige')`).bind(status, sub, until).run();
+const untilOfSub = async (env, sub) => (await env.DB.prepare('SELECT until FROM csm_billing WHERE sub = ?').bind(sub).first())?.until;
+async function noted(env, ctx, sub, fallback) {
+  const until = await untilOfSub(env, sub);
+  if (until !== undefined) await setStatus(env, sub, STATUS[(await current(env, ctx, sub))?.status] || fallback, until);
+}
 
 async function webhook(req, env, ctx) {
   if (req.method !== 'POST') return json({ error: 'method not allowed' }, 405);
   const raw = await readBody(req, 256 * 1024);
   if (!raw) return json({ error: 'trop gros' }, 413);
-  if (!same(req.headers.get('creem-signature'), hex(await hmac(env.CREEM_WEBHOOK_SECRET, raw)))) return json({ error: 'signature refusée' }, 401);
+  if (!same(req.headers.get('creem-signature'), hex(await hmac(env.CREEM_WEBHOOK_SECRET, raw)))) {
+    // secret changé chez Creem sans l'être ici : plus aucun paiement n'arriverait, sans un mot. Une alerte par jour ; une demande sans signature n'en est pas une
+    if (/^[0-9a-f]{64}$/i.test(req.headers.get('creem-signature') || '') && await count(env, 'creem-signature', DAY) === 1) void alert(env, ctx, 'notification de paiement mal signée : si elle vient de Creem, le secret du webhook n’est plus le bon (CREEM_WEBHOOK_SECRET), et les paiements ne sont plus reçus');
+    return json({ error: 'signature refusée' }, 401);
+  }
   let e; try { e = JSON.parse(new TextDecoder().decode(raw)); } catch { return json({ error: 'JSON invalide' }, 400); }
   const o = e?.object && typeof e.object === 'object' ? e.object : {}, type = String(e?.eventType || '');
   if (type === 'subscription.paid' || type === 'subscription.active') return paid(env, ctx, req, o);
   if (type === 'refund.created') return stopped(env, ctx, req, o, 'remboursement');
   if (type === 'dispute.created') return stopped(env, ctx, req, o, 'litige');
   if (type === 'subscription.update') return changed(env, ctx, o);
-  if (NOTED[type] && SUB.test(String(o.id || ''))) await env.DB.prepare(`UPDATE csm_billing SET status = ? WHERE sub = ? AND status NOT IN ('remboursement', 'litige')`).bind(NOTED[type], o.id).run();
+  // relu chez Creem : un événement en retard (« paiement refusé » arrivé après le paiement) n'écrase pas l'état du moment. Creem muet : il fait foi
+  if (NOTED[type] && SUB.test(String(o.id || ''))) await noted(env, ctx, o.id, NOTED[type]);
   return json({ ok: true });
 }
 

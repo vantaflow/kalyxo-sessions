@@ -541,7 +541,7 @@
   }
   // refusé : le texte reste. Un autre, commencé dans le terminal, est montré ici avec lui : à relire puis envoyer
   async function refused(c, e) {
-    const r = e.message.startsWith('un texte est déjà commencé') ? await takeDraft(c, true) : null;
+    const r = (e.raw || e.message).startsWith('un texte est déjà commencé') ? await takeDraft(c, true) : null;
     if (!r) toast(t(e.message), true);
     else if (!r.left) toast(t(r.text || r.files?.length ? 'Le texte commencé dans le terminal est repris ici : relis, puis envoie.' : 'La ligne du terminal est vidée : envoie de nouveau.'), true);
   }

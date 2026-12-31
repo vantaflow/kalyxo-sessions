@@ -780,6 +780,10 @@ test('synchro : serveur privé, code d’invitation demandé puis envoyé ; mach
     await win.waitForSelector('#syncOn:not([hidden])'); assert.deepEqual(sent, ['FAUX', 'ABCD-EFGH-JKLM-NPQR']);
     access = { until: Date.now() + 2 * 864e5, closes: Date.now() + 32 * 864e5, readonly: false };
     await win.click('#syncNow'); await win.waitForFunction(() => /se termine le/.test(document.querySelector('#syncAccess').textContent));
+    // carte refusée : à mettre à jour, jamais une invitation à payer un second abonnement
+    access = { ...access, plan: 'paiement refusé' }; await win.click('#syncNow'); await win.waitForFunction(() => /carte à jour/.test(document.querySelector('#syncAccess').textContent)); assert.doesNotMatch(await win.textContent('#syncAccess'), /tarifs/);
+    access = { ...access, plan: 'actif' }; await win.click('#syncNow'); await win.waitForFunction(() => /n’en prends pas un second/.test(document.querySelector('#syncAccess').textContent));
+    access = { ...access, plan: 'résilié' }; await win.click('#syncNow'); await win.waitForFunction(() => /ne se renouvelle plus.*tarifs/.test(document.querySelector('#syncAccess').textContent));
     access = { until: Date.now() - 864e5, closes: Date.now() + 29 * 864e5, readonly: true };
     await win.click('#syncNow'); await win.waitForFunction(() => /lecture seule/.test(document.querySelector('#syncAccess').textContent));
     await win.click('.setNav [data-st=security]'); await win.waitForFunction(() => /propriétaire du serveur/.test(document.querySelector('#wipeMachines').textContent));
