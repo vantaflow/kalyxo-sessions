@@ -1,50 +1,49 @@
 'use strict';
 // Lance les fichiers de tests donnés, l'un après l'autre (« npm test », « npm run test:app »). Sur GitHub, tests.yml relance la commande après un échec :
-// ce second passage ne rejoue que les essais ratés. Tout rejouer donnait à d'autres essais d'attente l'occasion de rater sur ces machines lentes.
-// Un vrai défaut échoue encore : l'essai est rejoué avec le premier de son fichier, puis, s'il rate, avec tout son fichier.
-const { spawnSync } = require('node:child_process'), crypto = require('node:crypto'), fs = require('node:fs'), path = require('node:path');
-const ROOT = path.join(__dirname, '..', '..'), MANY = 8; // plus d'essais ratés dans un fichier : rejoué en entier
-const files = process.argv.slice(2), temp = process.env.GITHUB_ACTIONS === 'true' ? process.env.RUNNER_TEMP : '';
+// ce second passage ne rejoue que les fichiers en échec, ou jamais finis. Tout rejouer donnait aux autres l'occasion de rater sur ces machines lentes.
+// Un fichier est rejoué en entier : un défaut peut venir des essais d'avant. Il est bon si chaque essai y a réussi au moins une fois sur les deux
+// passages ; un vrai défaut rate les deux fois. Un fichier planté doit ensuite réussir sans aucun échec.
+const { spawnSync } = require('node:child_process'), crypto = require('node:crypto'), fs = require('node:fs'), os = require('node:os'), path = require('node:path');
+const ROOT = path.join(__dirname, '..', '..'), files = process.argv.slice(2), temp = process.env.GITHUB_ACTIONS === 'true' ? process.env.RUNNER_TEMP : '';
 const note = temp ? path.join(temp, `essais-${crypto.createHash('sha256').update(files.join('\n')).digest('hex').slice(0, 12)}.jsonl`) : '';
-const exact = s => s.replace(/[.*+?^${}()|[\]\\/]/g, String.raw`\$&`); // nom d'essai pris à la lettre dans une expression régulière
 const oneLine = s => String(s).replaceAll('%', '%25').replace(/[\r\n]+/g, ' ');
+const lines = f => (fs.existsSync(f) ? fs.readFileSync(f, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)) : []);
 
-function play(list, to, names = []) {
+// joue un fichier → { file, good, whole : allé au bout, bad : essais ratés, fine : essais réussis }
+function play(file) {
+  const to = path.join(temp || os.tmpdir(), `essais-${process.pid}.releve`); fs.rmSync(to, { force: true });
   // chemins relatifs : sous Windows, Node refuse un rapporteur donné par « D:\… »
-  const out = ['spec', './test/tools/annonce.js', ...(to ? ['./test/tools/releve.js'] : [])].flatMap(r => [`--test-reporter=${r}`, '--test-reporter-destination=stdout']);
-  const only = names.map(n => `--test-name-pattern=^${exact(n)}$`);
-  return spawnSync(process.execPath, ['--test', '--test-concurrency=1', '--test-force-exit', ...out, ...only, ...list], { cwd: ROOT, stdio: 'inherit', env: { ...process.env, CSM_TEST_RELEVE: to } }).status === 0;
+  const out = ['spec', './test/tools/annonce.js', './test/tools/releve.js'].flatMap(r => [`--test-reporter=${r}`, '--test-reporter-destination=stdout']);
+  const { status } = spawnSync(process.execPath, ['--test', '--test-concurrency=1', '--test-force-exit', ...out, file], { cwd: ROOT, stdio: 'inherit', env: { ...process.env, CSM_TEST_RELEVE: to } });
+  const done = lines(to), bad = [...new Set(done.filter(x => !x[1]).map(x => x[0]))]; fs.rmSync(to, { force: true });
+  const crashed = bad.some(n => path.resolve(ROOT, n) === path.resolve(ROOT, file)); // fichier planté : Node le nomme par son chemin
+  return { file, good: status === 0, whole: status !== null && !crashed && (status === 0 || bad.length > 0), bad, fine: [...new Set(done.map(x => x[0]))].filter(n => !bad.includes(n)) };
 }
-const read = f => (fs.existsSync(f) ? fs.readFileSync(f, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)) : []);
-
-// fichier → { names : essais ratés, first : premier essai du fichier, whole : à rejouer en entier }
-function failures(all) {
-  const by = new Map();
-  for (const x of all.filter(r => r.bad)) {
-    const e = by.get(x.file) || { names: new Set(), first: all.find(r => r.file === x.file && !r.deep)?.name, whole: false };
-    e.names.add(x.name); e.whole ||= x.deep || x.name.endsWith(path.basename(x.file)) || /* fichier planté : nommé par son chemin, relatif ou non */ e.names.size > MANY;
-    by.set(x.file, e);
-  }
-  return by;
+// les deux passages d'un fichier réunis : rend les essais instables, ou null s'il y a un défaut
+function joined(was, now) {
+  if (!was?.whole) return now.good ? [path.basename(now.file)] : null;
+  const good = now.whole && was.bad.every(n => now.fine.includes(n)) && now.bad.every(n => was.fine.includes(n));
+  return good ? [...was.bad, ...now.bad] : null;
 }
-// rejoués seuls, et vraiment joués : un nom que Node ne retrouve pas ne compte pas comme réussi
-function alone(file, { names, first }) {
-  const to = `${note}.seuls`; fs.rmSync(to, { force: true });
-  const ok = play([file], to, [...new Set([first, ...names])]), done = read(to); fs.rmSync(to, { force: true });
-  return ok && [...names].every(n => done.some(r => r.ok && r.name === n));
+function again(before) {
+  return files.filter(f => !before.get(f)?.good).map(file => {
+    console.log(`\nSecond passage : ${file}`);
+    const was = before.get(file), odd = joined(was, play(file));
+    for (const n of (was && odd) || []) console.log(`::warning title=essai instable::${path.basename(file)} : ${oneLine(n)}`);
+    return { file, good: !!odd };
+  });
 }
-function again(by) {
-  let good = true;
-  for (const [file, e] of by) {
-    console.log(`\nSecond passage : ${path.basename(file)}, ${e.whole ? 'en entier' : [...e.names].join(' ; ')}`);
-    if ((!e.whole && alone(file, e)) || play([file], '')) for (const n of e.names) console.log(`::warning title=essai instable::${oneLine(n)}`);
-    else good = false;
-  }
-  return good;
+function first() {
+  return files.map(file => {
+    const r = play(file);
+    if (note) fs.appendFileSync(note, JSON.stringify(r) + '\n');
+    return r;
+  });
 }
 
-const before = note ? failures(read(note)) : new Map();
+const before = new Map((note ? lines(note) : []).map(r => [r.file, r])), second = before.size > 0;
 if (note) fs.rmSync(note, { force: true });
-const good = before.size ? again(before) : play(files, note);
-if (good && note) fs.rmSync(note, { force: true });
-process.exit(good ? 0 : 1);
+const bad = (second ? again(before) : first()).filter(r => !r.good).map(r => r.file);
+if (bad.length) console.log(`\n${bad.length} fichier(s) en échec sur ${files.length} : ${bad.join(', ')}`);
+else if (note) fs.rmSync(note, { force: true });
+process.exit(bad.length ? 1 : 0);
