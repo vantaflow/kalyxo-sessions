@@ -142,7 +142,7 @@ function findBar(term, search) {
     if (!input.value) { count.textContent = ''; return; }
     count.textContent = r.resultCount ? `${r.resultIndex + 1} / ${r.resultCount}` : tr('Aucun résultat');
   });
-  const close = () => { bar.hidden = true; search.clearDecorations(); term.clearSelection(); focusOn(id); };
+  const close = () => { bar.hidden = true; search.clearDecorations(); term.clearSelection(); term.focus(); };
   input.addEventListener('input', () => { search.clearActiveDecoration?.(); go(false); });
   input.addEventListener('keydown', e => {
     if (e.key === 'Enter') { e.preventDefault(); go(e.shiftKey); }
