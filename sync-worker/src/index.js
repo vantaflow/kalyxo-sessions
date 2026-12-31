@@ -136,12 +136,18 @@ export class Hub {
   }
   // machines reconnues (clé de machine) reliées en ce moment ; muette depuis trop longtemps (veille, réseau perdu) : pas comptée
   online() {
-    const devs = new Set(), quiet = Math.max(this.staleMs, LIVE_QUIET_MS);
+    const quiet = Number(this.env?.LIVE_QUIET_MS) || LIVE_QUIET_MS;
+    return new Set([...this.lastSeen()].filter(([, at]) => Date.now() - at <= quiet).map(([dev]) => dev));
+  }
+  // machine → dernier signe de vie, connexions muettes comprises
+  lastSeen() {
+    const seen = new Map(), opened = ws => { try { return ws.deserializeAttachment()?.at || Date.now(); } catch { return Date.now(); } };
     for (const ws of this.state.getWebSockets()) {
-      const tags = this.state.getTags(ws), id = tags.find(t => t.startsWith('id:'))?.slice(3), last = this.state.getWebSocketAutoResponseTimestamp(ws);
-      if (ws.readyState === 1 && id && !tags.includes('relay') && !(last && Date.now() - last.getTime() > quiet)) devs.add(id);
+      const tags = this.state.getTags(ws), id = tags.find(t => t.startsWith('id:'))?.slice(3);
+      if (!id || ws.readyState !== 1 || tags.includes('relay')) continue;
+      seen.set(id, Math.max(seen.get(id) || 0, this.state.getWebSocketAutoResponseTimestamp(ws)?.getTime() || opened(ws)));
     }
-    return devs;
+    return seen;
   }
   // tour pris ou rendu : dit aux applications (« turn:{uid,dev} »)
   tellTurn(t) {
@@ -272,6 +278,7 @@ export class Hub {
     const [client, server] = Object.values(new WebSocketPair());
     const c = clientOf(req), id = url.searchParams.get('id');
     this.state.acceptWebSocket(server, [...(c ? [c] : []), ...(id ? ['id:' + id] : [])]);
+    server.serializeAttachment({ at: Date.now() }); // muette dès l'ouverture : datée quand même
     if (id) await this.turns.joined(id).catch(() => { });
     return new Response(null, { status: 101, webSocket: client });
   }

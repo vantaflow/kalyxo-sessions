@@ -3,8 +3,9 @@
 // est là ; elle le rend en s'arrêtant, ou le perd après un moment d'absence. Rien à renouveler : une session au repos ne coûte rien.
 // Une autre machine y écrit : POST { want: true } le demande à celle qui l'a, qui le passe dès que Claude a fini (DELETE { uids, to }).
 // POST /turn { uid, busy } prend le tour ou dit à qui il est (409) ; DELETE /turn { uids } le rend ; GET /turn donne tous les tours.
+const BODY_MAX = 32 * 1024;
 const UID = /^[\w-]{6,80}$/, UIDS_MAX = 200, TURNS_MAX = 2000;
-const GONE_MS = 60e3;            // absente au repos : courte coupure, redémarrage de l'application
+const GONE_MS = 90e3;            // absente au repos : courte coupure, redémarrage de l'application
 const GONE_BUSY_MS = 10 * 60e3;  // absente en plein travail : Claude y continue peut-être, sans ce serveur
 export const TURN_KEEP_MS = 180 * 864e5;
 
@@ -23,7 +24,8 @@ export function createTurns(hub) {
     if (hub.online().has(dev)) return 0;
     const at = await hub.kvGet('gone:' + dev);
     if (at) return at;
-    const now = Date.now(); await hub.kvPut('gone:' + dev, now); return now;
+    const from = hub.lastSeen().get(dev) || Date.now(); // endormie sans fermer sa connexion : depuis son dernier signe de vie
+    await hub.kvPut('gone:' + dev, from); return from;
   }
   // le tour est à une autre machine : refusé tant qu'elle est là, ou absente depuis trop peu ; null : il est libre
   async function refusal(row, { uid, dev, want }) {
@@ -34,12 +36,20 @@ export function createTurns(hub) {
     }
     return left > 0 ? answer({ ...no, retry: left }, 409) : null;
   }
+  // plafond atteint : les tours des machines absentes laissent la place
+  async function room() {
+    const rows = await hub.kvList('turn:'), on = hub.online();
+    if (rows.length < TURNS_MAX) return true;
+    const old = rows.filter(([, v]) => !on.has(v.dev)).sort((a, b) => a[1].since - b[1].since)[0];
+    if (old) await hub.kvDel(old[0]);
+    return !!old;
+  }
   async function take(dev, { uid, busy, want }) {
     if (!UID.test(uid || '')) return answer({ error: 'session invalide' }, 400);
     const row = await hub.kvGet('turn:' + uid), next = { dev, busy: busy === true, since: row?.dev === dev ? row.since : Date.now() };
     const other = !!row && row.dev !== dev, no = other ? await refusal(row, { uid, dev, want }) : null;
     if (no) return no;
-    if (!row && (await hub.kvList('turn:')).length >= TURNS_MAX) return answer({ error: 'trop de sessions' }, 429);
+    if (!row && !await room()) return answer({ error: 'trop de sessions' }, 429);
     const taken = !row || other;
     if (taken || row.busy !== next.busy) await hub.kvPut('turn:' + uid, next);
     if (taken) hub.tellTurn({ uid, dev });
@@ -64,7 +74,8 @@ export function createTurns(hub) {
   return {
     async route(req, dev) {
       if (req.method === 'GET') return list();
-      let b; try { b = await req.json(); } catch { b = null; }
+      const raw = Number(req.headers.get('content-length')) > BODY_MAX ? '' : await req.text();
+      let b; try { b = raw.length > BODY_MAX ? null : JSON.parse(raw); } catch { b = null; }
       if (!b || typeof b !== 'object') return answer({ error: 'demande invalide' }, 400);
       if (req.method === 'POST') return alone(() => take(dev, b));
       if (req.method === 'DELETE') return alone(() => drop(dev, b));

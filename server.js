@@ -983,8 +983,8 @@ function endShare(s) {
 }
 function spawnSession(s, { resume, fork, restored, prepared } = {}, waitedSince = 0) {
   if (ctx.isWiping?.()) return; // effacement en cours (lib/wipe.js) : aucun claude n'est relancé
-  if (ctx.turnGate && !ctx.turnGate(s, () => spawnSession(s, { resume: s.claudeSessionId || resume, fork, restored, prepared }, waitedSince))) return; // une seule machine à la fois (lib/turn.js)
   if (s.homeOn || s.onServer || s.leaving) return; // jamais deux Claude : l'autre côté a la main, ou la prend (lib/serverkeep.js, lib/serverpc.js)
+  if (ctx.turnGate && !ctx.turnGate(s, () => spawnSession(s, { resume: s.claudeSessionId || resume, fork, restored, prepared }, waitedSince))) return; // une seule machine à la fois (lib/turn.js)
   // attendre la fin de la mise à jour de Claude Code : nouvel essai toutes les 3 s, au plus CLAUDE_WAIT_MS
   const waitClaude = () => {
     const since = waitedSince || Date.now();
@@ -1123,7 +1123,7 @@ function ptySpawn(s, args, env, { waitClaude, restored }) {
     return;
   }
   if (s.paused || s.sleeping) { delete s.paused; delete s.sleeping; persist(); } // reprise : plus en pause ni en veille (lib/sleep.js)
-  s.pty = p; s.live = null; s.draft = null; s.draftLen = 0; // invite neuve : rien de commencé dedans
+  delete s.farBuf; s.pty = p; s.live = null; s.draft = null; s.draftLen = 0; // invite neuve : rien de commencé dedans
   if (s.wantRun !== true) { s.wantRun = true; persist(); }
   if (!restored) ctx.touchSession?.(s); // lib/lastuse.js : relancée par le démarrage de l'app = pas une utilisation
   s.spawnAt = Date.now(); s.spawnPos = bufEnd(s); // repères de ce lancement (lib/startwatch.js)
@@ -1241,7 +1241,7 @@ function saveScrollback(s, sync) {
   if (!s.bufDirty) return;
   s.bufDirty = false;
   const f = scrollFile(s.id);
-  if (s.lock || !s.buf) { fs.rm(f, { force: true }, () => { }); return; }
+  if (s.lock || !s.buf || s.farBuf) { fs.rm(f, { force: true }, () => { }); return; }
   let b = s.buf;
   if (b.length > SCROLL_KEEP) { const nl = b.indexOf('\n', b.length - SCROLL_KEEP); b = b.slice(nl > 0 ? nl + 1 : b.length - SCROLL_KEEP); }
   try { fs.mkdirSync(SCROLL_DIR, { recursive: true, mode: 0o700 }); } catch { }
