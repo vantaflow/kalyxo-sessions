@@ -970,8 +970,8 @@ test('file d’attente : session réveillée pendant une pause de quota ; messag
   try {
     await idle(S.id); await idle(other.id); c.input(S.id, 'debut\r'); await waitFor(() => got('debut'), 15000, 'conversation commencée'); await asleep();
     // réveillée alors que le quota est presque épuisé : le message attend la réinitialisation, puis part
-    await quota(96, Date.now() + 9000); assert.equal((await api('POST', `/api/sessions/${S.id}/prompt`, { text: 'apres-la-pause' })).queued, true);
-    await waitFor(async () => (await session(S.id)).quotaWait, 15000, 'en pause, et ça se voit'); assert.ok(!got('apres-la-pause')); assert.equal((await req('POST', `/api/sessions/${S.id}/sleep`)).status, 409, 'un message attend : pas de veille'); await waitFor(() => got('apres-la-pause'), 30000, 'parti à la réinitialisation');
+    await quota(96, Date.now() + 30000); assert.equal((await api('POST', `/api/sessions/${S.id}/prompt`, { text: 'apres-la-pause' })).queued, true); // large : sur une machine chargée, le réveil prend plus de 10 s
+    await waitFor(async () => (await session(S.id)).quotaWait, 25000, 'en pause, et ça se voit'); assert.ok(!got('apres-la-pause')); assert.equal((await req('POST', `/api/sessions/${S.id}/sleep`)).status, 409, 'un message attend : pas de veille'); await waitFor(() => got('apres-la-pause'), 60000, 'parti à la réinitialisation');
     // écrit pendant que le claude s'arrête : gardé, puis donné au réveil
     await quota(1, Date.now() + 5 * 3600e3); await idle(S.id); const off = api('POST', `/api/sessions/${S.id}/sleep`); await api('POST', `/api/sessions/${S.id}/prompt`, { text: 'pendant-arret' }); await off; await waitFor(() => got('pendant-arret'), 40000, 'jamais perdu');
     await idle(S.id); const off2 = api('POST', `/api/sessions/${S.id}/sleep`), said = await req('POST', `/api/sessions/${S.id}/chat`, { text: 'chat-pendant-arret' }); await off2; assert.equal(said.status, 200); await waitFor(() => got('chat-pendant-arret'), 40000, 'du chat non plus');
