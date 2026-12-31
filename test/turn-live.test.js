@@ -120,6 +120,11 @@ test('passage de main dans les pires moments : aucun message perdu ni doublé, j
   await until(async () => { await both(); return once(B, 'rude-un'); }, 30000, 'arrivée sur le pc');
   let paused = false; const watch = setInterval(async () => { if (paused) return; try { const [x, y] = [await a(), await b()]; if (x.alive && y.alive && !paused) never.push(1); } catch { /* arrêtée */ } }, 250);
 
+  // relancée sans rien écrire : Claude ajoute des lignes techniques, qui ne partent pas ; la main passe quand même, dans les deux sens
+  await A.api('POST', `/api/sessions/${(await a()).id}/restart`, {}); await until(idle(a), 20000, 'relancée'); await say(B, b, 'rude-relance');
+  await until(async () => once(B, 'rude-un', 'rude-relance') && await idle(b)(), 25000, 'main passée après une simple relance');
+  await say(A, a, 'rude-retour'); await until(async () => once(A, 'rude-relance', 'rude-retour') && await idle(a)(), 25000, 'main revenue');
+
   // messages encore en file sur le mac quand le pc demande la main
   const { id } = await a(); await Promise.all([A.api('POST', `/api/sessions/${id}/queue`, { text: 'rude-file1' }), A.api('POST', `/api/sessions/${id}/queue`, { text: 'rude-file2' }), say(B, b, 'rude-pc')]);
   await until(async () => once(B, 'rude-un', 'rude-file1', 'rude-file2', 'rude-pc'), 40000, 'file du mac d’abord, puis le pc');

@@ -352,6 +352,9 @@ test('le tour d’une session : une seule machine, même demandé au même insta
   assert.equal(won.size, 1, 'une seule'); assert.ok(all.every(r => [200, 409].includes(r.status)));
   const [mine, theirs, me, them] = won.has(A) ? [ha, hb, A, B] : [hb, ha, B, A];
   const no = await take(theirs); assert.deepEqual([no.status, no.body.dev, no.body.retry], [409, me, undefined], 'reliée : jamais reprise');
+  // demandée par l'autre : apprise aussi à la prochaine demande de celle qui l'a, avec ce qui la retient
+  const wish = await ask(s, theirs, 'POST', { uid, want: true }); assert.equal(wish.status, 409); assert.equal((await ask(s, mine, 'POST', { uid, why: 'bg' })).body.want, them);
+  assert.equal((await take(theirs)).body.why, 'bg'); assert.equal((await ask(s, mine, 'POST', { uid, why: '<script>' })).status, 200); assert.equal((await take(theirs)).body.why, '');
   // un autre espace, une machine sans clé, une demande tordue
   assert.equal((await ask(other, await deviceKey(other, A), 'POST', { uid })).status, 200, 'même nom ailleurs : sans rapport');
   assert.equal((await ask(s, {}, 'POST', { uid })).status, 403); assert.equal((await ask(s, mine, 'POST', { uid: '../x' })).status, 400);

@@ -3,6 +3,7 @@
 // est là ; elle le rend en s'arrêtant, ou le perd après un moment d'absence. Rien à renouveler : une session au repos ne coûte rien.
 // Une autre machine y écrit : POST { want: true } le demande à celle qui l'a, qui le passe dès que Claude a fini (DELETE { uids, to }).
 // POST /turn { uid, busy } prend le tour ou dit à qui il est (409) ; DELETE /turn { uids } le rend ; GET /turn donne tous les tours.
+const WHY = new Set(['ask', 'bg', 'quota']), WANT_MS = 45e3; // ce qui retient la main ; demande oubliée si elle n'est pas renouvelée
 const BODY_MAX = 32 * 1024;
 const UID = /^[\w-]{6,80}$/, UIDS_MAX = 200, TURNS_MAX = 2000;
 const GONE_MS = 90e3;            // absente au repos : courte coupure, redémarrage de l'application
@@ -29,9 +30,10 @@ export function createTurns(hub) {
   }
   // le tour est à une autre machine : refusé tant qu'elle est là, ou absente depuis trop peu ; null : il est libre
   async function refusal(row, { uid, dev, want }) {
-    const gone = await goneSince(row.dev), left = gone ? gone + grace(row.busy) - Date.now() : null, no = { error: 'cette session tourne sur une autre machine', dev: row.dev, busy: row.busy };
+    const gone = await goneSince(row.dev), left = gone ? gone + grace(row.busy) - Date.now() : null, no = { error: 'cette session tourne sur une autre machine', dev: row.dev, busy: row.busy, why: row.why || '' };
     if (left === null) {
-      if (want === true) hub.tellTurn({ uid, dev: row.dev, want: dev });
+      // gardée aussi en base : une machine qui n'écoute pas en direct l'apprend à sa prochaine demande
+      if (want === true) { await hub.kvPut('turn:' + uid, { ...row, want: { dev, at: Date.now() } }); hub.tellTurn({ uid, dev: row.dev, want: dev }); }
       return answer(no, 409);
     }
     return left > 0 ? answer({ ...no, retry: left }, 409) : null;
@@ -44,17 +46,19 @@ export function createTurns(hub) {
     if (old) await hub.kvDel(old[0]);
     return !!old;
   }
-  async function take(dev, { uid, busy, want }) {
+  async function take(dev, { uid, busy, want, why }) {
     if (!UID.test(uid || '')) return answer({ error: 'session invalide' }, 400);
-    const row = await hub.kvGet('turn:' + uid), next = { dev, busy: busy === true, since: row?.dev === dev ? row.since : Date.now() };
+    const row = await hub.kvGet('turn:' + uid), next = { dev, busy: busy === true, why: WHY.has(why) ? why : '', since: row?.dev === dev ? row.since : Date.now() };
     const other = !!row && row.dev !== dev, no = other ? await refusal(row, { uid, dev, want }) : null;
     if (no) return no;
     if (!row && !await room()) return answer({ error: 'trop de sessions' }, 429);
     const taken = !row || other;
-    if (taken || row.busy !== next.busy) await hub.kvPut('turn:' + uid, next);
+    const asked = !taken && row.want && Date.now() - row.want.at < WANT_MS ? row.want : null;
+    if (asked) next.want = asked;
+    if (taken || row.busy !== next.busy || (row.why || '') !== next.why) await hub.kvPut('turn:' + uid, next);
     if (taken) hub.tellTurn({ uid, dev });
     if (!hub.online().has(dev)) await hub.kvPut('gone:' + dev, Date.now()); // pas reliée, mais elle vient de demander : son absence repart de maintenant
-    return answer({ ok: true, from: other ? row.dev : '' });
+    return answer({ ok: true, from: other ? row.dev : '', ...(asked ? { want: asked.dev } : {}) });
   }
   async function drop(dev, { uids, to }) {
     if (!Array.isArray(uids) || uids.length > UIDS_MAX || !uids.every(u => UID.test(u || ''))) return answer({ error: 'sessions invalides' }, 400);
