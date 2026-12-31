@@ -416,6 +416,10 @@ test('jamais poussé à payer deux fois : résiliation annulée suivie, second a
   await x.event('subscription.update', at('active')); assert.equal(status(SUB), 'actif', 'il s’est ravisé');
   // événement jamais reçu : la minuterie relit les abonnements qui ne sont pas « actif », même loin de leur fin
   at('scheduled_cancel'); await x.event('subscription.scheduled_cancel', { id: SUB }); at('active'); await tick(); assert.equal(status(SUB), 'actif');
+  // période avancée par Creem alors que l'échéance est loin : l'état est repris, jamais un mois pas encore payé
+  at('scheduled_cancel'); await x.event('subscription.scheduled_cancel', { id: SUB }); at('active', SUB, end + 30 * DAY); x.env.DB.raw.exec('DELETE FROM csm_rate'); await tick(); assert.equal(status(SUB), 'actif'); assert.ok(near(x.one('SELECT until FROM csm_billing').until, end + 3 * DAY));
+  // vieil événement de la même période renvoyé après une résiliation : l'état du moment reste
+  at('scheduled_cancel'); await x.event('subscription.scheduled_cancel', { id: SUB }); await x.pay(SUB, end); assert.equal(status(SUB), 'résilié');
   // payé, mais résilié pour la suite : dit comme tel
   await x.event('subscription.paid', { ...at('scheduled_cancel', SUB, end + DAY) }); assert.equal(status(SUB), 'résilié'); assert.ok(near(x.one('SELECT until FROM csm_billing').until, end + 4 * DAY));
   for (const [n, s, until] of [[1, 'en pause', Date.now() + 5 * DAY], [2, 'actif', Date.now() - DAY]]) { x.env.DB.raw.exec(`UPDATE csm_billing SET status = '${s}', until = ${until}`); const before = said().length; await x.pay(`sub_factice00001${n}`, end + 20 * DAY); assert.match(said().slice(before), /déjà abonné/, s); x.env.DB.raw.exec(`DELETE FROM csm_billing WHERE sub <> '${SUB}'`); }
@@ -427,9 +431,11 @@ test('paiement arrivé pendant la relecture d’un refus : l’état payé reste
   globalThis.fetch = async (u, o) => { if (once && /subscription_id=/.test(String(u))) { once = false; x.env.DB.raw.exec(`UPDATE csm_billing SET until = until + ${30 * DAY}, status = 'actif'`); return Response.json({ id: SUB, status: 'past_due' }); } return real(u, o); };
   await x.event('subscription.past_due', { id: SUB }); globalThis.fetch = real; assert.equal(x.one('SELECT status FROM csm_billing').status, 'actif');
   // compte effacé, abonnement toujours prélevé
-  const a = await x.join(await x.code(SUB)); x.env.DB.raw.exec(`DELETE FROM csm_accounts WHERE space = '${a.space}'; DELETE FROM csm_spaces WHERE space = '${a.space}'`); await x.pay(SUB, end + 60 * DAY); assert.match(said(), /compte n’existe plus/);
+  const a = await x.join(await x.code(SUB)); x.env.DB.raw.exec(`DELETE FROM csm_accounts WHERE space = '${a.space}'; DELETE FROM csm_spaces WHERE space = '${a.space}'`); await x.pay(SUB, end + 60 * DAY); assert.match(said(), /Camille a été prélevé, mais son compte n’existe plus/);
+  // compte rendu par l'administrateur, nouveau code pas encore servi : pas d'alerte
+  x.env.DB.raw.exec(`DELETE FROM csm_rate; INSERT INTO csm_invitations (id, h, person, kind, months, note, machines, until, line, created, exp) VALUES ('rendu', 'h-rendu', 'Camille', 'payant', 0, 'compte rendu', 2, ${end}, '${a.space}', 1, ${end})`); const quiet = said().length; await x.pay(SUB, end + 61 * DAY); assert.equal(said().length, quiet);
   // remboursé, Creem muet : à vérifier à la main ; le même événement renvoyé ne répète pas l'alerte
-  delete x.state.subs[SUB]; const back = { id: 're_9', refund_amount: 900, transaction: { id: 'tx_9', subscription: SUB, amount_paid: 900, period_end: end + 60 * DAY } }, n = () => said().split('\n').filter(l => /remboursement/.test(l)).length; await x.event('refund.created', back); assert.match(said(), /Creem ne répond pas/); const first = n(); await x.event('refund.created', back); assert.equal(n(), first);
+  delete x.state.subs[SUB]; const back = { id: 're_9', refund_amount: 900, transaction: { id: 'tx_9', subscription: SUB, amount_paid: 900, period_end: end + 61 * DAY } }, n = () => said().split('\n').filter(l => /remboursement/.test(l)).length; await x.event('refund.created', back); assert.match(said(), /Creem ne répond pas/); const first = n(); await x.event('refund.created', back); assert.equal(n(), first);
 });
 
 test('abonnement en retard de paiement : compte ni « inactif », ni supprimable avec son invitation, pendant 30 jours', async () => {
@@ -438,4 +444,21 @@ test('abonnement en retard de paiement : compte ni « inactif », ni supprimable
   assert.deepEqual((await x.adm('inactive?days=180')).body.spaces, []); assert.equal((await x.adm('purge', { days: 180, spaces: [a.space] })).body.deleted, 0);
   globalThis.fetch = async () => new Response('<ListBucketResult></ListBucketResult>'); // stockage S3, vide
   await x.adm('block', { space: a.space, blocked: true }); assert.equal((await x.adm('account-delete', { space: a.space, confirm: 'SUPPRIMER' })).status, 200, 'décision de l’administrateur'); assert.equal(x.one('SELECT COUNT(*) AS n FROM csm_invitations').n, 1, 'l’invitation reste : un paiement tardif ne crée pas un code neuf en silence');
+});
+
+test('vieil événement de la même période : Creem muet, l’état d’avant reste ; offre changée puis résiliation, l’état du moment est relu', async () => {
+  const x = shop(), end = Date.now() + 10 * DAY, status = () => x.one('SELECT status FROM csm_billing').status, at = (s, id = P.solo) => { x.state.subs[SUB] = { id: SUB, status: s, product: { id }, customer: { id: 'cust_1' }, current_period_end_date: new Date(end).toISOString() }; };
+  await x.pay(SUB, end); at('scheduled_cancel'); await x.event('subscription.scheduled_cancel', { id: SUB }); assert.equal(status(), 'résilié');
+  x.state.forbidden = true; assert.equal((await x.pay(SUB, end)).status, 200); assert.equal(status(), 'résilié', 'Creem muet'); x.state.forbidden = false;
+  // vieux paiement de l'ancienne offre : l'offre et l'état du moment restent
+  x.env.DB.raw.exec(`UPDATE csm_billing SET product = '${P.pro}', machines = 5`); at('scheduled_cancel', P.pro); assert.equal((await x.pay(SUB, end)).status, 200);
+  assert.equal(status(), 'résilié'); assert.equal(x.one('SELECT machines FROM csm_billing').machines, 5);
+});
+
+test('paiement reçu pendant un changement de code, ancien espace déjà effacé : pas d’alerte « compte n’existe plus » tant que le nouveau attend', async () => {
+  const x = shop({ ALERT_WEBHOOK: 'https://alerte.test/' }), end = Date.now() + 30 * DAY, said = () => x.asked.filter(([u, o]) => u.startsWith('https://alerte.test') && /compte n’existe plus/.test(String(o.body))).length;
+  await x.pay(SUB, end); const a = await x.join(await x.code(SUB)), b = sha(hex(32));
+  x.env.DB.raw.exec(`UPDATE csm_accounts SET gone = 1 WHERE space = '${a.space}'; INSERT INTO csm_accounts (space, person, kind, until, machines, line, prev, hold, at) VALUES ('${b}', 'Camille', 'payant', ${end}, 2, '', '${a.space}', ${Date.now() + 20 * DAY}, 1)`);
+  await x.pay(SUB, end + 30 * DAY); assert.equal(said(), 0);
+  x.env.DB.raw.exec(`UPDATE csm_accounts SET hold = 1 WHERE space = '${b}'`); await x.pay(SUB, end + 60 * DAY); assert.equal(said(), 1, 'attente finie : prévenu');
 });
