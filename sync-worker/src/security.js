@@ -24,7 +24,7 @@
 
 import { ADMIN_PAGE } from './admin-page.js';
 import { mirrorStatus } from './mirror.js';
-import { ipOf, jsonBody, burst, count, plain, totalMax } from './limits.js';
+import { ipOf, jsonBody, burst, count, oneByOne, plain, totalMax } from './limits.js';
 import { WIPE_FAILS } from './wipe-labels.js';
 import { DEV, devOf, identify, mayLoosen, LOOSEN, ALONE, ALONE_BLOCK, isAlone, approveDevice, APPROVE, refuseDevice, mayAct, shortCode, cutSockets, dropBrowsers, whoIs, full } from './devices.js';
 import { listBilling, billingCode, offerInfo, attachCode, billingOn, overUntil } from './billing.js';
@@ -851,18 +851,18 @@ export async function adminRoutes(req, env, url, { clearSpace, spaceLimit, defau
     // ADV-4 : nettoyage Google (corbeille, révocation : 4 sous-requêtes au plus) borné à GDRIVE_PURGE_MAX espaces
     // branchés par appel ; les suivants restent dans la liste (more), effacés au clic suivant
     let done = 0, gd = 0, more = false;
-    for (const space of list) {
+    await oneByOne(list, async space => {
       const r = await env.DB.prepare(`SELECT ${LAST_ACTIVITY} AS last, EXISTS (SELECT 1 FROM csm_gdrive g WHERE g.space = s.space AND g.tok IS NOT NULL) AS gd FROM csm_spaces s WHERE s.space = ?`).bind(space).first()
         .catch(() => env.DB.prepare(`SELECT ${LAST_ACTIVITY} AS last, 0 AS gd FROM csm_spaces s WHERE s.space = ?`).bind(space).first());
-      if (!r || r.last >= Date.now() - days * 864e5) continue;
-      if (r.gd && ++gd > GDRIVE_PURGE_MAX) { more = true; continue; }
+      if (!r || r.last >= Date.now() - days * 864e5) return;
+      if (r.gd && ++gd > GDRIVE_PURGE_MAX) { more = true; return; }
       const who = await spaceName(env, space);
       await clearSpace(env, space, { ctx, salons: 'close' });
       await tellSpaceLeft(env, ctx, space);
       await env.DB.batch(forgetSpaceStmts(env, space));
       void log('espace inactif effacé', { space, detail: `${who} (inactif depuis plus de ${days} jours)` });
       done++;
-    }
+    });
     return json({ ok: true, deleted: done, more }, 200, sec);
   }
   if (url.pathname === '/admin/api/pull-merge' && approveReady(env)) {

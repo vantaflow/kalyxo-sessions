@@ -19,6 +19,8 @@ const CERT_MS = 15 * MIN; // certificat toujours absent au bout de ce délai : d
 const CERT_TRY = [1, 2, 5, 15].map(m => m * MIN - 10e3), CERT = ['live', 'waits', 'late', 'tries', 'next'];
 const SILENT_MS = 60 * MIN; // synchro muette : au bout d'une heure sans confirmation, l'espace d'une autre personne se ferme ; il se rouvre seul à la première réponse
 
+// l'un après l'autre : ni le DNS ni le serveur web ne reçoivent tout d'un coup
+const oneByOne = (list, f) => list.reduce((before, x) => before.then(() => f(x)), Promise.resolve());
 // adresses extérieures de ce serveur
 const ownIps = () => Object.values(os.networkInterfaces()).flat().filter(a => a && !a.internal && !/^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.|fe80:|f[cd])/i.test(a.address)).map(a => a.address);
 function publicDns() {
@@ -40,7 +42,8 @@ function createNames(o) {
   const nobody = () => 'libre-' + crypto.randomBytes(8).toString('hex');
   const web = () => o.web.map(f => { try { return fs.readFileSync(f, 'utf8'); } catch { return ''; } }).join('\n').split('\n').filter(l => !l.trimStart().startsWith('#')).join('\n');
   // sous-domaines nommés dans la configuration du serveur web : jamais donnés à quelqu'un
-  function taken() { const re = new RegExp(String.raw`([a-z0-9_-]+)\.${o.domain.replaceAll('.', String.raw`\.`)}(?![a-z0-9-])`, 'gi'); return [...new Set([...web().matchAll(re)].map(m => m[1].toLowerCase()))]; }
+  const dots = o.domain.replaceAll('.', '\\.');
+  function taken() { const re = new RegExp(String.raw`([a-z0-9_-]+)\.${dots}(?![a-z0-9-])`, 'gi'); return [...new Set([...web().matchAll(re)].map(m => m[1].toLowerCase()))]; }
   // '' : une adresse au hasard mène à ce serveur, et le serveur web sait quoi en faire ; 'dns' ou 'web' : ce qui manque. was : dernier avis, gardé si le DNS se tait
   async function wild(was) {
     try {
@@ -53,7 +56,7 @@ function createNames(o) {
   async function check(list) {
     const clear = [], away = []; if (!list.length) return { clear, away };
     let base; try { base = await print(nobody()); } catch { return { clear, away }; }
-    for (const n of list) try { ((await print(n)) === base && !taken().includes(n) ? clear : away).push(n); } catch { /* au prochain passage */ }
+    await oneByOne(list, async n => { try { ((await print(n)) === base && !taken().includes(n) ? clear : away).push(n); } catch { /* au prochain passage */ } });
     return { clear, away };
   }
   return { taken, wild, check, ip: () => ips().find(x => net.isIPv4(x)) || '' };
@@ -68,7 +71,13 @@ function createEspaces(o) {
   const sh = o.sh || ((cmd, args, opt = {}) => execFileSync(cmd, args, { encoding: 'utf8', timeout: 120e3, stdio: ['pipe', 'pipe', 'pipe'], ...opt }));
   const quiet = (...a) => { try { return sh(...a); } catch (e) { console.error('espaces :', String(e.message).split('\n')[0]); return ''; } };
   // état illisible : on s'arrête, sans rien refaire par-dessus
-  const read = () => { let t; try { t = fs.readFileSync(stateFile, 'utf8'); } catch (e) { if (e.code === 'ENOENT') return { slots: [], failed: [], given: {} }; throw e; } const s = JSON.parse(t); return { slots: s.slots, failed: s.failed || [], given: s.given || {}, wild: s.wild, clear: s.clear, away: s.away }; };
+  const read = () => {
+    let t; try { t = fs.readFileSync(stateFile, 'utf8'); } catch (e) {
+      if (e.code === 'ENOENT') { return { slots: [], failed: [], given: {} }; }
+      throw e;
+    }
+    const s = JSON.parse(t); return { slots: s.slots, failed: s.failed || [], given: s.given || {}, wild: s.wild, clear: s.clear, away: s.away };
+  };
   const save = s => { fs.writeFileSync(stateFile + '.tmp', JSON.stringify(s), { mode: 0o600 }); fs.renameSync(stateFile + '.tmp', stateFile); };
   const say = (title, text) => { console.log(title, text); try { sh('/usr/local/sbin/csm-dire', [title, '3', 'house', text]); } catch { /* alerte facultative */ } };
   const home = n => path.join(o.root, String(n)), image = n => path.join(o.root, 'images', `${n}.img`), cred = n => path.join(o.etc, 'coffre', `${n}.cred`), envFile = n => path.join(o.etc, `${n}.env`), user = n => `kalyxo-e${n}`;
@@ -179,15 +188,17 @@ function createEspaces(o) {
     placed(x, a); save(s); quiet('systemctl', ['try-restart', unit.app(x.n)]);
   }
   // adresse prête : seulement quand elle répond de l'extérieur avec un vrai certificat. C'est là que la personne est prévenue
-  async function certify(s) {
-    for (const x of s.slots.filter(y => y.state === 'pret' && y.live !== y.app)) {
-      if (!(x.next > now())) {
-        if (await live(x.app, o.loginUrl)) { for (const k of CERT) delete x[k]; x.live = x.app; continue; }
-        x.waits ||= now(); x.tries = (x.tries || 0) + 1; x.next = now() + CERT_TRY[Math.min(x.tries, CERT_TRY.length) - 1];
+  async function visit(x) {
+    if ((x.next || 0) <= now()) {
+      if (await live(x.app, o.loginUrl)) {
+        for (const k of CERT) { delete x[k]; }
+        x.live = x.app; return;
       }
-      if (!x.late && now() - x.waits >= CERT_MS) { x.late = true; say('Kalyxo : une adresse ne s’ouvre pas encore', `${x.app} n’a pas encore son certificat. L’espace marche ; nouvel essai tous les quarts d’heure. Regarde le journal du serveur web.`); }
+      x.waits ||= now(); x.tries = (x.tries || 0) + 1; x.next = now() + CERT_TRY[Math.min(x.tries, CERT_TRY.length) - 1];
     }
+    if (!x.late && now() - x.waits >= CERT_MS) { x.late = true; say('Kalyxo : une adresse ne s’ouvre pas encore', `${x.app} n’a pas encore son certificat. L’espace marche ; nouvel essai tous les quarts d’heure. Regarde le journal du serveur web.`); }
   }
+  const certify = s => oneByOne(s.slots.filter(y => y.state === 'pret' && y.live !== y.app), visit);
   function close(s, x) {
     x.state = 'ferme'; x.closed = now(); delete x.idle; save(s); apart(() => table(s)); // la porte d'abord : plus personne n'entre pendant l'arrêt
     stop(x.n);

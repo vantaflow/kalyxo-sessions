@@ -719,6 +719,8 @@ async function gateAccount(req, env) {
   const owner = on && await isOwnerSpace(env, space);
   return json({ on, owner, place: on && !owner && await hasPlace(env, space) }); // place : espace en ligne accordé à une autre personne (src/places.js)
 }
+// adresses de la page Mon compte (src/security.js, accountRoutes)
+const ACCOUNT_PATHS = new Set(['', '/block', '/device', '/device-approve', '/browsers-close', '/plan-code', '/wipe', '/wipe-card', '/web', '/device-name', '/forget', '/place', '/place/libre', '/place/mail', '/place/mail-code', '/salons', '/salon-close', '/log', '/delete-space', '/gdrive/connect', '/gdrive/disconnect'].map(p => '/account' + p));
 export default {
   async fetch(req, env, ctx) {
     const url = new URL(req.url);
@@ -782,7 +784,7 @@ export default {
     const wa = url.pathname.match(/^\/web-access(?:\/([0-9a-f]{32})(?:\/(code|open))?)?$/);
     const wr = /^\/web-request(\/done)?$/.test(url.pathname);
     const wp = /^\/wipe(\/([0-9a-f]{12}|done|rescue))?$/.test(url.pathname);
-    const acc = memAcc || url.pathname === '/account/admin' || url.pathname.startsWith('/account/admin/') || /^\/account(\/(block|device|device-approve|browsers-close|plan-code|wipe|wipe-card|web|device-name|forget|place|place\/libre|place\/mail|place\/mail-code|salons|salon-close|log|delete-space|gdrive\/connect|gdrive\/disconnect))?$/.test(url.pathname);
+    const acc = memAcc || url.pathname === '/account/admin' || url.pathname.startsWith('/account/admin/') || ACCOUNT_PATHS.has(url.pathname);
     if (!['/sessions', '/usage', '/space', '/live', '/relay', '/device', '/open-requests'].includes(url.pathname) && !tx && !wa && !wr && !wp && !acc && !mem) return json({ error: 'not found' }, 404);
     const space = await spaceOf(req, env);
     if (!space) return await revokedRoute(req, env, url, ctx) || json({ error: 'unauthorized' }, 401);
