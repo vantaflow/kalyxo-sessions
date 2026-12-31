@@ -4,11 +4,11 @@
 (() => {
   const F = window.csmFeatures;
   const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
-  let prompts = [];
+  let prompts = [], promptsRead = false; // lue pour de bon : sans cela, enregistrer remplacerait toute la bibliothèque
   let extPrompts = []; // prompts des extensions actives (lecture seule)
   let skills = []; // skills de la session active (lib/skills.js)
   const loadPrompts = async () => {
-    try { prompts = await api('GET', '/api/prompts'); } catch { prompts = []; }
+    try { prompts = await api('GET', '/api/prompts'); promptsRead = true; } catch { promptsRead = false; } // liste d'avant gardée
     try { extPrompts = await api('GET', '/api/extensions/prompts'); } catch { extPrompts = []; }
     return prompts;
   };
@@ -426,46 +426,59 @@
     });
   }
   async function editPrompt(i) {
+    if (!promptsRead) { // elle a pu changer depuis : relue, et rien n'est modifié sur une position périmée
+      await loadPrompts(); renderPrompts();
+      if (!promptsRead) { toast(t('Bibliothèque illisible pour le moment : rien n’a été changé'), true); return; }
+      if (i != null) return;
+    }
     const p = i == null ? { title: '', text: '', tags: '' } : prompts[i];
     $('#peTitle').value = p.title; $('#peText').value = p.text; $('#peTags').value = p.tags || '';
     $('#peDelete').hidden = i == null;
     const d = $('#dlgPromptEdit'); d.returnValue = ''; d.showModal(); $('#peTitle').focus();
-    const r = await new Promise(res => d.addEventListener('close', () => res(d.returnValue), { once: true }));
-    if (r === 'delete') prompts.splice(i, 1);
-    else if (r === 'ok') {
-      const v = { ...p, title: $('#peTitle').value.trim(), text: $('#peText').value, tags: $('#peTags').value.trim() };
-      if (i == null) prompts.push(v); else prompts[i] = v;
-    } else return;
-    try { prompts = await api('PUT', '/api/prompts', prompts); } catch (e) { toast(e.message, true); }
+    for (;;) { // enregistrement refusé : rouvert avec le texte saisi
+      const r = await new Promise(res => d.addEventListener('close', () => res(d.returnValue), { once: true })); // eslint-disable-line no-await-in-loop
+      const next = prompts.slice(), v = { ...p, title: $('#peTitle').value.trim(), text: $('#peText').value, tags: $('#peTags').value.trim() };
+      if (r === 'delete') next.splice(i, 1);
+      else if (r !== 'ok') return;
+      else if (i == null) next.push(v);
+      else next[i] = v;
+      try { prompts = await api('PUT', '/api/prompts', next); break; } // eslint-disable-line no-await-in-loop
+      catch (e) { toast(e.message, true); d.returnValue = ''; d.showModal(); }
+    }
     renderPrompts();
   }
   $('#peDelete').onclick = () => { if (confirm(t('Supprimer ce prompt ?'))) $('#dlgPromptEdit').close('delete'); };
 
   // ---------------------------------------------------------------- envoi (direct ou file d'attente)
+  // rend les sessions qui n'ont pas reçu le message : l'écran d'où il part garde alors le texte
   async function sendTo(ids, text, queueIfBusy) {
-    let n = 0;
+    let n = 0; const failed = [];
     for (const id of ids) {
       const s = sessions.get(id); if (!s) continue;
       try {
         if (queueIfBusy && s.status !== 'idle') await api('PUT', `/api/sessions/${id}/queue`, [...(s.queue || []), { text }]);
         else await api('POST', `/api/sessions/${id}/prompt`, { text });
         n++;
-      } catch (e) { toast(`${s.name} : ${e.message}`, true); }
+      } catch (e) { failed.push(id); toast(`${s.name} : ${e.message}`, true); }
     }
     if (n) toast(`${t('Envoyé à')} ${n} ${t(n > 1 ? 'sessions' : 'session')}`);
+    return failed;
   }
 
   F.sendTo = sendTo;
-  F.openBroadcast = () => {
+  // again : { text, ids } d'un envoi refusé, à refaire vers ces sessions seulement
+  F.openBroadcast = again => {
+    const on = again?.ids || visibleIds();
     const alive = sorted().filter(s => s.alive);
-    $('#bcList').innerHTML = alive.map(s => `<label class="check"><input type="checkbox" value="${s.id}" ${visibleIds().includes(s.id) ? 'checked' : ''}> <span class="dot ${s.status}"></span> <span>${esc(s.name)}</span></label>`).join('')
+    $('#bcList').innerHTML = alive.map(s => `<label class="check"><input type="checkbox" value="${s.id}" ${on.includes(s.id) ? 'checked' : ''}> <span class="dot ${s.status}"></span> <span>${esc(s.name)}</span></label>`).join('')
       || `<p class="hint">${t('Aucune session active.')}</p>`;
-    $('#bcText').value = ''; $('#bcQueue').checked = true;
+    $('#bcText').value = again?.text || ''; $('#bcQueue').checked = true;
     const d = $('#dlgBroadcast'); d.returnValue = ''; d.showModal(); $('#bcText').focus();
     d.addEventListener('close', () => {
       if (d.returnValue !== 'ok') return;
       const ids = [...$('#bcList').querySelectorAll('input:checked')].map(x => x.value);
-      if (ids.length) sendTo(ids, $('#bcText').value, $('#bcQueue').checked).catch(() => { });
+      const text = $('#bcText').value;
+      if (ids.length) sendTo(ids, text, $('#bcQueue').checked).then(bad => { if (bad.length && !d.open) F.openBroadcast({ text, ids: bad }); }).catch(() => { });
     }, { once: true });
   };
 
@@ -489,12 +502,12 @@
     });
   }
   async function saveQueue(q) {
-    try { const v = await api('PUT', `/api/sessions/${qId}/queue`, q); adopt(v); renderQueue(); render(); } catch (e) { toast(e.message, true); }
+    try { const v = await api('PUT', `/api/sessions/${qId}/queue`, q); adopt(v); renderQueue(); render(); return true; } catch (e) { toast(e.message, true); return false; }
   }
   $('#qAdd').onclick = () => {
     const text = $('#qNew').value.trim(); if (!text) return;
     $('#qNew').value = '';
-    saveQueue([...(sessions.get(qId)?.queue || []), { text }]).catch(() => { });
+    saveQueue([...(sessions.get(qId)?.queue || []), { text }]).then(ok => { if (!ok && !$('#qNew').value) $('#qNew').value = text; }).catch(() => { }); // refusé : le texte revient
   };
   $('#qNew').addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); $('#qAdd').click(); } });
   $('#curQueue').onclick = () => active && F.openQueue(active);

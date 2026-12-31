@@ -188,6 +188,7 @@
     } else if (e.key === 'Enter' && cur >= 0 && !tyList.hidden) { e.preventDefault(); tyPick(opts[cur]); }
   });
   $('#vaultName').oninput = e => { const el = e.target, v = el.value.toUpperCase().replace(/[^A-Z0-9_]/g, '_'); if (v !== el.value) el.value = v; };
+  for (const f of ['#vaultName', '#vaultValue']) $(f).addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); if (!$('#vaultAdd').disabled) $('#vaultAdd').click(); } });
   $('#vaultAdd').onclick = async () => {
     const ty = typeOf($('#vaultType').value) || { kind: 'secret' }, kind = ty.kind; // token de service = secret avec sa variable
     const name = varName($('#vaultName').value);

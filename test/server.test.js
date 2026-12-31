@@ -975,7 +975,10 @@ test('file d’attente : session réveillée pendant une pause de quota ; messag
     // écrit pendant que le claude s'arrête : gardé, puis donné au réveil
     await quota(1, Date.now() + 5 * 3600e3); await idle(S.id); const off = api('POST', `/api/sessions/${S.id}/sleep`); await api('POST', `/api/sessions/${S.id}/prompt`, { text: 'pendant-arret' }); await off; await waitFor(() => got('pendant-arret'), 40000, 'jamais perdu');
     await idle(S.id); const off2 = api('POST', `/api/sessions/${S.id}/sleep`), said = await req('POST', `/api/sessions/${S.id}/chat`, { text: 'chat-pendant-arret' }); await off2; assert.equal(said.status, 200); await waitFor(() => got('chat-pendant-arret'), 40000, 'du chat non plus');
+    // long, sous la limite : reçu jusqu'au bout (coupé à 20 000 avant)
+    await idle(S.id); const long = 'mot '.repeat(12000); await api('POST', `/api/sessions/${S.id}/chat`, { text: long + 'FIN-DU-LONG' }); await waitFor(() => (c.out[S.id] || '').replace(/\s/g, '').includes('motmotFIN-DU-LONG'), 40000, 'long message entier'); await idle(S.id);
     // au-delà de la limite : refusé et dit, jamais coupé
+    assert.equal((await req('PUT', `/api/sessions/${S.id}/queue`, [{ text: 'x'.repeat(100001) }])).status, 413);
     for (const p of ['chat', 'prompt']) { const r = await req('POST', `/api/sessions/${S.id}/${p}`, { text: 'x'.repeat(100001) }); assert.equal(r.status, 413, p); assert.match(r.body.error, /trop long.*100.000/); }
   } finally { await quota(0, 0); c.ws.close(); for (const x of [S, other]) await api('DELETE', `/api/sessions/${x.id}`); }
 });
