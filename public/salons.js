@@ -274,7 +274,7 @@
       if (d.returnValue !== 'ok') return;
       const o = opts[Number(d.querySelector('input[name=coTo]:checked')?.value)], text = $('#coAskText').value.trim();
       if (!o || !text) return;
-      try { await api('POST', `/api/salons/${o.salon}/ask`, { sessionId: sid, to: o.id, text }); toast(`${t('Demande envoyée à')} ${o.who} (${o.name})`); } catch (e) { alert(e.message); }
+      try { await api('POST', `/api/salons/${o.salon}/ask`, { sessionId: sid, to: o.id, text }); toast(`${t('Demande envoyée à')} ${o.who} (${o.name})`); } catch (e) { alert(e.message); d.returnValue = ''; d.showModal(); return; } // refusée : rouverte avec le texte
       load().catch(() => { });
     };
   }

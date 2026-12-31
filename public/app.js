@@ -71,9 +71,11 @@ async function saveSettings(patch) {
   try { SETTINGS = await api('PUT', '/api/settings', patch); } catch (e) { toast(t('Réglage non enregistré : ') + e.message, true); }
 }
 
+// Kalyxo injoignable (coupure, redémarrage) : dit en clair, pas « Failed to fetch »
+const reach = (url, o) => fetch(url, o).catch(() => { throw new Error(t('Kalyxo ne répond pas : réessaie dans un instant')); });
 async function api(method, url, body) {
   if (url === '/api/pick-folder' && window.csmServerFolder) return { path: await window.csmServerFolder(body?.initial) }; // hébergé (public/serverfolders.js)
-  const r = await fetch(url, {
+  const r = await reach(url, {
     method, headers: { 'Content-Type': 'application/json', 'X-CSM-Token': TOKEN, 'X-CSM-Unlock': window.csmUnlockHeader?.() || '', 'X-CSM-Master': window.csmMaster?.ticket || '' },
     body: body ? JSON.stringify(body) : undefined,
   });
@@ -697,6 +699,7 @@ function connect() {
   } else if (m.t === 'removed') {
       removeLocal(m.id);
       panes = panes.map(x => (x === m.id ? null : x));
+      if (active === m.id) movedAt = Date.now();
       if (active === m.id) active = visibleIds()[0] || sorted()[0]?.id || null;
       render(); select(active, { keepParty: true });
     }
@@ -761,13 +764,16 @@ function playSound(kind = SETTINGS.sound) {
 }
 
 // Rappels : session qui attend depuis longtemps / qui travaille depuis trop longtemps.
+// début du travail en cours : statusSince repart à chaque outil de Claude, l'alerte ne venait jamais
+const workingSince = new Map();
 const reminded = new Map();
 setInterval(() => {
   const now = Date.now();
   for (const s of sessions.values()) {
-    const key = `${s.id}:${s.status}:${s.statusSince}`;
+    if (s.status === 'working') { if (!workingSince.has(s.id)) workingSince.set(s.id, s.statusSince); } else if (s.status !== 'attention') workingSince.delete(s.id);
+    const since = s.status === 'working' ? workingSince.get(s.id) : s.statusSince, key = `${s.id}:${s.status}:${since}`;
     if (reminded.get(s.id) === key) continue;
-    const mins = (now - s.statusSince) / 60000;
+    const mins = (now - since) / 60000;
     if (s.status === 'attention' && SETTINGS.waitingMinutes > 0 && mins >= SETTINGS.waitingMinutes) {
       reminded.set(s.id, key); alertUser(s, t('attend toujours une réponse'), `${Math.round(mins)} min`);
     } else if (s.status === 'working' && SETTINGS.longRunMinutes > 0 && mins >= SETTINGS.longRunMinutes) {
@@ -991,7 +997,13 @@ function renderStFilter() {
   }
 }
 
+// Doigt ou souris posés sur la liste : redessinée une fois relâchés, sinon le clic tombait dans le vide (beaucoup de sessions au travail)
+let pressed = 0, renderDue = false;
+$('#list').addEventListener('pointerdown', () => { pressed = Date.now(); });
+for (const ev of ['pointerup', 'pointercancel', 'dragend', 'blur']) window.addEventListener(ev, () => { if (pressed) { pressed = 0; setTimeout(() => { if (renderDue && !pressed) render(); }, 0); } });
 function render() {
+  if (pressed && Date.now() - pressed < 3000) { renderDue = true; return; }
+  renderDue = false;
   const ul = $('#list');
   ul.innerHTML = '';
   renderStFilter();
@@ -1301,7 +1313,7 @@ function showMenu(items, x, y) {
     b.lastChild.textContent = o.kbd || '';
     if (o.danger) b.className = 'danger';
     b.disabled = !!o.disabled;
-    b.onclick = () => { hideMenu(); fn(); };
+    b.onclick = () => { hideMenu(); void tell(fn()); };
     menu.appendChild(b);
   }
   // barre de titre intégrée (Windows) : les boutons de la fenêtre restent par-dessus la page ; le menu commence en dessous
@@ -1439,14 +1451,19 @@ window.addEventListener('drop', e => {
 
 const HOSTED = 'serveur' in document.documentElement.dataset; // Kalyxo sur un serveur (session-server/)
 // sur un serveur : l'essentiel seulement (le reste se fait sur l'ordinateur ou n'a pas de sens là-bas)
+// panneau de droite : toujours celui de la session du menu, même si une autre est affichée
+const panelOf = (id, tab) => {
+  if (id !== active) select(id);
+  window.csmFeatures.showPanel(tab);
+};
 const hostedItems = (id, s) => [
   ['Renommer', () => renameSession(id)],
   [s.alive ? 'Relancer' : 'Reprendre', () => api('POST', `/api/sessions/${id}/restart`)],
   ['Arrêter', () => api('POST', `/api/sessions/${id}/kill`), { disabled: !s.alive }],
   '-',
   [t('File d’attente…'), () => window.csmFeatures.openQueue(id)],
-  [t('Modifications'), () => window.csmFeatures.showPanel('changes')],
-  [t('Consommation'), () => window.csmFeatures.showPanel('usage')],
+  [t('Modifications'), () => panelOf(id, 'changes')],
+  [t('Consommation'), () => panelOf(id, 'usage')],
   [isRemote(s) ? t('Désactiver l’accès depuis l’app Claude') : t('Accès depuis l’app Claude (téléphone)'), () => setRemote(id, !isRemote(s))],
   [s.noSleep ? t('Autoriser la mise en veille') : t('Ne jamais mettre en veille'), () => api('POST', `/api/sessions/${id}/meta`, { noSleep: !s.noSleep })],
   '-',
@@ -1538,11 +1555,12 @@ document.addEventListener('contextmenu', e => {
 
 // Entrée dans un champ = bouton principal (sinon le navigateur valide le 1er bouton du formulaire : « Annuler »).
 document.addEventListener('keydown', e => {
-  if (e.key !== 'Enter' || e.shiftKey || e.isComposing || e.target.tagName !== 'INPUT' || e.target.type === 'search') return; // chercher n'est pas valider
+  if (e.key !== 'Enter' || e.shiftKey || e.isComposing || e.target.tagName !== 'INPUT' || ['search', 'file', 'button', 'submit', 'color'].includes(e.target.type)) return; // chercher n'est pas valider
   const form = e.target.closest('dialog form');
-  const ok = form && form.querySelector('button.primary[value]');
+  if (form?.getAttribute('method') !== 'dialog') return; // formulaire ordinaire (contact, demande programmée) : son propre bouton
+  e.preventDefault(); // sans bouton principal (Coffre, effacement à distance) : rien, plutôt que « Fermer » ou « Annuler »
+  const ok = form.querySelector('button.primary[value]');
   if (!ok) return;
-  e.preventDefault();
   form.requestSubmit(ok); // respecte la validation (ex. dossier obligatoire)
 }, true);
 document.addEventListener('mousedown', e => { if (!$('#ctx').contains(e.target)) hideMenu(); }, true);
@@ -1558,7 +1576,9 @@ const resume = id => {
   if (s?.home) return window.csmFeatures.homeTake(id);
   return s?.onServer ? window.csmFeatures.serverBring(id) : api('POST', `/api/sessions/${id}/restart`);
 };
-$('#btnRestart').onclick = () => active && resume(active);
+// échec d'un geste : toujours dit
+const tell = p => Promise.resolve(p).catch(e => toast(t(e.message), true));
+$('#btnRestart').onclick = () => active && tell(resume(active));
 function openItems(id) {
   return [
     [t('Dans l’éditeur'), () => openIn(id, 'editor'), { kbd: `${CTRL_ALT}E` }],
@@ -1591,12 +1611,15 @@ function moreItems(id) {
     [t('Insérer un prompt…'), () => window.csmFeatures.openPrompts(id)],
     [t('Envoyer à plusieurs sessions…'), () => window.csmFeatures.openBroadcast(), { kbd: `${CTRL_ALT}B` }],
     '-',
-    [t('Modifications'), () => window.csmFeatures.showPanel('changes'), { kbd: `${CTRL_ALT}G` }],
-    [t('Chronologie'), () => window.csmFeatures.showPanel('timeline')],
-    [t('Consommation'), () => window.csmFeatures.showPanel('usage')],
-    [t('Mes prompts'), () => window.csmFeatures.showPanel('prompts'), { kbd: `${CTRL_ALT}P` }],
-    [t('Skills disponibles'), () => window.csmFeatures.openSkills(), { kbd: `${CTRL_ALT}K` }],
-      [t('Mémoire de la session'), () => window.csmFeatures.showPanel('memory')],
+    [t('Modifications'), () => panelOf(id, 'changes'), { kbd: `${CTRL_ALT}G` }],
+    [t('Chronologie'), () => panelOf(id, 'timeline')],
+    [t('Consommation'), () => panelOf(id, 'usage')],
+    [t('Mes prompts'), () => panelOf(id, 'prompts'), { kbd: `${CTRL_ALT}P` }],
+    [t('Skills disponibles'), () => {
+      if (id !== active) select(id);
+      window.csmFeatures.openSkills();
+    }, { kbd: `${CTRL_ALT}K` }],
+      [t('Mémoire de la session'), () => panelOf(id, 'memory')],
     [isRemote(s) ? t('Désactiver l’accès depuis l’app Claude') : t('Accès depuis l’app Claude (téléphone)'), () => setRemote(id, !isRemote(s))],
     [t('Exporter la conversation…'), () => window.csmFeatures.exportConversation(s), { disabled: !s.claudeSessionId }],
     [t('Enregistrer comme modèle…'), () => saveSessionAsTemplate(id)],
@@ -1668,7 +1691,7 @@ async function changeFolder(s) {
 // Réduire (bouton de la fenêtre) va dans la barre des tâches ; la zone de notification se choisit ici
 const trayItems = () => (window.csmNative?.toTray ? ['-', [trayLabel(), () => window.csmNative.toTray()]] : []);
 const trayLabel = () => window.csmNative?.platform === 'darwin' ? t('Réduire dans la barre des menus') : t('Réduire dans la zone de notification');
-$('#btnKill').onclick = () => active && api('POST', `/api/sessions/${active}/kill`);
+$('#btnKill').onclick = () => active && tell(api('POST', `/api/sessions/${active}/kill`));
 // Pause : arrêt, puis mémoire et synchro enregistrées avant de rendre la main (le serveur attend les deux)
 async function pauseSession(id) {
   toast(t('Mise en pause… (mémoire et synchro)'));
@@ -1679,11 +1702,18 @@ async function pauseSession(id) {
   } catch (e) { toast(e.message, true); }
 }
 $('#btnPause').onclick = () => active && pauseSession(active);
-$('#btnClose').onclick = () => closeSession(active);
+// second clic d'un double clic : la première est partie, la suivante a pris sa place et se fermait aussi
+const closing = new Set(); let movedAt = 0;
+$('#btnClose').onclick = e => { if (e.detail < 2 && Date.now() - movedAt > 700) void closeSession(active); };
 // Fermer : retirée de la liste, ici et sur les autres machines (la conversation reste dans l'Historique).
 // Synchronisée, elle est d'abord mise en pause (mémoire et synchro enregistrées). Une machine où elle tourne
 // encore la garde. Session dans un worktree : garder, fusionner ou supprimer le worktree.
 async function closeSession(id) {
+  if (closing.has(id)) return;
+  closing.add(id);
+  try { await closeOne(id); } finally { closing.delete(id); }
+}
+async function closeOne(id) {
   const s = sessions.get(id); if (!s) return;
   if (s.worktree) return closeWorktreeSession(s);
   const synced = !!(s.syncId && SETTINGS.syncCode);
@@ -1738,10 +1768,13 @@ async function saveSessionAsTemplate(id) {
   }
   const name = await askName(t('Nom du modèle'), s.name, t('Reprend le dossier, le groupe, le modèle, le mode et le plafond de quota de cette session. Retrouvable dans « Nouvelle session » et la palette (Ctrl+K).'), true);
   if (!name) return;
-  const list = await loadTemplates();
-  list.push({ name, cwd: s.worktree ? s.worktree.repo : s.cwd, model, mode, extra: extra.join(' '), worktree: !!s.worktree, prompt: '', group: s.group || '',
+  await addTemplate({ name, cwd: s.worktree ? s.worktree.repo : s.cwd, model, mode, extra: extra.join(' '), worktree: !!s.worktree, prompt: '', group: s.group || '',
     ...(s.quotaStop ? { quotaStop: { five: s.quotaStop.five, seven: s.quotaStop.seven, resume: !!s.quotaStop.resume } } : {}) });
-  try { await api('PUT', '/api/templates', list); toast(`${t('Modèle enregistré')} : ${name}`); } catch (e) { toast(e.message, true); }
+}
+// liste relue avant l'ajout : illisible à cet instant, rien n'est enregistré (une liste vide aurait remplacé tous les modèles)
+async function addTemplate(tpl) {
+  try { await api('PUT', '/api/templates', [...await api('GET', '/api/templates'), tpl]); toast(`${t('Modèle enregistré')} : ${tpl.name}`); }
+  catch (e) { toast(e.message, true); }
 }
 async function loadTemplates() { try { templates = await api('GET', '/api/templates'); } catch { templates = []; } return templates; }
 window.addEventListener('csm:templates', e => { templates = e.detail; });
@@ -1857,9 +1890,7 @@ $('#btnSaveTpl').onclick = async () => {
   const f = $('#formNew');
   const name = await askName(t('Nom du modèle'), f.name.value || f.cwd.value.split(/[\\/]/).filter(Boolean).pop() || t('Modèle'), t('Retrouvable dans « Modèle de session » et la palette (Ctrl+K).'), true);
   if (!name) { $('#dlgNew').returnValue = ''; return $('#dlgNew').showModal(); }
-  const list = await loadTemplates();
-  list.push({ name, cwd: f.cwd.value.trim(), model: f.model.value, mode: f.mode.value, extra: f.extra.value.trim(), worktree: f.worktree.checked, prompt: f.prompt.value, group: f.group.value.trim(), ...(quotaFields() ? { quotaStop: quotaFields() } : {}) });
-  try { await api('PUT', '/api/templates', list); toast(`${t('Modèle enregistré')} : ${name}`); } catch (e) { toast(e.message, true); }
+  await addTemplate({ name, cwd: f.cwd.value.trim(), model: f.model.value, mode: f.mode.value, extra: f.extra.value.trim(), worktree: f.worktree.checked, prompt: f.prompt.value, group: f.group.value.trim(), ...(quotaFields() ? { quotaStop: quotaFields() } : {}) });
   if (!$('#dlgNew').open) { $('#dlgNew').returnValue = ''; $('#dlgNew').showModal(); }
 };
 $('#btnNew').onclick = () => openNew(); // (pas openNew directement : l'événement de clic serait pris pour un modèle)
@@ -1892,7 +1923,7 @@ $('#dlgNew').addEventListener('close', async () => {
     adopt(s); ensureTerm(s.id); select(s.id);
     if (cap) api('POST', `/api/sessions/${s.id}/quota-stop`, cap).catch(e => toast(`${t('Plafond de quota')} : ${e.message}`, true));
     if (wantLock) window.csmFeatures.setPassword?.(s.id); // même flux que « Verrouiller par mot de passe… »
-  } catch (e) { alert(`${t('Création impossible')} : ${e.message}`); return; }
+  } catch (e) { alert(`${t('Création impossible')} : ${e.message}`); $('#dlgNew').returnValue = ''; $('#dlgNew').showModal(); return; } // rouvert avec ce qui était saisi
   delete f.branch.dataset.touched;
   askNotify();
 });
@@ -1920,7 +1951,7 @@ function renderHistory() {
     c.textContent = h.cwd || '';
     d2.textContent = h.branch || '';
     p.textContent = h.lastPrompt;
-    li.onclick = () => resumeHistory(h);
+    li.onclick = () => tell(resumeHistory(h));
     li.oncontextmenu = e => {
       e.preventDefault(); e.stopPropagation();
       histSel = i; [...ul.children].forEach((x, j) => x.classList.toggle('sel', j === i));
@@ -1988,7 +2019,7 @@ $('#histSearch').oninput = () => { histSel = 0; renderHistory(); };
 $('#histSearch').onkeydown = e => {
   if (e.key === 'ArrowDown') { histSel++; renderHistory(); e.preventDefault(); }
   else if (e.key === 'ArrowUp') { histSel = Math.max(0, histSel - 1); renderHistory(); e.preventDefault(); }
-  else if (e.key === 'Enter') { const it = renderHistory()[histSel]; if (it) resumeHistory(it).catch(() => { }); }
+  else if (e.key === 'Enter') { const it = renderHistory()[histSel]; if (it) void tell(resumeHistory(it)); }
 };
 $('#dlgHistory').addEventListener('close', () => focusOn(active));
 

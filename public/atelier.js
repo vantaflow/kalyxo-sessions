@@ -127,8 +127,8 @@
     const text = $('#sbText').value.trim(); if (!text) return;
     const ids = visibleIds().filter(id => sessions.get(id)?.alive);
     if (!ids.length) return;
-    await F.sendTo(ids, text, $('#sbQueue').checked);
-    $('#sbText').value = '';
+    const failed = await F.sendTo(ids, text, $('#sbQueue').checked);
+    if (failed.length < ids.length && $('#sbText').value.trim() === text) $('#sbText').value = ''; // personne ne l'a reçu, ou autre chose tapé entre-temps : gardé
   };
   new MutationObserver(renderBar).observe($('#terms'), { attributes: true, attributeFilter: ['data-layout'] });
   window.addEventListener('csm:session', renderBar);

@@ -103,3 +103,15 @@ test('contexte : ni état d’erreur ni texte tronqué', () => {
   assert.doesNotMatch(ctx, /API Error/);
   assert.doesNotMatch(ctx, /Où on en est/);
 });
+
+test('fiche oubliée : une copie plus récente d’un autre ordinateur ne la fait jamais revenir, et l’oubli repart vers lui', () => {
+  const fs = require('node:fs'), os = require('node:os'), path = require('node:path'), DATA = fs.mkdtempSync(path.join(os.tmpdir(), 'csm-oubli-'));
+  const ctx = { DATA, IS_WIN: false, sessions: new Map(), route() { }, json() { }, readBody: async () => ({}), on() { }, broadcast() { }, getSettings: () => ({}), transcriptPath: () => null };
+  require('../lib/memory')(ctx);
+  const card = (id, updated, more = {}) => ({ ...blank(id), updated, first: 'secret', project: '{home}/app', ...more });
+  try {
+    assert.equal(ctx.memory.put(card('abcdef01', 100, { forgotten: true, first: '' })), true);
+    assert.equal(ctx.memory.put(card('abcdef01', 200)), false); const a = ctx.memory.get('abcdef01'); assert.equal(a.forgotten, true); assert.equal(a.first, ''); assert.equal(a.updated, 201, 'redevient la plus récente');
+    assert.equal(ctx.memory.put(card('abcdef02', 500)), true); assert.equal(ctx.memory.put(card('abcdef02', 300, { forgotten: true, first: '' })), true, 'oubliée là-bas avant la dernière suite d’ici'); const b = ctx.memory.get('abcdef02'); assert.equal(b.forgotten, true); assert.equal(b.updated, 501);
+  } finally { fs.rmSync(DATA, { recursive: true, force: true }); }
+});

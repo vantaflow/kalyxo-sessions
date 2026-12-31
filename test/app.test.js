@@ -1547,6 +1547,77 @@ test('audit : liste des sessions rediffusée (ordre) sans effacer les terminaux'
   assert.equal(await has(), true, 'terminal intact après /api/order');
 });
 
+test('gestes : double clic sur Fermer, menu d’une autre session, Entrée dans le Coffre et dans l’effacement', async () => {
+  const mk = name => win.evaluate(([cwd, name]) => api('POST', '/api/sessions', { cwd, name }).then(s => { adopt(s); ensureTerm(s.id); return s.id; }), [WORK, name]);
+  const [a, b] = [await mk('geste-a'), await mk('geste-b')];
+  try {
+    for (const id of [a, b]) await win.waitForFunction(id => sessions.get(id)?.status === 'idle', id, { timeout: 60000 });
+    // « Consommation » dans le menu d'une session non affichée : celle du menu, pas celle de l'écran
+    await win.evaluate(a => select(a), a);
+    await win.evaluate(b => sessionItems(b).find(x => Array.isArray(x) && x[0] === t('Consommation'))[1](), b);
+    assert.equal(await win.evaluate(() => active), b);
+    // le second clic d'un double clic ne ferme pas la session qui vient de prendre la place
+    const n = await win.evaluate(() => sessions.size);
+    await win.dblclick('#btnClose');
+    await win.waitForFunction(b => !sessions.has(b), b, { timeout: 30000 }); await new Promise(r => setTimeout(r, 1500));
+    assert.equal(await win.evaluate(() => sessions.size), n - 1, 'une seule fermée');
+    // Coffre : Entrée enregistre au lieu de fermer
+    const sent = [];
+    await win.route('**/api/vault', r => { if (r.request().method() !== 'POST') return r.continue(); sent.push(JSON.parse(r.request().postData())); return r.fulfill({ status: 400, contentType: 'application/json', body: '{"error":"essai"}' }); });
+    await win.evaluate(() => { document.querySelector('#dlgVault').showModal(); document.querySelector('#vaultName').value = 'ESSAI_ENTREE'; }); await win.fill('#vaultValue', 'valeur-d-essai'); await win.press('#vaultValue', 'Enter');
+    for (let i = 0; i < 40 && !sent.length; i++) await new Promise(r => setTimeout(r, 100));
+    assert.equal(sent[0]?.name, 'ESSAI_ENTREE'); assert.equal(await win.evaluate(() => document.querySelector('#dlgVault').open), true, 'fenêtre gardée');
+    // effacement à distance : Entrée ne fait rien, ni annuler ni effacer
+    await win.evaluate(() => { document.querySelector('#vaultValue').value = ''; document.querySelector('#vaultName').value = ''; document.querySelector('#dlgVault').close(); const d = document.querySelector('#dlgWipe'); d.returnValue = ''; d.showModal(); });
+    await win.press('#wipeName', 'Enter'); assert.equal(await win.evaluate(() => document.querySelector('#dlgWipe').open), true);
+  } finally {
+    await win.unroute('**/api/vault');
+    await win.evaluate(ids => { for (const d of ['#dlgVault', '#dlgWipe']) document.querySelector(d).close('cancel'); window.csmFeatures.togglePanel(document.querySelector('.ptabs .on').dataset.tab); return Promise.all(ids.map(id => api('DELETE', `/api/sessions/${id}`).catch(() => { }))); }, [a, b]);
+  }
+});
+
+test('liste des sessions : pas redessinée sous le doigt ; geste refusé ou Kalyxo injoignable : toujours dit', async () => {
+  const seen = () => win.evaluate(() => { const x = document.querySelector('#list li[data-id]'); if (x) x.dataset.essai = '1'; render(); return !!document.querySelector('#list [data-essai]'); });
+  assert.equal(await seen(), false, 'redessinée en temps normal');
+  const box = await win.locator('#list li[data-id]').first().boundingBox(); await win.mouse.move(box.x + 20, box.y + box.height / 2); await win.mouse.down();
+  assert.equal(await seen(), true, 'appuyé : elle attend'); await win.mouse.up(); await win.waitForFunction(() => !document.querySelector('#list [data-essai]'));
+  await win.route('**/kill', r => r.abort()); try { await win.evaluate(() => document.querySelector('#btnKill').onclick()); await win.waitForFunction(() => document.body.innerText.includes('Kalyxo ne répond pas')); } finally { await win.unroute('**/kill'); }
+});
+
+test('texte jamais perdu quand un envoi est refusé : nouvelle session, file d’attente, envoi groupé, bibliothèque ; modèles jamais remplacés', async () => {
+  const id = await win.evaluate(() => active), no = r => r.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"essai"}' });
+  const on = (glob, method) => win.route(glob, r => (r.request().method() === method ? no(r) : r.continue())), off = glob => win.unroute(glob), puts = [];
+  const quiet = d => d.accept().catch(() => { }); win.on('dialog', quiet);
+  try {
+    await on('**/api/sessions', 'POST'); await win.click('#btnNew'); await win.fill('#formNew [name=cwd]', WORK); await win.fill('#formNew [name=prompt]', 'texte à garder'); await win.click('#formNew button[value=ok]');
+    await win.waitForFunction(() => document.querySelector('#dlgNew').open && document.querySelector('#formNew [name=prompt]').value === 'texte à garder'); await win.evaluate(() => document.querySelector('#dlgNew').close('cancel')); await off('**/api/sessions');
+    await on('**/queue', 'PUT'); await win.evaluate(id => window.csmFeatures.openQueue(id), id); await win.fill('#qNew', 'à la file'); await win.click('#qAdd'); await win.waitForFunction(() => document.querySelector('#qNew').value === 'à la file');
+    await win.evaluate(() => { document.querySelector('#qNew').value = ''; document.querySelector('#dlgQueue').close(); }); await off('**/queue');
+    await on('**/prompt', 'POST'); await on('**/queue', 'PUT'); await win.evaluate(() => window.csmFeatures.openBroadcast()); await win.fill('#bcText', 'à tous'); await win.click('#dlgBroadcast button[value=ok]');
+    await win.waitForFunction(() => document.querySelector('#dlgBroadcast').open && document.querySelector('#bcText').value === 'à tous'); await win.evaluate(() => document.querySelector('#dlgBroadcast').close('cancel')); await off('**/prompt'); await off('**/queue');
+    // lecture ratée : rien n'est enregistré par-dessus
+    for (const what of ['templates', 'prompts']) await win.route(`**/api/${what}`, r => { if (r.request().method() === 'PUT') puts.push(what); return no(r); });
+    await win.evaluate(() => addTemplate({ name: 'x', cwd: '/' })); await win.evaluate(() => window.csmFeatures.openPrompts()); await win.click('#prNew'); await new Promise(r => setTimeout(r, 800));
+    assert.deepEqual(puts, []); assert.equal(await win.evaluate(() => document.querySelector('#dlgPromptEdit').open), false);
+  } finally {
+    win.off('dialog', quiet); for (const g of ['**/api/sessions', '**/queue', '**/prompt', '**/api/templates', '**/api/prompts']) await off(g);
+    await win.evaluate(() => { for (const d of document.querySelectorAll('dialog[open]')) d.close('cancel'); });
+  }
+});
+
+test('message de commit : gardé quand le panneau est redessiné et quand on revient d’une autre session', async () => {
+  const { execFileSync } = require('child_process');
+  const repo = path.join(TMP, 'repo-saisie'); fs.mkdirSync(repo); execFileSync('git', ['init', '-q', '-b', 'main'], { cwd: repo, env }); fs.writeFileSync(path.join(repo, 'a.txt'), 'a');
+  const before = await win.evaluate(() => active), id = await win.evaluate(cwd => api('POST', '/api/sessions', { cwd, name: 'saisie-commit' }).then(s => { adopt(s); ensureTerm(s.id); select(s.id); return s.id; }), repo);
+  try {
+    await panelReady(id, 'changes', '#commitMsg'); await win.fill('#commitMsg', 'mon message'); fs.writeFileSync(path.join(repo, 'b.txt'), 'b');
+    await win.evaluate(() => window.csmFeatures.showPanel('changes')); await win.waitForFunction(() => document.querySelectorAll('#tab-changes .files li').length === 2, null, { timeout: 30000 });
+    assert.equal(await win.inputValue('#commitMsg'), 'mon message', 'redessiné : gardé');
+    await win.evaluate(o => select(o), before); assert.equal(await win.evaluate(() => !!document.querySelector('#commitMsg')), false, 'les boutons de l’autre session disparaissent aussitôt');
+    await win.evaluate(id => select(id), id); await win.waitForSelector('#commitMsg', { timeout: 30000 }); assert.equal(await win.inputValue('#commitMsg'), 'mon message', 'retour : gardé');
+  } finally { await win.evaluate(([id, before]) => { window.csmFeatures.togglePanel('changes'); select(before); return api('DELETE', `/api/sessions/${id}`); }, [id, before]); }
+});
+
 test('audit : dialogues rouverts sans le « ok » de la fois précédente', async () => {
   const id = await win.evaluate(() => active);
   for (const [sel, open] of [['#dlgQuotaStop', id => window.csmFeatures.openQuotaStop(id)], ['#dlgNew', () => document.querySelector('#btnNew').click()]]) {

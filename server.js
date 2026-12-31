@@ -684,6 +684,7 @@ function isolationView(s) {
   return { isolation: s.pty ? s.isolation || 'none' : plannedIsolation() };
 }
 
+const { TEXT_MAX, TOO_LONG } = require('./lib/queue');
 const { fitContext } = require('./lib/csmcontext'); // contexte de démarrage sous 9 000 octets
 
 function setStatus(s, status, message) {
@@ -1175,7 +1176,7 @@ function createSession({ name, cwd, args, resume, fork, ...more }) {
     status: 'starting', message: '', statusSince: Date.now(), buf: '', pty: null, order,
     ...Object.fromEntries(EXTRA_FIELDS.filter(k => k !== 'bringOk' && more[k] !== undefined).map(k => [k, more[k]])), // bringOk : permission donnée par l'utilisateur seul (lib/courrier.js)
   };
-  if (more.initialPrompt) s.initialPrompt = String(more.initialPrompt).slice(0, 20000); // envoyé au premier SessionStart (lib/queue)
+  if (more.initialPrompt) s.initialPrompt = String(more.initialPrompt).slice(0, TEXT_MAX); // envoyé au premier SessionStart (lib/queue)
   ctx.inheritGroupLock?.(s); // groupe verrouillé : la nouvelle session l'est aussi (lib/lock.js)
   sessions.set(id, s);
   spawnSession(s, { resume, fork });
@@ -1198,7 +1199,7 @@ setInterval(() => {
 function ptyInput(s, d) {
   s.inputAt = Date.now(); // saisie récente : pas de relance pour réglages qui couperait le message (on('idle') plus bas)
   if (!asking(s)) s.draft = draftEdit(s.draft || emptyDraft(), d); // réponse à une question de Claude : pas un brouillon
-  s.draftLen = draftAfter(s.draftLen || 0, d); // texte tapé et pas encore envoyé : la file d'attente l'attend (lib/queue.js)
+  if (!asking(s)) s.draftLen = draftAfter(s.draftLen || 0, d); // texte tapé et pas encore envoyé : la file d'attente l'attend (lib/queue.js), la veille aussi
   type(s, d);
 }
 
@@ -1863,6 +1864,7 @@ const server = http.createServer(async (req, res) => {
       const b = await readBody(req);
       const lk = lockedResume(b);
       if (lk && !ctx.canAccess(lk, req)) return json(res, 423, { error: 'conversation d\u2019une session verrouillée' });
+      if (String(b?.initialPrompt || '').length > TEXT_MAX) return json(res, 413, { error: TOO_LONG });
       // dépôt Azure DevOps : PAT de son organisation vérifié avant le lancement (4 s au plus, lib/vault)
       if (b && typeof b.cwd === 'string') await ctx.vaultPrepare?.(b.cwd);
       return json(res, 200, publicView(createSession(b)));

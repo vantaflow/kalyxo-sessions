@@ -7,7 +7,17 @@
   let open = LS.get('csm.panelOpen', false);
   let gitState = null, selFile = null, busy = false;
   let gitView = LS.get('csm.gitView', 'files'); // Modifications : files | log | branches (3.106)
-  let logState = null, selCommit = null, branchState = null, hostState = null, prForm = false;
+  let logState = null, selCommit = null, branchState = null, hostState = null;
+  // saisies du panneau, par session : gardées quand il est redessiné, ou quand on regarde une autre session et qu'on revient
+  const prForms = new Set(), typed = new Map(); let drawn = '';
+  const forget = (id, ...names) => { for (const n of names) typed.delete(`${id}|${n}`); };
+  function keep(id, sel, name) {
+    const el = $(sel); if (!el) return;
+    const k = `${id}|${name}`, p = el.type === 'checkbox' ? 'checked' : 'value';
+    if (typed.has(k)) el[p] = typed.get(k);
+    el.addEventListener('input', () => typed.set(k, el[p]));
+  }
+  const PR_FIELDS = ['prTarget', 'prTitle', 'prBody', 'prDraft'];
   const retried = new Set(); // sessions dont le « pas un dépôt » a déjà été redemandé
   let renderedFor = null; // session dont la vue git est à l'écran
   let review = null; // relecture avant commit (3.112) : { id, summary, findings, at }
@@ -56,9 +66,10 @@
   // ---------------------------------------------------------------- Modifications
   async function loadChanges() {
     const id = active; if (!id) return;
-    try { gitState = await api('GET', `/api/sessions/${id}/git`); } catch (e) { gitState = { error: e.message }; }
+    let st; try { st = await api('GET', `/api/sessions/${id}/git`); } catch (e) { st = { error: e.message }; }
     await loadWork(id);
-    if (id !== active) return;
+    if (id !== active) return; // réponse d'une session quittée entre-temps : ne remplace pas celle qui est affichée
+    gitState = st;
     // « pas un dépôt » : redemandé une fois 2 s plus tard (git un instant indisponible juste après l'ouverture d'une session)
     if (gitState && gitState.repo === false && !retried.has(id)) { retried.add(id); setTimeout(() => { if (active === id) loadChanges().catch(() => { }); }, 2000); }
     else if (gitState?.repo) retried.delete(id);
@@ -72,7 +83,9 @@
     // l'en-tête seul suffit si la vue git de CETTE session est déjà affichée ; sinon (autre session, message « pas un
     // dépôt » encore à l'écran) tout est redessiné
     const shownHere = renderedFor === id && document.querySelector('#tab-changes .gitTop');
-    if (open && tab === 'changes' && !prForm) { if (gitView === 'files' || !gitState?.repo || !shownHere) renderChanges(); else renderGitHead(); }
+    if (!open || tab !== 'changes' || (shownHere && prForms.has(id))) return;
+    if (shownHere && gitState?.repo && (gitView !== 'files' || drawn === drawKey())) { renderGitHead(); if (gitView === 'files' && selFile) showDiff(selFile, true).catch(() => { }); } // rien n'a changé : la saisie et le curseur restent
+    else renderChanges();
   }
 
   // code pas encore envoyé, arrivé d'un autre ordinateur (lib/worksync.js) : « Reprendre ici » en fait une branche, sans changer de branche
@@ -171,6 +184,12 @@
     const host = h.kind === 'github' ? 'GitHub' : 'Azure DevOps';
     const pr = h.prs.find(p => p.state === 'open') || h.prs[0];
     const ci = h.ci && CI[h.ci.state];
+    const form = prForms.has(active) ? `<div class="prForm">
+      <label>${t('Vers')} <input id="prTarget" value="${esc(h.defaultBranch || '')}" spellcheck="false"></label>
+      <input id="prTitle" placeholder="${t('Titre')}" spellcheck="false">
+      <textarea id="prBody" rows="5" placeholder="${t('Description (Markdown)')}"></textarea>
+      <div class="row"><button data-act="prtext">✨ ${t('Proposer')}</button><label class="check"><input type="checkbox" id="prDraft"> ${t('Brouillon')}</label><span class="spacer"></span>
+        <button data-act="prcancel">${t('Annuler')}</button><button class="primary" data-act="prcreate">${t('Créer')}</button></div></div>` : '';
     return `<a class="hostLink" href="${esc(h.branchUrl || h.web)}" target="_blank" rel="noopener" title="${esc(h.name)}">${host} ↗</a>
       ${ci ? `<a class="ciBadge ${ci[0]}" href="${esc(h.ci.url || h.web)}" target="_blank" rel="noopener" title="${esc(h.ci.name)} ${esc(h.ci.detail || '')}">● ${t(ci[1])}</a>` : ''}
       ${pr ? `<a class="prLink ${pr.state}" href="${esc(pr.url)}" target="_blank" rel="noopener" title="${esc(pr.title)} · ${esc(pr.author)} → ${esc(pr.target)}">PR #${pr.id} ${pr.draft ? t('brouillon') : t(PRS[pr.state] || pr.state)}</a>` : ''}
@@ -178,12 +197,7 @@
       ${h.kind === 'azure' ? `<button data-act="bugs">${t('Anomalies')}</button>` : ''}${bugsHtml()}
       ${whyHtml(h.ci?.reasons)}${openHtml(h.open)}
       ${!pr || pr.state !== 'open' ? (h.branch === h.defaultBranch ? '' : h.pushed ? `<button data-act="newpr">${t('Créer une pull request')}</button>` : `<span class="hint">${t('Pousse la branche pour ouvrir une pull request')}</span>`) : ''}
-      ${prForm ? `<div class="prForm">
-        <label>${t('Vers')} <input id="prTarget" value="${esc(h.defaultBranch || '')}" spellcheck="false"></label>
-        <input id="prTitle" placeholder="${t('Titre')}" spellcheck="false">
-        <textarea id="prBody" rows="5" placeholder="${t('Description (Markdown)')}"></textarea>
-        <div class="row"><button data-act="prtext">✨ ${t('Proposer')}</button><label class="check"><input type="checkbox" id="prDraft"> ${t('Brouillon')}</label><span class="spacer"></span>
-          <button data-act="prcancel">${t('Annuler')}</button><button class="primary" data-act="prcreate">${t('Créer')}</button></div></div>` : ''}`;
+      ${form}`;
   }
   async function loadHost(fresh) {
     const id = active;
@@ -192,21 +206,27 @@
   }
   function renderHostBar() {
     const bar = $('#tab-changes .hostBar'); if (!bar) return;
+    const id = active;
     bar.innerHTML = hostHtml();
+    for (const f of PR_FIELDS) keep(id, `#${f}`, f);
     bar.querySelector('[data-act=bugs]')?.addEventListener('click', () => { if (bugs?.id === active) { bugs = null; renderHostBar(); } else loadBugs(false).catch(() => { }); });
     bar.querySelector('[data-act=bugsall]')?.addEventListener('change', e => { loadBugs(e.currentTarget.checked).catch(() => { }); });
     bar.querySelectorAll('[data-solve]').forEach(b => b.addEventListener('click', () => { solveBug(b).catch(() => { }); }));
-    bar.querySelector('[data-act=newpr]')?.addEventListener('click', () => { prForm = true; renderHostBar(); $('#prTitle')?.focus(); });
-    bar.querySelector('[data-act=prcancel]')?.addEventListener('click', () => { prForm = false; renderHostBar(); });
+    bar.querySelector('[data-act=newpr]')?.addEventListener('click', () => { prForms.add(id); renderHostBar(); $('#prTitle')?.focus(); });
+    bar.querySelector('[data-act=prcancel]')?.addEventListener('click', () => { prForms.delete(id); forget(id, ...PR_FIELDS); renderHostBar(); });
     bar.querySelector('[data-act=prtext]')?.addEventListener('click', async e => {
       const b = e.currentTarget; b.disabled = true; b.textContent = t('Claude écrit…');
-      try { const r = await api('POST', `/api/sessions/${active}/git/pr-text`, { target: $('#prTarget').value.trim(), lang: LANG }); $('#prTitle').value = r.title; $('#prBody').value = r.body; }
+      try {
+        const r = await api('POST', `/api/sessions/${id}/git/pr-text`, { target: $('#prTarget').value.trim(), lang: LANG });
+        typed.set(`${id}|prTitle`, r.title); typed.set(`${id}|prBody`, r.body); // autre session affichée entre-temps : trouvé au retour
+        if (id === active && $('#prTitle')) { $('#prTitle').value = r.title; $('#prBody').value = r.body; }
+      }
       catch (err) { toast(err.message, true); } finally { if (b.isConnected) { b.disabled = false; b.textContent = '✨ ' + t('Proposer'); } }
     });
     bar.querySelector('[data-act=prcreate]')?.addEventListener('click', async () => {
       try {
-        const r = await api('POST', `/api/sessions/${active}/git/pr`, { title: $('#prTitle').value, body: $('#prBody').value, target: $('#prTarget').value.trim(), draft: $('#prDraft').checked });
-        prForm = false; toast(`${t('Pull request créée')} : #${r.id}`); loadHost(true).catch(() => { });
+        const r = await api('POST', `/api/sessions/${id}/git/pr`, { title: $('#prTitle').value, body: $('#prBody').value, target: $('#prTarget').value.trim(), draft: $('#prDraft').checked });
+        prForms.delete(id); forget(id, ...PR_FIELDS); toast(`${t('Pull request créée')} : #${r.id}`); loadHost(true).catch(() => { });
       } catch (err) { toast(err.message, true); }
     });
   }
@@ -232,6 +252,7 @@
     catch (e) { toast(e.message, true); }
   }
 
+  const drawKey = () => JSON.stringify([active, gitState?.files]);
   function renderChanges() {
     const el = $('#tab-changes');
     renderedFor = active;
@@ -243,7 +264,8 @@
     if (gitView === 'log') { renderLog(el).catch(() => { }); return; }
     if (gitView === 'branches') { renderBranches(el).catch(() => { }); return; }
     if (gitView === 'tests') { renderTests(el).catch(() => { }); return; }
-    const files = st.files;
+    const files = st.files, id = active;
+    drawn = drawKey();
     el.innerHTML = `<div class="gitTop">${gitHeadHtml(st)}</div>
       ${files.length ? `<ul class="files">${files.map((f, i) => `
         <li data-i="${i}" class="${f.path === selFile ? 'sel' : ''}">
@@ -258,7 +280,7 @@
         <div id="reviewBox" class="review">${reviewHtml()}</div>
         <div id="diffView" class="diff">${selFile ? '' : `<p class="hint">${t('Cliquer un fichier pour voir le diff.')}</p>`}</div>`
         : `<p class="hint">${t('Aucune modification dans ce dossier.')}</p>`}`;
-    bindGitHead(el);
+    bindGitHead(el); keep(id, '#commitMsg', 'commit');
     el.querySelectorAll('.files li').forEach(li => {
       li.onclick = e => { if (e.target.closest('button')) return; showDiff(files[+li.dataset.i].path).catch(() => { }); };
       li.querySelector('[data-act=discard]').onclick = () => discard(files[+li.dataset.i]);
@@ -448,7 +470,7 @@ ${c.h.slice(0, 10)}">
     try {
       const r = await api('POST', `/api/sessions/${active}/git/checkout`, o);
       toast(`${t('Branche')} ${r.branch || o.branch}`);
-      LS.set('csm.branchFilter', ''); branchState = null; logState = null; hostState = null; prForm = false;
+      LS.set('csm.branchFilter', ''); branchState = null; logState = null; hostState = null; prForms.delete(active); forget(active, ...PR_FIELDS);
       await loadChanges(); renderChanges();
     } catch (e) { toast(e.message, true); }
   }
@@ -542,18 +564,21 @@ ${c.h.slice(0, 10)}">
   // message écrit par Claude (Haiku) d'après le diff ; repli : résumé des fichiers touchés
   // auto : proposé à l'ouverture, sans voler le focus ni écraser un message déjà tapé
   async function suggest(auto = false) {
-    const btn = $('#tab-changes [data-act=suggest]'), box = $('#commitMsg');
+    const id = active, btn = $('#tab-changes [data-act=suggest]'), before = $('#commitMsg')?.value.trim() || '';
     if (btn) { btn.disabled = true; btn.textContent = t('Claude écrit…'); }
     try {
-      const { message } = await api('POST', `/api/sessions/${active}/git/message`, { lang: LANG });
+      const { message } = await api('POST', `/api/sessions/${id}/git/message`, { lang: LANG });
       const cur = $('#commitMsg');
-      if (message && cur && (cur === box || auto)) {
-        if (!auto || !cur.value.trim()) { cur.value = message; if (!auto) cur.focus(); }
+      if (message && cur && id === active) {
+        const now = cur.value.trim();
+        if (now && (auto || now !== before)) return message; // tapé pendant l'attente : gardé
+        cur.value = message;
+        if (!auto) { typed.set(`${id}|commit`, message); cur.focus(); }
         return message;
       }
     } catch (e) { if (!auto) toast(e.message, true); }
     finally { const b = $('#tab-changes [data-act=suggest]'); if (b) { b.disabled = false; b.textContent = '✨ ' + t('Proposer un message'); } }
-    if (!auto) suggestLocal();
+    if (!auto && id === active) suggestLocal();
     return null;
   }
   function suggestLocal() {
@@ -571,10 +596,10 @@ ${c.h.slice(0, 10)}">
   }
 
   async function commit() {
-    const msg = $('#commitMsg').value.trim();
+    const id = active, msg = $('#commitMsg').value.trim();
     if (!msg) { suggest().catch(() => { }); return; }
     busy = true;
-    try { await api('POST', `/api/sessions/${active}/git/commit`, { message: msg, all: true }); toast(t('Commit créé')); selFile = null; loadChanges().catch(() => { }); }
+    try { await api('POST', `/api/sessions/${id}/git/commit`, { message: msg, all: true }); forget(id, 'commit'); toast(t('Commit créé')); selFile = null; loadChanges().catch(() => { }); }
     catch (e) { toast(e.message, true); } finally { busy = false; }
   }
 
@@ -923,6 +948,8 @@ ${c.h.slice(0, 10)}">
 
   // ---------------------------------------------------------------- rafraîchissements
   window.addEventListener('csm:active', debounce(refresh, 150));
+  // autre session : les fichiers et les boutons de la précédente s'effacent tout de suite, sinon ils agissaient sur la nouvelle
+  window.addEventListener('csm:active', () => { if (renderedFor && renderedFor !== active) { renderedFor = ''; drawn = ''; selFile = null; $('#tab-changes').innerHTML = `<p class="hint">${t('Chargement…')}</p>`; } });
   window.addEventListener('csm:session', e => {
     const { prev, s } = e.detail;
     // fin d'un tour de Claude : les fichiers ont pu changer
