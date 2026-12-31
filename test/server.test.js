@@ -94,7 +94,7 @@ function wsClient() {
 const session = async id => (await api('GET', '/api/sessions')).find(s => s.id === id);
 // ticket à usage unique, comme l'app (lib/wipe.js)
 const wipeTicket = async (kind = 'local', verified = false) => (await api('POST', '/api/wipe/ticket', { app: fs.readFileSync(path.join(DATA, 'app-key'), 'utf8').trim(), kind, verified })).ticket;
-const idle = id => waitFor(async () => { const s = await session(id); return s && s.status === 'idle' && s.claudeSessionId ? s : null; }, 15000, 'session prête');
+const idle = id => waitFor(async () => { const s = await session(id); if (s?.status === 'idle' && s.claudeSessionId) return s; throw new Error(`état : ${s?.status}, ${s?.message || 'sans message'}, conversation ${s?.claudeSessionId ? 'connue' : 'inconnue'}`); }, 15000, 'session prête');
 // jeton propre à une session (S-06), tel que son claude l'a reçu (CSM_TOKEN, noté par test/fake-claude.js) ; « not » : attendre un autre
 const tokenOf = (id, not = '') => waitFor(() => { try { const t = fs.readFileSync(path.join(HOME, '.fake-tokens', id), 'utf8'); return t && t !== not ? t : null; } catch { return null; } }, 15000, 'jeton de la session');
 
