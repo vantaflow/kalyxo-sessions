@@ -369,6 +369,8 @@
     const clock = st.clock > 0 ? 'L’horloge de cet ordinateur avance de {n} min : remets-la à l’heure.' : 'L’horloge de cet ordinateur retarde de {n} min : remets-la à l’heure.';
     const notes = [
       st.shareBig?.length ? `${t('Trop gros pour le dossier partagé (30 Mo au plus par fichier), gardé seulement ici :')} ${list(st.shareBig)}.` : '',
+      st.shareBad?.length ? `${t('Nom impossible sur un autre ordinateur (" : * ? < > |), gardé seulement ici :')} ${list(st.shareBad)}. ${t('Renomme-le pour le partager.')}` : '',
+      st.shareMore ? `${t('Dossier partagé : au-delà de')} ${st.shareMore} ${t('fichiers, les suivants restent seulement ici.')}` : '',
       st.shareStuck?.length ? `${t('Reçu, mais impossible à écrire pour l’instant (fichier ouvert dans un autre programme ?) :')} ${list(st.shareStuck)}. ${t('Nouvel essai automatique.')}` : '',
       st.talksBig?.length ? `${t('Conversations trop longues pour la synchro, plus à jour sur tes autres machines :')} ${list(st.talksBig)}. ${t('Tape /compact ou /clear dans la session pour repartir plus léger.')}` : '',
       st.conflict ? t('« {nom} » a avancé sur deux machines à la fois ({machine}) : la plus récente est gardée, l’autre version est copiée dans le dossier de données, « transcript-backup ».').replace('{nom}', st.conflict.name).replace('{machine}', st.conflict.from) : '',

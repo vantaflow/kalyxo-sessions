@@ -330,6 +330,7 @@ export class Hub {
   webSocketError(ws) { try { ws.close(1011, 'error'); } catch { } }
 }
 const PENDING_MAX = 200;                   // morceaux envoyés mais pas encore validés, par espace
+const SENDING_MS = 5 * 60e3;                // envoi d'une même version par une autre machine : attendu tant qu'un morceau est arrivé depuis moins longtemps
 // Place occupée = octets de tous les morceaux présents (validés ou en attente), comptés par le serveur à la
 // réception (jamais la taille annoncée par l'app) ; recalculée chaque nuit (scheduled) contre toute dérive.
 const usedBytes = async (env, space) => (await env.DB.prepare('SELECT bytes FROM csm_usage WHERE space = ?').bind(space).first())?.bytes || 0;
@@ -377,6 +378,10 @@ async function transcripts(req, env, space, parts, ctx) {
     const served = await env.DB.prepare('SELECT 1 AS x FROM csm_transcripts WHERE space = ? AND uid = ? AND ver = ? AND chunks > ?').bind(space, uid, ver, idx).first();
     const kept = served && await store(env).get(partKey(space, uid, ver, idx));
     if (kept) { mirrorPut(env, ctx, space, partKey(space, uid, ver, idx), new Uint8Array(kept)); return json({ ok: true }); }
+    // la même version arrive d'une autre machine en ce moment, chiffrée autrement : la sienne ira au bout, ce morceau n'est pas gardé (l'envoi d'ici
+    // sera répondu « pas appliqué », et la version relue au tour suivant). Envoi abandonné depuis 5 min : repris par celle-ci
+    const dev = devOf(req);
+    if (await env.DB.prepare('SELECT 1 AS x FROM csm_parts WHERE space = ? AND uid = ? AND ver = ? AND ok = 0 AND dev <> ? AND at > ? LIMIT 1').bind(space, uid, ver, dev, Date.now() - SENDING_MS).first()) return json({ ok: true });
     const prev = await env.DB.prepare('SELECT size FROM csm_parts WHERE space = ? AND uid = ? AND ver = ? AND n = ?').bind(space, uid, ver, idx).first();
     if (!prev) {
       // envois en attente récents seulement (ceux de plus d'une heure sont abandonnés, retirés la nuit)
@@ -392,8 +397,8 @@ async function transcripts(req, env, space, parts, ctx) {
       env.DB.prepare('INSERT INTO csm_usage (space, bytes) VALUES (?, 0) ON CONFLICT(space) DO NOTHING').bind(space),
       env.DB.prepare(`UPDATE csm_usage SET bytes = MAX(0, bytes + ${D}) WHERE space = ?1 AND (${D} <= 0 OR (bytes + ${D} + ${EXTRA} <= ?6 AND ${TOTAL} + ${D} <= ?7))`)
         .bind(space, body.length, uid, ver, idx, await spaceLimit(env, space), totalMax(env)),
-      env.DB.prepare(`INSERT INTO csm_parts (space, uid, ver, n, size, at, ok) SELECT ?1, ?3, ?4, ?5, ?2, ?6, 0 WHERE changes() > 0
-        ON CONFLICT(space, uid, ver, n) DO UPDATE SET size = excluded.size, at = excluded.at`).bind(space, body.length, uid, ver, idx, Date.now()),
+      env.DB.prepare(`INSERT INTO csm_parts (space, uid, ver, n, size, at, ok, dev) SELECT ?1, ?3, ?4, ?5, ?2, ?6, 0, ?7 WHERE changes() > 0
+        ON CONFLICT(space, uid, ver, n) DO UPDATE SET size = excluded.size, at = excluded.at, dev = excluded.dev`).bind(space, body.length, uid, ver, idx, Date.now(), dev),
     ]);
     if (!took.meta?.changes) return json({ error: 'space full' }, 413);
     await store(env).put(partKey(space, uid, ver, idx), body);
@@ -412,8 +417,9 @@ async function transcripts(req, env, space, parts, ctx) {
     const chunks = Number(b.chunks);
     if (!/^[0-9a-f]{32}$/.test(b.ver || '') || !/^[\w-]{1,64}$/.test(b.cid || '') || !(Number.isInteger(chunks) && chunks >= 1 && chunks <= MAX_CHUNKS)) return json({ error: 'bad meta' }, 400);
     // taille comptée ici, à partir des morceaux reçus (0..chunks-1 tous présents)
-    const have = await env.DB.prepare('SELECT COUNT(*) AS c, COALESCE(SUM(size), 0) AS size FROM csm_parts WHERE space = ? AND uid = ? AND ver = ? AND n < ?')
-      .bind(space, uid, b.ver, chunks).first();
+    const have = await env.DB.prepare('SELECT COUNT(*) AS c, COALESCE(SUM(size), 0) AS size, COALESCE(SUM(ok = 0 AND dev <> ?), 0) AS others FROM csm_parts WHERE space = ? AND uid = ? AND ver = ? AND n < ?')
+      .bind(devOf(req), space, uid, b.ver, chunks).first();
+    if (have.others) return json({ applied: false }); // morceaux d'une autre machine : c'est elle qui valide cette version
     if (have.c !== chunks) return json({ error: 'missing chunks' }, 409);
     const cap = Date.now() + FUTURE_MS;
     if ((Number(b.updatedAt) || 0) > cap) return json({ error: 'date dans le futur (horloge de la machine en avance ?)' }, 400);

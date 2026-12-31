@@ -751,7 +751,7 @@ npx wrangler deploy                       # affiche l'adresse https://csm-sync.<
 
 Mise à jour d'un serveur existant : `npx wrangler d1 execute csm-sync --remote --file migrations/2026-10-02-parts-ok.sql` une fois, puis `npx wrangler deploy`. Pour la 3.128, **avant** le déploiement : `migrations/2026-12-22-securite-comptes.sql` (rejouable, tables nouvelles seulement ; le Worker précédent continue de marcher avec).
 
-Pour la 3.129, **avant** le déploiement : `migrations/2026-12-23-invitations.sql` (mêmes garanties). Pour la 3.130 : `migrations/2026-12-23-effacement.sql`, de la même façon. Sans autre réglage, rien ne change : l'inscription reste libre.
+Pour la 3.129, **avant** le déploiement : `migrations/2026-12-23-invitations.sql` (mêmes garanties). Pour la 3.130 : `migrations/2026-12-23-effacement.sql`, de la même façon. Et à chaque version suivante : passer d'abord, dans l'ordre des dates, les fichiers de `migrations/` ajoutés depuis la version installée. Sans autre réglage, rien ne change : l'inscription reste libre.
 
 **Inscription sur invitation (facultatif, 3.129)** : pour un serveur réservé à des personnes choisies.
 

@@ -359,6 +359,13 @@ test('mémoire IA : fiche oubliée pendant l’analyse jamais recréée ; fiche 
   assert.doesNotMatch(input, /ancien-un/, 'partie déjà analysée sur l’autre machine non renvoyée');
   assert.match(input, /Demande : nouveau-un/);
   assert.match(input, /Fiche du PC/, 'résumé reçu mis à jour');
+  // continuée et analysée sur l'autre machine, puis reprise ici, où une partie l'avait déjà été : seule la suite l'est
+  await waitFor(() => { const e = JSON.parse(fs.readFileSync(aiFile(cid), 'utf8')); return e.machine !== 'pc' && e.analyzedUntil > t; }, 15000, 'fiche écrite ici'); await stopServer();
+  const conv = fs.readdirSync(path.join(HOME, '.claude', 'projects')).map(d => path.join(HOME, '.claude', 'projects', d, `${cid}.jsonl`)).find(fs.existsSync), iso = new Date().toISOString();
+  fs.appendFileSync(conv, [{ type: 'user', timestamp: iso, message: { role: 'user', content: 'fait-sur-le-pc' } }, { type: 'assistant', timestamp: iso, message: { role: 'assistant', content: [{ type: 'text', text: 'réponse-du-pc' }] } }].map(o => JSON.stringify(o) + '\n').join(''));
+  fs.writeFileSync(aiFile(cid), JSON.stringify({ ...JSON.parse(fs.readFileSync(aiFile(cid), 'utf8')), machine: 'pc', analyzedUntil: Date.parse(iso), updated: Date.now() })); await sleep(50);
+  await startServer(); await idle(B.id); const n1 = aiCalls().length; await talk(B.id, 'retour-ici'); await waitFor(() => aiCalls().slice(n1).some(x => x.input.includes('retour-ici')), 15000, 'suite analysée');
+  assert.ok(!aiCalls().slice(n1).some(x => /fait-sur-le-pc|réponse-du-pc/.test(x.input)), 'déjà analysé là-bas : pas une seconde fois');
   await api('DELETE', `/api/sessions/${B.id}`);
 });
 
@@ -1610,6 +1617,7 @@ function fakeSyncServer(keys, { liveDelay = 0 } = {}) {
         const T = txOf(sp), [, uid, ver, n] = t;
         if (!uid) stats.lists++;
         if (!uid) return send(200, { items: [...T.meta.entries()].map(([uid, m]) => ({ uid, ...m })), ...(stats.epoch ? { epoch: stats.epoch } : {}) });
+        if (n !== undefined && q.method === 'PUT' && device.full && raw.length > 3000) return send(413, { error: 'space full' }); // espace plein : une ligne de quelques octets passe encore
         if (n !== undefined && q.method === 'PUT') { T.chunks.set(`${uid}/${ver}/${n}`, raw); return send(200, { ok: true }); }
         if (n !== undefined) {
           const c = T.chunks.get(`${uid}/${ver}/${n}`);
@@ -1628,6 +1636,7 @@ function fakeSyncServer(keys, { liveDelay = 0 } = {}) {
         return send(200, { rev, items: [...rows.values()].filter(x => x.rev > since).sort((a, b) => a.rev - b.rev) });
       }
       let applied = 0;
+      if (device.full && JSON.parse(b).items.some(it => !it.deleted && !rows.has(it.uid))) return send(413, { error: 'space full' }); // comme le Worker : le lot entier
       for (const it of JSON.parse(b).items) {
         const cur = rows.get(it.uid);
         if (cur && cur.updatedAt >= it.updatedAt) continue;
@@ -6453,6 +6462,71 @@ test('synchro : liste des sessions refusée, les conversations passent ; espace 
     await api('PUT', '/api/settings', { syncCode: '' });
     fake.srv.close();
   }
+});
+
+test('synchro : espace plein, les suppressions libèrent quand même la place ; fichiers du dossier partagé qui ne partent pas : dits', { timeout: 120000 }, async () => {
+  const { encodeCode } = require('../lib/sync'), KEY = 'p1'.repeat(16), fake = await fakeSyncServer([KEY]), dir = path.join(HOME, 'Kalyxo Drive'), c = await wsClient(); let N;
+  const files = () => [...fake.tx(KEY).meta.keys()].filter(u => u.startsWith('fs-')).length;
+  try {
+    fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, 'gros.bin'), require('crypto').randomBytes(200000));
+    await api('PUT', '/api/settings', { syncCode: encodeCode(fake.url, KEY), syncMachine: 'mac-plein' }); const x = await syncedConversation(fake, KEY, c, 'a-supprimer');
+    await waitFor(async () => { await api('POST', '/api/sync/now'); return files() >= 1; }, 20000, 'fichier envoyé'); const n = files();
+    // plus de place : une session et un fichier nouveaux attendent ; supprimer passe devant
+    fake.device.full = true; N = await api('POST', '/api/sessions', { cwd: WORK, name: 'nouvelle-en-attente' }); fs.writeFileSync(path.join(dir, 'autre.bin'), require('crypto').randomBytes(200000));
+    for (let i = 0; i < 2; i++) await api('POST', '/api/sync/now');
+    await api('DELETE', `/api/sessions/${x.S.id}`); fs.rmSync(path.join(dir, 'gros.bin')); const gone = [...fake.tx(KEY).meta.entries()].filter(([u]) => u.startsWith('fs-')).map(([u, m]) => [u, m.size]);
+    await waitFor(async () => { await api('POST', '/api/sync/now'); return !fake.tx(KEY).meta.has(x.uid); }, 15000, 'conversation supprimée du serveur');
+    await waitFor(async () => { await api('POST', '/api/sync/now'); return gone.some(([u, size]) => size > 100000 && fake.tx(KEY).meta.get(u)?.size < 3000); }, 15000, 'gros fichier remplacé par sa suppression'); assert.equal(files(), n);
+    // noms impossibles sous Windows, et au-delà du nombre permis : dits dans les Réglages
+    fake.device.full = false;
+    if (process.platform !== 'win32') { fs.writeFileSync(path.join(dir, 'compte: rendu?.txt'), 'x'); await api('POST', '/api/sync/now'); assert.deepEqual((await api('GET', '/api/sync')).shareBad, ['compte: rendu?.txt']); }
+    assert.equal((await api('GET', '/api/sync')).shareMore, false);
+  } finally { c.ws.close(); await sync0(); if (N) await api('DELETE', `/api/sessions/${N.id}`); fake.srv.close(); fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); }
+});
+
+test('synchro : code saisi de nouveau, rien n’est retéléchargé ni copié en double ; session fermée ailleurs pendant une réponse, sa conversation ne revient pas sur le serveur', { timeout: 120000 }, async () => {
+  const { encodeCode } = require('../lib/sync'), KEY = 'p2'.repeat(16), fake = await fakeSyncServer([KEY]), code = encodeCode(fake.url, KEY), c = await wsClient(), B = await secondServer(); let x, reads = 0;
+  const copies = () => { try { return fs.readdirSync(path.join(DATA, 'transcript-backup'), { recursive: true }).filter(f => f.includes(x.cid)).length; } catch { return 0; } };
+  try {
+    await api('PUT', '/api/settings', { syncCode: code, syncMachine: 'mac-resaisi' }); x = await syncedConversation(fake, KEY, c, 'resaisie');
+    // copie d'ici plus ancienne en date que l'envoi (fichier recopié, horloge) : même contenu, donc rien à recevoir
+    const past = new Date(Date.now() - 3600e3); fs.utimesSync(x.file, past, past); intercept(fake, q => { if (q.method === 'GET' && q.url.startsWith(`/transcripts/${x.uid}/`)) reads++; return false; });
+    const before = copies(); await sync0(); await api('PUT', '/api/settings', { syncCode: code, syncMachine: 'mac-resaisi' }); for (let i = 0; i < 3; i++) await api('POST', '/api/sync/now');
+    assert.equal(reads, 0, 'contenu identique : rien de retéléchargé'); assert.equal(copies(), before, 'ni copié');
+    // en retard d'une suite écrite ailleurs : reçue, et la version d'ici, déjà contenue dedans, n'est pas copiée
+    await B.call('PUT', '/api/settings', { syncCode: code, syncMachine: 'pc-resaisi' }); const b = await waitFor(async () => { await B.call('POST', '/api/sync/now'); return (await B.call('GET', '/api/sessions')).body.find(s => s.syncId === x.uid && s.claudeSessionId === x.cid); }, 20000, 'reçue sur B');
+    const fb = await waitFor(() => fs.readdirSync(path.join(TMP, 'home-b', '.claude', 'projects'), { recursive: true }).map(f => path.join(TMP, 'home-b', '.claude', 'projects', f)).find(f => f.endsWith(`${x.cid}.jsonl`)), 5000, 'fichier de B');
+    await sync0(); fs.appendFileSync(fb, convLine(x.cid, 'user', 'suite-du-pc')); await waitFor(async () => { await B.call('POST', '/api/sync/now'); return x.plain().includes('suite-du-pc'); }, 15000, 'suite envoyée');
+    await api('PUT', '/api/settings', { syncCode: code, syncMachine: 'mac-resaisi' }); await waitFor(async () => { await api('POST', '/api/sync/now'); return fs.readFileSync(x.file, 'utf8').includes('suite-du-pc'); }, 20000, 'suite reçue'); assert.equal(copies(), before, 'pas de copie : rien n’est perdu');
+    // fermée sur B pendant une longue réponse ici : la conversation effacée du serveur n'y est pas renvoyée
+    await api('POST', `/api/sessions/${x.S.id}/restart`); await idle(x.S.id); await api('POST', '/api/sync/now'); c.input(x.S.id, 'travail-long\r'); await waitFor(async () => (await session(x.S.id)).status === 'working', 8000, 'au travail');
+    await waitFor(async () => { await B.call('POST', '/api/sync/now'); return !(await B.call('GET', '/api/sessions')).body.find(s => s.id === b.id)?.alive; }, 8000, 'B à jour'); await B.call('DELETE', `/api/sessions/${b.id}`); await waitFor(async () => { await B.call('POST', '/api/sync/now'); return !fake.tx(KEY).meta.has(x.uid); }, 15000, 'effacée du serveur');
+    for (let i = 0; i < 3; i++) { fs.appendFileSync(x.file, convLine(x.cid, 'user', 'encore ' + i)); await api('POST', '/api/sync/now'); assert.ok(!fake.tx(KEY).meta.has(x.uid), 'pas renvoyée'); }
+  } finally { c.ws.close(); await sync0(); if (x) await api('DELETE', `/api/sessions/${x.S.id}`).catch(() => { }); await B.stop(); fake.srv.close(); }
+});
+
+test('synchro : horloge de cet ordinateur en avance de plusieurs heures : la conversation part quand même, à l’heure du serveur', { timeout: 60000 }, async () => {
+  const { encodeCode } = require('../lib/sync'), KEY = 'p4'.repeat(16), fake = await fakeSyncServer([KEY]), c = await wsClient(), late = 5 * 3600e3; let x;
+  // serveur en retard de 5 h sur cet ordinateur : il refuse, comme le Worker, une date à plus d'une heure de la sienne
+  intercept(fake, async (q, r) => {
+    r.sendDate = false; r.setHeader('date', new Date(Date.now() - late).toUTCString()); if (q.method !== 'PUT' || !/^\/transcripts\/[^/]+$/.test(q.url)) return false;
+    const orig = q.on.bind(q); let b = ''; const body = await new Promise(done => { const parts = []; orig('data', d => { parts.push(d); b += d; }); orig('end', () => done(Buffer.concat(parts))); });
+    if (JSON.parse(b).updatedAt > Date.now() - late + 3600e3) { r.writeHead(400, { 'content-type': 'application/json' }); r.end('{"error":"date dans le futur"}'); return true; }
+    q.on = (ev, fn) => { if (ev === 'data') setImmediate(() => fn(body)); else if (ev === 'end') setTimeout(fn, 5); return q; }; return false;
+  });
+  try { await api('PUT', '/api/settings', { syncCode: encodeCode(fake.url, KEY), syncMachine: 'mac-en-avance' }); x = await syncedConversation(fake, KEY, c, 'en-avance'); assert.ok(fake.tx(KEY).meta.get(x.uid).updatedAt <= Date.now() - late + 3600e3); assert.ok((await api('GET', '/api/sync')).clock > 200, 'et c’est dit'); }
+  finally { c.ws.close(); await sync0(); if (x) await api('DELETE', `/api/sessions/${x.S.id}`).catch(() => { }); fake.srv.close(); }
+});
+
+test('changer de code, « conversations » décoché : ce qui n’existe que sur l’ancien espace n’est pas effacé', { timeout: 90000 }, async () => {
+  const { encodeCode } = require('../lib/sync'), KEY = 'p3'.repeat(16), fake = await fakeSyncServer([KEY]), code = encodeCode(fake.url, KEY), c = await wsClient(), B = await secondServer(); let x;
+  try {
+    await api('PUT', '/api/settings', { syncCode: code, syncMachine: 'mac-seule' }); x = await syncedConversation(fake, KEY, c, 'seule-copie');
+    await B.call('PUT', '/api/settings', { syncCode: code, syncMachine: 'pc-sans-conv', syncTranscripts: false }); await waitFor(async () => { await B.call('POST', '/api/sync/now'); return (await B.call('GET', '/api/sessions')).body.some(s => s.syncId === x.uid); }, 20000, 'session reçue sans sa conversation');
+    const r = (await B.call('POST', '/api/sync/rotate', {})).body; assert.equal(r.kept, true, JSON.stringify(r)); assert.equal(r.partial, true); assert.deepEqual(fake.device.space, [], 'ancien espace gardé'); assert.ok(fake.tx(KEY).meta.has(x.uid));
+    // rien d'autre que ce qui est déjà ici : effacé comme avant
+    const y = (await api('POST', '/api/sync/rotate', {})).kept; assert.equal(y, undefined); assert.equal(fake.device.space.length, 1);
+  } finally { c.ws.close(); await sync0(); if (x) await api('DELETE', `/api/sessions/${x.S.id}`).catch(() => { }); await B.stop(); fake.srv.close(); }
 });
 
 test('synchro : version distante datée à plus d’un jour dans le futur — ne remplace pas le travail d’ici', async () => {

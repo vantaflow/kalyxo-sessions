@@ -44,6 +44,7 @@ CREATE TABLE IF NOT EXISTS csm_parts (
   size  INTEGER NOT NULL,
   at    INTEGER NOT NULL,       -- date d'envoi : les morceaux jamais validés sont effacés après une heure
   ok    INTEGER NOT NULL DEFAULT 0, -- 1 = version validée (PUT /transcripts/<uid>), 0 = en attente
+  dev   TEXT NOT NULL DEFAULT '',   -- machine qui l'a envoyé : une version n'est validée qu'avec les morceaux d'une seule
   PRIMARY KEY (space, uid, ver, n)
 );
 CREATE INDEX IF NOT EXISTS csm_parts_at ON csm_parts(at);

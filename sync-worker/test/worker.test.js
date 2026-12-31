@@ -180,6 +180,20 @@ test('version en service : ses morceaux ne sont jamais remplacés par un second 
   assert.equal((await s.putPart(uid, V('a'), 0, crypto.randomBytes(1000))).status, 200);
   assert.ok(Buffer.from(await (await s.getPart(uid, V('a'), 0)).arrayBuffer()).equals(first), 'morceau d’origine gardé');
 });
+test('même version envoyée par deux machines en même temps : morceaux jamais mélangés, l’une valide et l’autre relit ; envoi abandonné repris', async () => {
+  const s = await space(), uid = 'sess-ensemble', [A, B] = ['a'.repeat(12), 'b'.repeat(12)], part = () => crypto.randomBytes(1000), a = [part(), part()], b = [part(), part()];
+  const put = (dev, n, body) => fetch(`${U}/transcripts/${uid}/${V('c')}/${n}`, { method: 'PUT', headers: { authorization: 'Bearer ' + s.key, 'x-csm-dev': dev }, body });
+  const end = async (dev, updatedAt) => (await fetch(`${U}/transcripts/${uid}`, { method: 'PUT', headers: { authorization: 'Bearer ' + s.key, 'x-csm-dev': dev, 'content-type': 'application/json' }, body: JSON.stringify({ cid: 'c', ver: V('c'), chunks: 2, updatedAt }) })).json();
+  assert.equal((await put(A, 0, a[0])).status, 200); assert.equal((await put(B, 0, b[0])).status, 200); assert.equal((await put(B, 1, b[1])).status, 200); assert.equal((await end(B, 9)).applied, false, 'B n’a rien à valider');
+  assert.equal((await put(A, 1, a[1])).status, 200); assert.equal((await end(A, 5)).applied, true); assert.equal(usage(s.key), 2000);
+  for (const n of [0, 1]) assert.ok(Buffer.from(await (await s.getPart(uid, V('c'), n)).arrayBuffer()).equals(a[n]), `morceau ${n} de A`);
+  assert.equal((await s.j('GET', '/transcripts')).body.items.find(x => x.uid === uid).updatedAt, 5);
+  // A s'est arrêtée en plein envoi : B reprend tout, seule
+  const late = 'sess-reprise', to = (dev, n, body) => fetch(`${U}/transcripts/${late}/${V('d')}/${n}`, { method: 'PUT', headers: { authorization: 'Bearer ' + s.key, 'x-csm-dev': dev }, body });
+  await to(A, 0, a[0]); sql(`UPDATE csm_parts SET at = at - 600000 WHERE uid = '${late}'`); await new Promise(r => setTimeout(r, 100)); await to(B, 0, b[0]); await to(B, 1, b[1]);
+  const done = await (await fetch(`${U}/transcripts/${late}`, { method: 'PUT', headers: { authorization: 'Bearer ' + s.key, 'x-csm-dev': B, 'content-type': 'application/json' }, body: JSON.stringify({ cid: 'c', ver: V('d'), chunks: 2, updatedAt: 1 }) })).json();
+  assert.equal(done.applied, true); assert.ok(Buffer.from(await (await s.getPart(late, V('d'), 0)).arrayBuffer()).equals(b[0]));
+});
 test('conversation : envoi, relecture, nouvelle version, suppression de la session', async () => {
   const s = await space(), uid = 'sess-aaaaaa', blob = crypto.randomBytes(300000);
   for (const n of [0, 1]) assert.equal((await s.putPart(uid, V('a'), n, blob)).status, 200);
