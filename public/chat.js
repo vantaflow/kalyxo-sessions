@@ -756,17 +756,25 @@
   }
 
   // ---------------------------------------------------------------- état : travaille, attend une réponse, en veille
+  // tourne sur un autre ordinateur : lue ici en direct, y écrire prend la main
+  function farState(f) {
+    const hint = el('span', '', t('Écris ici pour prendre la main.'));
+    if (f.status === 'working') return [dots(), el('span', 'cWork', `${t('Claude travaille sur')} « ${f.on} »`), hint];
+    if (f.status === 'attention') return [el('b', '', `${t('Claude attend une réponse sur')} « ${f.on} »`)];
+    return [el('span', '', `${t('En lecture, en direct de')} « ${f.on} ».`), hint];
+  }
   function state(c, s) {
     drawQuota(c);
     const menu = !!s.alive && s.status === 'idle' && menuUp(c.id), slow = s.status === 'starting' && Date.now() - (s.statusSince || 0) > 12e3; // connexion à Claude demandée dans le terminal…
     const what = s.status === 'attention' ? askedTool(c, shownAbove(c.id))?.id || '' : ''; // l'action demandée arrive parfois après la question
     const past = s.status === 'attention' && !c.ask && c.told === s.statusSince && over(c); // ta réponse est partie, l'action est finie : Claude a repris
-    const key = `${what} ${menu} ${slow} ${past} ${c.ask?.at || ''} ${s.status} ${s.statusSince} ${s.message} ${!!s.alive} ${!!s.sleeping} ${s.liveOn || ''} ${s.home ? homeText(s.home) : ''}`;
+    const far = s.far, key = `${far ? far.status + far.on + far.message : ''} ${what} ${menu} ${slow} ${past} ${c.ask?.at || ''} ${s.status} ${s.statusSince} ${s.message} ${!!s.alive} ${!!s.sleeping} ${s.liveOn || ''} ${s.home ? homeText(s.home) : ''}`;
     if (c.state === key) return;
     c.state = key;
     const end = atEnd(c), kids = [];
     const info = s.status === 'attention' && s.note && s.note === s.message;
-    if (c.ask) kids.push(askForm(c));
+    if (far) kids.push(...farState(far));
+    else if (c.ask) kids.push(askForm(c));
     else if (info) kids.push(el('span', 'cInfo', 'ℹ ' + t(s.message)));
     else if (s.status === 'attention' && !past) kids.push(wantsYou(c));
     else if (past || s.status === 'working') kids.push(dots(), el('span', 'cWork', t('Claude travaille…')));
@@ -859,7 +867,7 @@
   setInterval(() => {
     for (const c of chats.values()) {
       const s = visible(c) && sessions.get(c.id);
-      if (s?.status === 'working') void refresh(c.id); else if (s) state(c, s); // menu ouvert, démarrage qui dure
+      if (s?.status === 'working' || s?.far?.status === 'working') void refresh(c.id); else if (s) state(c, s); // menu ouvert, démarrage qui dure
     }
   }, 1500);
   setInterval(() => { for (const c of chats.values()) { if (!sessions.has(c.id)) { chats.delete(c.id); drafts.delete(c.id); } else if (!terms.has(c.id)) chats.delete(c.id); /* terminal rangé : refait à l'ouverture */ else if (visible(c)) show(c.id); } }, 6000);

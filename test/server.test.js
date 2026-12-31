@@ -1567,7 +1567,8 @@ function fakeSyncServer(keys, { liveDelay = 0 } = {}) {
       if (!spaces.has(sp)) spaces.set(sp, new Map());
       const rows = spaces.get(sp);
       const u = new URL(q.url, 'http://x');
-      if (u.pathname === '/usage') return send(200, { bytes: [...(txs.get(sp)?.chunks.values() || [])].reduce((n, c) => n + c.length, 0), max: 200e6, sessions: rows.size, transcripts: txs.get(sp)?.meta.size || 0 });
+      if (u.pathname === '/turn') return send(404, { error: 'not found' }); // serveur d'avant l'arbitre (l'arbitre : test/turn-live.test.js)
+      if (u.pathname === '/usage') return send(200, { ...(device.online ? { online: device.online } : {}), bytes: [...(txs.get(sp)?.chunks.values() || [])].reduce((n, c) => n + c.length, 0), max: 200e6, sessions: rows.size, transcripts: txs.get(sp)?.meta.size || 0 });
       if (u.pathname === '/space' && q.method === 'DELETE' && b && JSON.parse(b).next && !linked.has(JSON.parse(b).next)) return send(409, { error: 'x', next: 'absent' }); // nouvel espace disparu
       if (u.pathname === '/space' && q.method === 'DELETE') device.space.push(b ? JSON.parse(b) : null);
       if (u.pathname === '/space' && q.method === 'DELETE') { // changement de code : l'espace et ses accès disparaissent
@@ -3798,6 +3799,16 @@ test('synchro : machines de l’espace, place occupée, retirer une machine, cha
     assert.equal(list.machines[0].name, 'mac-rot');
     assert.equal(list.machines[1].name, 'pc-bureau');
     assert.ok(list.usage && list.usage.max > 0, 'place occupée');
+    // allumée ou éteinte : seulement si le serveur le dit et reconnaît cette machine-ci ; une version sans clé de machine reste inconnue
+    const states = async online => { fake.device.online = online; return (await api('GET', '/api/sync/machines')).machines.map(m => m.on); };
+    const mine = [...fake.rows(KEY).keys()].find(u => u.startsWith('csmcfg-machine-') && !u.endsWith('aaaaaaaaaaaa'))?.slice(-12) || fake.device.seen.at(-1).dev;
+    assert.deepEqual(await states(undefined), [true, null], 'serveur d’avant'); assert.deepEqual(await states(['aaaaaaaaaaaa']), [true, null], 'pas reconnue');
+    assert.deepEqual(await states([mine]), [true, null], 'version d’avant');
+    const t1 = Date.now() + 1000, d1 = { name: 'pc-bureau', platform: 'win32', version: '3.160.0', engine: 'native', seen: t1 };
+    fake.put(KEY, { uid: 'csmcfg-machine-aaaaaaaaaaaa', updatedAt: t1, origin: 'pc-bureau', data: sealed(KEY, 'csmcfg-machine-aaaaaaaaaaaa', t1, d1) });
+    await waitFor(async () => { await api('POST', '/api/sync/now'); return (await api('GET', '/api/sync/machines')).machines[1]?.version === '3.160.0'; }, 10000, 'fiche à jour');
+    assert.deepEqual(await states([mine]), [true, false]); assert.deepEqual(await states([mine, 'aaaaaaaaaaaa']), [true, true]);
+    fake.device.online = undefined;
     await waitFor(() => [...fake.rows(KEY).keys()].some(u => u.startsWith('csmcfg-machine-') && u !== 'csmcfg-machine-aaaaaaaaaaaa'), 10000, 'notre machine publiée');
     // retirer : tombstone envoyée, et la fiche des autres n'est pas effacée par les synchros suivantes
     await api('DELETE', '/api/sync/machines/csmcfg-machine-aaaaaaaaaaaa');
