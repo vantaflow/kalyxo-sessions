@@ -41,7 +41,8 @@ const notReady = (env, v) => {
   return '';
 };
 // aucune place possible ; sans nombre annoncé, la mémoire libre décide
-const noRoom = v => ((Number.isInteger(v.top) ? v.top > 0 : v.free >= NEED_MB) ? '' : `Ton serveur ne peut accueillir personne d’autre en ce moment : pas assez de mémoire ou de disque. Il reste ${Math.round(v.free || 0)} Mo de mémoire libre.`);
+const hasRoom = v => (Number.isInteger(v.top) ? v.top > 0 : v.free >= NEED_MB);
+const noRoom = v => (hasRoom(v) ? '' : `Ton serveur ne peut accueillir personne d’autre en ce moment : pas assez de mémoire ou de disque. Il reste ${Math.round(v.free || 0)} Mo de mémoire libre.`);
 // pourquoi une nouvelle demande est impossible ; '' : elle peut
 const cannot = (env, v) => notReady(env, v) || noRoom(v);
 // pourquoi l'interrupteur ne peut pas être allumé. Des personnes déjà acceptées retrouvent leur espace même quand il n'y a plus de place pour d'autres

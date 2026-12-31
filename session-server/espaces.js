@@ -60,7 +60,7 @@ function createNames(o) {
   const nobody = () => 'libre-' + crypto.randomBytes(8).toString('hex');
   const web = () => o.web.map(f => { try { return fs.readFileSync(f, 'utf8'); } catch { return ''; } }).join('\n').split('\n').filter(l => !l.trimStart().startsWith('#')).join('\n');
   // sous-domaines nommés dans la configuration du serveur web : jamais donnés à quelqu'un
-  const dots = o.domain.replaceAll('.', '\\.');
+  const dots = o.domain.replaceAll('.', String.raw`\.`);
   function taken() { const re = new RegExp(String.raw`([a-z0-9_-]+)\.${dots}(?![a-z0-9-])`, 'gi'); return [...new Set([...web().matchAll(re)].map(m => m[1].toLowerCase()))]; }
   // '' : une adresse au hasard mène à ce serveur, et le serveur web sait quoi en faire ; 'dns' ou 'web' : ce qui manque. was : dernier avis, gardé si le DNS se tait
   async function wild(was) {
