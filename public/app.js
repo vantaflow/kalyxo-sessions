@@ -1313,7 +1313,7 @@ function showMenu(items, x, y) {
     b.lastChild.textContent = o.kbd || '';
     if (o.danger) b.className = 'danger';
     b.disabled = !!o.disabled;
-    b.onclick = () => { hideMenu(); tell(fn()); };
+    b.onclick = () => { hideMenu(); void tell(fn()); };
     menu.appendChild(b);
   }
   // barre de titre intégrée (Windows) : les boutons de la fenêtre restent par-dessus la page ; le menu commence en dessous
@@ -2019,7 +2019,7 @@ $('#histSearch').oninput = () => { histSel = 0; renderHistory(); };
 $('#histSearch').onkeydown = e => {
   if (e.key === 'ArrowDown') { histSel++; renderHistory(); e.preventDefault(); }
   else if (e.key === 'ArrowUp') { histSel = Math.max(0, histSel - 1); renderHistory(); e.preventDefault(); }
-  else if (e.key === 'Enter') { const it = renderHistory()[histSel]; if (it) tell(resumeHistory(it)); }
+  else if (e.key === 'Enter') { const it = renderHistory()[histSel]; if (it) void tell(resumeHistory(it)); }
 };
 $('#dlgHistory').addEventListener('close', () => focusOn(active));
 
