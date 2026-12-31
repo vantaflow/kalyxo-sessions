@@ -19,7 +19,9 @@ Kalyxo sans écran sur un serveur Linux, ouvert depuis un navigateur avec le cod
 
 Adresse : la personne choisit son nom dans Mon compte (`lea` → `lea.<domaine>`), réservé dès la demande dans `csm_place_names`. Refusés : noms techniques ou trompeurs, noms présents dans la configuration du serveur web, liste du propriétaire (rubrique Personnes). Avant l'accord, `espaces.js` demande au DNS si le nom ne répond que par l'enregistrement générique. Un nom libéré reste réservé 90 jours à la même personne ; donné ensuite à une autre, la porte efface ce que son navigateur en gardait. Ces noms sont publics : chaque certificat est inscrit dans des registres ouverts à tous.
 
-Prêt : `espaces.js` ouvre l'adresse lui-même, en HTTPS et avec un certificat valable, avant de le dire. Alors seulement, Mon compte montre « Ouvrir » et un mail part (`csm_place_news`), une fois. Raté, il se rejoue ; abandonné, l'administration propose de le renvoyer. L'adresse mail est confirmée par un code et ne sert qu'à cela.
+Prêt : `espaces.js` ouvre l'adresse lui-même, en HTTPS et avec un certificat valable, avant de le dire. Sans réponse, il y retourne après 1, 2, 5 puis 15 minutes : l'autorité des certificats limite les échecs. Alors seulement, Mon compte montre « Ouvrir » et un mail part (`csm_place_news`), une fois. Raté, il se rejoue ; abandonné, l'administration propose de le renvoyer. L'adresse mail est confirmée par un code et ne sert qu'à cela. Codes envoyés : 40 par jour en tout, et seulement quand une demande est possible.
+
+Compte supprimé : l'espace se ferme, son disque reste. Le propriétaire reçoit une alerte et le journal de l'administration garde l'adresse concernée ; effacer le disque est un geste à la main.
 
 Entrée : un seul code, celui de la synchro, tapé dans Mon compte et jamais sur l'adresse de la personne. Sans accès ouvert, son adresse renvoie vers Mon compte puis y revient.
 

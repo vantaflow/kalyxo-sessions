@@ -12,9 +12,11 @@ const dns = require('node:dns').promises;
 const crypto = require('node:crypto');
 const { execFileSync } = require('node:child_process');
 
-const HEX64 = /^[0-9a-f]{64}$/, LABEL = /^[a-z0-9]([a-z0-9-]{1,28}[a-z0-9])$/, REF = /^[0-9a-f]{24}$/, MIN = 60e3;
+const HEX64 = /^[0-9a-f]{64}$/, LABEL = /^(?!.*--)[a-z0-9]([a-z0-9-]{1,28}[a-z0-9])$/, REF = /^[0-9a-f]{24}$/, MIN = 60e3;
 const NEED_MB = 1300, DISK_GB = 10, DISK_SPARE_GB = 10, IDLE_MS = 30 * MIN, KEPT_MS = 30 * 864e5, TOP = 2;
 const CERT_MS = 15 * MIN; // certificat toujours absent au bout de ce délai : dit au propriétaire, sans arrêter d'essayer
+// adresse sans certificat : visites de plus en plus espacées, l'autorité limite les échecs par heure. Un peu moins que la minute, pour ne pas sauter un passage
+const CERT_TRY = [1, 2, 5, 15].map(m => m * MIN - 10e3), CERT = ['live', 'waits', 'late', 'tries', 'next'];
 const SILENT_MS = 60 * MIN; // synchro muette : au bout d'une heure sans confirmation, l'espace d'une autre personne se ferme ; il se rouvre seul à la première réponse
 
 // adresses extérieures de ce serveur
@@ -66,7 +68,7 @@ function createEspaces(o) {
   const sh = o.sh || ((cmd, args, opt = {}) => execFileSync(cmd, args, { encoding: 'utf8', timeout: 120e3, stdio: ['pipe', 'pipe', 'pipe'], ...opt }));
   const quiet = (...a) => { try { return sh(...a); } catch (e) { console.error('espaces :', String(e.message).split('\n')[0]); return ''; } };
   // état illisible : on s'arrête, sans rien refaire par-dessus
-  const read = () => { let t; try { t = fs.readFileSync(stateFile, 'utf8'); } catch (e) { if (e.code === 'ENOENT') return { slots: [], failed: [], given: {} }; throw e; } const s = JSON.parse(t); return { slots: s.slots, failed: s.failed || [], given: s.given || {} }; };
+  const read = () => { let t; try { t = fs.readFileSync(stateFile, 'utf8'); } catch (e) { if (e.code === 'ENOENT') return { slots: [], failed: [], given: {} }; throw e; } const s = JSON.parse(t); return { slots: s.slots, failed: s.failed || [], given: s.given || {}, wild: s.wild, clear: s.clear, away: s.away }; };
   const save = s => { fs.writeFileSync(stateFile + '.tmp', JSON.stringify(s), { mode: 0o600 }); fs.renameSync(stateFile + '.tmp', stateFile); };
   const say = (title, text) => { console.log(title, text); try { sh('/usr/local/sbin/csm-dire', [title, '3', 'house', text]); } catch { /* alerte facultative */ } };
   const home = n => path.join(o.root, String(n)), image = n => path.join(o.root, 'images', `${n}.img`), cred = n => path.join(o.etc, 'coffre', `${n}.cred`), envFile = n => path.join(o.etc, `${n}.env`), user = n => `kalyxo-e${n}`;
@@ -153,7 +155,7 @@ function createEspaces(o) {
   }
   // l'ancien occupant a pu laisser quelque chose avant elle : le signal reste tant qu'elle garde cette adresse
   const placed = (x, a) => { const again = x.app === a.app && x.reused;
-    if (x.app !== a.app) { for (const k of ['live', 'waits', 'late']) delete x[k]; }
+    if (x.app !== a.app) { for (const k of CERT) delete x[k]; }
     x.app = a.app; x.reused = a.reused || again || undefined; };
 
   function create(s, w) {
@@ -167,19 +169,23 @@ function createEspaces(o) {
   function reopen(s, x, w) {
     room(x.n); const had = { ...s.given }, a = address(s, w);
     try { ctl('start', unit.disk(x.n)); settings(x.n, a.app); start(x.n); } catch (e) { stop(x.n); s.given = had; throw e; }
-    placed(x, a); Object.assign(x, { state: 'pret', heard: now(), space: w.space }); for (const k of ['closed', 'idle', 'told', 'stuck', 'live', 'waits', 'late']) { delete x[k]; }
+    placed(x, a); Object.assign(x, { state: 'pret', heard: now(), space: w.space }); for (const k of ['closed', 'idle', 'told', 'stuck', ...CERT]) { delete x[k]; }
     save(s);
   }
   // autre adresse acceptée : l'ancienne se ferme avec la prochaine table, et l'espace redémarre avec la nouvelle s'il était éveillé
   function move(s, x, w) {
-    const a = address(s, w); settings(x.n, a.app); placed(x, a); save(s); quiet('systemctl', ['try-restart', unit.app(x.n)]);
+    const had = { ...s.given }, a = address(s, w);
+    try { settings(x.n, a.app); } catch (e) { s.given = had; throw e; } // sinon l'essai suivant croirait l'adresse déjà à elle, et le signal se perdrait
+    placed(x, a); save(s); quiet('systemctl', ['try-restart', unit.app(x.n)]);
   }
   // adresse prête : seulement quand elle répond de l'extérieur avec un vrai certificat. C'est là que la personne est prévenue
   async function certify(s) {
     for (const x of s.slots.filter(y => y.state === 'pret' && y.live !== y.app)) {
-      if (await live(x.app, o.loginUrl)) { x.live = x.app; delete x.waits; delete x.late; continue; }
-      x.waits ||= now();
-      if (!x.late && now() - x.waits >= CERT_MS) { x.late = true; say('Kalyxo : une adresse ne s’ouvre pas encore', `${x.app} n’a pas encore son certificat. L’espace marche ; nouvel essai chaque minute. Regarde le journal du serveur web.`); }
+      if (!(x.next > now())) {
+        if (await live(x.app, o.loginUrl)) { for (const k of CERT) delete x[k]; x.live = x.app; continue; }
+        x.waits ||= now(); x.tries = (x.tries || 0) + 1; x.next = now() + CERT_TRY[Math.min(x.tries, CERT_TRY.length) - 1];
+      }
+      if (!x.late && now() - x.waits >= CERT_MS) { x.late = true; say('Kalyxo : une adresse ne s’ouvre pas encore', `${x.app} n’a pas encore son certificat. L’espace marche ; nouvel essai tous les quarts d’heure. Regarde le journal du serveur web.`); }
     }
   }
   function close(s, x) {

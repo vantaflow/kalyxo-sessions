@@ -190,14 +190,26 @@ test('SEC-10 : adresse choisie ; donnée ensuite à quelqu’un d’autre, la po
 test('autre adresse acceptée : table, réglages et redémarrage ; l’ancienne ne mène plus nulle part ; de nouveau vérifiée', async t => {
   const B = await bench(); t.after(B.stop); B.add(K(4), R1, 'lea'); await B.pass(); B.list = []; B.live = false; B.add(K(4), R1, 'louise'); await B.pass();
   assert.deepEqual(B.table().map(x => x.app), [`https://louise.${DOM}`]); assert.match(fs.readFileSync(B.p('etc/1.env'), 'utf8'), /KALYXO_URL=https:\/\/louise\./); assert.ok(B.calls.includes('systemctl try-restart kalyxo-espace@1.service')); assert.equal(B.state().slots.length, 1, 'mêmes données');
-  assert.deepEqual(B.reports.at(-1).spaces, [{ ref: R1, host: 'louise', state: 'certificat' }]); B.live = true; await B.pass(); assert.equal(B.reports.at(-1).spaces[0].state, 'pret');
+  assert.deepEqual(B.reports.at(-1).spaces, [{ ref: R1, host: 'louise', state: 'certificat' }]); B.live = true; B.clock += 60e3; await B.pass(); assert.equal(B.reports.at(-1).spaces[0].state, 'pret');
 });
 test('certificat en retard : dans la table (il se demande là), jamais dit prêt avant de répondre ; dit une fois au propriétaire', async t => {
   const B = await bench(); t.after(B.stop); B.live = false; B.add(K(4), R1); await B.pass(); assert.equal(B.table().length, 1); assert.equal(B.reports.at(-1).spaces[0].state, 'certificat'); B.clock += 16 * 60e3; await B.pass(); await B.pass();
-  assert.equal(B.calls.filter(l => /csm-dire.*ne s’ouvre pas encore/.test(l)).length, 1); assert.match(B.reports.at(-1).spaces[0].error, /certificat/); B.live = true; await B.pass(); const n = B.calls.filter(l => l.startsWith('visite')).length; await B.pass(); assert.equal(B.calls.filter(l => l.startsWith('visite')).length, n, 'plus rien à vérifier'); assert.equal(B.reports.at(-1).spaces[0].error, undefined);
+  assert.equal(B.calls.filter(l => /csm-dire.*ne s’ouvre pas encore/.test(l)).length, 1); assert.match(B.reports.at(-1).spaces[0].error, /certificat/); B.live = true; B.clock += 15 * 60e3; await B.pass(); const n = B.calls.filter(l => l.startsWith('visite')).length; await B.pass(); assert.equal(B.calls.filter(l => l.startsWith('visite')).length, n, 'plus rien à vérifier'); assert.equal(B.reports.at(-1).spaces[0].error, undefined);
+});
+test('certificat absent : visites après 1, 2, 5 puis 15 minutes, cinq échecs au plus dans la première demi-heure ; nouvelle adresse : aussitôt', async t => {
+  const B = await bench(); t.after(B.stop); B.live = false; B.add(K(4), R1, 'lea'); const at = []; for (let m = 0; m < 60; m++) { const n = B.calls.length; await B.pass(); if (B.calls.slice(n).some(l => l.startsWith('visite'))) at.push(m); B.clock += 60e3; } assert.deepEqual(at, [0, 1, 3, 8, 23, 38, 53]);
+  B.list = []; B.add(K(4), R1, 'louise'); const n = B.calls.length; await B.pass(); assert.ok(B.calls.slice(n).includes(`visite https://louise.${DOM}`));
+});
+test('avis du DNS gardés d’un passage à l’autre : annoncés dès le début du suivant, même si le DNS se tait', async t => {
+  let was = 'x'; const B = await bench({ names: { taken: () => [], wild: async w => { was = w; return w ?? ''; }, ip: () => '203.0.113.9', check: async l => ({ clear: l.filter(x => x === 'zoe'), away: l.filter(x => x !== 'zoe') }) } }); t.after(B.stop); B.wish = ['zoe', 'blog']; await B.pass(); assert.equal(was, undefined);
+  const n = B.reports.length; await B.pass(); assert.equal(was, '', 'dernier avis rendu au programme'); assert.deepEqual([B.reports[n].clear, B.reports[n].away], [['zoe'], ['blog']], '« Accepter » reste possible pendant le passage');
+});
+test('changement d’adresse raté puis refait : « déjà servie à quelqu’un d’autre » n’est pas oublié', async t => {
+  const B = await bench(); t.after(B.stop); B.add(K(4), R1, 'lea'); await B.pass(); B.list = []; B.add(K(5), R2, 'zoe'); await B.pass(); B.list = []; B.add(K(5), R2, 'lea'); const f = B.p('etc/2.env'); fs.rmSync(f); fs.mkdirSync(f); await B.pass();
+  assert.deepEqual(B.table().map(x => x.app), [`https://zoe.${DOM}`], 'pas encore changée'); fs.rmdirSync(f); await B.pass(); assert.deepEqual(B.table().map(x => [x.app, x.reprise]), [[`https://lea.${DOM}`, true]]);
 });
 test('adresse prise par le serveur web, mal écrite ou en double : jamais d’espace', async t => {
-  const B = await bench(); t.after(B.stop); B.taken = ['admin']; for (const [k, r, h] of [[4, R1, 'admin'], [5, R2, '../x'], [6, R3, undefined]]) { B.list = []; B.add(K(k), r, h); if (h === undefined) delete B.list[0].host; await B.pass(); assert.deepEqual(B.table() || [], []); } assert.equal(B.users.size, 0); assert.deepEqual(B.reports.at(-1).taken, ['admin']);
+  const B = await bench(); t.after(B.stop); B.taken = ['admin']; for (const [k, r, h] of [[4, R1, 'admin'], [5, R2, '../x'], [6, R3, undefined], [7, R1, 'xn--lea-9ia'], [8, R1, 'le--a']]) { B.list = []; B.add(K(k), r, h); if (h === undefined) delete B.list[0].host; await B.pass(); assert.deepEqual(B.table() || [], []); } assert.equal(B.users.size, 0); assert.deepEqual(B.reports.at(-1).taken, ['admin']);
   B.list = []; B.add(K(4), R1, 'lea'); B.add(K(5), R2, 'lea'); await B.pass(); assert.equal(B.table().length, 1); assert.match(B.reports.at(-1).spaces.find(x => x.ref === R2).error, /déjà en service/); B.wish = ['zoe', 'blog', '<x>']; B.away = ['blog']; await B.pass(); assert.deepEqual([B.reports.at(-1).clear, B.reports.at(-1).away], [['zoe'], ['blog']]);
 });
 test('noms : seule l’adresse générique compte ; un enregistrement à part, un DNS muet, un générique absent ou ailleurs, un serveur web pas réglé', async () => {
