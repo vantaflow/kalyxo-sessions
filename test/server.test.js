@@ -588,7 +588,7 @@ test('aperçu : adresses locales repérées dans la sortie (codes de couleur, po
   assert.deepEqual(urlsIn('Now listening on: https://localhost:44342', 7890), [{ port: 44342, url: 'https://localhost:44342/' }], 'https gardé');
   const S = await api('POST', '/api/sessions', { cwd: WORK, name: 'apercu' });
   try { assert.deepEqual(await api('GET', `/api/sessions/${S.id}/preview`), []); } finally { await api('DELETE', `/api/sessions/${S.id}`); }
-  const csp = (await req('GET', '/')).text && (await new Promise(r => http.get({ host: '127.0.0.1', port: PORT, path: '/' }, x => r(x.headers['content-security-policy']))));
+  const csp = (await req('GET', '/')).text && (await new Promise((r, ko) => http.get({ host: '127.0.0.1', port: PORT, path: '/', agent: false }, x => { x.resume(); x.on('end', () => r(x.headers['content-security-policy'])); }).on('error', ko))); // lue jusqu'au bout : laissée ouverte, elle tombait en erreur quand un autre essai arrête le serveur
   assert.match(csp, /frame-src 'self' http:\/\/localhost:\* http:\/\/127\.0\.0\.1:\* https:\/\/localhost:\* https:\/\/127\.0\.0\.1:\*;/, 'cadres : maquettes (lib/mockups.js) et serveurs locaux seulement'); assert.match(csp, /frame-ancestors 'none'/, 'Kalyxo lui-même : dans aucun cadre');
 });
 
