@@ -224,6 +224,27 @@ test('une session, deux endroits : reprise sur l’ordinateur, elle dort sur le 
   // plus de copie : la session quitte le serveur, rien ne bouge ici
   assert.equal((await post('copy', {})).status, 200); assert.equal(await V(), undefined); assert.equal((await M()).serverCopy, undefined); assert.equal((await M()).alive, true); await mac.api('DELETE', `/api/sessions/${id}`);
 });
+test('en direct des deux côtés : l’écran suit, écrire prend la main, une seule fois chaque message', { timeout: 120000 }, async () => {
+  const dir = path.join(mac.home, 'Documents', 'direct'); fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, 'a.txt'), 'v1\n');
+  const id = (await mac.api('POST', '/api/sessions', { cwd: dir, name: 'Direct' })).body.id, M = async () => (await mac.list()).find(s => s.id === id), V = async () => (await srv.list()).find(s => s.name === 'Direct');
+  const idle = (f, what) => until(async () => { const s = await f(); return s?.alive && s.status === 'idle' && s; }, what), say = (box, sid, text) => box.api('POST', `/api/sessions/${sid}/chat`, { text });
+  const talk = async (box, sid) => { const s = (await box.list()).find(x => x.id === sid), root = path.join(box.home, '.claude', 'projects'); for (const d of fs.readdirSync(root)) { const f = path.join(root, d, `${s.claudeSessionId}.jsonl`); if (fs.existsSync(f)) return fs.readFileSync(f, 'utf8'); } return ''; }, times = (t, w) => t.split(`echo: ${w}`).length - 1;
+  const W = require('ws'), look = (port, box, sid) => { const x = { text: '', far: [], ws: new W(`ws://127.0.0.1:${port}/ws?lazy=1&token=${fs.readFileSync(path.join(box.data, 'token'), 'utf8').trim()}`, { headers: { Host: `127.0.0.1:${port}` } }) };
+    x.ws.on('message', d => { const m = JSON.parse(d); if (m.id === sid && m.t === 'clear') x.text = ''; if (m.id === sid && (m.t === 'out' || m.t === 'replay')) x.text = (m.t === 'replay' ? '' : x.text) + m.d; if (m.t === 'session' && m.s.id === sid && m.s.far) x.far.push(m.s.far.on); });
+    x.ws.on('open', () => x.ws.send(JSON.stringify({ t: 'sub', ids: [sid] }))); return x; };
+  await idle(M, 'prête'); await say(mac, id, 'direct-un'); await until(async () => times(await talk(mac, id), 'direct-un') === 1, 'premier tour'); await idle(M, 'au repos');
+  assert.equal((await mac.api('POST', `/api/serverlink/${id}/send`, { repos: [dir], words: [], full: true })).status, 200); const far = await idle(V, 'là-bas');
+  // elle travaille en ligne : l'ordinateur voit son écran et sa discussion
+  const here = look(P, mac, id); await until(async () => (await M()).far?.on === 'Kalyxo en ligne', 'vue en direct ici');
+  await say(srv, far.id, 'direct-deux'); await until(() => here.text.includes('echo: direct-deux'), 'écran suivi ici', 8000); assert.ok((await mac.api('GET', `/api/sessions/${id}/chat`)).body.items.some(x => x.k === 'me' && x.text === 'direct-deux'), 'discussion lue là-bas'); assert.equal((await M()).alive, false);
+  // écrire ici la ramène
+  await idle(V, 'finie là-bas'); const q = await say(mac, id, 'direct-trois'); assert.equal(q.body.queued, true, JSON.stringify(q.body)); await until(async () => times(await talk(mac, id), 'direct-trois') === 1, 'écrit ici après le retour', 40000); const v = await until(async () => { const s = await V(); return s && !s.alive && s.home?.on && s; }, 'endormie là-bas');
+  // et l'inverse : le Kalyxo en ligne voit l'écran de l'ordinateur, puis reprend la main en écrivant
+  const there = look(P + 1, srv, v.id); await until(async () => (await V()).far, 'vue en direct là-bas', 15000); await idle(M, 'au repos ici'); await say(mac, id, 'direct-quatre'); await until(() => there.text.includes('echo: direct-quatre'), 'écran suivi là-bas', 8000);
+  await idle(M, 'finie ici'); const w = await say(srv, v.id, 'direct-cinq'); assert.equal(w.body.queued, true, JSON.stringify(w.body)); await until(async () => times(await talk(srv, v.id), 'direct-cinq') === 1, 'écrit là-bas', 40000); await until(async () => { const m = await M(); return !m.alive && m.onServer; }, 'endormie ici');
+  await until(async () => times(await talk(mac, id), 'direct-cinq') === 1, 'la suite revient'); for (const x of ['direct-un', 'direct-deux', 'direct-trois', 'direct-quatre', 'direct-cinq']) assert.equal(times(await talk(mac, id), x), 1, x);
+  here.ws.close(); there.ws.close(); await mac.api('DELETE', `/api/sessions/${id}`);
+});
 test('deux endroits : mot à garder ici, fichier à confirmer, ordinateur éteint puis rallumé ; jamais deux Claude, rien de perdu', { timeout: 150000 }, async () => {
   const dir = path.join(mac.home, 'Documents', 'duo2'); fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, 'a.txt'), 'v1\n');
   const id = (await mac.api('POST', '/api/sessions', { cwd: dir, name: 'Duo2' })).body.id, post = (p, b = {}) => mac.api('POST', `/api/serverlink/${id}/${p}`, b), say = async (box, sid, text) => { const r = await box.api('POST', `/api/sessions/${sid}/chat`, { text }); assert.equal(r.status, 200, JSON.stringify(r.body)); };

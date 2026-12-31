@@ -1140,7 +1140,7 @@ function serverText(o) {
 }
 function farText(f) {
   const what = { working: 'travaille', attention: 'attend une réponse' }[f.status];
-  return `${t('en direct de')} ${f.on}${what ? ' · ' + t(what) : ''}`;
+  return `${t('en direct de')} ${t(f.on)}${what ? ' · ' + t(what) : ''}`;
 }
 function stateText(s, sep) {
   if (s.far) return farText(s.far); // tourne sur un autre ordinateur, vue ici en direct (lib/watch.js)
