@@ -51,9 +51,9 @@ import { ipOf, jsonBody, burst, count, room, NO_ROOM, spaceMax, totalMax, spaceL
 import { readBody } from './read-body.js';
 import { salonRoutes } from './salon.js';
 import { approveReady, news } from './approve.js';
-import { hasPlace, serverKnown, serverReport } from './places.js';
+import { forgetPlace, hasPlace, serverKnown, serverReport } from './places.js';
 import { actionRoutes, dropOpens, isOwnerSpace, takeOpens } from './owner-entry.js';
-import { gate, wipeRoutes, wipeDone, wipeAnswer, wipeReport, adminRoutes, accountRoutes, audit, alert, blockedStop, eachSalon, ownerAlone, OWNER_KEEPS } from './security.js';
+import { gate, wipeRoutes, wipeDone, wipeAnswer, wipeReport, adminRoutes, accountRoutes, audit, alert, placeMails, blockedStop, eachSalon, ownerAlone, OWNER_KEEPS } from './security.js';
 import { whoIs, devOf, deviceKeyRoute, browserSession, cutSockets } from './devices.js';
 import { ACCOUNT_PAGE, framesOf } from './account-page.js';
 import { gdriveConnect, gdriveCallback, gdriveDisconnect, gdriveForget } from './gdrive-routes.js';
@@ -727,7 +727,11 @@ export default {
     env = { ...withDb(env), _url: url };
     if (url.pathname === '/health') return json({ ok: true });
     if (url.pathname === '/porte/compte') return req.method === 'POST' ? gateAccount(req, env) : json({ error: 'method not allowed' }, 405);
-    if (url.pathname === '/porte/espaces') return req.method === 'POST' && await serverKnown(env, req) ? json(await serverReport(env, (await jsonBody(req, 16384)).b)) : json({ error: 'not found' }, 404); // programme des espaces (session-server/espaces.js)
+    if (url.pathname === '/porte/espaces') {
+      if (req.method !== 'POST' || !await serverKnown(env, req)) return json({ error: 'not found' }, 404);
+      const out = await serverReport(env, (await jsonBody(req, 32768)).b); ctx.waitUntil(placeMails(env, ctx)); // espace prêt : le mail part dans la minute, et un envoi raté se rejoue ici
+      return json(out);
+    } // programme des espaces (session-server/espaces.js)
     if (url.pathname === '/spaces') return req.method === 'POST' ? createSpace(req, env, ctx) : json({ error: 'method not allowed' }, 405);
     if (url.pathname === '/signup') return req.method === 'GET' ? signupInfo(env) : json({ error: 'method not allowed' }, 405); // mode d'inscription (3.129)
     if (url.pathname === '/spaces/link') return json({ error: 'mets à jour l’application (3.8 ou plus récent)' }, 410);
@@ -778,7 +782,7 @@ export default {
     const wa = url.pathname.match(/^\/web-access(?:\/([0-9a-f]{32})(?:\/(code|open))?)?$/);
     const wr = /^\/web-request(\/done)?$/.test(url.pathname);
     const wp = /^\/wipe(\/([0-9a-f]{12}|done|rescue))?$/.test(url.pathname);
-    const acc = memAcc || url.pathname === '/account/admin' || url.pathname.startsWith('/account/admin/') || /^\/account(\/(block|device|device-approve|browsers-close|plan-code|wipe|wipe-card|web|device-name|forget|place|salons|salon-close|log|delete-space|gdrive\/connect|gdrive\/disconnect))?$/.test(url.pathname);
+    const acc = memAcc || url.pathname === '/account/admin' || url.pathname.startsWith('/account/admin/') || /^\/account(\/(block|device|device-approve|browsers-close|plan-code|wipe|wipe-card|web|device-name|forget|place|place\/libre|place\/mail|place\/mail-code|salons|salon-close|log|delete-space|gdrive\/connect|gdrive\/disconnect))?$/.test(url.pathname);
     if (!['/sessions', '/usage', '/space', '/live', '/relay', '/device', '/open-requests'].includes(url.pathname) && !tx && !wa && !wr && !wp && !acc && !mem) return json({ error: 'not found' }, 404);
     const space = await spaceOf(req, env);
     if (!space) return await revokedRoute(req, env, url, ctx) || json({ error: 'unauthorized' }, 401);
@@ -827,7 +831,7 @@ export default {
       await audit(env, null, req, 'machine', `espace effacé (${why})`, { space, dev: devOf(req) });
       void alert(env, ctx, `espace ${space.slice(0, 12)}… effacé (${why})`, space);
       await clearSpace(env, space, { ctx, heir, keepRight: true, suite: b?.why !== 'effacement' && HEX64.test(b?.next || '') ? b.next : '', ...(b?.why === 'effacement' ? { salons: 'close' } : HEX64.test(b?.next || '') && (whoIs(req).verified || !whoIs(req).keyed) ? { salons: 'move', next: b.next } : {}) });
-      if (b?.why === 'effacement') await env.DB.prepare('DELETE FROM csm_places WHERE space = ?').bind(space).run(); // compte effacé : sa place en ligne se libère
+      if (b?.why === 'effacement') await env.DB.batch(forgetPlace(env, space)); // compte effacé : sa place en ligne se libère
       return json({ ok: true });
     }
 
@@ -909,6 +913,7 @@ export default {
       await reconcile(env, ctx); // paiements dont l'événement s'est perdu (src/billing.js)
       await trimPlaces(env, ctx); // offre réduite : ordinateurs en trop, après trois jours
       await mailCodes(env, ctx); // codes d'accès pas encore partis par e-mail
+      await placeMails(env, ctx);
       try { await announce(env, ctx); } catch (e) { console.error('annonces', e.message); } // GitHub muet : au passage suivant
       try { await mirrorCatchUp(env, { spaces: 10, calls: 200, subs: 400 }); } catch { }
       return;

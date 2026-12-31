@@ -150,7 +150,7 @@ dialog{width:calc(100vw - 24px)}
     <div class="view" data-view="accueil">
       <section class="box"><h2><span class="grow" id="todoTitle">À traiter</span></h2><div id="todo"></div></section>
       <div class="stats" id="stats"></div>
-      <section class="box" id="placeBox" hidden><h2><span class="grow">Kalyxo en ligne</span></h2><div class="pad stack" id="place"></div></section>
+      <section class="box" id="placeBox" hidden><h2><span class="grow">Mon Kalyxo en ligne</span></h2><div class="pad stack" id="place"></div></section>
       <section class="box"><h2><span class="grow">Dernière activité</span><button class="btn ghost sm" data-go="securite">Tout voir</button></h2><ul class="log" id="logShort"></ul></section>
     </div>
     <div class="view" data-view="machines" hidden>
@@ -524,7 +524,7 @@ $('#passRetry').onclick = function () { passGo(); };
 $('#passHome').onclick = function () { passTo = toApp = ''; document.body.classList.remove('passing'); $('#pass').hidden = true; document.title = 'Mon compte · Kalyxo Sessions'; history.replaceState(null, '', location.pathname); };
 function filesLink(d) {
   var a = $('#navFiles'), s = $('#navSessions');
-  var place = !!(d.place && d.place.ready);
+  var place = !!(d.place && d.place.state === 'pret');
   if (!(d.memory && d.memory.docs) && !place) { a.hidden = s.hidden = true; if (toApp) { toApp = ''; passEnd('Ce compte n’a pas de sessions en ligne.'); } if (view === 'fichiers') show('accueil'); return; }
   if (files.app) { a.hidden = place; s.hidden = false; if (view === 'fichiers') { if (place) show('accueil'); else filesOpen(); } return; }
   fetch('/serveur/info').then(function (r) { return r.ok ? r.json() : {}; }).then(function (j) {
@@ -706,18 +706,68 @@ function linksHtml(host, owner, entry, dns, approve) {
     + one(base + '/sessions/aide/', 'Aide', 'Une page courte par besoin') + one(base + '/sessions/', 'Site', 'Présentation et téléchargement')
     + one(base + '/sessions/roadmap', 'Feuille de route', 'Ce qui arrive bientôt') + one('status.' + base + '/', 'État du service', 'La synchro fonctionne-t-elle ?');
 }
-// espace sur le Kalyxo en ligne de la personne qui gère ce serveur (src/places.js) : demandé ici, accordé par elle seule
-function placeHtml(p) {
-  var note = function (t) { return '<p class="muted" style="margin:0">' + t + '</p>'; };
-  if (p.state === 'demande') return '<p style="margin:0"><b>Demande envoyée</b> au nom de ' + esc(p.name) + ', ' + esc(when(p.at)) + '.</p>'
-    + note('Donne ce code à la personne qui gère le serveur, de vive voix ou par téléphone. Elle voit le même : <b class="code" style="white-space:nowrap">' + esc(p.code) + '</b>') + note('Rien n’est ouvert avant son accord. Sans réponse, la demande s’efface au bout de 14 jours.') + '<div><button type="button" class="btn sm" data-a="placecancel">Annuler la demande</button></div>';
-  if (p.state === 'oui' && p.ready) return '<p style="margin:0"><b>Ton espace est prêt.</b></p>' + note('Tes sessions y tournent ordinateurs éteints, avec ton propre compte Claude. Environ deux à la fois, et 10 Go de fichiers. La personne qui gère le serveur peut techniquement lire ce qu’il contient.') + '<div><button type="button" class="btn pri" data-a="placeopen">Ouvrir mes sessions</button></div>';
-  if (p.state === 'oui') return '<p style="margin:0"><b>Demande acceptée.</b></p>' + note('Ton espace est en préparation. Tu y entreras avec ton code de synchro, et tu y connecteras ton propre compte Claude.');
-  if (p.state === 'non') return note('Tu n’as pas d’espace sur ce serveur. Tu pourras en redemander un à partir du ' + esc(when(p.again)) + '.');
-  if (!p.left) return '<p style="margin:0"><b>Places épuisées.</b></p>' + note('Toutes les places de ce serveur sont prises. Réessaie plus tard : une place peut se libérer.');
-  return '<p style="margin:0"><b>Il reste ' + p.left + (p.left > 1 ? ' places' : ' place') + '.</b></p>' + note('Tes sessions Claude peuvent tourner sur le serveur, ordinateurs éteints, dans un espace à toi. La personne qui gère le serveur accepte chaque demande elle-même. Elle peut techniquement lire ce que contient son serveur.') + '<div><button type="button" class="btn pri" data-a="placeask">Demander un espace</button></div>';
+// Kalyxo en ligne sur ce serveur (src/places.js) : activé ici, validé par la personne qui le gère. f : saisie en cours { change, name, host, mail,
+// code, sent (code parti), hint, ok, err, busy }, ou null
+function placeHtml(p, f) {
+  var note = function (t) { return '<p class="muted" style="margin:0">' + t + '</p>'; }, big = function (t) { return '<p style="margin:0"><b>' + t + '</b></p>'; }, at = p.host ? '<b class="code" style="font-size:15px;color:var(--fg);overflow-wrap:anywhere">' + esc(p.host) + '</b>' : '';
+  if (f && (p.state === '' || p.state === 'pret')) return placeForm(p, f);
+  if (p.state === 'indisponible') return big('Indisponible pour le moment.');
+  if (p.state === 'ferme') return big('Indisponible pour le moment.') + note('Tes données sont gardées.');
+  if (p.state === 'demande') return big('Demande envoyée') + note('Au nom de ' + esc(p.name) + ', ' + esc(when(p.at)) + '. Adresse demandée : ' + at)
+    + note('Donne ce code à la personne qui gère le serveur, de vive voix ou par téléphone. Elle voit le même : <b class="code" style="white-space:nowrap;font-size:15px;color:var(--fg)">' + esc(p.code) + '</b>') + note(p.waits ? 'Le service est indisponible pour le moment. Ta demande est gardée.' : 'Rien n’est ouvert avant son accord. Sans réponse, la demande s’efface au bout de 14 jours.') + '<div><button type="button" class="btn sm" data-a="placecancel">Annuler la demande</button></div>';
+  if (p.state === 'preparation') return big('Demande acceptée : ton espace se prépare') + note('Il s’ouvrira à l’adresse ' + at + '. Quelques minutes suffisent. Cette page se met à jour toute seule, et un mail te prévient quand il est prêt.');
+  if (p.state === 'erreur') return big('Ton espace n’est pas encore prêt') + note('Quelque chose bloque sur le serveur. La personne qui le gère est prévenue et un nouvel essai se fait tout seul. Tu n’as rien à refaire.');
+  if (p.state === 'pret') return big('Ton espace est prêt') + '<div>' + at + '</div>' + note('Tu y entres avec ton code de synchro, sans autre mot de passe. Tes sessions y tournent ordinateurs éteints, avec ton propre compte Claude : environ deux à la fois, et 10 Go de fichiers. La personne qui gère le serveur peut techniquement lire ce qu’il contient.')
+    + (p.next ? note('Autre adresse demandée : <b class="code">' + esc(p.next) + '</b>. L’adresse actuelle marche jusqu’à l’accord.') : '') + '<div style="display:flex;flex-wrap:wrap;gap:10px"><button type="button" class="btn pri" data-a="placeopen">Ouvrir</button>' + (p.next ? '<button type="button" class="btn" data-a="placecancel">Annuler le changement</button>' : '<button type="button" class="btn" data-a="placeform">Changer d’adresse</button>') + '</div>';
+  if (p.state === 'non') return big(p.was ? 'Ton espace est fermé' : 'Ta demande n’a pas été acceptée') + note((p.was ? 'La personne qui gère le serveur l’a fermé. Pour récupérer tes données, demande-les-lui. ' : '') + 'Tu pourras refaire une demande à partir du ' + esc(when(p.again)) + '.');
+  if (!p.left) return big('Places épuisées') + note('Toutes les places de ce serveur sont prises. Réessaie plus tard : une place peut se libérer.');
+  return big('Tes sessions Claude, même ordinateurs éteints') + note('Un espace à toi sur ce serveur, à l’adresse que tu choisis. Il reste ' + p.left + (p.left > 1 ? ' places' : ' place') + '. La personne qui gère le serveur valide chaque demande. Elle peut techniquement lire ce que contient son serveur.') + '<div><button type="button" class="btn pri" data-a="placeform">Activer</button></div>';
 }
+function placeForm(p, f) {
+  var field = function (id, label, input, help) { return '<div class="field"><label for="' + id + '">' + label + '</label>' + input + (help ? '<div class="muted small">' + help + '</div>' : '') + '</div>'; }, off = f.busy ? ' disabled' : '';
+  var inp = function (id, v, more) { return '<input class="inp" id="' + id + '" value="' + esc(v) + '" ' + more + off + '>'; };
+  var needMail = !f.change && p.mail !== undefined && (!p.mail || f.newMail);
+  return '<form id="placeForm" class="stack" novalidate autocomplete="off">' + (f.change ? '' : field('pfName', 'Ton nom', inp('pfName', f.name, 'maxlength="40"'), 'Tel que la personne qui gère le serveur te connaît.'))
+    + field('pfHost', f.change ? 'Nouvelle adresse' : 'Ton adresse', '<div style="display:flex;align-items:center;gap:8px"><input class="inp" id="pfHost" value="' + esc(f.host) + '" maxlength="30" autocapitalize="none" autocorrect="off" spellcheck="false" inputmode="url" placeholder="lea" style="flex:1;min-width:0" aria-describedby="pfHint"' + off + '><span class="code" style="font-size:14px;color:var(--fg);overflow-wrap:anywhere">.' + esc(p.domain) + '</span></div><div class="small" id="pfHint" role="status" style="min-height:18px;color:var(--' + (f.ok ? 'ok' : f.hint ? 'bad' : 'mut') + ')">' + esc(f.hint || 'Lettres, chiffres et tirets. Cette adresse sera visible de tous.') + '</div>', '')
+    + (f.change || p.mail === undefined ? '' : needMail ? field('pfMail', 'Ton adresse mail', inp('pfMail', f.mail, 'type="email" maxlength="200" autocomplete="email"' + (f.sent ? ' readonly' : '')), 'Elle sert seulement à te dire quand ton espace est prêt, refusé ou fermé. Elle est effacée avec ton compte.') + (f.sent ? field('pfCode', 'Code reçu par mail', inp('pfCode', f.code, 'inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="000000"'), 'Valable 10 minutes. Rien reçu ? Regarde dans les indésirables, ou <button type="button" class="linkbtn" data-a="placemail">change d’adresse</button>.') : '')
+      : '<div class="field"><b style="font-size:13px">Ton adresse mail</b><div>' + esc(p.mail) + ' <button type="button" class="linkbtn" data-a="placemail">Changer</button></div><div class="muted small">Elle sert seulement à te dire quand ton espace est prêt, refusé ou fermé. Elle est effacée avec ton compte.</div></div>')
+    + (f.change ? '<p class="muted" style="margin:0">La personne qui gère le serveur doit valider. Ensuite l’ancienne adresse se ferme et tes sessions en cours s’arrêtent un instant.</p>' : '')
+    + '<div class="err' + (f.err ? ' on' : '') + '" role="alert" style="margin:0">' + esc(f.err || '') + '</div><div style="display:flex;flex-wrap:wrap;gap:10px"><button class="btn pri" type="submit"' + off + '>' + (f.busy ? 'Un instant…' : needMail && !f.sent ? 'Recevoir le code par mail' : 'Envoyer ma demande') + '</button><button type="button" class="btn ghost" data-a="placeclose">Annuler</button></div></form>';
+}
+/* ---- fin carte Kalyxo en ligne ---- */
 var ACTOR = { admin: 'Administrateur', compte: 'Page Mon compte', machine: 'Une machine', serveur: 'Serveur' };
+// saisie gardée pendant les rafraîchissements : la carte n'est redessinée que si elle change
+var pform = null, placeSeenHtml = '', hostTimer = 0;
+function placeDraw() {
+  $('#placeBox').hidden = !data.place; if (!data.place) { pform = null; return; }
+  if (pform && data.place.state !== (pform.change ? 'pret' : '')) pform = null;
+  placeKeep(); var h = placeHtml(data.place, pform); if (h === placeSeenHtml && $('#place').innerHTML) return;
+  var el = document.activeElement, on = el && el.id, at = null; try { at = el.selectionStart; } catch (e) { /* champ sans curseur (mail) */ }
+  placeSeenHtml = h; $('#place').innerHTML = h;
+  if (/^pf/.test(on || '') && $('#' + on)) { $('#' + on).focus(); try { $('#' + on).setSelectionRange(at, at); } catch (e) { /* idem */ } }
+}
+function placeKeep() { if (pform) [['name', 'pfName'], ['host', 'pfHost'], ['mail', 'pfMail'], ['code', 'pfCode']].forEach(function (x) { var i = $('#' + x[1]); if (i) pform[x[0]] = i.value; }); }
+function hostHint(text, ok) { if (!pform) return; pform.hint = text; pform.ok = ok; var h = $('#pfHint'); if (h) { h.textContent = text || 'Lettres, chiffres et tirets. Cette adresse sera visible de tous.'; h.style.color = 'var(--' + (ok ? 'ok' : text ? 'bad' : 'mut') + ')'; } }
+$('#place').addEventListener('input', function (e) {
+  if (e.target.id !== 'pfHost') return;
+  var i = e.target, v = i.value.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[ _.]/g, '-'); if (v !== i.value) { var c = i.selectionStart; i.value = v; i.setSelectionRange(c, c); }
+  clearTimeout(hostTimer); hostHint('', false); if (v.length < 3) return;
+  hostTimer = setTimeout(async function () { try { var r = await api('/place/libre', { host: v }); if (pform && $('#pfHost') && $('#pfHost').value === v) hostHint(r.free ? 'Adresse libre.' : r.why, r.free); } catch (x) { hostHint(x.message, false); } }, 450);
+});
+$('#place').addEventListener('submit', async function (e) {
+  e.preventDefault(); if (!pform || pform.busy) return;
+  placeKeep(); var f = pform, p = data.place, need = !f.change && p.mail !== undefined && (!p.mail || f.newMail); f.err = ''; f.busy = true; placeDraw();
+  try {
+    if (!f.change && !f.name.trim()) throw new Error('Écris ton nom.');
+    var free = await api('/place/libre', { host: f.host }); f.hint = free.free ? 'Adresse libre.' : free.why; f.ok = free.free; if (!free.free) throw new Error('Choisis une autre adresse.');
+    if (need && !f.sent) { await api('/place/mail', { mail: f.mail.trim() }); f.sent = true; f.code = ''; toast('Code envoyé par mail'); }
+    else {
+      if (need) { p.mail = (await api('/place/mail-code', { code: f.code })).mail; f.newMail = false; f.sent = false; }
+      data.place = (await api('/place', { name: f.name, host: f.host })).place; if (pform === f) pform = null; toast('Demande envoyée');
+    }
+  } catch (x) { f.err = x.message; }
+  f.busy = false; placeDraw(); if (pform && pform.sent && $('#pfCode')) $('#pfCode').focus();
+});
 function render() {
   if (document.body.classList.contains('seul') !== isSolo(data)) { solo(isSolo(data)); show(view, true); }
   var d = data, blocks = {}, wipes = {};
@@ -726,7 +776,7 @@ function render() {
   if (Object.hasOwn(INADMIN, toApp)) { toApp = ''; setTimeout(passGo, 0); }
   $('#links').innerHTML = linksHtml(location.hostname, d.owner === true, d.entry === true, d.dns === true, d.approve === true); $('#entryBox').hidden = !(d.owner && d.entry);
   $('#navLinks').hidden = !$('#links').innerHTML; if (view === 'raccourcis' && $('#navLinks').hidden) show('accueil');
-  $('#placeBox').hidden = !d.place; $('#place').innerHTML = d.place ? placeHtml(d.place) : '';
+  placeDraw();
   $('#who').textContent = d.user ? 'Espace de ' + d.user : 'Mon espace';
   var off = d.blocked && d.blocked.by === 'admin' && document.body.classList.contains('seul');
   $('#banner').innerHTML = off ? '<div class="banner"><div class="grow"><b>Accès à ta mémoire coupé</b> par la personne qui gère ce serveur, le ' + esc(when(d.blocked.at)) + '. Ni cette page ni Claude Code ne peuvent plus la lire ou y enregistrer. Tes résumés ne sont pas effacés : pour les retrouver, contacte la personne qui t’a envoyé l’invitation. Tu peux aussi tout supprimer, dans Sécurité.</div></div>' : d.blocked ? '<div class="banner"><div class="grow"><b>Espace bloqué</b> ' + (d.blocked.by === 'admin' ? 'par l’administrateur du serveur' : 'depuis cette page') + ' le ' + esc(when(d.blocked.at)) + '. Aucune de tes machines ne se synchronise.' + (d.blocked.by === 'admin' ? ' Contacte l’administrateur pour le lever.' : '') + '</div>'
@@ -1172,7 +1222,9 @@ document.addEventListener('click', async function (e) {
     }
     if (a === 'block') { if (!(await ask({ title: 'Bloquer tout ton espace ?', text: 'Toutes tes machines perdent aussitôt l’accès au serveur (synchro, salons). Rien n’est effacé ; tu pourras débloquer ici avec ton code.', ok: 'Bloquer', danger: true }))) return; await api('/block', { blocked: true }); toast('Espace bloqué'); }
     if (a === 'unblock') { await api('/block', { blocked: false }); toast('Espace débloqué'); }
-    if (a === 'placeask') { var pn = await askText('Demander un espace en ligne', 'Ton nom, tel que la personne qui gère le serveur le connaît.', data.user || ''); if (!pn) return; await api('/place', { name: pn }); toast('Demande envoyée'); }
+    if (a === 'placeform') { pform = { change: data.place.state === 'pret', name: data.user || '', host: '', mail: '', code: '' }; placeDraw(); $(pform.change || pform.name ? '#pfHost' : '#pfName').focus(); return; }
+    if (a === 'placeclose') { pform = null; placeDraw(); return; }
+    if (a === 'placemail') { placeKeep(); pform.newMail = true; pform.sent = false; pform.err = ''; placeDraw(); $('#pfMail').focus(); return; }
     if (a === 'placeopen') { sessionsOpen('/'); return; }
     if (a === 'placecancel') { await api('/place', { cancel: true }); toast('Demande annulée'); }
     if (a === 'rename') { var nn = await askText('Renommer « ' + name + ' »', 'Visible ici, dans Kalyxo (Réglages › Sécurité) et pour l’administrateur. Vide : nom d’origine.', (x && x.label) || ''); if (nn === null) return; await api('/device-name', { dev: dev, name: nn }); toast('Machine renommée'); }

@@ -3,6 +3,14 @@
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; versions [SemVer](https://semver.org/lang/fr/).
 
 ## [Non publié]
+### Ajouté
+- Kalyxo en ligne pour tes proches : chacun l'active depuis Mon compte et choisit son adresse (« lea » donne lea.ton-domaine). Tu valides dans la nouvelle rubrique « Personnes » de l'administration ; l'espace, l'adresse et son certificat se créent seuls. Quand tout répond, la personne reçoit un mail et le bouton « Ouvrir ». Elle entre avec son seul code de synchro.
+
+### Modifié
+- Mon compte montre toujours « Mon Kalyxo en ligne » sur un serveur qui le propose : « Indisponible pour le moment » quand c'est éteint, « Places épuisées » quand c'est complet.
+
+### Corrigé
+- Administration : les réglages du Kalyxo en ligne s'affichent dès l'arrivée. Avant, ils restaient invisibles pendant une minute.
 
 ## [3.159.0] — 2026-12-30
 ### Ajouté

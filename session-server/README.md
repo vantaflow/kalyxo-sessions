@@ -12,10 +12,16 @@ Kalyxo sans écran sur un serveur Linux, ouvert depuis un navigateur avec le cod
 
 Éteint au départ. Chaque personne a son propre Kalyxo : compte Linux, disque de 10 Go, réseau, Coffre, adresse et compte Claude. Deux places au plus, 1 Go chacune (environ 2 sessions éveillées), 2 Go pour toutes ensemble.
 
-1. `sync-worker/src/places.js` : la personne demande depuis Mon compte, le propriétaire accepte dans l'administration. `PLACES_MAX` est la limite haute de l'installation, ramenée à ce que `espaces.js` annonce savoir tenir (une personne par adresse, deux au plus) ; l'interrupteur et le nombre de places se règlent ensuite dans l'administration. Il ne s'allume que si `kalyxo-espaces` s'est signalé dans les 10 minutes et s'il reste 1,3 Go de mémoire.
+1. `sync-worker/src/places.js` : la personne demande depuis Mon compte, le propriétaire accepte dans l'administration. `PLACES_MAX` est la limite haute de l'installation, ramenée à ce que `espaces.js` annonce savoir tenir (deux personnes au plus) ; l'interrupteur et le nombre de places se règlent ensuite dans l'administration. Il ne s'allume que si `kalyxo-espaces` s'est signalé dans les 10 minutes, si l'enregistrement DNS générique mène à ce serveur, si le serveur web est réglé et s'il reste 1,3 Go de mémoire.
 2. `espaces.js` (root, chaque minute) demande les places accordées à `/porte/espaces` avec `PLACES_KEY`, revérifie chaque compte, crée l'espace étape par étape et défait tout en cas d'échec. Il l'inscrit ensuite dans `espaces.json`. Il le ferme si la place est retirée ou l'option éteinte, l'endort après 30 minutes sans connexion ni travail (jamais tant que Kalyxo est ouvert sur un ordinateur de la personne : il relève son courrier chaque minute), et n'efface jamais rien. Synchro muette : au bout d'une heure sans confirmation, les espaces des autres personnes et leurs accès se ferment, puis se rouvrent seuls à la première réponse ; le propriétaire, lui, garde les siens.
-3. `porte.js` lit `espaces.json` (`SPACES_FILE`) : une empreinte mène à un seul espace, à son adresse. Doublon ou ligne douteuse : refus. Un cookie ou un billet ne vaut que pour l'adresse où il a été ouvert. Chaque espace a sa part, comptée à part de celle du propriétaire (`PARTS`) : demandes et connexions en direct à la fois, demandes et entrées par minute. Son réseau est borné à 50 Mbit/s dans chaque sens et 50 nouvelles connexions par seconde, et il ne joint jamais le serveur lui-même.
+3. `porte.js` lit `espaces.json` (`SPACES_FILE`) : une empreinte mène à un seul espace, à son adresse. Doublon ou ligne douteuse : refus. Il répond aussi au serveur web, sur la boucle locale (`ASK_PORT`), quand celui-ci veut créer un certificat : oui seulement pour l'adresse d'un espace ouvert. Un cookie ou un billet ne vaut que pour l'adresse où il a été ouvert. Chaque espace a sa part, comptée à part de celle du propriétaire (`PARTS`) : demandes et connexions en direct à la fois, demandes et entrées par minute. Son réseau est borné à 50 Mbit/s dans chaque sens et 50 nouvelles connexions par seconde, et il ne joint jamais le serveur lui-même.
 4. `enligne.js` attend les sessions des autres personnes six heures au plus par 24 heures, toutes mises à jour confondues, puis relance leurs espaces.
+
+Adresse : la personne choisit son nom dans Mon compte (`lea` → `lea.<domaine>`), réservé dès la demande dans `csm_place_names`. Refusés : noms techniques ou trompeurs, noms présents dans la configuration du serveur web, liste du propriétaire (rubrique Personnes). Avant l'accord, `espaces.js` demande au DNS si le nom ne répond que par l'enregistrement générique. Un nom libéré reste réservé 90 jours à la même personne ; donné ensuite à une autre, la porte efface ce que son navigateur en gardait. Ces noms sont publics : chaque certificat est inscrit dans des registres ouverts à tous.
+
+Prêt : `espaces.js` ouvre l'adresse lui-même, en HTTPS et avec un certificat valable, avant de le dire. Alors seulement, Mon compte montre « Ouvrir » et un mail part (`csm_place_news`), une fois. Raté, il se rejoue ; abandonné, l'administration propose de le renvoyer. L'adresse mail est confirmée par un code et ne sert qu'à cela.
+
+Entrée : un seul code, celui de la synchro, tapé dans Mon compte et jamais sur l'adresse de la personne. Sans accès ouvert, son adresse renvoie vers Mon compte puis y revient.
 
 Disque d'un espace : sa racine est à root, avec `maison` (tout ce que la personne a), `tmp` et `var-tmp`. systemd relie ces dossiers en root, en suivant les liens : une source de liaison ne se prend donc jamais dans `maison`, où la personne pourrait la remplacer.
 
@@ -26,13 +32,13 @@ Une personne ne joint, ne voit et ne cherche rien chez le propriétaire, ni l'in
 ### Installer
 Dans cet ordre ; l'option reste éteinte jusqu'au dernier point.
 
-1. DNS et serveur web : une adresse par place (`app2.…`, `app3.…`), chacune avec son propre bloc, identique à celui de l'adresse des sessions, et le blocage de l'administration depuis `10.77.0.0/16` (`deploy/Caddyfile.exemple`).
+1. Une seule fois : enregistrement DNS générique (A, `*`, vers ce serveur, sans relais), puis les deux réglages de `deploy/Caddyfile.exemple` (`on_demand_tls` et le bloc `https://` sans nom), et le blocage de l'administration depuis `10.77.0.0/16`. Plus rien à faire par personne.
 2. Claude Code posé par root dans `/opt/kalyxo-claude/bin/claude`, lisible par tous.
 3. `/opt/kalyxo-espaces/` : `espaces.js`, `sonde.js`, `deploy/reseau-espace.sh`. `/opt/kalyxo/reseau.sh` : celle de `deploy/`, obligatoire (sans `ip_forward=0`, et sans confondre les réseaux). Services et tranche de `deploy/kalyxo-espace*` dans `/etc/systemd/system/`.
 4. Dossiers, en 700 pour root : `/srv/kalyxo-espaces/images`, `/etc/kalyxo-espaces/coffre`. `/srv/kalyxo-espaces` lui-même en 755. Réglages : `deploy/espaces.env.exemple` → `/etc/kalyxo-espaces/env`. Clé partagée avec la synchro : `head -c 48 /dev/urandom | base64 -w0 | tr -d '/+=' > /etc/kalyxo-espaces/cle` (600), la même valeur dans `PLACES_KEY`.
 5. Sauvegarde complète : exclure `/srv/kalyxo-espaces` et `/etc/kalyxo-espaces`. Sans cela, les données des autres personnes partent chez le propriétaire.
 6. Service du propriétaire : reprendre `InaccessiblePaths` de `deploy/kalyxo.service` (dossiers des espaces fermés à ses sessions).
-7. `SPACES_FILE` dans `porte.env`, `ICON_FILE` si l'icône n'est pas dans `/opt/kalyxo/courant/public/`, nouvelles `porte.js` et `page.js`, relance de la porte. Puis la synchro (`schema.sql`, `PLACES_MAX`, `PLACES_KEY`), et enfin `kalyxo-espaces.timer`.
+7. `SPACES_FILE` dans `porte.env`, `ICON_FILE` si l'icône n'est pas dans `/opt/kalyxo/courant/public/`, nouvelles `porte.js` et `page.js`, relance de la porte. Puis la synchro (`schema.sql`, ou `migrations/2026-12-31-adresses.sql` sur une base déjà en service : tables neuves seulement ; `PLACES_MAX`, `PLACES_KEY`), et enfin `kalyxo-espaces.timer`.
 
 ## Travailler sur Kalyxo depuis le serveur
 

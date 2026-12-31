@@ -310,6 +310,13 @@ function createPorte(o) {
     sock.on('close', () => { r.destroy(); live.get(id)?.delete(sock); });
     r.end();
   });
+  // Certificats à la demande : le serveur web demande ici, avant d'en faire créer un, si l'adresse est celle d'un espace ouvert. Prise à part, sur la
+  // boucle locale, jamais relayée : personne d'autre ne peut l'interroger, ni faire créer un certificat pour un nom au hasard
+  server.ask = http.createServer((req, res) => {
+    let d = ''; try { d = new URL(req.url, 'http://x').searchParams.get('domain') || ''; } catch { /* refusé */ }
+    const yes = req.method === 'GET' && !req.headers['x-real-ip'] && !req.headers['x-forwarded-for'] && spaces().some(x => x.name === d);
+    res.writeHead(yes ? 200 : 404, { 'Cache-Control': 'no-store' }); res.end();
+  });
   server.requestTimeout = 30 * 60e3; // envoi d'un projet (5 min par défaut)
   const timer = setInterval(() => { prune(); sweep().catch(e => console.error('porte', e.message)); }, o.sweepMs || 60e3); timer.unref(); // connexions en direct coupées à la fin de leur accès
   server.on('close', () => clearInterval(timer));
@@ -321,6 +328,7 @@ module.exports = { createPorte, forbidden, readSpaces, COOKIE };
 if (require.main === module) {
   const e = process.env;
   for (const k of ['LOGIN_URL', 'APP_URL', 'CHECK_URL', 'KEYS_FILE', 'UPSTREAM_HOST', 'UPSTREAM_PORT']) if (!e[k]) { console.error(`variable manquante : ${k}`); process.exit(1); }
-  createPorte({ loginUrl: e.LOGIN_URL, loginAlso: e.LOGIN_ALSO, appUrl: e.APP_URL, appOld: e.APP_OLD, checkUrl: e.CHECK_URL, keysFile: e.KEYS_FILE, spacesFile: e.SPACES_FILE, iconFile: e.ICON_FILE || '/opt/kalyxo/courant/public/icon.png', upstreamHost: e.UPSTREAM_HOST, upstreamPort: e.UPSTREAM_PORT, stateFile: path.join(e.STATE_DIRECTORY || '.', 'acces.json') })
-    .listen(Number(e.PORT) || 7891, '127.0.0.1', () => console.log('porte prête'));
+  const porte = createPorte({ loginUrl: e.LOGIN_URL, loginAlso: e.LOGIN_ALSO, appUrl: e.APP_URL, appOld: e.APP_OLD, checkUrl: e.CHECK_URL, keysFile: e.KEYS_FILE, spacesFile: e.SPACES_FILE, iconFile: e.ICON_FILE || '/opt/kalyxo/courant/public/icon.png', upstreamHost: e.UPSTREAM_HOST, upstreamPort: e.UPSTREAM_PORT, stateFile: path.join(e.STATE_DIRECTORY || '.', 'acces.json') });
+  if (e.SPACES_FILE) porte.ask.listen(Number(e.ASK_PORT) || 7894, '127.0.0.1');
+  porte.listen(Number(e.PORT) || 7891, '127.0.0.1', () => console.log('porte prête'));
 }

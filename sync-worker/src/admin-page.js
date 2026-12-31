@@ -120,28 +120,37 @@ dialog{width:calc(100vw - 24px)}
     <button class="btn sm" id="logout">Se déconnecter</button>
   </header>
   <div class="shell">
-  <nav class="side" aria-label="Rubriques"><button type="button" class="nv" data-v="accueil"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-5v-6h-4v6H5a1 1 0 0 1-1-1z"/></svg><span>Accueil</span><i id="nb-accueil" hidden></i></button><button type="button" class="nv" id="navPulls" data-v="approuver" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12l5 5L20 6"/></svg><span>À approuver</span><i id="nb-approuver" hidden></i></button><button type="button" class="nv" data-v="comptes"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.500"/><path d="M3 20c0-3.500 2.700-6 6-6s6 2.500 6 6M16 5a3.500 3.500 0 0 1 0 6.500M18 14.500c2 .8 3 2.800 3 5.500"/></svg><span>Comptes</span><i id="nb-comptes" hidden></i></button><button type="button" class="nv" data-v="machines"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="12" rx="2"/><path d="M8 21h8M12 17v4"/></svg><span>Machines</span><i id="nb-machines" hidden></i></button><button type="button" class="nv" data-v="invitations"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 8l9 6 9-6"/></svg><span>Invitations</span><i id="nb-invitations" hidden></i></button><button type="button" class="nv" data-v="salons"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg><span>Salons</span><i id="nb-salons" hidden></i></button><button type="button" class="nv" data-v="journal"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14v16H5zM9 9h6M9 13h6"/></svg><span>Journal</span><i id="nb-journal" hidden></i></button><button type="button" class="nv" data-v="entretien"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13"/></svg><span>Entretien</span><i id="nb-entretien" hidden></i></button><button type="button" class="nv" data-v="raccourcis"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg><span>Raccourcis</span></button></nav>
+  <nav class="side" aria-label="Rubriques"><button type="button" class="nv" data-v="accueil"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-5v-6h-4v6H5a1 1 0 0 1-1-1z"/></svg><span>Accueil</span><i id="nb-accueil" hidden></i></button><button type="button" class="nv" id="navPulls" data-v="approuver" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12l5 5L20 6"/></svg><span>À approuver</span><i id="nb-approuver" hidden></i></button><button type="button" class="nv" data-v="comptes"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.500"/><path d="M3 20c0-3.500 2.700-6 6-6s6 2.500 6 6M16 5a3.500 3.500 0 0 1 0 6.500M18 14.500c2 .8 3 2.800 3 5.500"/></svg><span>Comptes</span><i id="nb-comptes" hidden></i></button><button type="button" class="nv" data-v="personnes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18a4 4 0 0 1-.500-7.970A6 6 0 0 1 18 9.500 4.300 4.300 0 0 1 17.500 18z"/></svg><span>Personnes</span><i id="nb-personnes" hidden></i></button><button type="button" class="nv" data-v="machines"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="12" rx="2"/><path d="M8 21h8M12 17v4"/></svg><span>Machines</span><i id="nb-machines" hidden></i></button><button type="button" class="nv" data-v="invitations"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 8l9 6 9-6"/></svg><span>Invitations</span><i id="nb-invitations" hidden></i></button><button type="button" class="nv" data-v="salons"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg><span>Salons</span><i id="nb-salons" hidden></i></button><button type="button" class="nv" data-v="journal"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14v16H5zM9 9h6M9 13h6"/></svg><span>Journal</span><i id="nb-journal" hidden></i></button><button type="button" class="nv" data-v="entretien"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13"/></svg><span>Entretien</span><i id="nb-entretien" hidden></i></button><button type="button" class="nv" data-v="raccourcis"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg><span>Raccourcis</span></button></nav>
   <main>
     <div class="view" data-view="accueil">
       <section class="box"><h2>À traiter</h2><div id="todo" aria-live="polite"><div class="empty">Chargement…</div></div></section>
-      <section class="box" id="placesBox" hidden><h2><span class="grow">Personnes sur ton Kalyxo en ligne</span><span id="placesTag" class="muted small"></span></h2><div class="pad" id="placesSet"></div><div id="places"></div>
-        <details class="pad" id="placesHelp"><summary>Comment ça marche ?</summary>
-          <ol style="padding-left:20px;line-height:1.6">
-            <li><b>Invite la personne.</b> Rubrique Invitations : crée son compte de synchro et donne-lui le code. Sans compte, elle ne peut rien demander.</li>
-            <li><b>Elle demande un espace.</b> Dans Mon compte, avec son code. Un code court s’affiche chez elle et ici.</li>
-            <li><b>Une demande ne prend pas de place.</b> La place est prise quand tu acceptes. Tout est pris : les nouveaux voient « Places épuisées », et les demandes se rouvrent seules dès qu’une place se libère.</li>
-            <li><b>Appelle-la avant d’accepter.</b> Si elle te lit le même code court, c’est bien elle. Le nom affiché ne prouve rien.</li>
-            <li><b>Accepte.</b> Son espace se crée en quelques minutes. Elle clique « Ouvrir mes sessions » et connecte son propre compte Claude.</li>
-            <li><b>Pour arrêter.</b> « Retirer » ferme son accès en une à deux minutes. Éteindre l’interrupteur ferme tous les espaces, sauf le tien. Rien n’est effacé : 30 jours après un retrait, tu reçois un rappel que ses données sont encore là.</li>
-          </ol>
-          <p><b>Ce qu’elle voit :</b> ses sessions, ses fichiers et son Coffre. <b>Ce qu’elle ne voit pas :</b> tes sessions, tes projets, tes clés, ton compte Claude.</p>
-          <p><b>Elle ne peut pas parler à tes sessions, ni chercher dans tes discussions ou ta mémoire.</b> Toi non plus : ses sessions n’apparaissent ni dans ta liste, ni dans tes recherches. Les contacts et les sessions partagées n’existent que dans l’application d’ordinateur, jamais en ligne ; accepter un espace n’en crée aucun. Seul l’accès technique au serveur (root), que tu as, permet d’ouvrir ses fichiers : dis-le-lui.</p>
-          <p><b>Avec ses propres ordinateurs,</b> tout marche comme pour toi : messages dans les deux sens, même ordinateur éteint, envoi en ligne et retour. Tant que son ordinateur est ouvert, son espace reste éveillé. Une seule chose reste fermée : ouvrir une nouvelle session sur son ordinateur depuis son espace.</p>
-          <p><b>Dis-lui avant :</b> la personne qui gère un serveur peut techniquement lire ce qu’il contient. Ce qu’elle fait sort sur Internet avec l’adresse de ton serveur.</p>
-          <p><b>Limites :</b> 1 Go de mémoire par personne, soit environ 2 sessions éveillées, et 10 Go de disque. Un espace s’endort après 30 minutes sans activité et se réveille à l’ouverture ; ses tâches programmées ne partent pas pendant ce temps. Réserve ces places à des proches de confiance.</p>
-        </details></section>
       <div class="stats" id="stats"></div>
       <section class="box"><h2><span class="grow">Dernière activité</span><button class="btn ghost sm" data-go="journal">Tout voir</button></h2><div id="auditShort"></div></section>
+    </div>
+    <div class="view" data-view="personnes" hidden>
+      <p class="lead">Des proches peuvent avoir leur propre Kalyxo en ligne sur ton serveur, chacun à son adresse. Rien ne s’ouvre sans ton accord.</p>
+      <section class="box"><h2><span class="grow">Kalyxo en ligne pour d’autres personnes</span></h2><div class="pad" id="placesSet"></div></section>
+      <section class="box"><h2><span class="grow">Demandes et personnes</span></h2><div id="places"></div></section>
+      <details class="box pad" id="placesNames"><summary><b>Adresses réservées</b></summary>
+        <form id="namesForm" style="display:grid;gap:10px;margin-top:12px"><label class="muted small" for="namesIn">Sous-domaines que personne ne peut choisir, en plus de ceux que le serveur connaît déjà (app, admin, compte…). Mets ici ceux qui mènent ailleurs. Séparés par des virgules.</label><input class="inp" id="namesIn" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="blog, boutique"><div><button class="btn sm" type="submit">Enregistrer</button></div></form></details>
+      <details class="box pad" id="placesHelp"><summary><b>Comment ça marche ?</b></summary>
+        <ol style="padding-left:20px;line-height:1.6">
+          <li><b>Une seule fois : l’adresse générique.</b> Chez l’hébergeur de ton nom de domaine, un enregistrement A nommé « * » vers ce serveur. Cette page dit s’il manque. Ensuite, rien à faire par personne.</li>
+          <li><b>Invite la personne.</b> Rubrique Invitations : crée son compte de synchro et donne-lui le code. Sans compte, elle ne peut rien demander.</li>
+          <li><b>Elle clique « Activer » dans Mon compte.</b> Elle choisit son adresse et confirme son adresse mail. Tu reçois une alerte.</li>
+          <li><b>Appelle-la avant d’accepter.</b> Si elle te lit le même code court, c’est bien elle. Le nom affiché ne prouve rien. Regarde aussi l’adresse demandée : refuse un nom qui pourrait tromper.</li>
+          <li><b>Accepte.</b> Son espace, son adresse et son certificat se créent seuls, en quelques minutes. Quand tout répond, elle reçoit un mail et voit « Ouvrir » dans Mon compte.</li>
+          <li><b>Elle entre avec son code de synchro,</b> sans autre mot de passe : par le bouton « Ouvrir », ou directement à son adresse, qui la fait passer par Mon compte puis revient. Elle connecte ensuite son propre compte Claude. Si elle change de code, l’ancien ne marche plus et le nouveau ouvre le même espace.</li>
+          <li><b>Pour arrêter.</b> « Retirer » ferme son accès en une à deux minutes et la prévient par mail. Éteindre ferme tous les espaces, sauf le tien. Rien n’est effacé : 30 jours après un retrait, tu reçois un rappel que ses données sont encore là.</li>
+        </ol>
+        <p><b>Une demande ne prend pas de place.</b> La place est prise quand tu acceptes. Tout est pris : les nouveaux voient « Places épuisées », et les demandes se rouvrent seules dès qu’une place se libère.</p>
+        <p><b>Adresses :</b> elles sont publiques, comme tout nom de site. Une adresse libérée reste réservée 90 jours à la même personne. En changer demande de nouveau ton accord.</p>
+        <p><b>Ce qu’elle voit :</b> ses sessions, ses fichiers et son Coffre. <b>Ce qu’elle ne voit pas :</b> tes sessions, tes projets, tes clés, ton compte Claude.</p>
+        <p><b>Elle ne peut pas parler à tes sessions, ni chercher dans tes discussions ou ta mémoire.</b> Toi non plus : ses sessions n’apparaissent ni dans ta liste, ni dans tes recherches. Les contacts et les sessions partagées n’existent que dans l’application d’ordinateur, jamais en ligne ; accepter un espace n’en crée aucun. Seul l’accès technique au serveur (root), que tu as, permet d’ouvrir ses fichiers : dis-le-lui.</p>
+        <p><b>Avec ses propres ordinateurs,</b> tout marche comme pour toi : messages dans les deux sens, même ordinateur éteint, envoi en ligne et retour. Tant que son ordinateur est ouvert, son espace reste éveillé. Une seule chose reste fermée : ouvrir une nouvelle session sur son ordinateur depuis son espace.</p>
+        <p><b>Dis-lui avant :</b> la personne qui gère un serveur peut techniquement lire ce qu’il contient. Ce qu’elle fait sort sur Internet avec l’adresse de ton serveur.</p>
+        <p><b>Limites :</b> 1 Go de mémoire par personne, soit environ 2 sessions éveillées, et 10 Go de disque. Un espace s’endort après 30 minutes sans activité et se réveille à l’ouverture ; ses tâches programmées ne partent pas pendant ce temps. Réserve ces places à des proches de confiance.</p>
+      </details>
     </div>
     <div class="view" data-view="comptes" hidden>
       <div class="bar" id="spBar"><label class="sr" for="q">Rechercher un compte</label><input class="inp" id="q" type="search" placeholder="Nom, machine ou empreinte"><div class="chips" id="spFilters"></div></div>
@@ -225,7 +234,7 @@ if (/^admin\./.test(location.hostname)) document.querySelectorAll('a.back').forE
 var preset = (/^#code=(\d{6})$/.exec(location.hash) || [])[1] || '';
 if (VIA_ACCOUNT && /^admin\./.test(location.hostname)) { $('#viaAccount').hidden = false; $('#viaLink').href = 'https://compte.' + location.hostname.slice(6) + '/?vers=admin'; }
 var INPAGE = ['invitations', 'approuver'], ticket = (/^#entree=([0-9a-f]{64})(?:&vers=(?:cockpit|dns|invitations|approuver))?$/.exec(location.hash) || [])[1] || '', toPage = ticket && (/&vers=(cockpit|dns|invitations|approuver)$/.exec(location.hash) || [])[1]; // venu de Mon compte (src/owner-entry.js) : effacé de l'adresse aussitôt
-var first = /^#(accueil|comptes|machines|invitations|salons|journal|entretien|approuver|raccourcis)$/.test(location.hash) ? location.hash.slice(1) : INPAGE.indexOf(toPage) >= 0 ? toPage : 'accueil';
+var first = /^#(accueil|personnes|comptes|machines|invitations|salons|journal|entretien|approuver|raccourcis)$/.test(location.hash) ? location.hash.slice(1) : INPAGE.indexOf(toPage) >= 0 ? toPage : 'accueil';
 if (first === 'approuver' || first === 'invitations') $('#viaLink').href = $('#viaLink').href.replace(/vers=admin$/, 'vers=' + first);
 var wasPreset = !!preset;
 if (preset || ticket) history.replaceState(null, '', location.pathname + location.search);
@@ -271,7 +280,7 @@ setInterval(function () {
 async function load() {
   if (loading) return; loading = true;
   
-  try { var j = await api('spaces'); data = j.spaces; meta = j; places = await api('places').catch(function () { return places; }); extras(); if (!expires) expires = Date.now() + 30 * 60e3; render(); }
+  try { var j = await api('spaces'); data = j.spaces; meta = j; await api('places').then(function (p) { places = p; placesErr = ''; }, function (x) { if (x.message === 'session') throw x; placesErr = x.message; }); extras(); if (!expires) expires = Date.now() + 30 * 60e3; render(); }
   catch (x) { if (x.message !== 'session') $('#todo').innerHTML = '<div class="empty">Chargement impossible : ' + esc(x.message) + '</div>'; }
   finally { loading = false; }
 }
@@ -363,6 +372,7 @@ function detailHtml(s) {
 function todoHtml() {
   var out = [], row = function (kind, tag, title, text, btn) { return '<div class="dev"><span class="tag ' + kind + '">' + tag + '</span><div class="grow"><b>' + title + '</b><div class="muted small">' + text + '</div></div>' + btn + '</div>'; };
   var see = function (s) { return '<button class="btn sm" data-open="' + esc(s.space) + '">Voir le compte</button>'; };
+  if (places && places.waiting) out.push(row('warn', 'À faire', plural(places.waiting, 'demande', 'demandes') + ' de Kalyxo en ligne', 'À accepter ou à refuser.', '<button class="btn pri sm" data-go="personnes">Voir</button>'));
   data.forEach(function (s, i) { toApprove(s).forEach(function (w) { out.push(waitHtml(s, w, i, titleOf(s))); }); });
   data.forEach(function (s) {
     var n = esc(titleOf(s));
@@ -376,36 +386,42 @@ function todoHtml() {
   return out.join('') || '<div class="pad" style="display:flex;gap:10px;align-items:center"><span class="dot on"></span><b>Rien à traiter.</b></div>';
 }
 var drawn = [];
-var places = null;
+var places = null, placesErr = '';
 // demandes d'espace en ligne (src/places.js) : acceptées ou refusées ici, une par une
 function placesHtml(p) {
-  var SAY = { pret: 'Ouvert', attente: 'En préparation', erreur: 'Bloqué', ferme: 'Fermé' };
+  var SAY = { pret: 'Ouvert', attente: 'En préparation', certificat: 'Certificat en route', erreur: 'Bloqué', ferme: 'Fermé' }, NEWS = { pret: 'mail « prêt »', refus: 'mail de refus', retrait: 'mail de fermeture' };
+  var full = function (h) { return h ? '<b class="code" style="color:var(--fg);overflow-wrap:anywhere">' + esc(h + (p.domain ? '.' + p.domain : '')) + '</b>' : 'aucune adresse'; };
+  var dns = function (x) { return x.dns === 'ailleurs' ? ' · <b style="color:var(--bad)">cette adresse mène déjà ailleurs</b> : refuse la demande' : x.dns === 'attente' ? ' · adresse en cours de vérification (une minute)' : ''; };
+  var mail = function (n) { return n ? (n.state === 'échec' ? ' · <b style="color:var(--bad)">' + NEWS[n.kind] + ' non parti</b>' : ' · ' + NEWS[n.kind] + (n.state === 'parti' ? ' envoyé' : n.state === 'reprise' ? ' pas encore parti, nouvel essai en cours' : ' en route')) : ''; };
+  var btn = function (at, act, cls, label, off) { return '<button class="btn ' + cls + ' sm"' + at + ' data-do="' + act + '"' + (off ? ' disabled' : '') + '>' + label + '</button>'; };
   return p.list.map(function (x) {
-    var at = ' data-place="' + esc(x.space) + '"', wait = x.state === 'demande';
-    return '<div class="dev"><span class="tag ' + (wait ? 'warn">Demande' : 'ok">Acceptée') + '</span><div class="grow"><b>' + esc(x.name) + '</b><div class="muted small">' + (wait ? 'Code à vérifier avec la personne : <b class="code" style="white-space:nowrap">' + esc(x.code) + '</b> · ' : 'Depuis le ') + esc(day(wait ? x.at : x.decided)) + (wait ? '' : ' · ' + (p.on ? SAY[x.space_state] || 'En préparation' : 'Fermé') + (p.on && x.error ? ' : ' + esc(x.error) : '')) + (wait && p.on && p.used >= p.max ? ' · <b>plus de place libre</b> : retire quelqu’un ou augmente le nombre de places' : '') + '</div></div>'
-      + (wait ? '<button class="btn sm"' + at + ' data-do="non">Refuser</button><button class="btn pri sm"' + at + ' data-do="oui"' + (p.on && p.used < p.max ? '' : ' disabled') + '>Accepter</button>' : '<button class="btn bad sm"' + at + ' data-do="retirer">Retirer</button>') + '</div>';
-  }).join('') || '<div class="empty">Personne n’a demandé d’espace.</div>';
+    var at = ' data-place="' + esc(x.space) + '"', wait = x.state === 'demande', room = p.on && p.used < p.max;
+    return '<div class="dev"><span class="tag ' + (wait ? 'warn">Demande' : 'ok">Acceptée') + '</span><div class="grow"><b>' + esc(x.name) + '</b> · ' + full(x.host) + '<div class="muted small">' + (wait ? 'Code à vérifier avec la personne : <b class="code" style="white-space:nowrap;color:var(--fg);font-size:13px">' + esc(x.code) + '</b> · ' : 'Depuis le ') + esc(day(wait ? x.at : x.decided)) + (x.mail ? ' · ' + esc(x.mail) : '') + (wait ? dns(x) : ' · ' + (p.on ? SAY[x.space_state] || 'En préparation' : 'Fermé') + (p.on && x.error ? ' : ' + esc(x.error) : '') + mail(x.news)) + (wait && p.on && !room ? ' · <b>plus de place libre</b> : retire quelqu’un ou augmente le nombre de places' : '') + '</div></div>'
+      + (wait ? btn(at, 'non', '', 'Refuser') + btn(at, 'oui', 'pri', 'Accepter', !room || x.dns !== 'ok') : (x.news && x.news.state === 'échec' ? btn(at, 'mail', '', 'Renvoyer le mail') : '') + btn(at, 'retirer', 'bad', 'Retirer')) + '</div>'
+      + (x.next ? '<div class="dev"><span class="tag warn">Demande</span><div class="grow"><b>' + esc(x.name) + '</b> veut changer d’adresse : ' + full(x.next) + '<div class="muted small">L’ancienne se ferme à l’accord, et reste réservée 90 jours' + dns(x) + '</div></div>' + btn(at, 'nom-non', '', 'Refuser') + btn(at, 'nom-oui', 'pri', 'Accepter', !p.on || x.dns !== 'ok') + '</div>' : '');
+  }).join('') + (p.lost || []).map(function (x) { return '<div class="dev"><span class="tag bad">Mail</span><div class="grow"><b>' + esc(x.name) + '</b><div class="muted small">' + NEWS[x.kind] + ' non parti</div></div>' + btn(' data-place="' + esc(x.space) + '"', 'mail', '', 'Renvoyer le mail') + '</div>'; }).join('') || '<div class="empty">Personne n’a fait de demande.</div>';
 }
 function placesLeft(p) { return (p.left ? p.left + (p.left > 1 ? ' places libres' : ' place libre') : 'Places épuisées') + ' sur ' + p.max + (p.waiting ? ' · ' + p.waiting + (p.waiting > 1 ? ' demandes en attente' : ' demande en attente') : ''); }
 // interrupteur : éteint au départ ; fermé tant que le serveur ne s'est pas signalé ou manque de mémoire (p.why)
 function placesSetHtml(p) {
   var s = p.server, go = function (v) { return (v / 1024).toFixed(1).replace('.', ',') + ' Go'; };
   var opts = ''; for (var k = 1; k <= Math.max(1, p.top); k++) opts += '<option value="' + k + '"' + (k === p.max ? ' selected' : '') + '>' + k + (k > 1 ? ' personnes' : ' personne') + '</option>';
-  return '<div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center"><div class="grow"><b>' + (p.on ? 'Allumé' : 'Éteint') + '</b><div class="muted small">' + (p.on ? '<b style="font-size:16px">' + placesLeft(p) + '</b><br>' + (p.left ? 'Tes proches peuvent demander un espace. Rien ne s’ouvre sans ton accord.' : 'Personne d’autre ne peut faire de demande. Retire quelqu’un ou augmente le nombre de places pour rouvrir.') : 'Personne ne peut demander d’espace, et aucun autre espace que le tien n’est ouvert.') + '</div></div>'
+  return '<div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center"><div class="grow"><b>' + (p.on ? 'Allumé' : 'Éteint') + '</b><div class="muted small">' + (p.on ? '<b style="font-size:16px">' + placesLeft(p) + '</b><br>' + (p.left ? 'Tes proches voient « Activer » dans Mon compte. Rien ne s’ouvre sans ton accord.' : 'Personne d’autre ne peut faire de demande. Retire quelqu’un ou augmente le nombre de places pour rouvrir.') : 'Tes proches voient « Indisponible pour le moment ». Aucun autre espace que le tien n’est ouvert.') + '</div></div>'
     + '<label class="sr" for="placesMax">Nombre de personnes</label><select class="inp" id="placesMax" style="width:auto"' + (p.top ? '' : ' disabled') + '>' + opts + '</select>'
     + (p.on ? '<button class="btn sm" data-places="regler"' + (p.why ? ' disabled' : '') + '>Changer le nombre</button><button class="btn bad sm" data-places="eteindre">Éteindre</button>' : '<button class="btn pri sm" data-places="allumer"' + (p.why ? ' disabled' : '') + '>Allumer</button>') + '</div>'
-    + (p.why ? '<p class="small" style="margin:10px 0 0">' + esc(p.why) + '</p>' : '')
+    + (p.why ? '<p style="margin:12px 0 0;padding:10px 12px;border-radius:9px;background:var(--panel2)"><b>À faire avant : </b>' + esc(p.why) + '</p>' : p.domain ? '<p class="muted small" style="margin:10px 0 0">Adresses en <b>.' + esc(p.domain) + '</b> : prêtes.</p>' : '') + (p.mails === false ? '<p class="small" style="margin:10px 0 0">L’envoi de mails n’est pas réglé sur ce serveur : personne ne sera prévenu par mail.</p>' : '')
     + (s ? '<p class="muted small" style="margin:10px 0 0">Mémoire libre sur le serveur : <b>' + go(s.free) + '</b> sur ' + go(s.total) + '. Une place en demande ' + go(p.need) + ', soit environ 2 sessions éveillées pour cette personne.' + '</p>' + s.kept.map(function (x) { var long = Date.now() - x.since >= 30 * DAY; return '<p class="small' + (long ? '' : ' muted') + '" style="margin:6px 0 0">' + (long ? '<b>Données encore gardées.</b> ' : '') + 'Espace n° ' + Number(x.n) + ', fermé le ' + esc(day(x.since)) + ' : ' + (x.stuck ? '<b>il ne s’arrête pas</b>, regarde le service kalyxo-espaces.' : 'ses données restent sur le disque, rien ne s’efface tout seul.') + '</p>'; }).join('') : '');
 }
 function render() {
   var devs = []; data.forEach(function (s) { s.devices.forEach(function (d) { devs.push([d, s]); }); });
   var n = 0; data.forEach(function (s) { n += toApprove(s).length + (s.dropped ? 1 : 0) + (endSoon(s) ? 1 : 0) + (use(s).pct >= FULL ? 1 : 0); });
-  if (places) n += places.list.filter(function (x) { return x.state === 'demande'; }).length;
+  if (places) n += places.waiting;
+  $('#nb-personnes').textContent = places ? places.waiting : 0; $('#nb-personnes').hidden = !places || !places.waiting;
   $('#nb-accueil').textContent = n; $('#nb-accueil').hidden = !n;
   if (document.querySelector('.more[open]')) return; // menu ouvert : liste gardée jusqu'au prochain passage
   drawn = data; // les boutons visent la liste affichée, jamais celle qui vient d'arriver
   $('#todo').innerHTML = todoHtml();
-  $('#placesBox').hidden = !places; if (places) { $('#places').innerHTML = placesHtml(places); if (document.activeElement !== $('#placesMax')) $('#placesSet').innerHTML = placesSetHtml(places); $('#placesTag').textContent = places.on ? placesLeft(places) : ''; }
+  if (!places) $('#places').innerHTML = '<div class="empty">' + (placesErr ? 'Impossible à lire pour l’instant : ' + esc(placesErr) : 'Chargement…') + '</div>'; else { if (document.activeElement !== $('#namesIn') && !namesDirty) $('#namesIn').value = (places.names || []).join(', '); $('#places').innerHTML = placesHtml(places); if (document.activeElement !== $('#placesMax')) $('#placesSet').innerHTML = placesSetHtml(places); }
   var sum = data.reduce(function (x, s) { return x + (s.bytes || 0); }, 0), st = function (go, big, small) { return '<button type="button" class="stat" ' + go + '><b>' + big + '</b><span>' + small + '</span></button>'; };
   $('#stats').innerHTML = st('data-go="comptes"', data.length, data.length > 1 ? 'Comptes' : 'Compte') + st('data-sf="active"', data.filter(FILTERS.active.test).length, 'Actifs aujourd’hui') + st('data-mf="on"', devs.filter(function (x) { return online(x[0]); }).length + ' / ' + devs.length, 'Machines en ligne') + st('data-go="comptes"', size(sum), 'Stockage utilisé');
   var one = opened && data.find(function (s) { return s.space === opened; }); $('#spBar').hidden = !!one;
@@ -509,7 +525,7 @@ function extras() {
   if (meta.approve && Date.now() - pullsAt > 300e3) { pullsAt = Date.now(); pullsLoad(true); }
 }
 /* ---- rubriques ---- */
-var VIEWS = ['accueil', 'comptes', 'machines', 'invitations', 'salons', 'journal', 'entretien', 'approuver', 'raccourcis'];
+var VIEWS = ['accueil', 'personnes', 'comptes', 'machines', 'invitations', 'salons', 'journal', 'entretien', 'approuver', 'raccourcis'];
 function show(v) {
   view = VIEWS.indexOf(v) < 0 ? 'accueil' : v;
   document.querySelectorAll('.view').forEach(function (x) { x.hidden = x.dataset.view !== view; });
@@ -553,6 +569,12 @@ function ask(o) {
     d.returnValue = ''; d.showModal(); (input || ok).focus();
   });
 }
+var namesDirty = false;
+$('#namesIn').addEventListener('input', function () { namesDirty = true; });
+$('#namesForm').addEventListener('submit', async function (e) {
+  e.preventDefault();
+  try { await api('places', { names: $('#namesIn').value }); namesDirty = false; toast('Adresses réservées enregistrées'); await load(); } catch (y) { if (y.message !== 'session') toast(y.message, 'bad'); }
+});
 document.querySelector('main').addEventListener('click', async function (e) {
   var b = e.target.closest('button[data-places]'); if (!b || !places) return;
   var n = Number(($('#placesMax') || {}).value) || 1, off = b.dataset.places === 'eteindre', who = n + (n > 1 ? ' personnes' : ' personne');
@@ -565,13 +587,15 @@ document.querySelector('main').addEventListener('click', async function (e) {
   } catch (y) { if (y.message !== 'session') toast(y.message, 'bad'); }
 });
 document.querySelector('main').addEventListener('click', async function (e) {
-  var b = e.target.closest('button[data-place]'), x = b && places && places.list.find(function (y) { return y.space === b.dataset.place; }); if (!x) return;
-  var SAY = { oui: { title: 'Accepter « ' + x.name + ' » ?', text: 'Appelle cette personne et vérifie qu’elle voit exactement ce code : <b class="code">' + esc(x.code) + '</b>. Le nom, lui, ne prouve rien.<br><br>Elle aura son propre espace sur ton serveur, avec son compte Claude. Elle ne verra rien du tien.', check: 'Elle m’a donné ce code de vive voix', ok: 'Accepter' },
-    non: { title: 'Refuser « ' + x.name + ' » ?', text: 'Elle ne pourra pas refaire de demande avant 30 jours.', ok: 'Refuser' }, retirer: { title: 'Retirer « ' + x.name + ' » ?', text: 'Son accès se ferme. Ses données ne sont pas effacées.', ok: 'Retirer', danger: true } }, act = b.dataset.do;
+  var b = e.target.closest('button[data-place]'), x = b && places && places.list.concat(places.lost || []).find(function (y) { return y.space === b.dataset.place; }); if (!x) return;
+  var url = function (h) { return '<b class="code" style="overflow-wrap:anywhere">' + esc(h + '.' + places.domain) + '</b>'; };
+  var SAY = { oui: { title: 'Accepter « ' + x.name + ' » ?', text: 'Appelle cette personne et vérifie qu’elle voit exactement ce code : <b class="code">' + esc(x.code) + '</b>. Le nom, lui, ne prouve rien.<br><br>Adresse demandée : ' + url(x.host) + '. Refuse si ce nom peut faire croire à autre chose.<br><br>Elle aura son propre espace sur ton serveur, avec son compte Claude. Elle ne verra rien du tien.', check: 'Elle m’a donné ce code de vive voix', ok: 'Accepter' },
+    non: { title: 'Refuser « ' + x.name + ' » ?', text: 'Elle est prévenue par mail et ne pourra pas refaire de demande avant 30 jours.', ok: 'Refuser' }, retirer: { title: 'Retirer « ' + x.name + ' » ?', text: 'Son accès se ferme et elle est prévenue par mail. Ses données ne sont pas effacées.', ok: 'Retirer', danger: true },
+    'nom-oui': { title: 'Changer l’adresse de « ' + x.name + ' » ?', text: 'Nouvelle adresse : ' + url(x.next) + '. Refuse si ce nom peut faire croire à autre chose.<br><br>L’ancienne se ferme aussitôt, et ses sessions redémarrent.', ok: 'Accepter' }, 'nom-non': { title: 'Refuser cette adresse ?', text: 'Elle garde l’adresse actuelle.', ok: 'Refuser' }, mail: { title: 'Renvoyer le mail ?', text: 'À la même adresse.', ok: 'Renvoyer' } }, act = b.dataset.do;
   try {
     var r = await ask(SAY[act]); if (!r) return;
     if (act === 'oui' && !r.check) { toast('Coche d’abord la case : c’est ce code qui prouve que c’est bien elle', 'bad'); return; }
-    await api('place', { space: x.space, action: act, code: x.code }); toast({ oui: 'Acceptée', non: 'Refusée', retirer: 'Retirée' }[act]); await load();
+    await api('place', { space: x.space, action: act, code: x.code, host: x.next }); toast({ oui: 'Acceptée : son espace se prépare', non: 'Refusée', retirer: 'Retirée', 'nom-oui': 'Nouvelle adresse acceptée', 'nom-non': 'Refusée', mail: 'Mail renvoyé' }[act]); await load();
   } catch (y) { if (y.message !== 'session') toast(y.message, 'bad'); }
 });
 document.querySelector('main').addEventListener('click', async function (e) {
@@ -777,6 +801,6 @@ $('#purge').onclick = async function () {
 // ouverte directement, sans session : passage par Mon compte, qui ramène ici
 var direct = VIA_ACCOUNT && /^admin\./.test(location.hostname) && !ticket && (!wasPreset || ${fromAccount ? 'true' : 'false'}); // ancien raccourci de l'application (#code=…) : sans effet une fois l'entrée par mot de passe retirée
 if (!CONFIGURED) { showLogin('Backoffice pas encore configuré : lance sync-worker/scripts/admin-setup.mjs.'); $('#go').disabled = true; }
-else (direct ? fetch('/admin/api/cockpit', { credentials: 'same-origin' }).then(function (r) { if (r.status !== 401) return; location.replace($('#viaLink').href); return new Promise(function () { }); }) : ticket ? api('enter', { ticket: ticket }).then(function (r) { try { localStorage.setItem('csm_admin_exp', String(r.exp)); } catch (e) { } if (toPage && INPAGE.indexOf(toPage) < 0) { location.replace('/' + toPage + '/'); return new Promise(function () { }); } }) : Promise.resolve()).then(function () { return api('spaces'); }).then(function (j) { data = j.spaces; meta = j; extras(); expires = Number(localStorage.getItem('csm_admin_exp')) || Date.now() + 30 * 60e3; $('#login').hidden = true; $('#app').hidden = false; render(); show(first); if (j.places) load(); }).catch(function (x) { if (x.message !== 'session') showLogin(''); });
-setInterval(function () { if (!$('#app').hidden && ['accueil', 'comptes', 'machines'].indexOf(view) >= 0) load(); }, 60e3);
+else (direct ? fetch('/admin/api/cockpit', { credentials: 'same-origin' }).then(function (r) { if (r.status !== 401) return; location.replace($('#viaLink').href); return new Promise(function () { }); }) : ticket ? api('enter', { ticket: ticket }).then(function (r) { try { localStorage.setItem('csm_admin_exp', String(r.exp)); } catch (e) { } if (toPage && INPAGE.indexOf(toPage) < 0) { location.replace('/' + toPage + '/'); return new Promise(function () { }); } }) : Promise.resolve()).then(function () { return api('spaces'); }).then(function (j) { data = j.spaces; meta = j; extras(); expires = Number(localStorage.getItem('csm_admin_exp')) || Date.now() + 30 * 60e3; $('#login').hidden = true; $('#app').hidden = false; render(); show(first); load(); }).catch(function (x) { if (x.message !== 'session') showLogin(''); });
+setInterval(function () { if (!$('#app').hidden && ['accueil', 'personnes', 'comptes', 'machines'].indexOf(view) >= 0) load(); }, 60e3);
 </script></body></html>`;

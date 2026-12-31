@@ -10,7 +10,7 @@
 // url : https://admin.<domaine>/#entree=<billet> ; le billet (une minute, une fois) s'échange contre la session : POST /admin/api/enter
 import { jsonBody, count, ipOf, plain } from './limits.js';
 import { isOwner, ownerSet } from './signup.js';
-import { esc, para, badge, layout } from './mail.js';
+import { esc, para, badge, sendMail } from './mail.js';
 
 const json = (body, status = 200, headers = {}) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', ...headers } });
 const hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
@@ -36,13 +36,7 @@ function adminOf(url) {
 const addressOf = async env => (await env.DB.prepare('SELECT mail FROM csm_owner_mail WHERE one = 1').first())?.mail || '';
 const codeHash = (kind, code) => sha256(`csm-entree|${kind}|${code}`);
 
-async function send(env, to, subject, title, inner, text) {
-  try {
-    const r = await fetch('https://api.resend.com/emails', { method: 'POST', headers: { authorization: 'Bearer ' + env.RESEND_API_KEY, 'content-type': 'application/json' }, redirect: 'manual', signal: AbortSignal.timeout(15000),
-      body: JSON.stringify({ from: String(env.MAIL_FROM), to: [to], subject, html: layout(title, inner), text }) });
-    return r.status >= 200 && r.status < 300;
-  } catch { return false; }
-}
+const send = async (env, to, subject, title, inner, text) => { const n = await sendMail(env, { to, subject, title, inner, text }); return n >= 200 && n < 300; };
 // un seul code en cours par usage : le nouveau remplace l'ancien. Écrit avant l'envoi, oublié si l'envoi échoue
 // compteurs propres au compte : code de synchro volé puis changé, ils repartent de zéro
 async function mailCode(env, space, kind, to) {
