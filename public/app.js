@@ -1497,7 +1497,7 @@ function terminalItems(id) {
   const t = terms.get(id); if (!t) return [];
   const { term } = t;
   return [
-    ['Copier', () => { clip.copy(selText(term)).catch(() => { }); term.clearSelection(); term.focus(); }, { disabled: !term.hasSelection(), kbd: IS_MAC ? '⌘C' : 'Ctrl+C' }],
+    ['Copier', () => { clip.copy(selText(term)).catch(() => { }); term.clearSelection(); focusOn(id); }, { disabled: !term.hasSelection(), kbd: IS_MAC ? '⌘C' : 'Ctrl+C' }],
     ['Copier tel quel', () => { clip.copy(term.getSelection()).catch(() => { }); term.clearSelection(); term.focus(); }, { disabled: !term.hasSelection() }],
     ['Coller', async () => {
       const imgs = await clip.images();
@@ -1544,7 +1544,7 @@ document.addEventListener('contextmenu', e => {
   const x = e.clientX, y = e.clientY, tg = e.target;
   const field = tg.closest('input, textarea');
   if (field && !['checkbox', 'radio', 'button', 'submit'].includes(field.type)) return showMenu(fieldItems(field), x, y);
-  const termEl = tg.closest('.term');
+  const termEl = !tg.closest('.chatView') && tg.closest('.term'); // en chat, le terminal est caché : rien ne le vise
   if (termEl) { const id = [...terms].find(([, t]) => t.el === termEl)?.[0]; if (id) return showMenu(terminalItems(id), x, y); }
   const sel = String(getSelection() || '');
   const pageCopy = sel ? [['Copier', () => clip.copy(sel), { kbd: `${MOD}+C` }], '-'] : [];
