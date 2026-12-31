@@ -369,6 +369,15 @@ test('SEC-2 : le code seul ne met pas l’ancien compte en lecture seule ; journ
   assert.equal((await x.adm('replace-undo', { space: O.space })).status, 409, 'rien à annuler');
 });
 
+test('espace en ligne : suit un changement de code puis son annulation ; effacé avec le compte ; jamais le drapeau du propriétaire', async t => {
+  t.mock.method(globalThis, 'fetch', async () => new Response('<ListBucketResult></ListBucketResult>'));
+  const x = server(PRIV), [O, a] = await invited(x), own = x.older(); x.env.OWNER_SPACE = own.space; const holder = () => raw(x.env, 'SELECT space FROM csm_places').map(l => l.space), flag = async s => (await x.send('POST', '/porte/compte', {}, { space: s })).body.owner;
+  x.env.DB.raw.exec(`INSERT INTO csm_places (space, name, code, at, state, decided) VALUES ('${O.space}', 'Léa', 'ABCD-2345', 1, 'oui', 1)`);
+  const N = await succ(x, O, a.h()), n = x.machine(N, { fp: O.fp }); await n.start(); assert.deepEqual(holder(), [N.space]); assert.deepEqual([await flag(O.space), await flag(N.space), await flag(own.space)], [false, false, true]); assert.deepEqual(raw(x.env, "SELECT space FROM csm_accounts WHERE owner <> ''"), []);
+  assert.equal((await x.adm('replace-undo', { space: O.space })).status, 200); assert.deepEqual(holder(), [O.space], 'elle revient avec l’ancien code'); assert.equal(await flag(O.space), false);
+  assert.equal((await a.on('DELETE', '/space', { why: 'effacement' })).status, 200); assert.deepEqual(holder(), [], 'compte effacé : place libérée');
+});
+
 test('SEC-3 : ancien code du propriétaire remplacé : plus aucun droit ; un seul compte propriétaire ; dépannage depuis l’administration', async () => {
   const x = server(PRIV), O = x.older(); x.env.OWNER_SPACE = O.space; const a = x.machine(O); x.known(O, a); await a.start();
   const N = await succ(x, O, a.h()), n = x.machine(N, { fp: a.fp }); assert.equal((await n.start()).status, 200); assert.equal((await x.machine(N).start()).status, 200, 'propriétaire');

@@ -3,7 +3,17 @@
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; versions [SemVer](https://semver.org/lang/fr/).
 
 ## [Non publié]
+
+## [3.159.0] — 2026-12-30
+### Ajouté
+- Kalyxo en ligne pour d'autres personnes, éteint au départ. Un interrupteur dans l'administration l'allume et règle le nombre de places ; tu acceptes chaque personne toi-même. Chacune a son espace à part, à sa propre adresse. Les places libres sont affichées, et les nouveaux venus voient « Places épuisées » quand tout est pris.
+- Une session d'un ordinateur peut écrire à une session du Kalyxo en ligne (outil `reveiller`, machine « serveur »), avec de quoi répondre. Jamais seule depuis un projet d'entreprise.
+
+### Modifié
+- Contacts et sessions partagées : dans l'application d'ordinateur seulement. Le Kalyxo en ligne ne les propose plus et les refuse. Ceux de tes ordinateurs ne changent pas.
+
 ### Corrigé
+- Fichier déposé dans le mode chat : le cadre « Déposer pour joindre à la session » ne reste plus affiché sur le terminal.
 - Connexion à Claude lancée juste après l'ouverture de Kalyxo, avant que son état soit connu : elle démarre. Dans la 3.158.0, la fenêtre restait vide et il fallait recommencer.
 
 ## [3.158.0] — 2026-12-30

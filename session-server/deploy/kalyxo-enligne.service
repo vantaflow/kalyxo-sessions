@@ -19,3 +19,5 @@ UMask=0022
 ProtectHome=yes
 PrivateTmp=yes
 CPUWeight=30
+# copie des versions et sonde des espaces comprises
+MemoryMax=1G

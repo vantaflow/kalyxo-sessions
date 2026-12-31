@@ -11,3 +11,15 @@ sessions.exemple.fr {
 		header_up X-Real-IP {remote_host}
 	}
 }
+# Espaces d'autres personnes : UN BLOC PAR ADRESSE, jamais « app.exemple.fr, app2.exemple.fr { … } ». Caddy garde des connexions ouvertes vers la
+# porte pour chaque bloc et les réutilise d'une demande à l'autre : partagées, une faute dans l'une toucherait l'autre.
+#app2.exemple.fr {
+#	header Strict-Transport-Security "max-age=31536000"
+#	reverse_proxy 127.0.0.1:7891 {
+#		header_up X-Real-IP {remote_host}
+#	}
+#}
+# Et dans le bloc de l'administration, tout en haut : une session de ce serveur n'a rien à y faire. Elle arrive avec une adresse en 10.77.x, qu'une
+# règle « réseau privé » prendrait pour celle du VPN.
+#	@sessions remote_ip 10.77.0.0/16
+#	respond @sessions 403
