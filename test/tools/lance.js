@@ -10,7 +10,8 @@ const exact = s => s.replace(/[.*+?^${}()|[\]\\/]/g, String.raw`\$&`); // nom d'
 const oneLine = s => String(s).replaceAll('%', '%25').replace(/[\r\n]+/g, ' ');
 
 function play(list, to, names = []) {
-  const out = ['spec', path.join(__dirname, 'annonce.js'), ...(to ? [path.join(__dirname, 'releve.js')] : [])].flatMap(r => [`--test-reporter=${r}`, '--test-reporter-destination=stdout']);
+  // chemins relatifs : sous Windows, Node refuse un rapporteur donné par « D:\… »
+  const out = ['spec', './test/tools/annonce.js', ...(to ? ['./test/tools/releve.js'] : [])].flatMap(r => [`--test-reporter=${r}`, '--test-reporter-destination=stdout']);
   const only = names.map(n => `--test-name-pattern=^${exact(n)}$`);
   return spawnSync(process.execPath, ['--test', '--test-concurrency=1', '--test-force-exit', ...out, ...only, ...list], { cwd: ROOT, stdio: 'inherit', env: { ...process.env, CSM_TEST_RELEVE: to } }).status === 0;
 }
@@ -21,7 +22,7 @@ function failures(all) {
   const by = new Map();
   for (const x of all.filter(r => r.bad)) {
     const e = by.get(x.file) || { names: new Set(), first: all.find(r => r.file === x.file && !r.deep)?.name, whole: false };
-    e.names.add(x.name); e.whole ||= x.deep || x.name === x.file || e.names.size > MANY;
+    e.names.add(x.name); e.whole ||= x.deep || x.name.endsWith(path.basename(x.file)) || /* fichier planté : nommé par son chemin, relatif ou non */ e.names.size > MANY;
     by.set(x.file, e);
   }
   return by;
@@ -36,7 +37,7 @@ function again(by) {
   let good = true;
   for (const [file, e] of by) {
     console.log(`\nSecond passage : ${path.basename(file)}, ${e.whole ? 'en entier' : [...e.names].join(' ; ')}`);
-    if ((!e.whole && alone(file, e)) || play([file], '')) for (const n of e.names) console.log(`::warning title=essai instable::${oneLine(n === file ? path.basename(file) : n)}`);
+    if ((!e.whole && alone(file, e)) || play([file], '')) for (const n of e.names) console.log(`::warning title=essai instable::${oneLine(n)}`);
     else good = false;
   }
   return good;

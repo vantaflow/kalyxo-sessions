@@ -12,11 +12,11 @@ const seen = n => (fs.existsSync(log) ? fs.readFileSync(log, 'utf8') : '').split
 const go = (n, plan) => { const i = seen(n); fs.appendFileSync(log, n + '\\n'); if (!plan[Math.min(i, plan.length - 1)]) throw new Error('raté ' + n); };
 ${name === crash ? "go('plantage', [true]); if (seen('plantage') === 1) process.exit(3);" : ''}
 for (const [n, plan] of ${JSON.stringify(Object.entries(tests))}) test(n, async t => { if (n.startsWith('groupe')) await t.test('dedans', () => go(n, plan)); else go(n, plan); });`);
-    return f;
+    return path.relative(path.join(__dirname, '..'), f); // comme dans package.json
   });
   const run = (env = { GITHUB_ACTIONS: 'true', RUNNER_TEMP: temp }) => {
     const all = { ...process.env, GITHUB_ACTIONS: '', RUNNER_TEMP: '', ...env }; delete all.NODE_TEST_CONTEXT; // sinon Node se croit dans un test
-    const from = fs.existsSync(log) ? fs.readFileSync(log, 'utf8').length : 0, r = spawnSync(process.execPath, [path.join(__dirname, 'tools', 'lance.js'), ...files], { env: all, encoding: 'utf8' });
+    const from = fs.existsSync(log) ? fs.readFileSync(log, 'utf8').length : 0, r = spawnSync(process.execPath, ['test/tools/lance.js', ...files], { cwd: path.join(__dirname, '..'), env: all, encoding: 'utf8' });
     return { code: r.status, out: r.stdout + r.stderr, played: fs.readFileSync(log, 'utf8').slice(from).split('\n').filter(Boolean) };
   };
   return run;
