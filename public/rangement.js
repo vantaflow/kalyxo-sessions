@@ -13,7 +13,7 @@ Object.assign(EN, {
   // en ligne, « Maintenance » s'ouvre là (public/settings.js)
   const box = document.createElement('div');
   box.id = 'rangement'; box.hidden = true; section.prepend(box);
-  const el = (tag, text = '', cls = '') => { const n = document.createElement(tag); if (text) n.textContent = text; if (cls) n.className = cls; return n; };
+  const el = (tag, text = '', cls = '') => Object.assign(document.createElement(tag), { textContent: text, className: cls });
   const size = b => (b >= 1e9 ? (b / 1e9).toFixed(1) + ' Go' : Math.max(1, Math.round(b / 1e6)) + ' Mo'), day = at => new Date(at).toLocaleDateString(document.documentElement.lang || [], { day: 'numeric', month: 'long' });
   let timer = null;
   async function ask(what, name, more, said) {
@@ -38,7 +38,9 @@ Object.assign(EN, {
     const d = await api('GET', '/api/rangement').catch(() => null);
     box.hidden = !d?.on;
     if (!d?.on) return;
-    const pct = d.disk?.total ? Math.round(d.disk.used / d.disk.total * 100) : 0, bar = el('div', '', 'rgBar'), fill = el('i'); fill.style.width = Math.min(100, pct) + '%'; if (pct >= 70) bar.classList.add('high'); bar.append(fill);
+    const pct = d.disk?.total ? Math.round(d.disk.used / d.disk.total * 100) : 0, bar = el('div', '', pct >= 70 ? 'rgBar high' : 'rgBar'), fill = el('i');
+    fill.style.width = Math.min(100, pct) + '%';
+    bar.append(fill);
     box.replaceChildren(el('h3', t('Projets rangés sur Google Drive')), el('p', t('Un projet que tu n’utilises pas pendant une semaine quitte le serveur : sa copie est vérifiée sur ton Google Drive, puis il est retiré d’ici. « Reprendre » le ramène.'), 'hint'),
       ...(d.active ? [] : [el('p', t('Pas encore en marche : rien n’est rangé. Voici ce qui le serait.'), 'rgOff')]),
       ...(pct ? [el('div', `${t('Place utilisée sur le serveur')} : ${pct} % (${size(d.disk.used)} / ${size(d.disk.total)})`), bar] : []),
