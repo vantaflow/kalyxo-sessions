@@ -1543,7 +1543,7 @@ document.addEventListener('contextmenu', e => {
 document.addEventListener('keydown', e => {
   if (e.key !== 'Enter' || e.shiftKey || e.isComposing || e.target.tagName !== 'INPUT' || ['search', 'file', 'button', 'submit', 'color'].includes(e.target.type)) return; // chercher n'est pas valider
   const form = e.target.closest('dialog form');
-  if (!form) return;
+  if (!form || form.getAttribute('method') !== 'dialog') return; // formulaire ordinaire (contact, demande programmée) : son propre bouton
   e.preventDefault(); // sans bouton principal (Coffre, effacement à distance) : rien, plutôt que « Fermer » ou « Annuler »
   const ok = form.querySelector('button.primary[value]');
   if (!ok) return;

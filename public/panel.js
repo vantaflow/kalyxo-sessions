@@ -469,7 +469,7 @@ ${c.h.slice(0, 10)}">
     try {
       const r = await api('POST', `/api/sessions/${active}/git/checkout`, o);
       toast(`${t('Branche')} ${r.branch || o.branch}`);
-      LS.set('csm.branchFilter', ''); branchState = null; logState = null; hostState = null; prForms.delete(active);
+      LS.set('csm.branchFilter', ''); branchState = null; logState = null; hostState = null; prForms.delete(active); forget(active, ...PR_FIELDS);
       await loadChanges(); renderChanges();
     } catch (e) { toast(e.message, true); }
   }
@@ -563,13 +563,16 @@ ${c.h.slice(0, 10)}">
   // message écrit par Claude (Haiku) d'après le diff ; repli : résumé des fichiers touchés
   // auto : proposé à l'ouverture, sans voler le focus ni écraser un message déjà tapé
   async function suggest(auto = false) {
-    const id = active, btn = $('#tab-changes [data-act=suggest]'), box = $('#commitMsg');
+    const id = active, btn = $('#tab-changes [data-act=suggest]'), before = $('#commitMsg')?.value.trim() || '';
     if (btn) { btn.disabled = true; btn.textContent = t('Claude écrit…'); }
     try {
       const { message } = await api('POST', `/api/sessions/${id}/git/message`, { lang: LANG });
       const cur = $('#commitMsg');
-      if (message && cur && id === active && (cur === box || auto)) {
-        if (!auto || !cur.value.trim()) { cur.value = message; if (!auto) { typed.set(`${id}|commit`, message); cur.focus(); } }
+      if (message && cur && id === active) {
+        const now = cur.value.trim();
+        if (now && (auto || now !== before)) return message; // tapé pendant l'attente : gardé
+        cur.value = message;
+        if (!auto) { typed.set(`${id}|commit`, message); cur.focus(); }
         return message;
       }
     } catch (e) { if (!auto) toast(e.message, true); }

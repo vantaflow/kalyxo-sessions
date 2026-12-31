@@ -971,7 +971,7 @@ test('file d’attente : session réveillée pendant une pause de quota ; messag
     await idle(S.id); await idle(other.id); c.input(S.id, 'debut\r'); await waitFor(() => got('debut'), 15000, 'conversation commencée'); await asleep();
     // réveillée alors que le quota est presque épuisé : le message attend la réinitialisation, puis part
     await quota(96, Date.now() + 9000); assert.equal((await api('POST', `/api/sessions/${S.id}/prompt`, { text: 'apres-la-pause' })).queued, true);
-    await waitFor(async () => (await session(S.id)).quotaWait, 15000, 'en pause, et ça se voit'); assert.ok(!got('apres-la-pause')); await waitFor(() => got('apres-la-pause'), 30000, 'parti à la réinitialisation');
+    await waitFor(async () => (await session(S.id)).quotaWait, 15000, 'en pause, et ça se voit'); assert.ok(!got('apres-la-pause')); assert.equal((await req('POST', `/api/sessions/${S.id}/sleep`)).status, 409, 'un message attend : pas de veille'); await waitFor(() => got('apres-la-pause'), 30000, 'parti à la réinitialisation');
     // écrit pendant que le claude s'arrête : gardé, puis donné au réveil
     await quota(1, Date.now() + 5 * 3600e3); await idle(S.id); const off = api('POST', `/api/sessions/${S.id}/sleep`); await api('POST', `/api/sessions/${S.id}/prompt`, { text: 'pendant-arret' }); await off; await waitFor(() => got('pendant-arret'), 40000, 'jamais perdu');
     await idle(S.id); const off2 = api('POST', `/api/sessions/${S.id}/sleep`), said = await req('POST', `/api/sessions/${S.id}/chat`, { text: 'chat-pendant-arret' }); await off2; assert.equal(said.status, 200); await waitFor(() => got('chat-pendant-arret'), 40000, 'du chat non plus');
@@ -1005,6 +1005,14 @@ test('demandes programmées : échéances, envoi à une session, rattrapage, une
   const after = (await api('GET', '/api/schedules'))[0];
   assert.equal(after.enabled, false);
   assert.match(after.lastResult, /envoyé|file/);
+  // enregistrement impossible : lancée une seule fois quand même, puis notée dès que possible
+  await idle(S.id); const jam = path.join(DATA, 'schedules.json.tmp'), times = () => (c.out[S.id] || '').split('echo: une-seule-fois').length - 1; fs.mkdirSync(jam);
+  try { fs.writeFileSync(F, JSON.stringify([{ ...after, id: 'une-fois', enabled: true, lastRun: 0, text: 'une-seule-fois' }])); await waitFor(() => times() === 1, 8000, 'lancée'); await new Promise(r => setTimeout(r, 1500)); assert.equal(times(), 1); } finally { fs.rmdirSync(jam); }
+  await waitFor(async () => { const [y] = await api('GET', '/api/schedules'); return y.enabled === false && y.lastRun > 0; }, 8000, 'notée'); assert.equal(times(), 1);
+  // manquée de plus de deux heures : pas lancée, et c'est dit
+  const old = new Date(Date.now() - 3 * 3600e3), p2 = n => String(n).padStart(2, '0'); fs.writeFileSync(F, JSON.stringify([{ ...after, id: 'vieille', enabled: true, lastRun: 0, text: 'trop-tard', time: `${p2(old.getHours())}:${p2(old.getMinutes())}`, date: `${old.getFullYear()}-${p2(old.getMonth() + 1)}-${p2(old.getDate())}` }]));
+  await waitFor(async () => /manquée/.test((await api('GET', '/api/schedules'))[0].lastResult), 8000, 'annoncée manquée'); assert.ok(!(c.out[S.id] || '').includes('trop-tard')); assert.equal((await req('PUT', '/api/schedules', [{ ...after, text: 'x'.repeat(100001) }])).status, 413);
+  await api('PUT', '/api/schedules', [{ ...after, text: 'programme-du-matin' }]);
   // « Lancer maintenant »
   assert.ok((await api('POST', `/api/schedules/${x.id}/run`)).result);
   await api('PUT', '/api/schedules', []);
@@ -5112,6 +5120,23 @@ test('plafond de quota atteint en plein travail : demande envoyée tout de suite
   }
 });
 
+test('plafond de quota pendant une frappe, puis une demande d’autorisation : jamais envoyé à sa place, demandé dès que Claude reprend ; autoriser n’est pas un texte commencé', async () => {
+  await stopServer(); await startServer(); const S = await api('POST', '/api/sessions', { cwd: WORK, name: 'plafond-frappe' }), c = await wsClient(), hook = (event, data = {}) => api('POST', '/api/hook', { csm: S.id, event, data }), out = () => c.out[S.id] || '';
+  try {
+    await idle(S.id); await api('POST', `/api/sessions/${S.id}/quota-stop`, { seven: 95 }); c.input(S.id, 'abc'); await sleep(300); await hook('working');
+    await hook('quota', { pct: 10, resetAt: Date.now() + 3600e3, seven: { pct: 95, resetAt: Date.now() + 86400e3 } }); assert.equal((await session(S.id)).quotaStop.stage, 'pending', 'attend la fin de la frappe');
+    c.input(S.id, '\x7f\x7f\x7f'); await sleep(400); await hook('attention', { message: 'Claude needs your permission' }); await sleep(3800); assert.ok(!out().includes('95 %'), 'rien de tapé dans la demande d’autorisation'); assert.equal((await session(S.id)).quotaStop.stage, 'pending');
+    await hook('working'); await waitFor(async () => (await session(S.id)).quotaStop.stage !== 'pending', 8000, 'demandé dès la reprise');
+    await waitFor(async () => !(await session(S.id)).alive, 20000, 'en pause'); await api('POST', `/api/sessions/${S.id}/quota-stop`, {}); await api('POST', `/api/sessions/${S.id}/restart`); await idle(S.id);
+    // « 1 » donné à une demande d'autorisation, sans Entrée : la file part ensuite sans attendre
+    await hook('quota', { pct: 1, resetAt: Date.now() + 5 * 3600e3, seven: { pct: 1, resetAt: Date.now() + 7 * 86400e3 } }); await hook('attention', { message: 'Claude needs your permission' }); c.input(S.id, '1'); await sleep(300); await hook('idle');
+    c.input(S.id, '\x7f'); await api('PUT', `/api/sessions/${S.id}/queue`, [{ text: 'apres-autorisation' }]); await waitFor(() => out().includes('echo: apres-autorisation'), 8000, 'file pas retenue');
+    // mise en pause : un message envoyé pendant l'arrêt attend dans la file, et part à la reprise
+    await idle(S.id); const off = api('POST', `/api/sessions/${S.id}/pause`); await sleep(20); const r = await req('POST', `/api/sessions/${S.id}/prompt`, { text: 'pendant-la-pause' }); await off;
+    if (r.status === 200) { if (r.body.queued) await api('POST', `/api/sessions/${S.id}/restart`); await waitFor(() => out().includes('echo: pendant-la-pause'), 20000, 'annoncé envoyé : reçu'); }
+  } finally { c.ws.close(); await api('DELETE', `/api/sessions/${S.id}`); }
+});
+
 test('quota remis à zéro avant sa date : le relevé le plus récent gagne, une session inactive ne réimpose pas l’ancien', async () => {
   await stopServer(); await startServer(); // quota remis à zéro (gardé en mémoire)
   const A = await api('POST', '/api/sessions', { cwd: WORK, name: 'quota-a' });
@@ -5992,6 +6017,11 @@ test('revenir avant une demande : dépôt imbriqué jamais touché ; trop de fic
     await api('POST', `/api/sessions/${S.id}/checkpoints/${cp.at}/restore`);
     assert.equal(fs.readFileSync(path.join(repo, 'a.txt'), 'utf8'), 'a\n');
     assert.ok(fs.existsSync(path.join(sub, 'x.txt')), 'dépôt imbriqué intact');
+    // session passée dans un autre dossier : c'est l'état du dossier modifié qui est copié, et le retour se défait
+    const away = path.join(TMP, 'repo-retour-3'); fs.mkdirSync(away); execFileSync('git', ['init', '-q', '-b', 'main'], { cwd: away, env: ENV }); fs.writeFileSync(path.join(repo, 'a.txt'), 'pas encore commité\n');
+    await api('POST', `/api/sessions/${S.id}/folder`, { cwd: away }); await idle(S.id); await api('POST', `/api/sessions/${S.id}/checkpoints/${cp.at}/restore`); assert.equal(fs.readFileSync(path.join(repo, 'a.txt'), 'utf8'), 'a\n');
+    const [undo] = await api('GET', `/api/sessions/${S.id}/checkpoints`); await api('POST', `/api/sessions/${S.id}/checkpoints/${undo.at}/restore`); assert.equal(fs.readFileSync(path.join(repo, 'a.txt'), 'utf8'), 'pas encore commité\n', 'retour défait');
+    await api('POST', `/api/sessions/${S.id}/folder`, { cwd: repo }); await idle(S.id);
     // plus de fichiers non suivis que le seuil (40 dans les tests) : aucune copie (jamais de copie partielle)
     const before = (await api('GET', `/api/sessions/${S.id}/checkpoints`)).length;
     fs.mkdirSync(path.join(repo, 'gros'));

@@ -978,6 +978,7 @@ const EN = {
   "session arrêtée : reprends-la d’abord": "session stopped: resume it first",
   "message trop long (100 000 caractères au plus) : enregistre-le dans un fichier et joins-le": "message too long (100,000 characters at most): save it to a file and attach it",
   "manquée : Kalyxo était fermé ou l’ordinateur en veille": "missed: Kalyxo was closed or the computer was asleep",
+  "des messages attendent dans sa file : ils la réveilleraient aussitôt": "messages are waiting in its queue: they would wake it right away",
   "Bibliothèque illisible pour le moment : rien n’a été changé": "Library can’t be read right now: nothing was changed",
   "La méthode Chantier est désactivée.": "The Chantier method is turned off.",
   "Abandonner ce que tu as écrit ?": "Discard what you wrote?",
