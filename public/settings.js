@@ -663,7 +663,8 @@
     if (d.off) return;
     const li = document.createElement('li'), box = document.createElement('div'), b = document.createElement('b'), sm = document.createElement('small'), acts = document.createElement('span'), a = document.createElement('a');
     li.dataset.id = 'enligne'; b.append(t('Kalyxo en ligne'), ' ', onTag(d.on, 'en service', 'ne répond pas'));
-    sm.textContent = [t('ton serveur'), d.version && `v${d.version}`, d.shared ? `${d.shared} ${t(d.shared > 1 ? 'sessions partagées' : 'session partagée')}` : t('aucune session partagée')].filter(Boolean).join(' · ');
+    const word = t(d.shared > 1 ? 'sessions partagées' : 'session partagée'), shared = d.shared ? `${d.shared} ${word}` : t('aucune session partagée');
+    sm.textContent = [t('ton serveur'), d.version && `v${d.version}`, shared].filter(Boolean).join(' · ');
     a.href = d.login; a.target = '_blank'; a.rel = 'noopener'; a.className = 'btn'; a.textContent = t('Ouvrir');
     acts.className = 'acts'; acts.append(a); box.append(b, sm); li.append(box, acts); $('#machineList').append(li);
   }
