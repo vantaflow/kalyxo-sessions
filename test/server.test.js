@@ -3374,6 +3374,21 @@ test('synchro : session vide du même nom venue d’une autre machine → signal
   }
 });
 
+test('synchro : code saisi de nouveau : les noms plus récents et les suppressions de l’espace passent devant ceux d’ici', async () => {
+  const { encodeCode } = require('../lib/sync'), KEY = 'm'.repeat(32), fake = await fakeSyncServer([KEY]), B = await secondServer(), code = encodeCode(fake.url, KEY);
+  const S = await api('POST', '/api/sessions', { cwd: WORK, name: 'ancien-nom' }), D = await api('POST', '/api/sessions', { cwd: WORK, name: 'a-supprimer' });
+  const listB = async () => (await B.call('GET', '/api/sessions')).body, both = async () => { await api('POST', '/api/sync/now'); await B.call('POST', '/api/sync/now'); };
+  try {
+    await api('POST', `/api/sessions/${S.id}/kill`); await api('POST', `/api/sessions/${D.id}/kill`);
+    await api('PUT', '/api/settings', { syncCode: code, syncMachine: 'mac-code' }); await B.call('PUT', '/api/settings', { syncCode: code, syncMachine: 'pc-code' });
+    await waitFor(async () => { await both(); const l = await listB(); return l.some(x => x.name === 'ancien-nom') && l.some(x => x.name === 'a-supprimer'); }, 20000, 'reçues sur B');
+    await B.call('PUT', '/api/settings', { syncCode: '' }); // B hors de l'espace pendant que tout change
+    await api('POST', `/api/sessions/${S.id}/rename`, { name: 'nouveau-nom' }); await api('DELETE', `/api/sessions/${D.id}`); await api('POST', '/api/sync/now');
+    await B.call('PUT', '/api/settings', { syncCode: code });
+    await waitFor(async () => { await both(); const l = await listB(); return l.some(x => x.name === 'nouveau-nom') && !l.some(x => x.name === 'a-supprimer'); }, 20000, 'B suit l’espace');
+    const names = (await api('GET', '/api/sessions')).map(x => x.name); assert.ok(names.includes('nouveau-nom')); assert.ok(!names.includes('ancien-nom')); assert.ok(!names.includes('a-supprimer'), 'pas revenue');
+  } finally { await api('PUT', '/api/settings', { syncCode: '' }); await api('DELETE', `/api/sessions/${S.id}`); await B.stop(); fake.srv.close(); }
+});
 test('synchro : nouvel espace (code changé sur les deux machines) : sessions gardées sans doublon', async () => {
   const { encodeCode } = require('../lib/sync');
   const K1 = 'g'.repeat(32), K2 = 'h'.repeat(32);
@@ -8286,6 +8301,13 @@ test('synchro : session ouverte et au repos ici, suite de la même conversation 
     await waitFor(async () => (await session(s.id)).status === 'idle', 15000, 'reprise prête');
     await api('POST', '/api/sync/now'); await api('POST', '/api/sync/now');
     assert.equal(fake.tx(KEY).meta.get(uid).ver, ver, 'pas de renvoi de la version reçue');
+    // l'autre machine a continué, puis la session d'ici, encore sur l'ancienne, a été relancée : seulement des lignes techniques, mais plus récentes.
+    // Elle ne renvoie pas sa vieille copie par-dessus, et reçoit la suite
+    const more = Buffer.concat([raw, Buffer.from(JSON.stringify({ type: 'user', message: { role: 'user', content: 'encore-sur-le-mac' }, sessionId: cid }) + '\n')]), next = { ...m, ver: txVersion(KEY, more), updatedAt: m.updatedAt + 1000 };
+    fs.appendFileSync(file, JSON.stringify({ type: 'mode', mode: 'normal', sessionId: cid }) + '\n'); const later = new Date(Date.now() + 60e3); fs.utimesSync(file, later, later);
+    const sealed = seal(KEY, more, aad(uid, next)); fake.tx(KEY).chunks.set(`${uid}/${next.ver}/0`, sealed); fake.tx(KEY).meta.set(uid, { ...next, size: sealed.length });
+    await waitFor(async () => { await api('POST', '/api/sync/now'); return fs.readFileSync(file, 'utf8').includes('encore-sur-le-mac'); }, 20000, 'suite reçue malgré la relance');
+    assert.equal(fake.tx(KEY).meta.get(uid).ver, next.ver, 'suite de l’autre machine jamais écrasée');
     await api('DELETE', `/api/sessions/${s.id}`);
   } finally {
     c.ws.close();

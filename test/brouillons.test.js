@@ -69,3 +69,19 @@ test('mise en ligne : seulement des commits de vantaflow, fusionnés par GitHub 
   assert.strictEqual(strangers(`${APP} noreply@github.com aa bb`, ME).length, 1); assert.strictEqual(strangers(`${APP} noreply@github.com aa bb`, ME, '').length, 1);
   assert.ok(touches(['lib/a.js'], ['lib'])); assert.ok(!touches(['library/a.js', 'docs/x'], ['lib', 'server.js']));
 });
+
+test('mise en ligne : le plus récent commit vert de main, jamais plus ancien que celui installé ni que le refusé', t => {
+  const { newer, choose } = require('../session-server/enligne'), x = setup(t), at = r => x.git('rev-parse', r);
+  // une proposition approuvée : fusion sur main, dont l'intérieur ne doit jamais être installé seul
+  const merge = n => { x.branch(`vps/${n}`, `${n}.js`, n); x.git('checkout', '-q', 'main'); x.git('merge', '-q', '--no-ff', '-m', n, `vps/${n}`); return at('main'); };
+  const zero = at('main'), [a, b, c] = ['a', 'b', 'c'].map(merge), v = (...l) => new Map(l);
+  assert.deepStrictEqual(newer(x.git, zero, c), [c, b, a]);
+  assert.deepStrictEqual(newer(x.git, b, c), [c]); assert.deepStrictEqual(newer(x.git, c, c), []);
+  assert.deepStrictEqual(newer(x.git, zero, c, b), [c]); assert.deepStrictEqual(newer(x.git, zero, c, c), []);
+  // commit installé venu d'une branche fusionnée ensuite : les états de main qui ne le contiennent pas sont écartés
+  assert.deepStrictEqual(newer(x.git, at('vps/b'), c), [c, b]);
+  assert.deepStrictEqual(choose([c, b, a], v([c, ''], [b, 'success'], [a, 'success'])), { sha: b, verdict: 'success' });
+  assert.deepStrictEqual(choose([c, b, a], v([c, 'success'], [b, 'success'])), { sha: c, verdict: 'success' });
+  assert.deepStrictEqual(choose([c, b], v([c, 'failure'], [b, 'cancelled'])), { sha: c, verdict: 'failure' });
+  assert.deepStrictEqual(choose([c, b], v([b, 'failure'])), { sha: c, verdict: '' }); assert.deepStrictEqual(choose([], v()), { sha: '', verdict: '' });
+});

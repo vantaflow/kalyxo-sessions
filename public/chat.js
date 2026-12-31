@@ -521,9 +521,12 @@
   }
   // hauteur du texte, bordures comprises ; barre de défilement seulement au-delà du maximum
   function grow(ta) {
+    // le temps de la mesure, le champ rétréci agrandit la discussion, que le navigateur fait alors remonter : remise à sa place
+    const list = ta.closest('.chatView')?.querySelector('.cList'), was = list?.scrollTop;
     ta.style.height = 'auto';
     const want = ta.scrollHeight + ta.offsetHeight - ta.clientHeight;
     ta.style.height = Math.min(want, 180) + 'px'; ta.style.overflowY = want > 180 ? 'auto' : 'hidden';
+    if (list && list.scrollTop !== was) list.scrollTop = was;
   }
   async function submit(c) {
     const own = c.ta.value.trim(), full = [own, ...paths(c)].filter(Boolean).join(' '); if (!full || c.sending) return;
