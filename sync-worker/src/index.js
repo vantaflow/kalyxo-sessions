@@ -372,6 +372,8 @@ async function transcripts(req, env, space, parts, ctx) {
   if (n !== undefined && req.method === 'PUT') {
     const body = await readBody(req, CHUNK_MAX);
     if (!body?.length) return json({ error: 'chunk too large' }, 413);
+    // version déjà en service (envoyée par une autre machine) : ses morceaux ne sont jamais remplacés, chiffrés autrement ils la rendraient illisible
+    if (await env.DB.prepare('SELECT 1 AS x FROM csm_transcripts WHERE space = ? AND uid = ? AND ver = ? AND chunks > ?').bind(space, uid, ver, idx).first()) return json({ ok: true });
     const prev = await env.DB.prepare('SELECT size FROM csm_parts WHERE space = ? AND uid = ? AND ver = ? AND n = ?').bind(space, uid, ver, idx).first();
     if (!prev) {
       // envois en attente récents seulement (ceux de plus d'une heure sont abandonnés, retirés la nuit)
@@ -416,7 +418,7 @@ async function transcripts(req, env, space, parts, ctx) {
       `INSERT INTO csm_transcripts (space, uid, cid, ver, chunks, size, updatedAt, origin) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
        ON CONFLICT(space, uid) DO UPDATE SET cid = excluded.cid, ver = excluded.ver, chunks = excluded.chunks, size = excluded.size,
          updatedAt = excluded.updatedAt, origin = excluded.origin
-       WHERE excluded.updatedAt >= csm_transcripts.updatedAt OR csm_transcripts.updatedAt > ?9`,
+       WHERE csm_transcripts.ver <> excluded.ver AND (excluded.updatedAt >= csm_transcripts.updatedAt OR csm_transcripts.updatedAt > ?9)`,
     ).bind(space, uid, b.cid, b.ver, chunks, have.size, Number(b.updatedAt) || 0, String(b.origin || '').slice(0, 80), cap).run();
     const applied = !!out.meta?.changes;
     if (applied) notify(env, ctx, space, req);

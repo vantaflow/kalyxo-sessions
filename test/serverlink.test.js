@@ -26,7 +26,8 @@ function start(name, port, more = {}) {
     const r = http.request({ host: '127.0.0.1', port, path: p, method, agent: false, /* connexion neuve : une ancienne, refermée au même instant, donnait EPIPE sur une machine chargée */ headers: { Host: `127.0.0.1:${port}`, 'X-CSM-Token': token(), 'Content-Type': 'application/json' } }, res => { let b = ''; res.on('data', c => b += c); res.on('end', () => { let j = null; try { j = JSON.parse(b); } catch { } resolve({ status: res.statusCode, body: j }); }); });
     r.on('error', reject); r.end(body ? JSON.stringify(body) : undefined);
   });
-  return { home, data, api, list: async () => (await api('GET', '/api/sessions')).body };
+  const proc = procs.at(-1);
+  return { proc, home, data, api, list: async () => (await api('GET', '/api/sessions')).body };
 }
 async function until(fn, what, ms = 25000) { const end = Date.now() + ms; let last; while (Date.now() < end) { try { last = await fn(); if (last) return last; } catch (e) { last = e; } await sleep(150); } throw new Error(`délai dépassé : ${what} (${last instanceof Error ? last.message : JSON.stringify(last)})`); }
 const git = (cwd, ...a) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', '-c', 'core.autocrlf=false', ...a], { cwd, encoding: 'utf8' }).trim();
@@ -486,7 +487,7 @@ test('envoyée par un ordinateur puis éteint : un autre la suit, a la même dis
     return { id, name, cid: s.claudeSessionId, syncId: `synchro-${name}` };
   };
   const a = await make('Relais'), b = await make('Fourche'), saved = path.join(mac.data, 'sessions.json');
-  procs[1].kill(); await sleep(800); // identités de synchro posées à la main : il n'y a pas de vraie synchro dans cet essai
+  mac.proc.kill(); await sleep(800); // identités de synchro posées à la main : il n'y a pas de vraie synchro dans cet essai
   const all = JSON.parse(fs.readFileSync(saved, 'utf8')), rows = Array.isArray(all) ? all : all.sessions; for (const s of rows) { const x = [a, b].find(y => y.id === s.id); if (x) s.syncId = x.syncId; } fs.writeFileSync(saved, JSON.stringify(all));
   const P2 = P + 7, home2 = path.join(TMP, 'bureau', 'home'), data2 = path.join(TMP, 'bureau', 'data'), dir2 = path.join(home2, 'Projets', 'relais'); fs.mkdirSync(path.dirname(dir2), { recursive: true }); fs.mkdirSync(data2, { recursive: true }); git(path.dirname(dir2), 'clone', '-q', dir, 'relais');
   const to = path.join(home2, '.claude', 'projects', fs.realpathSync.native(dir2).replace(/[^a-zA-Z0-9]/g, '-')); fs.mkdirSync(to, { recursive: true });
@@ -496,11 +497,11 @@ test('envoyée par un ordinateur puis éteint : un autre la suit, a la même dis
     return { ...rows.find(s => s.id === x.id), id: `bureau00000${i}`, cwd: dir2, wantRun: false, awayOn: i ? 'mac' : undefined };
   });
   fs.writeFileSync(path.join(data2, 'sessions.json'), JSON.stringify(Array.isArray(all) ? mine : { ...all, sessions: mine }));
-  mac = start('mac', P, MAC); procs[1] = procs.pop(); await until(async () => mac.list(), 'premier ordinateur rallumé');
+  mac = start('mac', P, MAC); await until(async () => mac.list(), 'premier ordinateur rallumé');
 
   for (const x of [a, b]) { const r = await mac.api('POST', `/api/serverlink/${x.id}/send`, { repos: [dir], words: [], full: true }); assert.equal(r.status, 200, JSON.stringify(r.body)); } // eslint-disable-line no-await-in-loop -- l'une après l'autre
   const far = await calm(one(srv, 'Relais'), 'là-bas'); await calm(one(srv, 'Fourche'), 'là-bas');
-  procs[1].kill(); await sleep(500); // le premier s'éteint, et la discussion continue en ligne
+  mac.proc.kill(); await sleep(500); // le premier s'éteint, et la discussion continue en ligne
   await say(srv, far.id, 'suite en ligne'); await until(async () => text(srv, a.cid).includes('echo: suite en ligne') && (await one(srv, 'Relais')()).status === 'idle', 'suite écrite en ligne');
   // l'autre a écrit de son côté dans « Fourche » depuis l'envoi
   fs.appendFileSync(path.join(to, `${b.cid}.jsonl`), JSON.stringify({ type: 'user', timestamp: new Date(Date.now() + 1000).toISOString(), message: { role: 'user', content: 'ecrit au bureau' }, sessionId: b.cid }) + '\n');

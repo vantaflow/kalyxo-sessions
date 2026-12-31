@@ -168,6 +168,11 @@ before(async () => {
 });
 after(async () => { dev?.kill(); if (memSvc && memSvc.exitCode === null) process.kill(memSvc.pid); s3?.close(); turso?.close(); tdb?.close(); await google?.close(); try { fs.rmSync(STATE, { recursive: true, force: true }); } catch { } }); // Windows : fichiers encore verrouillés
 
+test('grosse conversation : 150 morceaux au plus', async () => {
+  const s = await space(), uid = 'sess-grosse', blob = crypto.randomBytes(1000);
+  assert.equal((await s.putPart(uid, V('b'), 149, blob)).status, 200); assert.equal((await s.putPart(uid, V('b'), 150, blob)).status, 400);
+  assert.equal((await s.j('PUT', `/transcripts/${uid}`, { cid: 'c', ver: V('b'), chunks: 151, updatedAt: 2 })).status, 400);
+});
 test('conversation : envoi, relecture, nouvelle version, suppression de la session', async () => {
   const s = await space(), uid = 'sess-aaaaaa', blob = crypto.randomBytes(300000);
   for (const n of [0, 1]) assert.equal((await s.putPart(uid, V('a'), n, blob)).status, 200);
@@ -180,8 +185,6 @@ test('conversation : envoi, relecture, nouvelle version, suppression de la sessi
   assert.ok(Buffer.from(await (await s.getPart(uid, V('a'), 1)).arrayBuffer()).equals(blob), 'morceau relu identique');
   assert.equal(usage(s.key), 600000);
 
-  assert.equal((await s.putPart(uid, V('b'), 149, blob)).status, 200, 'jusqu’à 150 morceaux'); assert.equal((await s.putPart(uid, V('b'), 150, blob)).status, 400);
-  assert.equal((await s.j('PUT', `/transcripts/${uid}`, { cid: 'c', ver: V('b'), chunks: 151, updatedAt: 2 })).status, 400);
   await s.putPart(uid, V('b'), 0, blob);
   assert.equal((await s.j('PUT', `/transcripts/${uid}`, { cid: 'c', ver: V('b'), chunks: 1, updatedAt: 2 })).body.applied, true);
   assert.equal((await s.getPart(uid, V('a'), 0)).status, 404, 'ancienne version effacée du stockage');

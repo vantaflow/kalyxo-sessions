@@ -371,6 +371,7 @@
       st.shareBig?.length ? `${t('Trop gros pour le dossier partagé (30 Mo au plus par fichier), gardé seulement ici :')} ${list(st.shareBig)}.` : '',
       st.shareStuck?.length ? `${t('Reçu, mais impossible à écrire pour l’instant (fichier ouvert dans un autre programme ?) :')} ${list(st.shareStuck)}. ${t('Nouvel essai automatique.')}` : '',
       st.talksBig?.length ? `${t('Conversations trop longues pour la synchro, plus à jour sur tes autres machines :')} ${list(st.talksBig)}. ${t('Tape /compact ou /clear dans la session pour repartir plus léger.')}` : '',
+      st.conflict ? t('« {nom} » a avancé sur deux machines à la fois ({machine}) : la plus récente est gardée, l’autre version est copiée dans le dossier de données, « transcript-backup ».').replace('{nom}', st.conflict.name).replace('{machine}', st.conflict.from) : '',
       st.tooBig ? `${st.tooBig} ${t('élément(s) trop longs pour la synchro (extension très longue ?), gardés seulement ici.')}` : '',
       st.clock ? t(clock).replace('{n}', Math.abs(st.clock)) : '',
     ].filter(Boolean);
