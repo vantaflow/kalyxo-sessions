@@ -30,7 +30,7 @@ Le réglage **Mode** dit ce que Claude peut faire sans te demander :
 1. Clique dans la grande zone de texte.
 2. Écris ta demande, puis appuie sur Entrée.
 3. Pour aller à la ligne sans envoyer : Alt+Entrée. Sur Mac, Option+Entrée ou ⌘+Entrée.
-4. Pour interrompre Claude, appuie sur Échap.
+4. Pour interrompre Claude, appuie sur Échap. Dans le mode chat, clique sur ■.
 
 Pour joindre une image ou un fichier, glisse-le sur la session. La limite est de 30 Mo par fichier.
 
