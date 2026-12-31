@@ -280,9 +280,16 @@ setInterval(function () {
 async function load() {
   if (loading) return; loading = true;
   
-  try { var j = await api('spaces'); data = j.spaces; meta = j; await api('places').then(function (p) { places = p; placesErr = ''; }, function (x) { if (x.message === 'session') throw x; placesErr = x.message; }); extras(); if (!expires) expires = Date.now() + 30 * 60e3; render(); }
+  try { var j = await api('spaces'); data = j.spaces; meta = j; await placesRead(); extras(); if (!expires) expires = Date.now() + 30 * 60e3; render(); }
   catch (x) { if (x.message !== 'session') $('#todo').innerHTML = '<div class="empty">Chargement impossible : ' + esc(x.message) + '</div>'; }
   finally { loading = false; }
+}
+// rubrique Personnes : sa lecture peut rater seule. Un second essai part tout seul ; ensuite, un message et un bouton
+async function placesRead() {
+  for (var k = 0; k < 2; k++) {
+    try { places = await api('places'); placesErr = ''; return; } catch (x) { if (x.message === 'session') throw x; placesErr = x.message || 'pas de réponse'; }
+    if (!k) await new Promise(function (r) { setTimeout(r, 800); });
+  }
 }
 function hard(s, dev) { var m = (s.machines || []).find(function (x) { return x.dev === dev; }); return m ? (m.os ? ' · ' + esc(m.os) : '') + (m.fp ? ' · matériel ' + esc(m.fp) : '') : ''; }
 function online(d) { return d.seen && Date.now() - d.seen < ONLINE; }
@@ -402,6 +409,7 @@ function placesHtml(p) {
   }).join('') + (p.lost || []).map(function (x) { return '<div class="dev"><span class="tag bad">Mail</span><div class="grow"><b>' + esc(x.name) + '</b><div class="muted small">' + NEWS[x.kind] + ' non parti</div></div>' + btn(' data-place="' + esc(x.space) + '"', 'mail', '', 'Renvoyer le mail') + '</div>'; }).join('') || '<div class="empty">Personne n’a fait de demande.</div>';
 }
 function placesLeft(p) { return (p.left ? p.left + (p.left > 1 ? ' places libres' : ' place libre') : 'Places épuisées') + ' sur ' + p.max + (p.waiting ? ' · ' + p.waiting + (p.waiting > 1 ? ' demandes en attente' : ' demande en attente') : ''); }
+function placesErrHtml(why) { return '<div role="alert" style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:12px"><div class="grow"><b>Impossible à lire pour l’instant.</b><div class="muted small">' + esc(why) + '</div></div><button class="btn sm" data-places="relire">Réessayer</button></div>'; }
 // interrupteur : éteint au départ ; fermé tant que le serveur ne s'est pas signalé ou manque de mémoire (p.why)
 function placesSetHtml(p) {
   var s = p.server, go = function (v) { return (v / 1024).toFixed(1).replace('.', ',') + ' Go'; };
@@ -421,7 +429,7 @@ function render() {
   if (document.querySelector('.more[open]')) return; // menu ouvert : liste gardée jusqu'au prochain passage
   drawn = data; // les boutons visent la liste affichée, jamais celle qui vient d'arriver
   $('#todo').innerHTML = todoHtml();
-  if (!places) $('#places').innerHTML = '<div class="empty">' + (placesErr ? 'Impossible à lire pour l’instant : ' + esc(placesErr) : 'Chargement…') + '</div>'; else { if (document.activeElement !== $('#namesIn') && !namesDirty) $('#namesIn').value = (places.names || []).join(', '); $('#places').innerHTML = placesHtml(places); if (document.activeElement !== $('#placesMax')) $('#placesSet').innerHTML = placesSetHtml(places); }
+  if (!places) { $('#placesSet').innerHTML = placesErr ? placesErrHtml(placesErr) : 'Chargement…'; $('#places').innerHTML = '<div class="empty">' + (placesErr ? 'La liste revient dès que la lecture marche.' : 'Chargement…') + '</div>'; } else { if (document.activeElement !== $('#namesIn') && !namesDirty) $('#namesIn').value = (places.names || []).join(', '); $('#places').innerHTML = placesHtml(places); if (document.activeElement !== $('#placesMax')) $('#placesSet').innerHTML = (placesErr ? placesErrHtml(placesErr) : '') + placesSetHtml(places); }
   var sum = data.reduce(function (x, s) { return x + (s.bytes || 0); }, 0), st = function (go, big, small) { return '<button type="button" class="stat" ' + go + '><b>' + big + '</b><span>' + small + '</span></button>'; };
   $('#stats').innerHTML = st('data-go="comptes"', data.length, data.length > 1 ? 'Comptes' : 'Compte') + st('data-sf="active"', data.filter(FILTERS.active.test).length, 'Actifs aujourd’hui') + st('data-mf="on"', devs.filter(function (x) { return online(x[0]); }).length + ' / ' + devs.length, 'Machines en ligne') + st('data-go="comptes"', size(sum), 'Stockage utilisé');
   var one = opened && data.find(function (s) { return s.space === opened; }); $('#spBar').hidden = !!one;
@@ -576,7 +584,9 @@ $('#namesForm').addEventListener('submit', async function (e) {
   try { await api('places', { names: $('#namesIn').value }); namesDirty = false; toast('Adresses réservées enregistrées'); await load(); } catch (y) { if (y.message !== 'session') toast(y.message, 'bad'); }
 });
 document.querySelector('main').addEventListener('click', async function (e) {
-  var b = e.target.closest('button[data-places]'); if (!b || !places) return;
+  var b = e.target.closest('button[data-places]'); if (!b) return;
+  if (b.dataset.places === 'relire') { b.disabled = true; b.textContent = 'Lecture…'; try { await placesRead(); render(); } catch (y) { /* session finie : l'écran de connexion s'affiche */ } return; }
+  if (!places) return;
   var n = Number(($('#placesMax') || {}).value) || 1, off = b.dataset.places === 'eteindre', who = n + (n > 1 ? ' personnes' : ' personne');
   try {
     var less = !off && places.on && places.used > n;
@@ -595,7 +605,7 @@ document.querySelector('main').addEventListener('click', async function (e) {
   try {
     var r = await ask(SAY[act]); if (!r) return;
     if (act === 'oui' && !r.check) { toast('Coche d’abord la case : c’est ce code qui prouve que c’est bien elle', 'bad'); return; }
-    await api('place', { space: x.space, action: act, code: x.code, host: x.next }); toast({ oui: 'Acceptée : son espace se prépare', non: 'Refusée', retirer: 'Retirée', 'nom-oui': 'Nouvelle adresse acceptée', 'nom-non': 'Refusée', mail: 'Mail renvoyé' }[act]); await load();
+    await api('place', { space: x.space, action: act, code: x.code, host: x.next || x.host }); toast({ oui: 'Acceptée : son espace se prépare', non: 'Refusée', retirer: 'Retirée', 'nom-oui': 'Nouvelle adresse acceptée', 'nom-non': 'Refusée', mail: 'Mail renvoyé' }[act]); await load();
   } catch (y) { if (y.message !== 'session') toast(y.message, 'bad'); }
 });
 document.querySelector('main').addEventListener('click', async function (e) {
@@ -702,7 +712,7 @@ function inviteActs(v) {
 }
 // coupé d'abord, puis effacé : le serveur n'efface qu'un compte bloqué
 async function dropAccount(space, who) {
-  if (!(await ask({ title: 'Supprimer le compte de « ' + who + ' » ?', text: 'Son accès est coupé aussitôt, puis son compte et tout ce qu’il a en ligne sont effacés. <b>Irréversible.</b> Pour revenir, il faudra une nouvelle invitation.', input: { label: 'Tape SUPPRIMER pour confirmer', placeholder: 'SUPPRIMER', must: 'SUPPRIMER' }, ok: 'Supprimer', danger: true }))) return false;
+  if (!(await ask({ title: 'Supprimer le compte de « ' + who + ' » ?', text: 'Son accès est coupé aussitôt, puis son compte et tout ce qu’il a en ligne sont effacés. <b>Irréversible.</b> Pour revenir, il faudra une nouvelle invitation.' + (places && places.top ? '<br><br>S’il avait un Kalyxo en ligne, ses fichiers restent sur le serveur : à effacer à la main.' : ''), input: { label: 'Tape SUPPRIMER pour confirmer', placeholder: 'SUPPRIMER', must: 'SUPPRIMER' }, ok: 'Supprimer', danger: true }))) return false;
   await api('block', { space: space, blocked: true, reason: 'accès révoqué' }); await api('account-delete', { space: space, confirm: 'SUPPRIMER' }); toast('Compte supprimé'); return true;
 }
 $('#invites').addEventListener('click', async function (e) {

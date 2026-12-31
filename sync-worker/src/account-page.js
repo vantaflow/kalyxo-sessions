@@ -200,7 +200,7 @@ dialog{width:calc(100vw - 24px)}
       <section class="box"><h2><span class="grow">Activité</span><button class="btn sm" id="export">Exporter (CSV)</button></h2><ul class="log" id="log"></ul></section>
       <section class="box danger"><h2><span class="grow">Zone sensible</span></h2>
         <div class="row app"><div class="grow"><b>Bloquer tout mon espace</b><div class="muted small">Plus aucune machine ne se synchronise, le temps de reprendre la main. Rien n’est effacé.</div></div><div id="spaceActs"></div></div>
-        <div class="row"><div class="grow"><b>Supprimer mon espace</b><div class="muted small solo">Ton compte et toute ta mémoire en ligne sont effacés, et ton code ne marche plus. <b>Irréversible.</b></div><div class="muted small app">Tout ce qui est en ligne est effacé et ton code ne marche plus. Tes machines gardent leurs données. <b>Irréversible.</b></div></div><button class="btn bad" data-a="delspace">Supprimer mon espace…</button></div></section>
+        <div class="row"><div class="grow"><b>Supprimer mon espace</b><div class="muted small solo">Ton compte et toute ta mémoire en ligne sont effacés, et ton code ne marche plus. <b>Irréversible.</b></div><div class="muted small app">Tout ce qui est en ligne est effacé et ton code ne marche plus. Tes machines gardent leurs données. <b>Irréversible.</b></div><div class="muted small" id="delPlace" hidden></div></div><button class="btn bad" data-a="delspace">Supprimer mon espace…</button></div></section>
     </div>
   </main>
   </div>
@@ -723,6 +723,8 @@ function placeHtml(p, f) {
   if (!p.left) return big('Places épuisées') + note('Toutes les places de ce serveur sont prises. Réessaie plus tard : une place peut se libérer.');
   return big('Tes sessions Claude, même ordinateurs éteints') + note('Un espace à toi sur ce serveur, à l’adresse que tu choisis. Il reste ' + p.left + (p.left > 1 ? ' places' : ' place') + '. La personne qui gère le serveur valide chaque demande. Elle peut techniquement lire ce que contient son serveur.') + '<div><button type="button" class="btn pri" data-a="placeform">Activer</button></div>';
 }
+// compte supprimé : le disque de l'espace en ligne, lui, reste. '' : il n'y en a jamais eu
+function placeStays(p) { return p && (['preparation', 'pret', 'erreur', 'ferme'].indexOf(p.state) >= 0 || p.was) ? 'Exception : les fichiers de ton Kalyxo en ligne. Ton accès se ferme, mais ils restent sur le serveur jusqu’à ce que la personne qui le gère les efface. Elle est prévenue.' : ''; }
 function placeForm(p, f) {
   var field = function (id, label, input, help) { return '<div class="field"><label for="' + id + '">' + label + '</label>' + input + (help ? '<div class="muted small">' + help + '</div>' : '') + '</div>'; }, off = f.busy ? ' disabled' : '';
   var inp = function (id, v, more) { return '<input class="inp" id="' + id + '" value="' + esc(v) + '" ' + more + off + '>'; };
@@ -739,6 +741,7 @@ var ACTOR = { admin: 'Administrateur', compte: 'Page Mon compte', machine: 'Une 
 // saisie gardée pendant les rafraîchissements : la carte n'est redessinée que si elle change
 var pform = null, placeSeenHtml = '', hostTimer = 0;
 function placeDraw() {
+  var stays = placeStays(data.place); $('#delPlace').textContent = stays; $('#delPlace').hidden = !stays;
   $('#placeBox').hidden = !data.place; if (!data.place) { pform = null; return; }
   if (pform && data.place.state !== (pform.change ? 'pret' : '')) pform = null;
   placeKeep(); var h = placeHtml(data.place, pform); if (h === placeSeenHtml && $('#place').innerHTML) return;
@@ -1247,7 +1250,7 @@ document.addEventListener('click', async function (e) {
     if (a === 'revoke') { if (!(await ask({ title: 'Révoquer ce lien ?', text: 'Plus personne ne pourra piloter cette machine par ce lien, même avec le mot de passe ; ceux qui l’utilisent sont déconnectés. Tu pourras en recréer un depuis Kalyxo.', ok: 'Révoquer', danger: true }))) return; await api('/web', { w: b.dataset.w }); toast('Lien révoqué'); }
     if (a === 'closesalon') { if (!(await ask({ title: 'Fermer ce salon ?', text: 'Ses messages sont effacés et les deux personnes sont déconnectées. Irréversible.', ok: 'Fermer', danger: true }))) return; await api('/salon-close', { id: b.dataset.id }); toast('Salon fermé'); loadSalons(); }
     if (a === 'delspace') {
-      if (!(await ask({ title: 'Supprimer tout ton espace ?', text: 'Données en ligne effacées et code de synchro désactivé pour toutes tes machines. <b>Irréversible.</b>' + ((data.plan || {}).paid ? ' <b>Ton abonnement, lui, continue</b> : arrête-le à part, avec le lien reçu de Creem.' : '') + ((data.plan || {}).contact ? ' Pour revenir ensuite, il faudra demander un nouveau code à ' + esc(data.plan.contact) + '.' : ''), must: 'SUPPRIMER', ok: 'Supprimer mon espace', danger: true }))) return;
+      if (!(await ask({ title: 'Supprimer tout ton espace ?', text: 'Données en ligne effacées et code de synchro désactivé pour toutes tes machines. <b>Irréversible.</b>' + (placeStays(data.place) ? ' ' + placeStays(data.place) : '') + ((data.plan || {}).paid ? ' <b>Ton abonnement, lui, continue</b> : arrête-le à part, avec le lien reçu de Creem.' : '') + ((data.plan || {}).contact ? ' Pour revenir ensuite, il faudra demander un nouveau code à ' + esc(data.plan.contact) + '.' : ''), must: 'SUPPRIMER', ok: 'Supprimer mon espace', danger: true }))) return;
       var askTo = (data.plan || {}).contact || '';
       await api('/delete-space', { confirm: 'SUPPRIMER' });
       resetSession();

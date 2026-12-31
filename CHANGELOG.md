@@ -11,6 +11,8 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; ve
 
 ### Corrigé
 - Administration : les réglages du Kalyxo en ligne s'affichent dès l'arrivée. Avant, ils restaient invisibles pendant une minute.
+- Administration, rubrique « Personnes » : si sa lecture échoue, un second essai part tout seul, puis un message et un bouton « Réessayer » s'affichent. Avant, les réglages disparaissaient sans un mot.
+- Supprimer son espace : la page dit maintenant que les fichiers du Kalyxo en ligne restent sur le serveur jusqu'à ce que la personne qui le gère les efface. Elle reçoit une alerte.
 - Windows : une session ouverte dans un terminal ne reste plus cachée après un arrêt brutal de Kalyxo.
 - Long message envoyé dès l'ouverture d'une session : il attend une seconde que Claude soit prêt à lire. Trop tôt, il pouvait arriver coupé, surtout sur Mac.
 

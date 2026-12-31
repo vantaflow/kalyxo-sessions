@@ -5,7 +5,7 @@ import crypto from 'node:crypto';
 import vm from 'node:vm';
 import { memoryDb } from './helpers-db.mjs';
 import worker from './worker-node.mjs';
-import { FULL, askPlace, decidePlace, hasPlace, placeOf, placeSeen, placesList, placesSetting, serverReport as report, setPlaces, badHost, askMail, confirmMail, mailPlaces, hostFree, setNames, letter, CLOSED } from '../src/places.js';
+import { FULL, askPlace, decidePlace, hasPlace, placeOf, placeSeen, placesList, placesSetting, serverReport as report, setPlaces, badHost, askMail, confirmMail, mailPlaces, hostFree, setNames, letter, movePlace, CLOSED } from '../src/places.js';
 import { ADMIN_PAGE } from '../src/admin-page.js';
 import { activate } from '../src/signup.js';
 
@@ -147,8 +147,8 @@ test('administration déjà ouverte : la rubrique « Personnes » se remplit dè
 });
 // ---------------------------------------------------------------- adresse choisie
 test('adresse : règles, noms réservés ou trompeurs, liste du serveur et du propriétaire ; pris et réservé répondent pareil', async () => {
-  for (const n of ['lea', 'lea-martin', 'lea2', 'abc', 'a'.repeat(30), 'claudine', 'badminton', 'supporter', 'leo-75']) assert.equal(badHost(n), '', n);
-  for (const n of ['', 'le', 'a'.repeat(31), '-lea', 'lea-', 'le--a', 'xn--lea', 'Lea', 'léa', 'le_a', 'le.a', '123', '1-2-3', 'app', 'app2', 'admin', 'adm1n', 'l0gin', 'mon-login', 'kalyxo', 'ka1yxo', 'mon-kalyxo-pro', 'k-a-l-y-x-o', 'anthropic-fr', 'claude', 'claude-code', 'support', 'supp0rt', 'api', 'www', 'mail', 'dns', 'secours']) assert.notEqual(badHost(n), '', n);
+  for (const n of ['lea', 'lea-martin', 'lea2', 'abc', 'a'.repeat(30), 'claudine', 'badminton', 'supporter', 'leo-75', 'bernard', 'arnaud', 'marne']) assert.equal(badHost(n), '', n);
+  for (const n of ['', 'le', 'a'.repeat(31), '-lea', 'lea-', 'le--a', 'xn--lea', 'Lea', 'léa', 'le_a', 'le.a', '123', '1-2-3', 'app', 'app2', 'admin', 'adm1n', 'l0gin', 'mon-login', 'kalyxo', 'ka1yxo', 'mon-kalyxo-pro', 'k-a-l-y-x-o', 'anthropic-fr', 'claude', 'claude-code', 'support', 'supp0rt', 'api', 'www', 'mail', 'dns', 'secours', 'moncompte', 'moncompte-lea', 'monespace', 'claudeai', 'claudecode', 'cornpte', 'adrnin', 'adrn1n', 'openai-lea', 'chatgpt4', 'paypal-fr', 'ma-connexion2']) assert.notEqual(badHost(n), '', n);
   const env = base(), a = hex(32), b = hex(32); await report(env, { free: 4000, domain: DOM, wild: '', taken: ['vitrine'] }); assert.ok((await setNames(env, 'Blog, boutique-2')).ok); assert.equal((await setNames(env, 'a.b')).status, 400); await ask(env, a, 'Léa', '1', 'lea');
   const said = await Promise.all(['vitrine', 'blog', 'admin', 'lea'].map(n => hostFree(env, b, n))); assert.equal(new Set(said).size, 1); assert.match(said[0], /pas disponible/); assert.equal(await hostFree(env, b, ' ZOE '), '');
 });
@@ -196,5 +196,54 @@ test('adresse de l’abonnement : reprise sans la redemander, seulement si le co
 });
 test('mise à jour du schéma : rejouable, sans toucher aux tables en service', async () => {
   const fs = await import('node:fs'), { DatabaseSync } = await import('node:sqlite'), sql = f => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8'), db = new DatabaseSync(':memory:'); db.exec(sql('migrations/2026-12-30-places.sql') + "CREATE TABLE IF NOT EXISTS csm_online (k TEXT PRIMARY KEY, v TEXT NOT NULL, at INTEGER NOT NULL); INSERT INTO csm_online VALUES ('serveur', '{}', 1)");
-  for (let i = 0; i < 2; i++) { db.exec(sql('migrations/2026-12-31-adresses.sql')); db.exec(sql('schema.sql')); } assert.equal(db.prepare('SELECT COUNT(*) AS n FROM csm_online').get().n, 1); assert.equal(db.prepare('SELECT COUNT(*) AS n FROM csm_place_names').get().n, 0);
+  for (let i = 0; i < 2; i++) { db.exec(sql('migrations/2026-12-31-adresses.sql')); db.exec(sql('schema.sql')); } const put = (n, st) => db.exec(`INSERT INTO csm_place_names (name, space, state, at) VALUES ('${n}', 'x', '${st}', 1)`); for (const [n, st] of [['a', 'oui'], ['b', 'demande'], ['c', 'libre'], ['d', 'libre']]) put(n, st); for (const st of ['oui', 'demande']) assert.throws(() => put('e', st), /UNIQUE/, 'un seul par compte'); db.exec('DELETE FROM csm_place_names'); db.exec(sql('migrations/2026-12-31-adresses.sql')); assert.equal(db.prepare('SELECT COUNT(*) AS n FROM csm_online').get().n, 1); assert.equal(db.prepare('SELECT COUNT(*) AS n FROM csm_place_names').get().n, 0);
+});
+// ---------------------------------------------------------------- relecture de sécurité
+const namesOf = (env, s) => env.DB.raw.prepare("SELECT name, state FROM csm_place_names WHERE space = ? ORDER BY name").all(s).map(r => `${r.name} ${r.state}`), spaceRow = (env, ...l) => { for (const s of l) env.DB.raw.exec(`INSERT INTO csm_spaces (space, createdAt, ipHash) VALUES ('${s}', 1, '')`); };
+test('un compte, un nom : le changement de code n’en réunit jamais deux ; un nom en trop ne ferme l’espace de personne', async () => {
+  const env = { ...base('2'), SIGNUP: 'open' }, a = hex(32), b = hex(32), c = hex(32); await decidePlace(env, a, 'oui', (await ask(env, a, 'Léa', '1', 'lea')).place.code); await ask(env, a, '', '1', 'louise'); await ask(env, b, 'Léa', '2', 'zoe'); spaceRow(env, a, b);
+  env.DB.raw.exec(`INSERT INTO csm_accounts (space, prev, hold, at) VALUES ('${b}', '${a}', ${Date.now() + DAY}, 1)`); assert.equal(await activate(new Request(HOST), env, { waitUntil() { } }, b, a), ''); assert.deepEqual(namesOf(env, b), ['lea oui', 'louise demande'], 'changement d’adresse en cours gardé'); assert.equal(await hostFree(env, c, 'zoe'), '', 'nom du code préparé : rendu');
+  assert.ok((await decidePlace(env, b, 'nom-oui', '', (verified(env), 'louise'))).ok); assert.deepEqual(namesOf(env, b), ['lea libre', 'louise oui']); await decidePlace(env, c, 'oui', (await ask(env, c, 'Zoé', '3', 'zoe')).place.code);
+  // place qui revient sur un compte qui en avait une : son nom d'avant reste réservé, pas donné à un autre
+  await env.DB.batch(movePlace(env, 'space = ?2', b, c)); assert.deepEqual(namesOf(env, b), ['lea libre', 'louise libre', 'zoe oui']); assert.deepEqual((await serverReport(env, { free: 4000 })).list.map(x => x.host), ['zoe']);
+  // base abîmée : deux noms en service pour le premier compte ; le second reste dans la liste
+  const d = hex(32); await decidePlace(env, d, 'oui', (await ask(env, d, 'Sam', '4', 'sam')).place.code); env.DB.raw.exec(`UPDATE csm_places SET decided = 9e15 WHERE space = '${d}'; DROP INDEX csm_place_names_one; INSERT INTO csm_place_names (name, space, state, used, at) VALUES ('alix', '${b}', 'oui', 1, 1)`); assert.ok((await serverReport(env, { free: 4000 })).list.some(x => x.space === d));
+});
+test('accord : seulement le nom affiché, et celui que le serveur vient de vérifier', async () => {
+  const env = base(), a = hex(32), code = (await ask(env, a, 'Léa', '1', 'lea')).place.code; assert.match((await decidePlace(env, a, 'oui', code, 'autre')).error, /a changé/); assert.equal(await hasPlace(env, a), false);
+  const prepare = env.DB.prepare.bind(env.DB); let hit = false; env.DB.prepare = sql => { if (!hit && /^UPDATE csm_places SET state = 'oui'/.test(sql)) { hit = true; env.DB.raw.exec("UPDATE csm_place_names SET name = 'piege' WHERE name = 'lea'"); } return prepare(sql); };
+  assert.match((await decidePlace(env, a, 'oui', code, 'lea')).error, /a changé/, 'nom échangé entre la vérification et l’écriture'); assert.ok(hit); assert.equal(await hasPlace(env, a), false); env.DB.raw.exec("UPDATE csm_place_names SET name = 'lea'"); assert.ok((await decidePlace(env, a, 'oui', code, 'lea')).ok);
+});
+test('code par mail : aucun si la demande est impossible (éteint, complet, refusée, déjà faite) ; quarante par jour en tout', async t => {
+  const env = mailed('1'), sent = post(t), [a, b, c] = [hex(32), hex(32), hex(32)], mail = (s, m = 'x@exemple.test') => askMail(env, s, m, hex(4)), none = async (s, re) => { const n = sent.length, r = await mail(s); assert.equal(r.status, 409); assert.match(r.error, re); assert.equal(sent.length, n, 'rien n’est parti'); };
+  env.DB.raw.exec("UPDATE csm_online SET v = '{\"on\":false,\"max\":1}' WHERE k = 'reglage'"); await none(a, /Indisponible/); env.DB.raw.exec("UPDATE csm_online SET v = '{\"on\":true,\"max\":1}' WHERE k = 'reglage'"); await report(env, { free: 4000, domain: DOM, wild: 'dns' }); await none(a, /Indisponible/); await report(env, { free: 4000, domain: DOM, wild: '' });
+  const cb = await joined(env, sent, b, 'zoe'); await none(b, /déjà faite/); await decidePlace(env, b, 'non'); await none(b, /déjà refusée/); assert.ok(cb); await decidePlace(env, a, 'oui', await joined(env, sent, a)); await none(c, /Places épuisées/); await decidePlace(env, a, 'retirer');
+  const out = []; for (let i = 0; i < 45; i++) out.push((await mail(hex(32), `p${i}@exemple.test`)).status || 200); assert.equal(sent.filter(m => /ton code/.test(m.subject)).length, 40); assert.equal(out.at(-1), 429);
+});
+test('code de synchro préparé ou remplacé : ni demande ni mail ; un refus ne se contourne pas', async t => {
+  const env = mailed(), sent = post(t), a = hex(32), b = hex(32), old = hex(32); await joined(env, sent, a); await decidePlace(env, a, 'non'); const n = sent.length;
+  env.DB.raw.exec(`INSERT INTO csm_accounts (space, prev, hold, at) VALUES ('${b}', '${a}', ${Date.now() + DAY}, 1); INSERT INTO csm_accounts (space, replaced, next, at) VALUES ('${old}', 5, '${hex(32)}', 1)`);
+  for (const [s, re] of [[b, /pas encore en service/], [old, /remplacé/]]) { for (const r of [await ask(env, s, 'Léa', hex(4), 'louise'), await askMail(env, s, 'y@exemple.test', hex(4))]) { assert.equal(r.status, 409); assert.match(r.error, re); } assert.deepEqual(await placeSeen(env, s), { state: 'indisponible' }); } assert.equal(sent.length, n);
+  spaceRow(env, a, b); assert.equal(await activate(new Request(HOST), { ...env, SIGNUP: 'open' }, { waitUntil() { } }, b, a), ''); assert.match((await ask(env, b, 'Léa', hex(4), 'louise')).error, /déjà refusée/, 'le refus suit le compte');
+});
+test('adresse mail jamais confirmée : oubliée avec son code par la tâche planifiée ; celle déjà confirmée reste', async t => {
+  const env = mailed(), a = hex(32), mails = () => ({ ...env.DB.raw.prepare('SELECT mail, next, h FROM csm_place_mail').get() }); const sent = post(t); await askMail(env, a, 'lea@exemple.test', '1'); await confirmMail(env, a, codeOf(sent.at(-1))); await askMail(env, a, 'autre@exemple.test', '1');
+  await mailPlaces(env); assert.equal(mails().next, 'autre@exemple.test', 'code encore valable'); env.DB.raw.exec('UPDATE csm_place_mail SET exp = 1'); await worker.scheduled({ cron: '*/5 * * * *' }, env, { waitUntil() { } }); assert.deepEqual(mails(), { mail: 'lea@exemple.test', next: '', h: '' });
+});
+test('compte supprimé : le propriétaire apprend quel espace effacer à la main ; rien à dire s’il n’y en a pas eu', async t => {
+  const real = globalThis.fetch, said = []; globalThis.fetch = async (u, o) => { if (String(u).startsWith('https://ntfy.')) said.push(String(o.body)); return new Response('{}'); }; t.after(() => { globalThis.fetch = real; });
+  const env = { ...base('3'), STORE: 's3', S3_ENDPOINT: 'https://s3.test', S3_BUCKET: 'b', S3_REGION: 'r', S3_KEY_ID: 'x', S3_SECRET: 'y', SIGNUP: 'open', ADMIN_TOTP: 'JBSWY3DPEHPK3PXP', ALERT_WEBHOOK: 'https://ntfy.exemple.test/sujet' }, keys = [hex(32), hex(32), hex(32), hex(32)], [a, b, c, d] = keys.map(sha), waits = [];
+  spaceRow(env, a, b, c, d); for (const [s, h] of [[a, 'lea'], [b, 'zoe'], [c, 'sam']]) await decidePlace(env, s, 'oui', (await ask(env, s, 'P', hex(4), h)).place.code); await decidePlace(env, b, 'retirer');
+  const go = async (p, method, body, headers) => { const r = await worker.fetch(new Request(HOST + p, { method, headers: { 'content-type': 'application/json', origin: HOST, 'cf-connecting-ip': '192.0.2.9', ...headers }, body: JSON.stringify(body) }), env, { waitUntil: x => waits.push(x) }); const text = await r.text(); assert.equal(r.status, 200, `${p} ${text}`); await Promise.all(waits); }, bearer = k => ({ authorization: 'Bearer ' + k });
+  await go('/account/delete-space', 'POST', { confirm: 'SUPPRIMER' }, bearer(keys[0])); await go('/space', 'DELETE', { why: 'effacement' }, bearer(keys[1])); env.DB.raw.exec(`INSERT INTO csm_blocked (space, at, origin) VALUES ('${c}', 1, 'admin')`); await go('/admin/api/account-delete', 'POST', { space: c, confirm: 'SUPPRIMER' }, { cookie: await adminCookie(env) }); await go('/account/delete-space', 'POST', { confirm: 'SUPPRIMER' }, bearer(keys[3]));
+  assert.deepEqual(env.DB.raw.prepare("SELECT space, detail FROM csm_audit WHERE action = 'espace en ligne à effacer à la main' ORDER BY id").all().map(x => ({ ...x })), [[a, 'lea'], [b, 'zoe'], [c, 'sam']].map(([space, h]) => ({ space, detail: `${h}.${DOM}` }))); assert.equal(said.filter(x => /à effacer à la main/.test(x)).length, 3); assert.equal(env.DB.raw.prepare('SELECT COUNT(*) AS n FROM csm_places').get().n, 0);
+});
+test('Mon compte : la suppression dit ce qui reste sur le serveur, seulement à qui a eu un espace', async () => {
+  const { ACCOUNT_PAGE } = await import('../src/account-page.js'), i = ACCOUNT_PAGE.indexOf('function placeStays('), ctx = {}; vm.runInNewContext(ACCOUNT_PAGE.slice(i, ACCOUNT_PAGE.indexOf('function placeForm(', i)) + '\nthis.f = placeStays;', ctx);
+  for (const p of [{ state: 'pret' }, { state: 'ferme' }, { state: 'erreur' }, { state: 'preparation' }, { state: 'non', was: true }]) assert.match(ctx.f(p), /restent sur le serveur.*prévenue/, p.state); for (const p of [undefined, { state: '' }, { state: 'demande' }, { state: 'non' }, { state: 'indisponible' }]) assert.ok(!ctx.f(p)); assert.match(ACCOUNT_PAGE, /Supprimer tout ton espace \?'.*placeStays\(data\.place\)/);
+});
+test('page d’administration : lecture de « Personnes » ratée : second essai seul, puis message et bouton ; session finie : rien de tout ça', async () => {
+  const P = ADMIN_PAGE(true, false, true, true), i = P.indexOf('async function placesRead('), j = P.indexOf('function hard(', i), k = P.indexOf('function placesErrHtml('), l = P.indexOf('// interrupteur', k); let left = 1, asked = 0, why = 'coupé'; const ctx = { places: null, placesErr: '', esc: s => String(s).replace(/</g, '&lt;'), setTimeout: f => f(), api: async () => { asked++; if (left-- > 0) throw new Error(why); return { list: [] }; } };
+  vm.runInNewContext(P.slice(i, j) + P.slice(k, l) + '\nthis.read = placesRead; this.html = placesErrHtml;', ctx); await ctx.read(); assert.deepEqual([asked, ctx.placesErr, !!ctx.places], [2, '', true]); left = 9; asked = 0; await ctx.read(); assert.deepEqual([asked, ctx.placesErr], [2, 'coupé'], 'deux essais, pas plus'); assert.ok(ctx.places, 'dernière lecture gardée');
+  assert.match(ctx.html('<b>'), /Impossible à lire.*&lt;b>.*data-places="relire">Réessayer/); why = 'session'; asked = 0; await assert.rejects(ctx.read()); assert.equal(asked, 1); assert.match(P, /placesSet'\)\.innerHTML = placesErr \? placesErrHtml/);
 });

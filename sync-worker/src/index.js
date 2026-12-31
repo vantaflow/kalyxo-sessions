@@ -53,7 +53,7 @@ import { salonRoutes } from './salon.js';
 import { approveReady, news } from './approve.js';
 import { forgetPlace, hasPlace, serverKnown, serverReport } from './places.js';
 import { actionRoutes, dropOpens, isOwnerSpace, takeOpens } from './owner-entry.js';
-import { gate, wipeRoutes, wipeDone, wipeAnswer, wipeReport, adminRoutes, accountRoutes, audit, alert, placeMails, blockedStop, eachSalon, ownerAlone, OWNER_KEEPS } from './security.js';
+import { gate, wipeRoutes, wipeDone, wipeAnswer, wipeReport, adminRoutes, accountRoutes, audit, alert, placeMails, tellSpaceLeft, blockedStop, eachSalon, ownerAlone, OWNER_KEEPS } from './security.js';
 import { whoIs, devOf, deviceKeyRoute, browserSession, cutSockets } from './devices.js';
 import { ACCOUNT_PAGE, framesOf } from './account-page.js';
 import { gdriveConnect, gdriveCallback, gdriveDisconnect, gdriveForget } from './gdrive-routes.js';
@@ -831,7 +831,7 @@ export default {
       await audit(env, null, req, 'machine', `espace effacé (${why})`, { space, dev: devOf(req) });
       void alert(env, ctx, `espace ${space.slice(0, 12)}… effacé (${why})`, space);
       await clearSpace(env, space, { ctx, heir, keepRight: true, suite: b?.why !== 'effacement' && HEX64.test(b?.next || '') ? b.next : '', ...(b?.why === 'effacement' ? { salons: 'close' } : HEX64.test(b?.next || '') && (whoIs(req).verified || !whoIs(req).keyed) ? { salons: 'move', next: b.next } : {}) });
-      if (b?.why === 'effacement') await env.DB.batch(forgetPlace(env, space)); // compte effacé : sa place en ligne se libère
+      if (b?.why === 'effacement') { await tellSpaceLeft(env, ctx, space); await env.DB.batch(forgetPlace(env, space)); } // compte effacé : sa place en ligne se libère
       return json({ ok: true });
     }
 
@@ -922,6 +922,7 @@ export default {
     await reconcile(env, ctx);
     await trimPlaces(env, ctx);
     await mailCodes(env, ctx); // sans la minuterie des 5 minutes : au moins une reprise ou une alerte par jour
+    await placeMails(env, ctx); // et le ménage des espaces en ligne
     const hourAgo = Date.now() - 3600e3;
     // conversation sans ligne de session (cf- configuration, nm-, ob- et mem- mémoires, sec- coffre, fs- dossier partagé : jamais de session)
     await env.DB.prepare(

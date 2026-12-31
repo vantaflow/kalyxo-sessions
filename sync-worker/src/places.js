@@ -63,8 +63,9 @@ const RESERVED = new Set(`app admin administration administrateur compte comptes
   autoconfig autodiscover webmail api cdn static assets img images docs doc aide help blog site home accueil test dev staging demo beta preview login logout connexion signin signup auth oauth sso id identite
   secours support securite security secure verification verify verif password motdepasse code codes token root system systeme server serveur service services officiel official team equipe contact info infos
   noreply postmaster hostmaster webmaster abuse paiement paiements payment pay facture factures billing boutique shop store banque bank paypal stripe creem anthropic claude openai chatgpt google gemini mistral
-  apple microsoft github cloudflare ovh kalyxo memoire memory salon salons porte espace espaces invitation invitations cockpit localhost wpad isatap`.split(/\s+/));
-const BRANDS = ['kalyxo', 'anthropic'], LEET = { 0: 'o', 1: 'l', 3: 'e', 4: 'a', 5: 's', 7: 't' };
+  apple microsoft github cloudflare ovh kalyxo memoire memory salon salons porte espace espaces invitation invitations cockpit localhost wpad isatap monespace claudeai claudecode`.split(/\s+/));
+// refusés aussi au milieu d'un nom (« moncompte-lea ») : aucun prénom ne les contient
+const INSIDE = ['kalyxo', 'anthropic', 'openai', 'chatgpt', 'paypal', 'compte', 'connexion'], LEET = { 0: 'o', 1: 'l', 3: 'e', 4: 'a', 5: 's', 7: 't' };
 // même réponse pour un nom réservé et un nom pris : rien à apprendre sur les autres personnes
 const TAKEN_HOST = 'Cette adresse n’est pas disponible.';
 // '' : nom acceptable ; sinon pourquoi, en clair
@@ -73,8 +74,8 @@ export function badHost(name, taken = []) {
   if (name.length < 3 || name.length > 30) return 'De 3 à 30 caractères.';
   if (/^-|-$|--/.test(name)) return 'Pas de tiret au début, à la fin, ni deux de suite.';
   if (/^[0-9-]+$/.test(name)) return 'Mets au moins une lettre.';
-  const forms = [name, name.replace(/[013457]/g, c => LEET[c]), name.replace(/[013457]/g, c => (c === '1' ? 'i' : LEET[c]))], words = forms.flatMap(f => [...f.split('-'), f.replaceAll('-', '')]);
-  return taken.includes(name) || words.some(w => RESERVED.has(w) || RESERVED.has(w.replace(/\d+$/, ''))) || forms.some(f => BRANDS.some(b => f.replaceAll('-', '').includes(b))) ? TAKEN_HOST : '';
+  const seen = [name, name.replace(/[013457]/g, c => LEET[c]), name.replace(/[013457]/g, c => (c === '1' ? 'i' : LEET[c]))], forms = [...seen, ...seen.map(f => f.replaceAll('rn', 'm'))], words = forms.flatMap(f => [...f.split('-'), f.replaceAll('-', '')]);
+  return taken.includes(name) || words.some(w => RESERVED.has(w) || RESERVED.has(w.replace(/\d+$/, ''))) || forms.some(f => INSIDE.some(b => f.replaceAll('-', '').includes(b))) ? TAKEN_HOST : '';
 }
 // noms réservés par le propriétaire (sous-domaines qui existent ailleurs que dans la configuration de ce serveur)
 const ownNames = async env => (await read(env, 'noms')).list || [];
@@ -99,12 +100,14 @@ async function sweep(env) {
     env.DB.prepare("DELETE FROM csm_place_names WHERE state = 'libre' AND freed < ?1").bind(now - FREED),
     // adresse mail : ne sert qu'à l'espace en ligne, donc s'en va avec lui (une fois le dernier mail parti ou abandonné)
     env.DB.prepare('DELETE FROM csm_place_mail WHERE at < ?1 AND NOT EXISTS (SELECT 1 FROM csm_places p WHERE p.space = csm_place_mail.space) AND NOT EXISTS (SELECT 1 FROM csm_place_news n WHERE n.space = csm_place_mail.space AND n.sent = 0)').bind(now - DAY),
+    // adresse jamais confirmée : oubliée avec son code
+    env.DB.prepare("UPDATE csm_place_mail SET next = '', h = '' WHERE next <> '' AND exp < ?").bind(now),
     // mail parti : trace gardée tant que la place existe, pour ne jamais le renvoyer
     env.DB.prepare('DELETE FROM csm_place_news WHERE at < ?1 AND NOT EXISTS (SELECT 1 FROM csm_places p WHERE p.space = csm_place_news.space)').bind(now - AGAIN),
   ]);
 }
-// nom réservé pour cette personne, dans la même transaction que le reste : libre, ou le sien d'avant
-const reserve = (env, space, name, at, cond = '1', ...more) => env.DB.prepare(`INSERT INTO csm_place_names (name, space, state, used, at, freed) SELECT ?1, ?2, 'demande', 0, ?3, 0 WHERE ${cond}
+// nom réservé pour cette personne, dans la même transaction que le reste : libre, ou le sien d'avant. Un seul demandé à la fois
+const reserve = (env, space, name, at, cond = '1', ...more) => env.DB.prepare(`INSERT INTO csm_place_names (name, space, state, used, at, freed) SELECT ?1, ?2, 'demande', 0, ?3, 0 WHERE ${cond} AND NOT EXISTS (SELECT 1 FROM csm_place_names WHERE space = ?2 AND state = 'demande')
   ON CONFLICT(name) DO UPDATE SET state = 'demande', at = excluded.at, freed = 0 WHERE csm_place_names.space = excluded.space AND csm_place_names.state = 'libre'`).bind(name, space, at, ...more);
 const HELD = "EXISTS (SELECT 1 FROM csm_place_names n WHERE n.name = ?1 AND n.space = ?2 AND n.state = 'demande' AND n.at = ?3)";
 
@@ -112,6 +115,12 @@ const HELD = "EXISTS (SELECT 1 FROM csm_place_names n WHERE n.name = ?1 AND n.sp
 const refOf = async r => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`place:${r.code}:${r.at}`)))].slice(0, 12).map(x => x.toString(16).padStart(2, '0')).join('');
 const stateOn = (server, ref) => (Array.isArray(server.spaces) ? server.spaces.find(s => s.ref === ref) : null) || {};
 
+// code préparé et pas encore en service, ou déjà remplacé : la place se demande avec le code du compte, sinon un refus se contournerait. '' : rien à dire
+async function wrongCode(env, space) {
+  const a = await env.DB.prepare('SELECT prev, replaced FROM csm_accounts WHERE space = ?').bind(space).first();
+  if (a?.replaced) return 'ce code de synchro a été remplacé : entre avec le nouveau';
+  return a?.prev ? 'ce nouveau code de synchro n’est pas encore en service : ouvre d’abord Kalyxo avec lui sur ton ordinateur' : '';
+}
 // Mon compte. undefined : fonction jamais installée, pas de carte. state :
 // '' (à activer, s'il reste des places), indisponible, demande, preparation, pret, erreur, ferme (accordée puis option éteinte), non (refusée ; was : retirée)
 export async function placeSeen(env, space) {
@@ -120,7 +129,7 @@ export async function placeSeen(env, space) {
   if (p.state === 'oui') return { ...p, state: set.on ? p.now : 'ferme' };
   if (p.state === 'demande') return { ...p, ...(open ? {} : { waits: true }) };
   if (p.state) return p;
-  if (!open) return { state: 'indisponible' };
+  if (!open || await wrongCode(env, space)) return { state: 'indisponible' };
   return { state: '', left: await freeOf(env, set), domain: v.domain, ...(mailReady(env) ? { mail: hidden(await mailOf(env, space)) } : {}) };
 }
 // { state: '' | 'demande' | 'oui' | 'non', code, name, at, host, next, again, now }
@@ -133,14 +142,16 @@ export async function placeOf(env, space, server) {
   const s = stateOn(v, await refOf(r)), ready = s.state === 'pret' && s.host === h.host;
   return { ...out, host: full(h.host), next: full(h.next), domain: v.domain, now: ready ? 'pret' : s.state === 'erreur' ? 'erreur' : 'preparation', ready };
 }
+const REFUSED = 'demande déjà refusée : tu pourras en refaire une plus tard';
 // → { ok, place, fresh } ou { status, error }. Demandée deux fois : la même, avec le même code
 export async function askPlace(env, space, { name, host, ip, owner }) {
   if (!placesMax(env)) return { status: 404, error: 'pas de place proposée sur ce serveur' };
   if (owner) return { status: 409, error: 'tu as déjà ton propre espace en ligne' };
+  const old = await wrongCode(env, space); if (old) return { status: 409, error: old };
   const set = await placesSetting(env), had = await placeOf(env, space);
   if (!set.on || (had.state !== 'oui' && cannot(env, await read(env, 'serveur')))) return { status: 409, error: CLOSED };
   if (had.state === 'oui') return changeHost(env, space, host, ip);
-  if (had.state === 'non') return { status: 409, error: 'demande déjà refusée : tu pourras en refaire une plus tard' };
+  if (had.state === 'non') return { status: 409, error: REFUSED };
   if (had.state) return { ok: true, place: had, fresh: false };
   if (!await freeOf(env, set)) return { status: 409, error: FULL };
   const who = plain(name).trim().slice(0, 40), wish = clean(host);
@@ -164,7 +175,7 @@ async function changeHost(env, space, host, ip) {
   if (now.next) return { ok: true, place: now, fresh: false };
   const no = await hostFree(env, space, wish); if (no) return { status: 409, error: no };
   if (await count(env, `place:${ip}`, DAY) > IP_PER_DAY) return { status: 429, error: 'trop de demandes aujourd’hui : réessaie demain' };
-  const r = await reserve(env, space, wish, Date.now(), "EXISTS (SELECT 1 FROM csm_places WHERE space = ?2 AND state = 'oui') AND NOT EXISTS (SELECT 1 FROM csm_place_names WHERE space = ?2 AND state = 'demande')").run();
+  const r = await reserve(env, space, wish, Date.now(), "EXISTS (SELECT 1 FROM csm_places WHERE space = ?2 AND state = 'oui')").run();
   return r.meta?.changes ? { ok: true, place: await placeOf(env, space), fresh: true, change: true } : { status: 409, error: TAKEN_HOST };
 }
 // nom demandé rendu : oublié s'il n'a jamais servi, sinon de nouveau gardé 90 jours
@@ -210,21 +221,33 @@ export async function decidePlace(env, space, action, code, host) {
       env.DB.prepare(`UPDATE csm_place_names SET state = 'oui', used = 1 WHERE space = ?1 AND state = 'demande' AND name = ?2 AND ${ok}`).bind(space, String(host || ''))]);
     return changed(r) ? { ok: true } : { status: 409, error: 'la demande a changé depuis l’affichage : relis' };
   }
+  // ce nom-là et pas un autre : celui qui est affiché, et que le DNS vient de vérifier
+  if (h.next && host && host !== h.next) return { status: 409, error: 'la demande a changé depuis l’affichage : relis' };
   const [r] = await env.DB.batch([env.DB.prepare(`UPDATE csm_places SET state = 'oui', decided = ?2 WHERE space = ?1 AND state = 'demande' AND code = ?3 AND ${TAKEN} < ?4
-    AND EXISTS (SELECT 1 FROM csm_place_names n WHERE n.space = ?1 AND n.state = 'demande')`).bind(space, now, String(code || ''), set.max),
-    env.DB.prepare("UPDATE csm_place_names SET state = 'oui', used = 1 WHERE space = ?1 AND state = 'demande' AND EXISTS (SELECT 1 FROM csm_places p WHERE p.space = ?1 AND p.state = 'oui' AND p.decided = ?2)").bind(space, now)]);
+    AND EXISTS (SELECT 1 FROM csm_place_names n WHERE n.space = ?1 AND n.state = 'demande' AND n.name = ?5)`).bind(space, now, String(code || ''), set.max, h.next),
+    env.DB.prepare("UPDATE csm_place_names SET state = 'oui', used = 1 WHERE space = ?1 AND state = 'demande' AND name = ?3 AND EXISTS (SELECT 1 FROM csm_places p WHERE p.space = ?1 AND p.state = 'oui' AND p.decided = ?2)").bind(space, now, h.next)]);
   if (changed(r)) return { ok: true };
   const x = await row(env, space);
   if (x?.state !== 'demande') return { status: 409, error: 'cette demande n’attend plus' };
-  return x.code === String(code || '') ? { status: 409, error: 'plus de place libre : retire d’abord quelqu’un, ou augmente le nombre de places' } : { status: 409, error: 'la demande a changé depuis l’affichage : relis' };
+  return h.next && x.code === String(code || '') && (await hosts(env, space)).next === h.next ? { status: 409, error: 'plus de place libre : retire d’abord quelqu’un, ou augmente le nombre de places' } : { status: 409, error: 'la demande a changé depuis l’affichage : relis' };
 }
 // pour la porte : ce compte a-t-il une place acceptée ? Interrupteur éteint : non, donc ses accès se ferment ; rien n'est effacé
 export const hasPlace = async (env, space) => await placesOpen(env) && (await row(env, space))?.state === 'oui';
+// compte sur le point d'être supprimé : ce qui en restera sur le disque du serveur, à dire au propriétaire. '' : il n'a jamais eu d'espace
+export async function spaceLeft(env, space) {
+  const r = await env.DB.prepare("SELECT name FROM csm_place_names WHERE space = ? AND used = 1 ORDER BY state = 'oui' DESC, freed DESC LIMIT 1").bind(space).first(); if (!r) return '';
+  const { domain } = await read(env, 'serveur'); return domain ? `${r.name}.${domain}` : r.name;
+}
 // compte supprimé : place, adresse mail et mails en attente effacés ; son nom, s'il a servi, reste réservé 90 jours
 export const forgetPlace = (env, space) => [...['csm_places', 'csm_place_mail', 'csm_place_news'].map(t => env.DB.prepare(`DELETE FROM ${t} WHERE space = ?`).bind(space)),
   env.DB.prepare('DELETE FROM csm_place_names WHERE space = ? AND used = 0').bind(space), env.DB.prepare("UPDATE csm_place_names SET state = 'libre', freed = ?2 WHERE space = ?1 AND state <> 'libre'").bind(space, Date.now())];
-// changement de code, ou son annulation : tout suit. where : condition sur la colonne space ; args : ses paramètres, le nouvel espace en premier
-export const movePlace = (env, where, ...args) => ['csm_places', 'csm_place_mail', 'csm_place_news', 'csm_place_names'].map(t => env.DB.prepare(`UPDATE OR REPLACE ${t} SET space = ?1 WHERE ${where}`).bind(...args));
+// changement de code, ou son annulation : tout suit. where : condition sur la colonne space ; args : ses paramètres, le nouvel espace en premier.
+// La place qui arrive remplace celle du nouvel espace, donc ses noms aussi : jamais servi, oublié ; servi, gardé 90 jours. Sinon le compte en aurait deux
+export const movePlace = (env, where, ...args) => {
+  const comes = `space = ?1 AND EXISTS (SELECT 1 FROM csm_places WHERE ${where})`;
+  return [`DELETE FROM csm_place_names WHERE state = 'demande' AND used = 0 AND ${comes}`, `UPDATE csm_place_names SET state = 'libre', freed = ${Date.now()} WHERE state <> 'libre' AND ${comes}`,
+    ...['csm_places', 'csm_place_mail', 'csm_place_news', 'csm_place_names'].map(t => `UPDATE OR REPLACE ${t} SET space = ?1 WHERE ${where}`)].map(q => env.DB.prepare(q).bind(...args));
+};
 
 // programme du serveur (session-server/espaces.js), reconnu à sa clé (PLACES_KEY, 32 caractères au moins) : il donne son état et reçoit les places
 // à tenir ouvertes. Il revérifie chaque compte auprès de /porte/compte avant de créer quoi que ce soit
@@ -242,7 +265,7 @@ export async function serverReport(env, b) {
   await write(env, 'serveur', { free: mb(b?.free), total: mb(b?.total), kept, spaces, ...(Number.isInteger(b?.top) && b.top > 0 ? { top: Math.min(50, b.top) } : {}),
     domain: /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(b?.domain) ? b.domain : '', ip: /^[0-9.]{7,15}$/.test(b?.ip) ? b.ip : '', wild: ['', 'web'].includes(b?.wild) ? b.wild : 'dns', taken: labels(b?.taken), away: labels(b?.away), clear: labels(b?.clear) });
   const set = await placesSetting(env); if (!set.on) return { on: false, max: set.max, list: [] };
-  const { results } = await env.DB.prepare("SELECT p.space, p.code, p.at, n.name AS host FROM csm_places p JOIN csm_place_names n ON n.space = p.space AND n.state = 'oui' WHERE p.state = 'oui' ORDER BY p.decided, p.space LIMIT ?").bind(placesMax(env)).all(); // baisser le nombre ne retire personne
+  const { results } = await env.DB.prepare("SELECT p.space, p.code, p.at, n.name AS host FROM (SELECT * FROM csm_places WHERE state = 'oui' ORDER BY decided, space LIMIT ?) p JOIN csm_place_names n ON n.space = p.space AND n.state = 'oui' ORDER BY p.decided, p.space").bind(placesMax(env)).all(); // baisser le nombre ne retire personne ; la limite compte des personnes, jamais des noms
   const list = await Promise.all(results.filter(r => HEX64.test(r.space)).map(async r => ({ space: r.space, ref: await refOf(r), host: r.host })));
   // espace qui répond vraiment, à l'adresse demandée : le mail part, une fois par adresse et par accord
   for (const x of list) if (spaces.some(s => s.ref === x.ref && s.state === 'pret' && s.host === x.host)) await env.DB.prepare("INSERT INTO csm_place_news (space, kind, mark, host, at, due) VALUES (?1, 'pret', ?2, ?3, ?4, 0) ON CONFLICT DO NOTHING").bind(x.space, `${x.ref}:${x.host}`, x.host, Date.now()).run();
@@ -263,12 +286,16 @@ export async function mailOf(env, space) {
 }
 const hexOf = b => [...b].map(x => x.toString(16).padStart(2, '0')).join(''), codeHash = async (space, code) => hexOf(await digest(`csm-place|${space}|${code}`));
 const digits = () => { let out = ''; while (out.length < 6) for (const x of crypto.getRandomValues(new Uint8Array(12))) if (x < 250 && out.length < 6) out += x % 10; return out; };
-// code envoyé à l'adresse à confirmer : borné par compte, par visiteur et par adresse visée (jamais une boîte inondée par plusieurs comptes)
+// code envoyé à l'adresse à confirmer : seulement si une demande peut suivre. Borné par compte, par visiteur, par adresse visée (jamais une boîte inondée
+// par plusieurs comptes) et en tout : le même envoi de mails sert aux codes d'entrée de l'administration
+const MAILS_PER_DAY = 40;
 export async function askMail(env, space, raw, ip) {
   const mail = String(raw || '').trim().slice(0, 200); if (!mailReady(env)) return { status: 404, error: 'pas de mail sur ce serveur' };
   if (!MAIL.test(mail)) return { status: 400, error: 'adresse mail invalide' };
+  const set = await placesSetting(env), had = (await placeOf(env, space)).state, old = await wrongCode(env, space);
+  const no = !set.on || cannot(env, await read(env, 'serveur')) ? CLOSED : old || (had === 'non' ? REFUSED : had ? 'demande déjà faite : rien à confirmer' : await freeOf(env, set) ? '' : FULL); if (no) return { status: 409, error: no };
   const to = hexOf((await digest('csm-place-vers|' + mail.toLowerCase())).slice(0, 12));
-  for (const [k, ms, max] of [[`place-mail:${space}`, HOUR, 5], [`place-mail-jour:${space}`, DAY, 10], [`place-mail-ip:${ip}`, DAY, 15], [`place-mail-vers:${to}`, DAY, 5]]) if (await count(env, k, ms) > max) return { status: 429, error: 'trop de codes demandés : réessaie plus tard' };
+  for (const [k, ms, max] of [[`place-mail:${space}`, HOUR, 5], [`place-mail-jour:${space}`, DAY, 10], [`place-mail-ip:${ip}`, DAY, 15], [`place-mail-vers:${to}`, DAY, 5], ['place-mail-tout', DAY, MAILS_PER_DAY]]) if (await count(env, k, ms) > max) return { status: 429, error: 'trop de codes demandés : réessaie plus tard' };
   const code = digits();
   await env.DB.prepare("INSERT INTO csm_place_mail (space, mail, next, h, exp, tries, at) VALUES (?1, '', ?2, ?3, ?4, 0, ?5) ON CONFLICT(space) DO UPDATE SET next = excluded.next, h = excluded.h, exp = excluded.exp, tries = 0, at = excluded.at").bind(space, mail, await codeHash(space, code), Date.now() + 10 * MIN, Date.now()).run();
   const why = 'Ce code confirme ton adresse mail pour ton Kalyxo en ligne.', s = await sendMail(env, { to: mail, subject: `${code} : ton code Kalyxo`, title: 'Ton code Kalyxo', inner: para(esc(why)) + badge(code) + para('Il marche une fois, pendant 10 minutes. <b>Tu n’as rien demandé ?</b> Ignore ce mail : sans ce code, rien ne sera envoyé à cette adresse.'),
@@ -296,6 +323,7 @@ export function letter(env, v, { kind, host, name }) {
 // envoie ce qui attend. Chaque essai est réservé avant l'appel : deux passages ensemble n'envoient qu'une fois ; même clé de reprise à chaque essai
 export async function mailPlaces(env, { log = () => { }, alert = () => { } } = {}) {
   if (!placesMax(env)) return;
+  await sweep(env); // tâche planifiée : le ménage n'attend pas l'ouverture d'une page
   const now = Date.now(), { results } = await env.DB.prepare('SELECT space, kind, mark, host, tries FROM csm_place_news WHERE sent = 0 AND due <= ? ORDER BY at LIMIT 10').bind(now).all();
   for (const n of results) {
     const id = [n.space, n.kind, n.mark], WHERE = 'WHERE space = ? AND kind = ? AND mark = ?', set = (sql, ...a) => env.DB.prepare(`UPDATE csm_place_news SET ${sql} ${WHERE} AND sent = 0`).bind(...a, ...id).run();

@@ -166,6 +166,8 @@ CREATE TABLE IF NOT EXISTS csm_place_names (
   freed INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS csm_place_names_space ON csm_place_names(space);
+-- Un seul nom demandé et un seul en service par compte : un changement d'adresse a les deux, jamais deux du même état.
+CREATE UNIQUE INDEX IF NOT EXISTS csm_place_names_one ON csm_place_names(space, state) WHERE state IN ('demande', 'oui');
 -- Adresse mail de la personne, confirmée par un code : sert seulement à lui dire que son espace est prêt, refusé ou fermé. Effacée avec le compte.
 CREATE TABLE IF NOT EXISTS csm_place_mail (
   space TEXT PRIMARY KEY,

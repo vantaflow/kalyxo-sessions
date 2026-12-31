@@ -29,7 +29,7 @@ import { WIPE_FAILS } from './wipe-labels.js';
 import { DEV, devOf, identify, mayLoosen, LOOSEN, ALONE, ALONE_BLOCK, isAlone, approveDevice, APPROVE, refuseDevice, mayAct, shortCode, cutSockets, dropBrowsers, whoIs, full } from './devices.js';
 import { listBilling, billingCode, offerInfo, attachCode, billingOn, overUntil } from './billing.js';
 import { ownerEntry, takeTicket, entryReady, entryOnly, entryUsable, linkSession, sessionStands, forgetBrowsers, isOwnerSpace, trustedBrowser } from './owner-entry.js';
-import { askMail, askPlace, cancelPlace, confirmMail, decidePlace, forgetPlace, hostFree, mailPlaces, placeSeen, placesList, placesMax, setNames, setPlaces } from './places.js';
+import { askMail, askPlace, cancelPlace, confirmMail, decidePlace, forgetPlace, hostFree, mailPlaces, placeSeen, placesList, placesMax, setNames, setPlaces, spaceLeft } from './places.js';
 import { approveReady, list as pullList, merge as pullMerge, publish as pullPublish } from './approve.js';
 import { policy, overStop, isOwner as signupOwner, signupState, accountsState, listInvitations, goneAccounts, adminSignup, modeOf, planOf, SLOT_USED, contactOf } from './signup.js';
 
@@ -400,6 +400,12 @@ export const forgetSpaceStmts = (env, space) => [
 const ACCOUNT_SALONS = 20; // une requête à chaque salon (limite de sous-requêtes d'un Worker gratuit : 50)
 // mails des espaces en ligne (src/places.js), au journal et en alerte par les mêmes chemins que le reste
 export const placeMails = (env, ctx) => mailPlaces(env, { log: (action, space) => void audit(env, ctx, null, 'serveur', action, { space }), alert: text => void alert(env, ctx, text) }).catch(e => console.error('mails des espaces en ligne :', e.message));
+// compte supprimé qui avait un espace en ligne : son disque reste, seul le propriétaire peut l'effacer. À appeler avant d'oublier la place
+export async function tellSpaceLeft(env, ctx, space) {
+  const host = await spaceLeft(env, space); if (!host) return;
+  void audit(env, ctx, null, 'serveur', 'espace en ligne à effacer à la main', { space, detail: host });
+  void alert(env, ctx, `compte supprimé : les fichiers de son espace en ligne (${host}) restent sur le serveur, espace à effacer à la main`);
+}
 export async function accountRoutes(req, env, url, space, ctx, { spaceLimit, usageParts, revokeWeb, clearSpace, memoryAccount, extraBytes } = {}) {
   const sec = { 'cache-control': 'no-store' };
   if (url.pathname === '/account/admin' || url.pathname.startsWith('/account/admin/')) return ownerEntry(req, env, url, space, { samePage: samePage(req, url, env), log: action => void audit(env, ctx, req, 'admin', action), alert: text => void alert(env, ctx, text) });
@@ -524,6 +530,7 @@ export async function accountRoutes(req, env, url, space, ctx, { spaceLimit, usa
     await audit(env, null, req, 'compte', 'espace supprimé', { space, detail: own?.name || '' });
     void alert(env, ctx, `espace « ${who} » supprimé par son utilisateur (page Mon compte)`, space);
     await clearSpace(env, space, { ctx, salons: 'close', keepRight: true });
+    await tellSpaceLeft(env, ctx, space);
     await env.DB.batch(forgetSpaceStmts(env, space));
     return json({ ok: true }, 200, sec);
   }
@@ -851,6 +858,7 @@ export async function adminRoutes(req, env, url, { clearSpace, spaceLimit, defau
       if (r.gd && ++gd > GDRIVE_PURGE_MAX) { more = true; continue; }
       const who = await spaceName(env, space);
       await clearSpace(env, space, { ctx, salons: 'close' });
+      await tellSpaceLeft(env, ctx, space);
       await env.DB.batch(forgetSpaceStmts(env, space));
       void log('espace inactif effacé', { space, detail: `${who} (inactif depuis plus de ${days} jours)` });
       done++;
@@ -902,6 +910,7 @@ export async function adminRoutes(req, env, url, { clearSpace, spaceLimit, defau
     if (acc?.kind === 'payant' && (!acc.until || acc.until > Date.now())) return json({ error: 'abonnement en cours : arrête-le d’abord' }, 409, sec);
     const who = await spaceName(env, space);
     await clearSpace(env, space, { ctx, salons: 'close' });
+    await tellSpaceLeft(env, ctx, space);
     await env.DB.batch(forgetSpaceStmts(env, space));
     await env.DB.prepare('DELETE FROM csm_invitations WHERE space = ? AND used IS NOT NULL').bind(space).run(); // servie, et son compte n'existe plus
     void log('compte supprimé', { space, detail: who });
