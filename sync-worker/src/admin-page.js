@@ -701,7 +701,7 @@ async function loadInvites() {
       return '<div class="r"><time>' + esc(day(v.created)) + '</time><div class="grow"><b>' + esc(v.person) + '</b> <span class="tag ' + st[0] + '">' + esc(st[1]) + (v.used && !lost ? ' le ' + day(v.used) : '') + '</span><div class="muted small">' + esc(offerName(v.kind, v.machines) || v.kind) + ' · ' + (v.months ? v.months + ' mois' : 'illimitée') + ' · ' + plural(v.machines, 'machine', 'machines')
         + (v.machine ? ' · réservée à ' + esc(v.machine.slice(0, 6)) : '') + (v.state === 'waiting' ? ' · à utiliser avant le ' + day(v.exp) : '') + (v.space && !lost ? ' · compte ' + esc(spaceLabel(v.space)) : '') + (v.note ? ' · ' + esc(v.note) : '') + '</div></div>'
         + (v.given && (v.state === 'waiting' || v.state === 'expired') ? '<button class="btn sm" data-renew="' + esc(v.id) + '">Nouveau code</button>' : '')
-        + (v.state === 'waiting' ? '<button class="btn bad sm" data-revoke="' + esc(v.id) + '">Révoquer</button>' : inviteActs(v)) + '</div>';
+        + (v.state === 'waiting' ? '<button class="btn bad sm" data-revoke="' + esc(v.id) + '"' + (v.given ? ' data-given="1"' : '') + '>Révoquer</button>' : inviteActs(v)) + '</div>';
     }).join('') : '<div class="empty">Aucune invitation.</div>';
   } catch (x) { if (x.message !== 'session') toast(x.message, 'bad'); }
 }
@@ -722,11 +722,16 @@ async function cutAndDrop(space, more) {
   if (dropping) throw new Error('Effacement déjà en cours : attends sa fin.');
   dropping = true;
   try {
-    var o = Object.assign({ space: space, confirm: 'SUPPRIMER' }, more);
+    var o = Object.assign({ space: space, confirm: 'SUPPRIMER' }, more), s = data.find(function (x) { return x.space === space; }), was = !s || s.blocked !== null;
     await api('account-delete', Object.assign({ check: true }, o));
     toast('Effacement en cours…');
     await api('block', { space: space, blocked: true, reason: 'accès révoqué' });
-    try { return await api('account-delete', o); } catch (x) { if (x.message === 'session') throw x; throw new Error('Effacement interrompu (' + x.message + '). L’accès reste coupé : recommence, ou regarde « Comptes supprimés » plus bas.'); }
+    try { return await api('account-delete', o); } catch (x) {
+      if (x.message === 'session') throw x;
+      // un paiement vient d'arriver : refusé avant d'avoir rien effacé, l'accès est rétabli (sauf compte déjà bloqué)
+      if (/^abonnement en cours/.test(x.message)) { if (!was) await api('block', { space: space, blocked: false }); throw x; }
+      throw new Error('Effacement interrompu (' + x.message + '). L’accès reste coupé : recommence, ou regarde « Comptes supprimés » plus bas.');
+    }
   } finally { dropping = false; }
 }
 // code de synchro perdu : rien en ligne n'est plus lisible, mais l'accès (et l'abonnement payé) reste à son titulaire
@@ -773,7 +778,7 @@ $('#invites').onclick = async function (e) {
     return;
   }
   var b = e.target.closest('[data-revoke]'); if (!b) return;
-  if (!(await ask({ title: 'Révoquer cette invitation ?', text: 'Son code ne pourra plus servir.', ok: 'Révoquer', danger: true }))) return;
+  if (!(await ask({ title: 'Révoquer cette invitation ?', text: b.dataset.given ? 'Elle rend son accès à un titulaire. Révoquée, ce droit est perdu <b>pour de bon</b>, abonnement compris. Pour changer seulement le code : « Nouveau code ».' : 'Son code ne pourra plus servir.', ok: 'Révoquer', danger: true }))) return;
   try { await api('invite-revoke', { id: b.dataset.revoke }); toast('Invitation révoquée'); loadInvites(); } catch (x) { if (x.message !== 'session') toast(x.message, 'bad'); }
 };
 var auditItems = [];

@@ -488,8 +488,16 @@ test('code perdu : deux demandes ensemble, un seul compte rendu, jamais sans fin
   const inv = () => x.env.DB.raw.prepare("SELECT * FROM csm_invitations WHERE line <> '' ORDER BY created").all(); assert.equal(inv().length, 1); assert.ok(inv()[0].until > 0, 'jamais sans fin'); assert.equal(inv()[0].kind, 'payant'); assert.equal(x.one('SELECT COUNT(*) AS n FROM csm_accounts').n, 0);
   // code égaré avant d'avoir servi : un autre, l'ancien ne vaut plus rien
   const old = rs.find(r => r.status === 200).body.code, list = (await x.adm('invitations')).body.items.find(i => i.given); assert.ok(list); assert.equal('line' in list, false); x.env.DB.raw.exec('UPDATE csm_invitations SET exp = 1 WHERE line <> \'\'');
+  assert.equal((await x.adm('invite-drop', { id: list.id })).status, 409, 'périmée, mais il paie : jamais retirée d’un clic');
   const r = await x.adm('invite-renew', { id: list.id }); assert.equal(r.status, 200, r.text); assert.equal((await x.join(old)).status, 403); assert.equal((await x.adm('invite-renew', { id: x.one('SELECT invite FROM csm_billing').invite })).status, 409, 'invitation ordinaire : non');
   // remboursé entre-temps : reste le cadeau, rien de plus
   await x.event('refund.created', { id: 're_5', refund_amount: 900, transaction: { id: 'tx_5', subscription: SUB, amount_paid: 900, period_end: end + DAY } }); const n = await x.join(r.body.code); assert.equal(n.status, 200, n.text);
   assert.ok(near(x.one('SELECT until FROM csm_accounts WHERE space = ?', n.space).until, end + 90 * DAY), 'cadeau gardé'); assert.equal((await x.adm('invite-renew', { id: list.id })).status, 409, 'déjà utilisé');
+});
+
+test('code perdu, coupure entre l’effacement et le nouveau code : compte dans « Comptes supprimés », rendu ensuite', async () => {
+  const x = shop(), end = Date.now() + 30 * DAY; await x.pay(SUB, end); const a = await x.join(await x.code(SUB)); globalThis.fetch = async () => new Response('<ListBucketResult></ListBucketResult>'); await x.adm('block', { space: a.space, blocked: true });
+  x.env.DB.raw.exec("CREATE TRIGGER panne BEFORE INSERT ON csm_invitations WHEN NEW.note = 'compte rendu' BEGIN SELECT RAISE(ABORT, 'panne'); END"); const r = await x.adm('account-delete', { space: a.space, confirm: 'SUPPRIMER', lost: true }).catch(() => ({ status: 500 })); assert.ok(r.status >= 500);
+  x.env.DB.raw.exec('DROP TRIGGER panne'); assert.deepEqual((await x.adm('invitations')).body.gone.map(g => [g.space, g.kind]), [[a.space, 'payant']]);
+  const back = await x.adm('account-restore', { space: a.space }); assert.equal(back.status, 200, back.text); const n = await x.join(back.body.code); assert.equal(n.status, 200, n.text); assert.ok(near(x.one('SELECT until FROM csm_accounts WHERE space = ?', n.space).until, end + 3 * DAY)); assert.equal((await x.adm('account-restore', { space: a.space })).status, 409);
 });
