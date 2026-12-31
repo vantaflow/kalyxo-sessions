@@ -54,6 +54,7 @@ import { approveReady, news } from './approve.js';
 import { hasPlace, serverKnown, serverReport } from './places.js';
 import { actionRoutes, dropOpens, isOwnerSpace, takeOpens } from './owner-entry.js';
 import { gate, wipeRoutes, wipeDone, wipeAnswer, wipeReport, adminRoutes, accountRoutes, audit, sureAlert, alert, placeMails, tellSpaceLeft, forgetSpaceStmts, blockedStop, eachSalon, ownerAlone, OWNER_KEEPS } from './security.js';
+import { createTurns, TURN_KEEP_MS } from './turns.js';
 import { whoIs, devOf, deviceKeyRoute, browserSession, cutSockets } from './devices.js';
 import { ACCOUNT_PAGE, framesOf } from './account-page.js';
 import { gdriveConnect, gdriveCallback, gdriveDisconnect, gdriveForget } from './gdrive-routes.js';
@@ -127,10 +128,24 @@ export class Hub {
     this.env = withDb(env || {});
     this.owner = state.id.toString();
     this.staleMs = Number(env?.RELAY_STALE_MS) || 75e3;
+    this.turns = createTurns(this); // une seule machine par session (src/turns.js)
     // morceaux chiffrés de l'espace (stockage "do") : table dans la base SQLite de l'objet
     this.blob = state.storage.sql ? blobHandler(state.storage.sql) : null;
     // « ping » de maintien de la connexion : répondu sans réveiller l'objet
     state.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
+  }
+  // machines reconnues (clé de machine) reliées en ce moment ; muette depuis trop longtemps (veille, réseau perdu) : pas comptée
+  online() {
+    const devs = new Set(), quiet = Math.max(this.staleMs, LIVE_QUIET_MS);
+    for (const ws of this.state.getWebSockets()) {
+      const tags = this.state.getTags(ws), id = tags.find(t => t.startsWith('id:'))?.slice(3), last = this.state.getWebSocketAutoResponseTimestamp(ws);
+      if (ws.readyState === 1 && id && !tags.includes('relay') && !(last && Date.now() - last.getTime() > quiet)) devs.add(id);
+    }
+    return devs;
+  }
+  // tour pris ou rendu : dit aux applications (« turn:{uid,dev} »)
+  tellTurn(t) {
+    for (const ws of this.state.getWebSockets()) if (!this.state.getTags(ws).includes('relay')) try { ws.send('turn:' + JSON.stringify(t)); } catch { }
   }
   // clé → valeur (JSON) ; copie unique des données gardées dans l'objet avant le 17/12
   async kvReady() {
@@ -174,15 +189,8 @@ export class Hub {
       }
       return new Response('ok');
     }
-    // machines reconnues (clé de machine) reliées en ce moment ; muette depuis trop longtemps (veille, réseau perdu) : pas comptée
-    if (url.pathname === '/online') {
-      const devs = new Set();
-      for (const ws of this.state.getWebSockets()) {
-        const tags = this.state.getTags(ws), id = tags.find(t => t.startsWith('id:'))?.slice(3), last = this.state.getWebSocketAutoResponseTimestamp(ws);
-        if (id && !tags.includes('relay') && !(last && Date.now() - last.getTime() > Math.max(this.staleMs, LIVE_QUIET_MS))) devs.add(id);
-      }
-      return json({ devs: [...devs] });
-    }
+    if (url.pathname === '/online') return json({ devs: [...this.online()] });
+    if (url.pathname === '/turn') return this.turns.route(req, url.searchParams.get('dev') || '');
     if (url.pathname === '/openreq') {
       for (const ws of this.state.getWebSockets()) {
         if (this.state.getTags(ws).includes('relay')) continue;
@@ -264,6 +272,7 @@ export class Hub {
     const [client, server] = Object.values(new WebSocketPair());
     const c = clientOf(req), id = url.searchParams.get('id');
     this.state.acceptWebSocket(server, [...(c ? [c] : []), ...(id ? ['id:' + id] : [])]);
+    if (id) await this.turns.joined(id).catch(() => { });
     return new Response(null, { status: 101, webSocket: client });
   }
   // relais : un hôte par machine (une nouvelle connexion remplace l'ancienne), PILOTS_MAX pilotes par hôte
@@ -328,8 +337,8 @@ export class Hub {
     if (!h) { try { ws.close(4404, 'machine pilotée hors ligne'); } catch { } return; }
     try { h.send(JSON.stringify({ c, d: msg })); } catch { }
   }
-  webSocketClose(ws, code) {
-    const tags = this.state.getTags(ws);
+  async webSocketClose(ws, code) {
+    const tags = this.state.getTags(ws), me = tags.includes('relay') ? '' : tags.find(t => t.startsWith('id:'))?.slice(3);
     const host = tags.find(t => t.startsWith('host:'));
     // une ancienne connexion remplacée qui se ferme ne coupe pas les pilotes de la nouvelle
     const live = host && this.hostOf(host.slice(5));
@@ -337,6 +346,7 @@ export class Hub {
     const pilot = tags.find(t => t.startsWith('pilot:'));
     if (pilot) { const h = this.hostOf(pilot.slice(6)); if (h) try { h.send(JSON.stringify({ c: tags.find(t => t.startsWith('c:')).slice(2), ev: 'close' })); } catch { } }
     try { ws.close(code === 1005 ? 1000 : code, 'bye'); } catch { }
+    if (me) await this.turns.left(me).catch(() => { });
   }
   webSocketError(ws) { try { ws.close(1011, 'error'); } catch { } }
 }
@@ -816,7 +826,7 @@ export default {
     const wr = /^\/web-request(\/done)?$/.test(url.pathname);
     const wp = /^\/wipe(\/([0-9a-f]{12}|done|rescue))?$/.test(url.pathname);
     const acc = memAcc || url.pathname === '/account/admin' || url.pathname.startsWith('/account/admin/') || ACCOUNT_PATHS.has(url.pathname);
-    if (!['/sessions', '/usage', '/space', '/live', '/relay', '/device', '/open-requests'].includes(url.pathname) && !tx && !wa && !wr && !wp && !acc && !mem) return json({ error: 'not found' }, 404);
+    if (!['/sessions', '/usage', '/space', '/live', '/relay', '/device', '/open-requests', '/turn'].includes(url.pathname) && !tx && !wa && !wr && !wp && !acc && !mem) return json({ error: 'not found' }, 404);
     const space = await spaceOf(req, env);
     if (!space) return await revokedRoute(req, env, url, ctx) || json({ error: 'unauthorized' }, 401);
     // machine à effacer (410), espace bloqué (403) ; machine vue notée (src/security.js)
@@ -831,6 +841,11 @@ export default {
     if (acc) return accountRoutes(req, env, url, space, ctx, { spaceLimit, usageParts, revokeWeb, clearSpace, memoryAccount, extraBytes });
     if (mem) return memoryRoutes(req, env, url, space);
     if (url.pathname === '/live') return env.HUB ? env.HUB.get(env.HUB.idFromName(space)).fetch(new Request('https://hub/live' + (whoIs(req).verified ? '?id=' + whoIs(req).dev : ''), req)) : json({ error: 'not found' }, 404);
+    if (url.pathname === '/turn') {
+      if (!env.HUB) return json({ error: 'not found' }, 404);
+      if (!whoIs(req).verified) return json({ error: 'machine pas reconnue' }, 403); // le tour appartient à une machine prouvée par sa clé
+      return env.HUB.get(env.HUB.idFromName(space)).fetch(new Request('https://hub/turn?dev=' + whoIs(req).dev, req));
+    }
     if (url.pathname === '/relay') {
       if (!env.HUB) return json({ error: 'not found' }, 404);
       // machine prouvée par sa clé : elle ne tient le rôle d'hôte que pour elle-même
@@ -981,6 +996,7 @@ export default {
       env.DB.prepare(`INSERT INTO csm_usage_rows (space, bytes) SELECT space, SUM(LENGTH(data) + ${ROW_COST}) FROM csm_sessions GROUP BY space`),
       // tickets et compteurs périmés, navigateurs oubliés ; ordres d'effacement d'un espace supprimé : un an
       env.DB.prepare("DELETE FROM csm_kv WHERE substr(k, 1, 7) = 'ticket:' AND at < ?").bind(Date.now() - TICKET_MS),
+      env.DB.prepare("DELETE FROM csm_kv WHERE substr(k, 1, 5) IN ('turn:', 'gone:') AND at < ?").bind(Date.now() - TURN_KEEP_MS),
       env.DB.prepare("DELETE FROM csm_rate WHERE at < ? AND k <> 'admin-totp'").bind(Date.now() - 2 * DAY),
       env.DB.prepare('DELETE FROM csm_browser_sessions WHERE exp < ?').bind(Date.now()),
       env.DB.prepare('DELETE FROM csm_wipes WHERE at < ? AND space IN (SELECT space FROM csm_revoked)').bind(Date.now() - 365 * DAY),

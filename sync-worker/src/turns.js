@@ -1,0 +1,63 @@
+// Le tour d'une session : une seule machine de l'espace y fait tourner Claude, jamais deux (deux discussions sous le même nom).
+// L'objet de l'espace (Hub) est l'arbitre : il sait quelles machines sont reliées (/live). Le tour reste à celle qui l'a tant qu'elle
+// est là ; elle le rend en s'arrêtant, ou le perd après un moment d'absence. Rien à renouveler : une session au repos ne coûte rien.
+// POST /turn { uid, busy } prend le tour ou dit à qui il est (409) ; DELETE /turn { uids } le rend ; GET /turn donne tous les tours.
+const UID = /^[\w-]{6,80}$/, UIDS_MAX = 200, TURNS_MAX = 2000;
+const GONE_MS = 60e3;            // absente au repos : courte coupure, redémarrage de l'application
+const GONE_BUSY_MS = 10 * 60e3;  // absente en plein travail : Claude y continue peut-être, sans ce serveur
+export const TURN_KEEP_MS = 180 * 864e5;
+
+const answer = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+const num = (v, def) => (Number(v) > 0 ? Number(v) : def);
+
+export function createTurns(hub) {
+  const grace = busy => (busy ? num(hub.env?.TURN_GONE_BUSY_MS, GONE_BUSY_MS) : num(hub.env?.TURN_GONE_MS, GONE_MS));
+  // une demande après l'autre : la base est lue puis écrite, deux machines ne doivent pas s'y croiser
+  let last = Promise.resolve();
+  const alone = fn => { const p = last.then(fn); last = p.catch(() => { }); return p; };
+
+  // absente depuis quand ? Gardé en base : l'objet peut être endormi, ou le serveur redémarré, entre deux demandes. Jamais vue partir :
+  // compté à partir de maintenant, le temps qu'elle se relie
+  async function goneSince(dev) {
+    if (hub.online().has(dev)) return 0;
+    const at = await hub.kvGet('gone:' + dev);
+    if (at) return at;
+    const now = Date.now(); await hub.kvPut('gone:' + dev, now); return now;
+  }
+  async function take(dev, { uid, busy }) {
+    if (!UID.test(uid || '')) return answer({ error: 'session invalide' }, 400);
+    const row = await hub.kvGet('turn:' + uid), next = { dev, busy: busy === true, since: row?.dev === dev ? row.since : Date.now() };
+    if (row && row.dev !== dev) {
+      const gone = await goneSince(row.dev), left = gone ? gone + grace(row.busy) - Date.now() : null;
+      if (left === null || left > 0) return answer({ error: 'cette session tourne sur une autre machine', dev: row.dev, busy: row.busy, ...(left === null ? {} : { retry: left }) }, 409);
+    }
+    if (!row && (await hub.kvList('turn:')).length >= TURNS_MAX) return answer({ error: 'trop de sessions' }, 429);
+    if (row?.dev !== dev || row.busy !== next.busy) await hub.kvPut('turn:' + uid, next);
+    if (row?.dev !== dev) hub.tellTurn({ uid, dev });
+    return answer({ ok: true, from: row && row.dev !== dev ? row.dev : '' });
+  }
+  async function drop(dev, uids) {
+    if (!Array.isArray(uids) || uids.length > UIDS_MAX || !uids.every(u => UID.test(u || ''))) return answer({ error: 'sessions invalides' }, 400);
+    for (const uid of uids) {
+      if ((await hub.kvGet('turn:' + uid))?.dev !== dev) continue;
+      await hub.kvDel('turn:' + uid); hub.tellTurn({ uid, dev: '' });
+    }
+    return answer({ ok: true });
+  }
+  async function list() {
+    const on = hub.online();
+    return answer({ turns: (await hub.kvList('turn:')).map(([k, v]) => ({ uid: k.slice(5), dev: v.dev, busy: v.busy, since: v.since, on: on.has(v.dev) })) });
+  }
+  return {
+    async route(req, dev) {
+      if (req.method === 'GET') return list();
+      let b; try { b = await req.json(); } catch { b = null; }
+      if (!b || typeof b !== 'object') return answer({ error: 'demande invalide' }, 400);
+      if (req.method === 'POST') return alone(() => take(dev, b));
+      if (req.method === 'DELETE') return alone(() => drop(dev, b.uids));
+      return answer({ error: 'method not allowed' }, 405);
+    },
+    joined: dev => alone(async () => { if (await hub.kvGet('gone:' + dev)) await hub.kvDel('gone:' + dev); }),
+    left: dev => alone(async () => { if (!hub.online().has(dev)) await hub.kvPut('gone:' + dev, Date.now()); }),
+  };
+}

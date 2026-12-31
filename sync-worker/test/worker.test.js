@@ -140,7 +140,7 @@ before(async () => {
     for (const [where, t] of got) if (t.join() !== GDRIVE_TABLES.join()) throw new Error(`tables Drive absentes (${where}) : ${t.join(', ')}`);
   }
   // passage S3 : backoffice au code TOTP seul (sans ADMIN_PASSWORD_HASH)
-  const vars = ['RELAY_STALE_MS:1500', 'STORE_EPOCH:test-epoch', `ADMIN_TOTP:${ADMIN_TOTP}`];
+  const vars = ['RELAY_STALE_MS:1500', 'TURN_GONE_MS:1500', 'TURN_GONE_BUSY_MS:4000', 'STORE_EPOCH:test-epoch', `ADMIN_TOTP:${ADMIN_TOTP}`];
   if (!TOTP_ONLY) vars.push(`ADMIN_PASSWORD_HASH:${ADMIN_HASH}`);
   if (process.env.CSM_TEST_STORE !== 's3') vars.push('STORE:do'); // wrangler.toml peut viser S3 (production) : stockage choisi par le test
   if (TURSO) vars.push(`TURSO_URL:http://127.0.0.1:${turso.port}`, 'TURSO_TOKEN:jeton-test');
@@ -335,6 +335,40 @@ test('machines allumées : celles reconnues et reliées, propres à l’espace ;
   for (let i = 0; i < 50 && (await online(s)).length > 1; i++) await new Promise(r => setTimeout(r, 100));
   assert.deepEqual(await online(s), [A]);
   for (const w of [a, o, plain]) w.close();
+});
+
+test('le tour d’une session : une seule machine, même demandé au même instant ; éteinte, une autre prend la suite', async () => {
+  const s = await space(), other = await space(), A = 'a1a1a1a1a1a1', B = 'b2b2b2b2b2b2', uid = 'sess-tour01', wait = ms => new Promise(r => setTimeout(r, ms));
+  const open = (sp, h) => new Promise((res, rej) => {
+    const ws = new WebSocket(U.replace('http', 'ws') + '/live', { headers: { ...sp.H, ...h } });
+    ws.said = []; ws.onmessage = e => { if (String(e.data).startsWith('turn:')) ws.said.push(JSON.parse(e.data.slice(5))); };
+    ws.onopen = () => res(ws); ws.onerror = () => rej(new Error('connexion /live refusée'));
+  });
+  const ask = async (sp, h, method, body) => { const r = await fetch(U + '/turn', { method, headers: { ...sp.H, ...h, 'content-type': 'application/json' }, body: body && JSON.stringify(body) }); return { status: r.status, body: await r.json() }; };
+  const ha = await deviceKey(s, A), hb = await deviceKey(s, B), take = (h, busy) => ask(s, h, 'POST', { uid, busy });
+  let a = await open(s, ha), b = await open(s, hb);
+  // dix demandes croisées : une seule machine l'obtient
+  const all = await Promise.all(Array.from({ length: 10 }, (_, i) => take(i % 2 ? ha : hb))), won = new Set(all.map((r, i) => r.status === 200 && (i % 2 ? A : B)).filter(Boolean));
+  assert.equal(won.size, 1, 'une seule'); assert.ok(all.every(r => [200, 409].includes(r.status)));
+  const [mine, theirs, me, them] = won.has(A) ? [ha, hb, A, B] : [hb, ha, B, A];
+  const no = await take(theirs); assert.deepEqual([no.status, no.body.dev, no.body.retry], [409, me, undefined], 'reliée : jamais reprise');
+  // un autre espace, une machine sans clé, une demande tordue
+  assert.equal((await ask(other, await deviceKey(other, A), 'POST', { uid })).status, 200, 'même nom ailleurs : sans rapport');
+  assert.equal((await ask(s, {}, 'POST', { uid })).status, 403); assert.equal((await ask(s, mine, 'POST', { uid: '../x' })).status, 400);
+  await ask(s, theirs, 'DELETE', { uids: [uid] }); assert.equal((await take(theirs)).status, 409, 'on ne rend pas le tour d’une autre');
+  // arrêt propre : le tour est rendu, l'autre le prend aussitôt et tout le monde l'apprend
+  assert.equal((await ask(s, mine, 'DELETE', { uids: [uid] })).status, 200); assert.equal((await take(theirs)).status, 200);
+  await wait(300); assert.deepEqual(a.said.slice(-2), [{ uid, dev: '' }, { uid, dev: them }]); assert.deepEqual(b.said.slice(-2), a.said.slice(-2));
+  assert.deepEqual((await ask(s, mine, 'GET')).body.turns.map(t => [t.uid, t.dev, t.on]), [[uid, them, true]]);
+  // disparue au repos : la suite après un court délai ; revenue avant la fin : elle garde le tour
+  const gone = won.has(A) ? b : a, back = async () => { const w = await open(s, theirs); if (won.has(A)) b = w; else a = w; return w; };
+  gone.close(); await wait(200); const soon = await take(mine); assert.equal(soon.status, 409); assert.ok(soon.body.retry > 0 && soon.body.retry <= 1500);
+  const again = await back(); await wait(1700); assert.equal((await take(mine)).status, 409, 'revenue à temps');
+  // disparue en plein travail : délai plus long
+  assert.equal((await take(theirs, true)).status, 200); again.close(); await wait(1900); const busy = await take(mine); assert.deepEqual([busy.status, busy.body.busy], [409, true]);
+  await wait(2600); const r = await take(mine); assert.deepEqual([r.status, r.body.from], [200, them]);
+  await back(); const late = await take(theirs); assert.deepEqual([late.status, late.body.dev], [409, me], 'de retour : elle apprend que la suite est ailleurs');
+  a.close(); b.close();
 });
 
 test('temps réel : les autres machines de l’espace sont prévenues, pas l’auteur ni les autres espaces', async () => {
