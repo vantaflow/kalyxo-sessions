@@ -1552,6 +1552,7 @@ function fakeSyncServer(keys, { liveDelay = 0 } = {}) {
       if (!spaces.has(sp)) spaces.set(sp, new Map());
       const rows = spaces.get(sp);
       const u = new URL(q.url, 'http://x');
+      if (u.pathname === '/turn') return send(404, { error: 'not found' }); // serveur d'avant l'arbitre (l'arbitre : test/turn-live.test.js)
       if (u.pathname === '/usage') return send(200, { ...(device.online ? { online: device.online } : {}), bytes: [...(txs.get(sp)?.chunks.values() || [])].reduce((n, c) => n + c.length, 0), max: 200e6, sessions: rows.size, transcripts: txs.get(sp)?.meta.size || 0 });
       if (u.pathname === '/space' && q.method === 'DELETE' && b && JSON.parse(b).next && !linked.has(JSON.parse(b).next)) return send(409, { error: 'x', next: 'absent' }); // nouvel espace disparu
       if (u.pathname === '/space' && q.method === 'DELETE') device.space.push(b ? JSON.parse(b) : null);

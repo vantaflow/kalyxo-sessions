@@ -2297,7 +2297,7 @@ ctx.setModel = setModel;
 ctx.relaunchForArgs = s => {
   if (!s.pty || s.lock) return;
   // message envoyé à l'instant, ou sur le point de l'être : la relance le perdrait, elle attend la fin de son tour
-  const sent = s.queue?.length || Date.now() - Math.max(s.promptAt || 0, s.inputAt || 0) < 10e3;
+  const last = Math.max(s.promptAt || 0, s.inputAt || 0), sent = s.queue?.length || (last > (s.statusSince || 0) && Date.now() - last < 10e3); // rien n'a bougé depuis : Claude ne l'a pas encore pris
   if (sent || s.status === 'working' || s.status === 'attention' || s.status === 'starting') { s.argsChanged = true; return; }
   restartSession(s).catch(e => console.error('relance (modèle changé ailleurs)', s.name, e.message));
 };
