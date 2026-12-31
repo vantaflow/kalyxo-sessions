@@ -399,10 +399,11 @@ const pendingOf = async (env, space) => Promise.all((await env.DB.prepare(`SELEC
 // demandes refusées par le compte : hors de la liste des machines (jamais entrées), montrées à part pour pouvoir revenir dessus
 const refusedOf = async (env, space) => (await env.DB.prepare(`SELECT b.dev, k.name, b.at FROM csm_device_blocks b JOIN csm_device_keys k ON k.space = b.space AND k.dev = b.dev AND k.state = 'pending' WHERE b.space = ?1 AND b.origin = 'compte'
   AND NOT EXISTS (SELECT 1 FROM csm_devices d WHERE d.space = b.space AND d.dev = b.dev) ORDER BY b.at DESC LIMIT 50`).bind(space).all()).results;
+// codes de secours : déjà effacés par clearSpace, qui accepte un serveur d'avant leur table
 // lignes d'un espace supprimé (en plus de clearSpace) ; les effacements en attente restent : la machine perdue doit
 // encore recevoir son ordre, avec l'ancien code (revokedRoute)
 export const forgetSpaceStmts = (env, space) => [
-  ...['csm_devices', 'csm_blocked', 'csm_device_blocks', 'csm_device_labels', 'csm_space_names', 'csm_admin_labels', 'csm_quota', 'csm_rescue', 'csm_rescue_old'].map(t => env.DB.prepare(`DELETE FROM ${t} WHERE space = ?`).bind(space)), ...forgetPlace(env, space),
+  ...['csm_devices', 'csm_blocked', 'csm_device_blocks', 'csm_device_labels', 'csm_space_names', 'csm_admin_labels', 'csm_quota'].map(t => env.DB.prepare(`DELETE FROM ${t} WHERE space = ?`).bind(space)), ...forgetPlace(env, space),
   env.DB.prepare('DELETE FROM csm_wipes WHERE space = ? AND done IS NOT NULL').bind(space),
   env.DB.prepare('DELETE FROM csm_wipe_orders WHERE space = ?1 AND proof IS NULL AND NOT EXISTS (SELECT 1 FROM csm_wipes w WHERE w.space = ?1 AND w.dev = csm_wipe_orders.dev)').bind(space),
 ];
