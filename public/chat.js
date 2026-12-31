@@ -509,6 +509,7 @@
       if (r.text) c.ta.value = [c.ta.value.trimEnd(), r.text].filter(Boolean).join('\n');
       for (const p of r.files || []) c.files.push(joined(c, p));
       drafts.set(c.id, c.ta.value); drawFiles(c); grow(c.ta);
+      return r;
     } catch { /* version plus ancienne du serveur : le texte reste dans le terminal */ }
   }
   // chat → terminal : pareil dans l'autre sens ; refusé : il reste ici, et revient avec le chat
@@ -534,7 +535,11 @@
     try {
       await api('POST', `/api/sessions/${c.id}/chat`, { text: full });
       c.ta.value = ''; drafts.delete(c.id); grow(c.ta); c.sent.push({ k: 'me', text: own, full, files: c.files, at: Date.now() }); c.files = []; trays.set(c.id, c.files); drawFiles(c); draw(c); toEnd(c);
-    } catch (e) { toast(t(e.message), true); } finally { c.sending = false; c.go.disabled = false; } // refusé : le texte reste
+    } catch (e) { // refusé : le texte reste. Un autre, commencé dans le terminal, est montré ici avec lui : à relire puis envoyer
+      const r = e.message.startsWith('un texte est déjà commencé') ? await takeDraft(c, true) : null;
+      if (!r) toast(t(e.message), true);
+      else if (!r.left) toast(t(r.text || r.files?.length ? 'Le texte commencé dans le terminal est repris ici : relis, puis envoie.' : 'La ligne du terminal est vidée : envoie de nouveau.'), true);
+    } finally { c.sending = false; c.go.disabled = false; }
   }
   async function join(c, files) {
     for (const f of files) {
