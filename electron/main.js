@@ -171,7 +171,8 @@ async function serverIsOurs(total = 8000) {
 let holder = 0;
 async function holdsPort() {
   let pid = 0; try { pid = Number(fs.readFileSync(path.join(DATA, 'server.pid'), 'utf8')); } catch { }
-  if (pid !== holder) { if (!(await ownsPort(pid, PORT))) return false; holder = pid; }
+  if (pid !== holder && !(await ownsPort(pid, PORT))) return false;
+  holder = pid;
   try { return !!pid && process.kill(pid, 0); } catch { holder = 0; return false; }
 }
 // serveur occupé ou figé : on attend sa réponse, ou la confirmation du système, tant que le port est tenu
