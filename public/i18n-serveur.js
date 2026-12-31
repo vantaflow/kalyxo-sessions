@@ -67,6 +67,7 @@ Object.assign(EN, {
   'synchro des conversations désactivée (Réglages › Synchronisation)': 'conversation sync is off (Settings › Sync)', 'session pas encore synchronisée : elle part au prochain tour': 'session not synced yet: it goes with the next round',
   'impossible': 'not possible', 'changement de code déjà en cours': 'code change already in progress', 'annulé : rien n’a changé, l’ancien code reste valable': 'cancelled: nothing changed, the old code still works',
   'synchronisation impossible avant le changement': 'could not sync before the change', 'ancien espace non effacé': 'old space not erased', 'adresse du serveur invalide (https exigé)': 'invalid server address (https required)',
+  'session partagée avec un contact : demande à Claude de lancer les tests, il le fait dans son bac à sable': 'session shared with a contact: ask Claude to run the tests, it does so in its sandbox',
   'aucune commande de test reconnue : écris la tienne': 'no test command recognized: write your own', 'tests déjà en cours': 'tests already running',
   'dossier refusé pour l’éditeur (caractères spéciaux de cmd.exe dans son nom)': 'folder refused for the editor (cmd.exe special characters in its name)',
   'aucun éditeur trouvé (VS Code, Cursor…) — à régler dans Réglages': 'no editor found (VS Code, Cursor…) — set it in Settings', 'cible inconnue': 'unknown target', 'chemin invalide': 'invalid path',

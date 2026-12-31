@@ -28,7 +28,13 @@ const PROJECTS = path.join(os.homedir(), '.claude', 'projects');
 // Fichiers déposés / images collées : le navigateur ne donne pas le chemin d'origine, on enregistre une copie
 // et on colle son chemin dans Claude (qui l'attache comme dans un vrai terminal). Dossier temporaire sans espace
 // (le dossier de données macOS « Application Support » en contient un, ce qui casse la détection du chemin).
-const UPLOADS = path.join(os.tmpdir(), 'csm-uploads');
+// dossier temporaire commun à tous les comptes de l'ordinateur (Linux) : le nôtre n'est lisible que par nous ; pris par un autre compte, un autre nom
+const UPLOADS = (() => {
+  const dir = path.join(os.tmpdir(), 'csm-uploads'), me = process.getuid?.();
+  if (me === undefined) return dir;
+  try { const st = fs.lstatSync(dir); if (!st.isDirectory() || st.uid !== me) return `${dir}-${me}`; fs.chmodSync(dir, 0o700); } catch { /* pas encore créé */ }
+  return dir;
+})();
 const UPLOAD_MAX = 30 * 1024 * 1024;
 const SCROLLBACK_MAX = 2 * 1024 * 1024, SCROLLBACK_SLACK = 256 * 1024;
 
@@ -1678,12 +1684,12 @@ function saveUpload(req, rawName) {
     });
     req.on('end', () => {
       try {
-        fs.mkdirSync(UPLOADS, { recursive: true });
+        fs.mkdirSync(UPLOADS, { recursive: true, mode: 0o700 });
         let name = decodeURIComponent(rawName || '') || 'image.png';
         name = path.basename(name).replace(/[^\w.-]+/g, '_').replace(/^\.+/, '').slice(-80) || 'fichier';
         const stamp = new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14);
         const file = path.join(UPLOADS, `${stamp}-${crypto.randomBytes(3).toString('hex')}-${name}`);
-        fs.writeFileSync(file, Buffer.concat(chunks));
+        fs.writeFileSync(file, Buffer.concat(chunks), { mode: 0o600 });
         resolve(file);
       } catch (e) { reject(e); }
     });

@@ -929,6 +929,7 @@ test('fichiers : dépôt d’image', async () => {
   assert.equal(r.status, 200);
   assert.ok(fs.existsSync(r.body.path));
   assert.doesNotMatch(r.body.path, /\s/, 'chemin sans espace (détection par Claude)');
+  if (process.platform !== 'win32') { assert.equal(fs.statSync(r.body.path).mode & 0o077, 0, 'illisible pour les autres comptes'); assert.equal(fs.statSync(path.dirname(r.body.path)).mode & 0o077, 0); }
 });
 
 test('file d’attente : prompts envoyés un par un quand la session a fini', async () => {
@@ -3123,6 +3124,9 @@ test('synchro : coffre chiffré, conflit sans écrasement, suppression, valeur c
     // le PC le change (rien changé ici depuis) : pris
     put('sec-0123456789ab', { v: 1, id: '0123456789ab', name: 'PAT du PC', kind: 'azure-pat', targets: {}, value: 'pat-du-pc-v2', updated: t + 1000, origin: 'pc-bureau' });
     await waitFor(async () => { await sync(); return (await api('POST', '/api/vault/0123456789ab/reveal')).value === 'pat-du-pc-v2'; }, 10000, 'nouvelle valeur prise');
+    // une version plus ancienne remise par le serveur (base restaurée, serveur compromis) : refusée, et la bonne repart
+    put('sec-0123456789ab', { v: 1, id: '0123456789ab', name: 'PAT du PC', kind: 'azure-pat', targets: {}, value: 'pat-venu-du-pc', updated: t, origin: 'pc-bureau' });
+    await waitFor(async () => { await sync(); return plain('sec-0123456789ab')?.value === 'pat-du-pc-v2'; }, 10000, 'la version en vigueur repart'); assert.equal((await api('POST', '/api/vault/0123456789ab/reveal')).value, 'pat-du-pc-v2', 'ancienne valeur jamais reprise');
     // changé des deux côtés : rien écrasé, conflit, puis choix
     await api('PATCH', '/api/vault/0123456789ab', { value: 'pat-change-ici' });
     put('sec-0123456789ab', { v: 1, id: '0123456789ab', name: 'PAT du PC', kind: 'azure-pat', targets: {}, value: 'pat-change-la-bas', updated: Date.now() + 5000, origin: 'pc-bureau' });
@@ -6293,6 +6297,10 @@ test('audit : extensions — variables sensibles refusées, texte envoyé au ter
   for (const v of ['PATH', 'Path', 'PATHEXT', 'NODE_OPTIONS', 'LD_PRELOAD', 'DYLD_INSERT_LIBRARIES', 'BASH_ENV', 'ENV', 'COMSPEC', 'PYTHONPATH', 'JAVA_TOOL_OPTIONS', 'HOME', 'USERPROFILE', 'APPDATA', 'SHELL', 'CLAUDE_CONFIG_DIR', 'CSM_DATA', 'ANTHROPIC_API_KEY', 'GIT_ASKPASS', 'HTTPS_PROXY'])
     assert.equal(safeEnvName(v), false, v);
   for (const v of ['GITHUB_TOKEN', 'AZURE_DEVOPS_EXT_PAT', 'OUTIL_TOKEN']) assert.equal(safeEnvName(v), true, v);
+  // rangée par une session : en plus, rien qui change ce que lancent les outils des autres sessions ; leurs jetons, si
+  const { fromSessionOk } = require('../lib/vault');
+  for (const v of ['LESSOPEN', 'LESSCLOSE', 'GOFLAGS', 'GOPROXY', 'GOTOOLCHAIN', 'PIP_INDEX_URL', 'UV_INDEX_URL', 'POETRY_HOME', 'CARGO_HOME', 'RUSTC_WRAPPER', 'RUSTFLAGS', 'MAKEFLAGS', 'CC', 'CXX', 'MANPAGER', 'DOCKER_HOST', 'KUBECONFIG', 'PSMODULEPATH', 'BUN_INSTALL', 'DENO_DIR', 'MAVEN_ARGS', 'NUGET_PACKAGES', 'HOMEBREW_PREFIX', 'TAR_OPTIONS']) assert.equal(fromSessionOk(v), false, v);
+  for (const v of ['GITHUB_TOKEN', 'AZURE_DEVOPS_EXT_PAT', 'OUTIL_TOKEN', 'ZAPEA_LISTE_ESSAI', 'GOOGLE_API_KEY', 'DOCKER_TOKEN', 'PIPEDRIVE_TOKEN', 'CCP_SQL_USER', 'NUGET_API_KEY', 'CARGO_REGISTRY_TOKEN', 'POETRY_PYPI_TOKEN_PYPI', 'COMPOSER_AUTH']) assert.equal(fromSessionOk(v), true, v);
   const ext = cleanExtension({ csm: 1, id: 'env-test', secrets: [
     { id: 'chemin', env: 'PATH' }, { id: 'node', env: 'NODE_OPTIONS' },
     { id: 'ok', env: 'OUTIL_TOKEN', alsoEnv: ['LD_PRELOAD', 'OUTIL_TOKEN_RO', 'CLAUDE_CODE_X'] },
