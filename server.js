@@ -1014,6 +1014,10 @@ function spawnSession(s, { resume, fork, restored, prepared } = {}, waitedSince 
   // dossier de travail disparu (supprimé, disque débranché) : pas de claude lancé ailleurs (dossier personnel),
   // la session reste à relancer telle quelle (wantRun inchangé)
   if (!fs.existsSync(s.cwd)) {
+    if (ctx.folderBack?.(s)) { // projet rangé sur Google Drive (lib/rangement.js) : redemandé, la session repart quand il est revenu
+      appendOut(s, '\r\n\x1b[33m[Kalyxo] Ce projet était rangé sur Google Drive : il revient sur le serveur. La session repart toute seule dès qu’il est là, en quelques minutes.\x1b[0m\r\n');
+      setStatus(s, 'exited', 'son projet revient de Google Drive, elle repart toute seule'); return;
+    }
     appendOut(s, `\r\n\x1b[31m[Kalyxo] Dossier de travail introuvable : ${s.cwd}\x1b[0m\r\n[Kalyxo] Rétablis-le puis clique « Relancer ».\r\n`);
     setStatus(s, 'exited', 'dossier introuvable');
     return;
