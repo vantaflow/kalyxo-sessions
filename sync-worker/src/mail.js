@@ -22,3 +22,12 @@ export function layout(title, inner, foot = '') {
 ${foot ? `<tr><td align="center" style="padding:16px 8px;font:400 12px/1.5 ${FONT};color:${DIM}">${foot}</td></tr>` : ''}
 </table></td></tr></table></body></html>`;
 }
+
+// un mail, par Resend → code de réponse, 0 si rien n'a répondu. key : reprise après une coupure, jamais envoyé deux fois
+export async function sendMail(env, { to, subject, title, inner, text, key }) {
+  try {
+    const r = await fetch('https://api.resend.com/emails', { method: 'POST', headers: { authorization: 'Bearer ' + env.RESEND_API_KEY, 'content-type': 'application/json', ...(key ? { 'idempotency-key': key } : {}) }, redirect: 'manual', signal: AbortSignal.timeout(15000),
+      body: JSON.stringify({ from: String(env.MAIL_FROM), to: [to], subject, html: layout(title, inner), text }) });
+    return r.status;
+  } catch { return 0; }
+}

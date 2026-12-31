@@ -1,4 +1,10 @@
 {
+  "3.160.0": [
+    "Online Kalyxo for people close to you: each one turns it on from My account and picks an address (“lea” gives lea.your-domain).",
+    "Very long conversations: they now sync up to 150 MB (40 until now), once all your machines are up to date.",
+    "Online Kalyxo for other people: the number of places is automatic, based on the server’s memory and disk.",
+    "My account always shows “My online Kalyxo” on a server that offers it: “Unavailable for now” when it is off, “No places left” when it is full."
+  ],
   "3.159.0": [
     "Online Kalyxo for other people, off at first. A switch in the administration turns it on and sets the number of places; you accept each person yourself.",
     "A session on a computer can write to a session of your online Kalyxo.",
