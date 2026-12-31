@@ -44,7 +44,7 @@ Object.assign(EN, {
   'préciser la session en ligne et le message': 'specify the online session and the message',
   'projet d’entreprise : une session ne l’envoie pas seule au Kalyxo en ligne': 'company project: a session does not send it to Kalyxo online by itself',
   'cette session n’est pas synchronisée : préciser la session à joindre (voir `sessions`)': 'this session is not synced: specify the session to reach (see `sessions`)',
-  'contenu invalide (256 Ko au plus)': 'invalid content (256 KB at most)', 'session arrêtée': 'session stopped', 'contact inconnu': 'unknown contact',
+  'contenu invalide (256 Ko au plus)': 'invalid content (256 KB at most)', 'session arrêtée': 'session stopped', 'conversations non synchronisées': 'conversations are not synced', 'trop de lecteurs': 'too many viewers', 'contact inconnu': 'unknown contact',
   'la session à qui ce message est destiné n’est plus partagée : partage-la de nouveau, ou refuse le message': 'the session this message is meant for is no longer shared: share it again, or refuse the message',
   'fichier déjà traité': 'file already handled', 'demande vide': 'empty request', "personne inconnue : elle doit d'abord rejoindre un de tes salons": 'unknown person: they must join one of your rooms first',
   'nom trop court': 'name too short', "c'est ton propre code : envoie-le à la personne que tu veux ajouter, c'est elle qui le saisit": 'this is your own code: send it to the person you want to add, they are the one who enters it',
