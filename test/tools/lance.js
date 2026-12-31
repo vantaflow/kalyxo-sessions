@@ -29,12 +29,16 @@ function again(before) {
   return files.filter(f => !before.get(f)?.good).map(file => {
     console.log(`\nSecond passage : ${file}`);
     const was = before.get(file), odd = joined(was, play(file));
-    if (odd && was) for (const n of odd) console.log(`::warning title=essai instable::${path.basename(file)} : ${oneLine(n)}`);
+    for (const n of (was && odd) || []) console.log(`::warning title=essai instable::${path.basename(file)} : ${oneLine(n)}`);
     return { file, good: !!odd };
   });
 }
 function first() {
-  return files.map(file => { const r = play(file); if (note) fs.appendFileSync(note, JSON.stringify(r) + '\n'); return r; });
+  return files.map(file => {
+    const r = play(file);
+    if (note) fs.appendFileSync(note, JSON.stringify(r) + '\n');
+    return r;
+  });
 }
 
 const before = new Map((note ? lines(note) : []).map(r => [r.file, r])), second = before.size > 0;
