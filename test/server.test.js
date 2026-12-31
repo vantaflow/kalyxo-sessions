@@ -9708,9 +9708,9 @@ test('clé de l’application : neuve à chaque démarrage, mise en place une fo
   const w = fs.writeFileSync, err = console.error; try { console.error = () => { }; fs.writeFileSync = () => { throw new Error('ENOSPC'); }; const full = start(); full.settle(); assert.equal(full.token, b.token, 'disque plein : celle d’avant'); } finally { fs.writeFileSync = w; console.error = err; }
 });
 
-test('port tenu par notre processus : lu chez le système, jamais seulement son numéro', async () => {
+test('port tenu par notre serveur : lu chez le système, numéro vérifié ; fichier déjà effacé, le compte suffit', async () => {
   const owns = require('../lib/portowner'), srv = http.createServer(); await new Promise(r => { srv.listen(0, '127.0.0.1', r); }); const { port } = srv.address();
-  try { assert.equal(await owns(process.pid, port), true); assert.equal(await owns(process.pid, 1), false); assert.equal(await owns(2 ** 22 + 1, port), false); } finally { srv.close(); }
+  try { assert.equal(await owns(port, process.pid), true); assert.equal(await owns(port), true); assert.equal(await owns(1, process.pid), false); assert.equal(await owns(1), false); assert.equal(await owns(port, 2 ** 22 + 1), false, 'numéro d’un serveur arrêté'); } finally { srv.close(); }
   const { fromNetstat, fromProc } = owns; assert.deepEqual(fromNetstat('  TCP    127.0.0.1:7890         0.0.0.0:0              ABHÖREN         4321\r\n  TCP    127.0.0.1:7890         127.0.0.1:50000        HERGESTELLT     99\r\n  TCP    0.0.0.0:7890           0.0.0.0:0              LISTENING       7', 7890), [4321]);
   assert.deepEqual(fromProc('  sl\n   0: 0100007F:1ED2 00000000:0000 0A 00000000:00000000 00:00000000 00000000  1001        0 5\n   1: 0100007F:1ED2 0100007F:9999 01 0:0 0:0 0  1002 0 6', 7890), [1001]);
 });

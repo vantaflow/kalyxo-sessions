@@ -170,10 +170,10 @@ async function serverIsOurs(total = 8000) {
 // qu'il tourne : il garde le port jusqu'à sa fin
 let holder = 0;
 async function holdsPort() {
-  let pid = 0; try { pid = Number(fs.readFileSync(path.join(DATA, 'server.pid'), 'utf8')); } catch { }
-  if (pid !== holder && !(await ownsPort(pid, PORT))) return false;
-  holder = pid;
-  try { return !!pid && process.kill(pid, 0); } catch { holder = 0; return false; }
+  let pid = 0; try { pid = Number(fs.readFileSync(path.join(DATA, 'server.pid'), 'utf8')) || 0; } catch { }
+  if (holder && holder === pid && ownsPort.alive(pid)) return true;
+  const ok = await ownsPort(PORT, pid); holder = ok ? pid : 0;
+  return ok;
 }
 // serveur occupé ou figé : on attend sa réponse, ou la confirmation du système, tant que le port est tenu
 async function proven() {

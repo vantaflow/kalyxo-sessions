@@ -349,11 +349,12 @@ function csm(name, { alias = false } = {}) {
     CSM_SEMANTIC_FAKE: '1', CSM_TOKENOPT_DELAY: '86400000', CSM_SLEEP_PRESSURE: '0', CSM_DEFAULT_SYNC_SERVER: 'http://127.0.0.1:9', CSM_GITHUB_API: 'http://127.0.0.1:9', CSM_AZDO_BASE: 'http://127.0.0.1:9' };
   for (const k of Object.keys(env)) if (/^(CLAUDECODE|CLAUDE_CODE_|CLAUDE_CONFIG_DIR)/.test(k)) delete env[k];
   let proc = null, token = '';
-  const req = (m, p, b, headers = {}) => new Promise((res, rej) => { const d = b === undefined ? null : JSON.stringify(b), r = http.request({ host: '127.0.0.1', port: PORT, path: p, method: m, headers: { 'X-CSM-Token': token, 'Content-Type': 'application/json', ...headers } }, x => { let t = ''; x.on('data', c => t += c); x.on('end', () => { let j = null; try { j = JSON.parse(t); } catch { /* page */ } res({ status: x.statusCode, body: j }); }); }); r.on('error', rej); r.end(d); });
+  const key = () => { try { token = fs.readFileSync(path.join(DATA, 'token'), 'utf8').trim() || token; } catch { /* effacée : la dernière, comme l'app */ } return token; }; // neuve à chaque démarrage
+  const req = (m, p, b, headers = {}) => new Promise((res, rej) => { const d = b === undefined ? null : JSON.stringify(b), r = http.request({ host: '127.0.0.1', port: PORT, path: p, method: m, headers: { 'X-CSM-Token': key(), 'Content-Type': 'application/json', ...headers } }, x => { let t = ''; x.on('data', c => t += c); x.on('end', () => { let j = null; try { j = JSON.parse(t); } catch { /* page */ } res({ status: x.statusCode, body: j }); }); }); r.on('error', rej); r.end(d); });
   const me = {
     name, root, home, H, DATA, tmp, req, port: PORT,
     api: async (...a) => { const r = await req(...a); assert.ok(r.status < 400, `${a[0]} ${a[1]} → ${r.status} ${JSON.stringify(r.body)}`); return r.body; },
-    start: async (wait = true) => { const p = proc = spawn(process.execPath, [path.join(ROOT, 'server.js')], { env, stdio: 'ignore' }); running.add(p); p.on('exit', (c, s) => { running.delete(p); p.end = s || c; }); if (!wait) return; await waitFor(async () => (await req('GET', '/')).status === 200, 30000, name + ' démarré'); token = fs.readFileSync(path.join(DATA, 'token'), 'utf8').trim(); },
+    start: async (wait = true) => { const p = proc = spawn(process.execPath, [path.join(ROOT, 'server.js')], { env, stdio: 'ignore' }); running.add(p); p.on('exit', (c, s) => { running.delete(p); p.end = s || c; }); if (!wait) return; await waitFor(async () => (await req('GET', '/')).status === 200, 30000, name + ' démarré'); key(); },
     ended: () => waitFor(() => proc.end !== undefined && (proc.end === 0 ? 'fini' : String(proc.end)), 60000, name + ' arrêté'),
     kill: async () => { proc?.kill('SIGKILL'); await waitFor(() => proc.end !== undefined, 10000, 'arrêt forcé'); },
     dev: () => fs.readFileSync(path.join(DATA, 'machine-id'), 'utf8').trim(),
@@ -361,7 +362,7 @@ function csm(name, { alias = false } = {}) {
     ticket: async (kind = 'local', verified = false) => (await req('POST', '/api/wipe/ticket', { app: fs.readFileSync(path.join(DATA, 'app-key'), 'utf8').trim(), kind, verified })).body.ticket,
     wipe: async (o = {}) => req('POST', '/api/wipe', { confirm: 'EFFACER', ticket: await me.ticket(), ...o }),
     mark: f => { const m = JSON.parse(fs.readFileSync(path.join(DATA, mark.FILE), 'utf8')); f(m); fs.writeFileSync(path.join(DATA, mark.FILE), JSON.stringify(m)); },
-    ws: async fn => { const w = new (require('ws'))(`ws://127.0.0.1:${PORT}/ws?token=${token}`, { headers: { host: `127.0.0.1:${PORT}` } }); w.on('message', d => { try { fn(JSON.parse(d)); } catch { /* autre */ } }); w.on('error', () => { }); await new Promise(r => w.on('open', r)); return w; },
+    ws: async fn => { const w = new (require('ws'))(`ws://127.0.0.1:${PORT}/ws?token=${key()}`, { headers: { host: `127.0.0.1:${PORT}` } }); w.on('message', d => { try { fn(JSON.parse(d)); } catch { /* autre */ } }); w.on('error', () => { }); await new Promise(r => w.on('open', r)); return w; },
     calls: () => { try { return fs.readFileSync(LOG, 'utf8').trim().split('\n').map(l => JSON.parse(l)); } catch { return []; } },
     set: o => fs.writeFileSync(LOG + '.json', JSON.stringify(o)),
     join: async code => { await me.api('PUT', '/api/settings', { syncCode: code, syncMachine: name, claudeSyncReview: false }); await me.api('POST', '/api/sync/now'); },

@@ -205,14 +205,14 @@ const ask = (method, p, headers = {}) => new Promise(resolve => {
   const timer = setTimeout(() => { r.destroy(); resolve(null); }, 5000);
   r.on('error', () => { clearTimeout(timer); resolve(null); }); r.end();
 });
-const lastPid = () => { try { return Number(fs.readFileSync(PID_FILES[0], 'utf8')); } catch { return 0; } };
+const serverPid = () => { try { return Number(fs.readFileSync(PID_FILES[0], 'utf8')) || 0; } catch { return 0; } };
 // adresse à usage unique : la page n'est donnée qu'à un navigateur autorisé (lib/pagekey.js). La clé n'est envoyée qu'à notre propre serveur ;
 // '' : le port est tenu par le Kalyxo d'un autre compte, rien n'est ouvert
 async function pageUrl(tries = 3) {
   const token = (() => { try { return fs.readFileSync(path.join(DATA, 'token'), 'utf8').trim(); } catch { return ''; } })(), n = require('node:crypto').randomBytes(16).toString('hex'), here = await ask('GET', '/ici?n=' + n);
   if (!here && tries > 1) return pageUrl(tries - 1); // occupé (démarrage)
   // pas de preuve : le système dit si c'est bien notre serveur qui tient le port
-  const ours = !!token && !!here && (here.body === require('../lib/pagekey').proof(token, n, here.port) || await require('../lib/portowner')(lastPid(), PORT));
+  const ours = !!token && !!here && (here.body === require('../lib/pagekey').proof(token, n, here.port) || await require('../lib/portowner')(PORT, serverPid()));
   if (!ours) return '';
   if (here.status === 404) return URL_; // serveur d'avant la mise à jour : il donne encore sa page
   const link = await ask('POST', '/api/page-link', { 'X-CSM-Token': token });
