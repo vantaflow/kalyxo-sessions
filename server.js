@@ -32,7 +32,11 @@ const PROJECTS = path.join(os.homedir(), '.claude', 'projects');
 const UPLOADS = (() => {
   const dir = path.join(os.tmpdir(), 'csm-uploads'), me = process.getuid?.();
   if (me === undefined) return dir;
-  try { const st = fs.lstatSync(dir); if (!st.isDirectory() || st.uid !== me) return `${dir}-${me}`; fs.chmodSync(dir, 0o700); } catch { /* pas encore créé */ }
+  try {
+    const st = fs.lstatSync(dir);
+    if (!st.isDirectory() || st.uid !== me) return `${dir}-${me}`;
+    fs.chmodSync(dir, 0o700);
+  } catch { /* pas encore créé */ }
   return dir;
 })();
 const UPLOAD_MAX = 30 * 1024 * 1024;
