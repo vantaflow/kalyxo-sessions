@@ -964,6 +964,22 @@ test('file d’attente : en pause près de la limite des 5 h, reprise à la réi
   }
 });
 
+test('file d’attente : session réveillée pendant une pause de quota ; message arrivé pendant que Claude s’arrête ; texte trop long refusé', async () => {
+  const S = await api('POST', '/api/sessions', { cwd: WORK, name: 'reveil-quota' }), other = await api('POST', '/api/sessions', { cwd: WORK, name: 'jauge' }), c = await wsClient(), quota = (pct, resetAt) => api('POST', '/api/hook', { csm: other.id, event: 'quota', data: { pct, resetAt } });
+  const got = t => (c.out[S.id] || '').includes('echo: ' + t), asleep = async () => { await idle(S.id); await api('POST', `/api/sessions/${S.id}/sleep`); await waitFor(async () => !(await session(S.id)).alive, 10000, 'endormie'); };
+  try {
+    await idle(S.id); await idle(other.id); c.input(S.id, 'debut\r'); await waitFor(() => got('debut'), 15000, 'conversation commencée'); await asleep();
+    // réveillée alors que le quota est presque épuisé : le message attend la réinitialisation, puis part
+    await quota(96, Date.now() + 9000); assert.equal((await api('POST', `/api/sessions/${S.id}/prompt`, { text: 'apres-la-pause' })).queued, true);
+    await waitFor(async () => (await session(S.id)).quotaWait, 15000, 'en pause, et ça se voit'); assert.ok(!got('apres-la-pause')); await waitFor(() => got('apres-la-pause'), 30000, 'parti à la réinitialisation');
+    // écrit pendant que le claude s'arrête : gardé, puis donné au réveil
+    await quota(1, Date.now() + 5 * 3600e3); await idle(S.id); const off = api('POST', `/api/sessions/${S.id}/sleep`); await api('POST', `/api/sessions/${S.id}/prompt`, { text: 'pendant-arret' }); await off; await waitFor(() => got('pendant-arret'), 40000, 'jamais perdu');
+    await idle(S.id); const off2 = api('POST', `/api/sessions/${S.id}/sleep`), said = await req('POST', `/api/sessions/${S.id}/chat`, { text: 'chat-pendant-arret' }); await off2; assert.equal(said.status, 200); await waitFor(() => got('chat-pendant-arret'), 40000, 'du chat non plus');
+    // au-delà de la limite : refusé et dit, jamais coupé
+    for (const p of ['chat', 'prompt']) { const r = await req('POST', `/api/sessions/${S.id}/${p}`, { text: 'x'.repeat(100001) }); assert.equal(r.status, 413, p); assert.match(r.body.error, /trop long.*100.000/); }
+  } finally { await quota(0, 0); c.ws.close(); for (const x of [S, other]) await api('DELETE', `/api/sessions/${x.id}`); }
+});
+
 test('demandes programmées : échéances, envoi à une session, rattrapage, une seule fois', async () => {
   const { nextRun, lastDue } = require('../lib/schedule');
   const base = new Date('2026-10-05T08:00:00'); // lundi
@@ -5980,6 +5996,9 @@ test('revenir avant une demande : dépôt imbriqué jamais touché ; trop de fic
     await api('POST', '/api/hook', { csm: S.id, event: 'working', data: { prompt: 'demande avec 50 fichiers non suivis' } });
     await api('POST', '/api/hook', { csm: S.id, event: 'idle', data: {} });
     assert.equal((await api('GET', `/api/sessions/${S.id}/checkpoints`)).length, before, 'pas de copie');
+    // et donc pas de retour non plus : l'état actuel ne pourrait pas être remis. Rien n'est touché, et la raison est dite
+    fs.writeFileSync(path.join(repo, 'a.txt'), 'travail en cours\n'); const no = await req('POST', `/api/sessions/${S.id}/checkpoints/${cp.at}/restore`); assert.equal(no.status, 409); assert.match(no.body.error, /copie.*fichiers non suivis/);
+    assert.equal(fs.readFileSync(path.join(repo, 'a.txt'), 'utf8'), 'travail en cours\n'); assert.equal(fs.readdirSync(path.join(repo, 'gros')).length, 50, 'fichiers créés depuis : intacts');
     assert.doesNotMatch(execFileSync('git', ['log', '--all', '--format=%s'], { cwd: repo, env: ENV, encoding: 'utf8' }), /clone un dépôt/, 'texte des demandes jamais dans git');
   } finally { await api('DELETE', `/api/sessions/${S.id}`); }
 });
@@ -6607,23 +6626,26 @@ test('veille : session au repos arrêtée et gardée, jamais si affichée, « ja
   await stopServer(); await startServer();
   const c = await wsClient();
   const mk = name => api('POST', '/api/sessions', { cwd: WORK, name });
-  const [A, B, C, D] = [await mk('veille-affichee'), await mk('veille-jamais'), await mk('veille-oui'), await mk('veille-tache')];
+  const [A, B, C, D, E] = [await mk('veille-affichee'), await mk('veille-jamais'), await mk('veille-oui'), await mk('veille-tache'), await mk('veille-texte')];
   try {
-    c.ws.send(JSON.stringify({ t: 'shown', ids: [A.id, B.id, C.id, D.id] })); // préparation : toutes affichées
+    c.ws.send(JSON.stringify({ t: 'shown', ids: [A.id, B.id, C.id, D.id, E.id] })); // préparation : toutes affichées
     await api('POST', `/api/sessions/${B.id}/meta`, { noSleep: true });
-    for (const x of [A, B, C, D]) await idle(x.id);
+    for (const x of [A, B, C, D, E]) await idle(x.id);
     c.input(D.id, 'lance arriere-plan\r');
     await waitFor(() => (c.out[D.id] || '').includes('echo: lance arriere-plan'), 15000, 'commande lancée');
     c.input(C.id, 'avant-veille\r'); // conversation non vide : reprise possible
     await waitFor(() => (c.out[C.id] || '').includes('echo: avant-veille'), 15000, 'conversation commencée');
     await idle(D.id); await idle(C.id);
-    c.ws.send(JSON.stringify({ t: 'shown', ids: [A.id] }));
+    c.ws.send(JSON.stringify({ t: 'shown', ids: [A.id, E.id] }));
     const C1 = await waitFor(async () => { const s = await session(C.id); return s.sleeping && !s.alive ? s : null; }, 45000, 'mise en veille'); // Windows chargé : la liste des processus (PowerShell) prend plusieurs secondes
     assert.equal(C1.message, 'en veille');
     assert.equal(C1.status, 'exited');
     assert.ok((await session(D.id)).alive, 'commande en arrière-plan : pas de veille');
     assert.ok((await session(A.id)).alive, 'affichée : jamais en veille');
     assert.ok((await session(B.id)).alive, '« ne jamais mettre en veille »');
+    // texte commencé dans le terminal, pas envoyé : la veille l'effacerait
+    c.input(E.id, 'texte commence'); await sleep(300); c.ws.send(JSON.stringify({ t: 'shown', ids: [A.id] })); await sleep(4000); assert.ok((await session(E.id)).alive, 'texte commencé : pas de veille');
+    c.input(E.id, '\x7f'.repeat(14)); await waitFor(async () => (await session(E.id)).sleeping, 45000, 'texte effacé : elle peut s’endormir');
     // la commande finie, elle peut s'endormir
     await waitFor(async () => (await session(D.id)).sleeping, 60000, 'veille après la commande'); // Windows : commande de 30 s, plus longue que la mise en veille de C
     // réveil par un message (envoi direct, groupé, bibliothèque) : mis en file puis envoyé dans la conversation reprise
@@ -6638,7 +6660,7 @@ test('veille : session au repos arrêtée et gardée, jamais si affichée, « ja
     assert.equal((await api('POST', `/api/sessions/${B.id}/sleep`)).sleeping, true, 'mise en veille à la main');
   } finally {
     c.ws.close();
-    for (const x of [A, B, C, D]) await api('DELETE', `/api/sessions/${x.id}`);
+    for (const x of [A, B, C, D, E]) await api('DELETE', `/api/sessions/${x.id}`);
     for (const k of ['CSM_SLEEP_TICK_MS', 'CSM_SLEEP_PRESSURE_IDLE_MS']) delete ENV[k];
     ENV.CSM_SLEEP_PRESSURE = '0';
     await stopServer(); await startServer();
