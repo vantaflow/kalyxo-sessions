@@ -184,6 +184,12 @@
     const host = h.kind === 'github' ? 'GitHub' : 'Azure DevOps';
     const pr = h.prs.find(p => p.state === 'open') || h.prs[0];
     const ci = h.ci && CI[h.ci.state];
+    const form = prForms.has(active) ? `<div class="prForm">
+      <label>${t('Vers')} <input id="prTarget" value="${esc(h.defaultBranch || '')}" spellcheck="false"></label>
+      <input id="prTitle" placeholder="${t('Titre')}" spellcheck="false">
+      <textarea id="prBody" rows="5" placeholder="${t('Description (Markdown)')}"></textarea>
+      <div class="row"><button data-act="prtext">✨ ${t('Proposer')}</button><label class="check"><input type="checkbox" id="prDraft"> ${t('Brouillon')}</label><span class="spacer"></span>
+        <button data-act="prcancel">${t('Annuler')}</button><button class="primary" data-act="prcreate">${t('Créer')}</button></div></div>` : '';
     return `<a class="hostLink" href="${esc(h.branchUrl || h.web)}" target="_blank" rel="noopener" title="${esc(h.name)}">${host} ↗</a>
       ${ci ? `<a class="ciBadge ${ci[0]}" href="${esc(h.ci.url || h.web)}" target="_blank" rel="noopener" title="${esc(h.ci.name)} ${esc(h.ci.detail || '')}">● ${t(ci[1])}</a>` : ''}
       ${pr ? `<a class="prLink ${pr.state}" href="${esc(pr.url)}" target="_blank" rel="noopener" title="${esc(pr.title)} · ${esc(pr.author)} → ${esc(pr.target)}">PR #${pr.id} ${pr.draft ? t('brouillon') : t(PRS[pr.state] || pr.state)}</a>` : ''}
@@ -191,12 +197,7 @@
       ${h.kind === 'azure' ? `<button data-act="bugs">${t('Anomalies')}</button>` : ''}${bugsHtml()}
       ${whyHtml(h.ci?.reasons)}${openHtml(h.open)}
       ${!pr || pr.state !== 'open' ? (h.branch === h.defaultBranch ? '' : h.pushed ? `<button data-act="newpr">${t('Créer une pull request')}</button>` : `<span class="hint">${t('Pousse la branche pour ouvrir une pull request')}</span>`) : ''}
-      ${prForms.has(active) ? `<div class="prForm">
-        <label>${t('Vers')} <input id="prTarget" value="${esc(h.defaultBranch || '')}" spellcheck="false"></label>
-        <input id="prTitle" placeholder="${t('Titre')}" spellcheck="false">
-        <textarea id="prBody" rows="5" placeholder="${t('Description (Markdown)')}"></textarea>
-        <div class="row"><button data-act="prtext">✨ ${t('Proposer')}</button><label class="check"><input type="checkbox" id="prDraft"> ${t('Brouillon')}</label><span class="spacer"></span>
-          <button data-act="prcancel">${t('Annuler')}</button><button class="primary" data-act="prcreate">${t('Créer')}</button></div></div>` : ''}`;
+      ${form}`;
   }
   async function loadHost(fresh) {
     const id = active;

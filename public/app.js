@@ -1441,7 +1441,10 @@ window.addEventListener('drop', e => {
 const HOSTED = 'serveur' in document.documentElement.dataset; // Kalyxo sur un serveur (session-server/)
 // sur un serveur : l'essentiel seulement (le reste se fait sur l'ordinateur ou n'a pas de sens là-bas)
 // panneau de droite : toujours celui de la session du menu, même si une autre est affichée
-const panelOf = (id, tab) => { if (id !== active) select(id); window.csmFeatures.showPanel(tab); };
+const panelOf = (id, tab) => {
+  if (id !== active) select(id);
+  window.csmFeatures.showPanel(tab);
+};
 const hostedItems = (id, s) => [
   ['Renommer', () => renameSession(id)],
   [s.alive ? 'Relancer' : 'Reprendre', () => api('POST', `/api/sessions/${id}/restart`)],
@@ -1543,7 +1546,7 @@ document.addEventListener('contextmenu', e => {
 document.addEventListener('keydown', e => {
   if (e.key !== 'Enter' || e.shiftKey || e.isComposing || e.target.tagName !== 'INPUT' || ['search', 'file', 'button', 'submit', 'color'].includes(e.target.type)) return; // chercher n'est pas valider
   const form = e.target.closest('dialog form');
-  if (!form || form.getAttribute('method') !== 'dialog') return; // formulaire ordinaire (contact, demande programmée) : son propre bouton
+  if (form?.getAttribute('method') !== 'dialog') return; // formulaire ordinaire (contact, demande programmée) : son propre bouton
   e.preventDefault(); // sans bouton principal (Coffre, effacement à distance) : rien, plutôt que « Fermer » ou « Annuler »
   const ok = form.querySelector('button.primary[value]');
   if (!ok) return;
@@ -1599,7 +1602,10 @@ function moreItems(id) {
     [t('Chronologie'), () => panelOf(id, 'timeline')],
     [t('Consommation'), () => panelOf(id, 'usage')],
     [t('Mes prompts'), () => panelOf(id, 'prompts'), { kbd: `${CTRL_ALT}P` }],
-    [t('Skills disponibles'), () => { if (id !== active) select(id); window.csmFeatures.openSkills(); }, { kbd: `${CTRL_ALT}K` }],
+    [t('Skills disponibles'), () => {
+      if (id !== active) select(id);
+      window.csmFeatures.openSkills();
+    }, { kbd: `${CTRL_ALT}K` }],
       [t('Mémoire de la session'), () => panelOf(id, 'memory')],
     [isRemote(s) ? t('Désactiver l’accès depuis l’app Claude') : t('Accès depuis l’app Claude (téléphone)'), () => setRemote(id, !isRemote(s))],
     [t('Exporter la conversation…'), () => window.csmFeatures.exportConversation(s), { disabled: !s.claudeSessionId }],
@@ -1685,7 +1691,7 @@ async function pauseSession(id) {
 $('#btnPause').onclick = () => active && pauseSession(active);
 // second clic d'un double clic : la première est partie, la suivante a pris sa place et se fermait aussi
 const closing = new Set(); let movedAt = 0;
-$('#btnClose').onclick = e => { if (e.detail < 2 && Date.now() - movedAt > 700) closeSession(active); };
+$('#btnClose').onclick = e => { if (e.detail < 2 && Date.now() - movedAt > 700) void closeSession(active); };
 // Fermer : retirée de la liste, ici et sur les autres machines (la conversation reste dans l'Historique).
 // Synchronisée, elle est d'abord mise en pause (mémoire et synchro enregistrées). Une machine où elle tourne
 // encore la garde. Session dans un worktree : garder, fusionner ou supprimer le worktree.
