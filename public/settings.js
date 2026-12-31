@@ -685,7 +685,7 @@
       alert(t('Nouveau code (à saisir sur tes autres machines, Réglages › Synchronisation › J’ai déjà un code) :') + '\n\n' + r.code
         + (r.kept ? '\n\n' + t(r.partial ? 'Tout n’a pas pu être synchronisé avant le changement : l’ancien espace est gardé, rien n’est perdu. Quand tout est bien arrivé, supprime-le dans la page Mon compte (Supprimer mon espace), avec l’ancien code :' : 'L’ancien espace n’a pas pu être effacé, car il ne reconnaît pas cette machine : ses données y restent, et une machine volée peut encore les lire. Supprime-le dans la page Mon compte (Supprimer mon espace), avec l’ancien code :') + '\n\n' + r.old + '\n' + r.account : ''));
       loadSync().catch(() => { });
-    } catch (e) { (/annulé/.test(e.message) ? toast : alert)(e.message); }
+    } catch (e) { (/annulé/.test(e.raw || e.message) ? toast : alert)(e.message); }
     finally { b.disabled = false; b.textContent = t('Changer de code…'); c.hidden = true; renderMachines(true).catch(() => { }); }
   };
   $('#syncRotateCancel').onclick = async () => {

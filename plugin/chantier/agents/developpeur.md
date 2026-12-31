@@ -1,6 +1,6 @@
 ---
 name: developpeur
-description: "Rôle développeur de la méthode Chantier. À lancer pour réaliser une story indépendante en parallèle (dans son propre worktree) quand plusieurs stories peuvent avancer en même temps. Suit le plan validé du planificateur, test d'abord, lance la barrière build et qualité et rend la preuve (sorties, commit)."
+description: "Rôle développeur de la méthode Chantier. À lancer pour réaliser la story en cours, une seule à la fois, quand son développement est confié à un agent à part (dans son propre worktree si besoin). Suit le plan validé du planificateur, test d'abord, lance la barrière build et qualité et rend la preuve (sorties, commit)."
 tools: Read, Grep, Glob, Edit, Write, Bash
 ---
 

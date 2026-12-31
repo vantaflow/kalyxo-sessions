@@ -169,7 +169,7 @@
       try {
         const content = await f.text(), send = confirmed => api('POST', '/api/extensions', { content, confirmed });
         // autre auteur que celui qui signait jusqu'ici : confirmé d'abord
-        const r = await send(false).catch(e => { if (e.message !== SIGNER_CHANGE) throw e; if (!confirm(`${f.name} : ${t(e.message)}. ${t('Continuer seulement si tu fais confiance à ce fichier.')}`)) return null; return send(true); });
+        const r = await send(false).catch(e => { if ((e.raw || e.message) !== SIGNER_CHANGE) throw e; if (!confirm(`${f.name} : ${t(e.message)}. ${t('Continuer seulement si tu fais confiance à ce fichier.')}`)) return null; return send(true); });
         if (!r) continue;
         toast(`${r.replaced ? t('Extension mise à jour') : t('Extension ajoutée')} : ${r.name}`);
       } catch (e) { toast(`${f.name} : ${e.message}`, true); }

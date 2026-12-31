@@ -81,7 +81,10 @@ async function api(method, url, body) {
   });
   // mot de passe maître (public/master.js) : on attend le déverrouillage, puis on réessaie
   if (r.status === 423 && window.csmMaster && (await r.clone().json().catch(() => ({}))).error === 'csm-master') { window.csmMaster.show(); await window.csmMaster.wait(); return api(method, url, body); }
-  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.statusText);
+  if (!r.ok) { // raw : le texte du serveur, pour reconnaître un cas précis ; message : dans la langue de l'interface
+    const raw = (await r.json().catch(() => ({}))).error || r.statusText;
+    throw Object.assign(new Error(tErr(raw)), { raw });
+  }
   return r.json();
 }
 
@@ -1271,7 +1274,7 @@ function askName(title, current, hint, allowSame) {
 
 async function renameSession(id) {
   const s = sessions.get(id); if (!s) return;
-  const name = await askName('Renommer la session', s.name);
+  const name = await askName(t('Renommer la session'), s.name);
   if (!name) return;
   try { const v = await api('POST', `/api/sessions/${id}/rename`, { name }); adopt(v); render(); }
   catch (e) { alert(`${t('Renommage impossible')} : ${e.message}`); }
