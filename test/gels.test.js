@@ -67,5 +67,7 @@ test('mémoire en fin de réponse : même fiche qu’en une fois, sans figer ; r
   const all = lib.digest(lib.blank(ID), fs.readFileSync(BIG, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)));
   for (const k of ['first', 'last', 'prompts', 'answers', 'tools', 'created', 'updated']) assert.deepEqual(e[k], all[k], k);
   assert.deepEqual([...e.files].sort(), [...all.files].sort());
+  // mise en pause : la fiche doit être à jour au retour, même avec beaucoup à lire
+  fs.appendFileSync(BIG, Array.from({ length: 1000 }, (_, k) => turn(TURNS + 100 + k)).join('')); ctx.memory.captureNow(ID); assert.equal(ctx.memory.get(ID).off, fs.statSync(BIG).size, 'à jour tout de suite');
   fs.appendFileSync(BIG, turn(TURNS + 1)); say('exit', s); e = await done(fs.statSync(BIG).size); assert.match(e.prompts.at(-1).text, new RegExp(`demande é ${TURNS + 1}$`));
 });
