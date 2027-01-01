@@ -65,8 +65,8 @@ function othersOf({ sh, read, save, say, wait, now = Date.now }) {
   // espaces éveillés, et ceux où une session travaille (programme lancé dans leur réseau, sans aucun droit)
   const others = () => { try { return [...sh('systemctl', ['list-units', '--state=active', '--plain', '--no-legend', '--no-pager', 'kalyxo-espace@*.service']).matchAll(/^kalyxo-espace@(\d{1,3})\.service\s/gm)].map(m => m[1]); } catch { return []; } };
   const probe = (n, what) => { try { return sh('nsenter', [`--net=/run/netns/espace${n}`, '--', 'setpriv', '--reuid=65534', '--regid=65534', '--clear-groups', '--no-new-privs', process.execPath, '--max-old-space-size=64', '/opt/kalyxo-espaces/sonde.js', ...what], { timeout: what.length ? 90e3 : 20e3 }).trim(); } catch { return ''; } };
-  function othersBusy() {
-    if (!others().some(n => probe(n, []) === 'oui')) return false;
+  const othersBusy = () => others().some(n => probe(n, []) === 'oui') && patient();
+  function patient() {
     // six heures de report au plus par 24 heures, toutes mises à jour confondues : une session gardée active ne repousse pas chacune d'elles.
     // cumul : temps vraiment attendu, compté d'un passage à l'autre (STEP au plus : entre deux, rien n'attendait peut-être)
     const s = read(), t = now(), had = s.attente, w = had?.debut && t - had.debut < WAIT_DAY ? had : { debut: t, vu: t, cumul: 0 };
@@ -79,7 +79,7 @@ function othersOf({ sh, read, save, say, wait, now = Date.now }) {
       if (probe(n, ['attendre']) !== 'pret') say('Kalyxo : un espace ne répond plus', `L’espace n° ${n} n’a pas redémarré avec la nouvelle version. Le tien marche.`);
     }
   }
-  return { othersBusy, restartOthers };
+  return { othersBusy, restartOthers, patient };
 }
 
 function deployer(o) {
@@ -102,7 +102,8 @@ function deployer(o) {
     return list;
   }
   // envoi ou retour de session en cours (moving) : coupé, il serait à refaire ; absent d'une version plus ancienne
-  const moving = async () => { const r = await app('/api/server/state'); return r.ok && Number((await r.json()).moving) > 0; };
+  // waiting : question sans réponse, commande en arrière-plan ; la mise à jour patiente, pas pour toujours
+  const moving = async () => { const r = await app('/api/server/state'), j = r.ok ? await r.json() : {}; return Number(j.moving) > 0 || (Number(j.waiting) > 0 && patient()); };
   // la version en service ne répond plus plusieurs passages de suite : elle est cassée, sa correction s'installe quand même
   async function busy() {
     let list;
@@ -114,7 +115,7 @@ function deployer(o) {
     if (read().muet) save({ ...read(), muet: 0 });
     return list.some(s => ['working', 'starting'].includes(s.status)) || await moving().catch(() => false);
   }
-  const { othersBusy, restartOthers } = othersOf({ sh, read, save, say, wait: o.othersWait });
+  const { othersBusy, restartOthers, patient } = othersOf({ sh, read, save, say, wait: o.othersWait });
   // résultat des derniers tests de main, par commit : une seule demande à GitHub par passage (60 par heure sans compte)
   async function results() {
     const r = await fetch(`${o.api}/actions/workflows/brouillon.yml/runs?branch=main&event=push&per_page=20`, { headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'kalyxo-serveur' }, signal: AbortSignal.timeout(15000) });
@@ -129,7 +130,8 @@ function deployer(o) {
     for (const n of fs.readdirSync(all)) if (n.startsWith('.nouveau-')) fs.rmSync(path.join(all, n), { recursive: true, force: true });
   }
   async function installApp(sha) {
-    const link = path.join(o.opt, 'courant'), old = fs.readlinkSync(link), name = `main-${sha.slice(0, 12)}`, dir = path.join(o.opt, 'versions', name);
+    // coupé entre la bascule et le contrôle (redémarrage, temps dépassé) : la version en place n'a jamais été vérifiée, l'ancienne est celle d'avant
+    const link = path.join(o.opt, 'courant'), now = fs.readlinkSync(link), { precedent } = read(), old = precedent && fs.existsSync(path.join(o.opt, precedent)) ? precedent : now, name = `main-${sha.slice(0, 12)}`, dir = path.join(o.opt, 'versions', name);
     const point = to => { fs.rmSync(link + '.new', { force: true }); fs.symlinkSync(to, link + '.new'); fs.renameSync(link + '.new', link); sh('systemctl', ['restart', 'kalyxo']); };
     dropHalves();
     if (!fs.existsSync(dir)) try {
@@ -142,9 +144,10 @@ function deployer(o) {
       fs.renameSync(tmp, dir);
     } finally { dropHalves(); }
     if (await busy() || othersBusy()) return LATER;
-    point(`versions/${name}`);
-    if (await alive(o.app + '/', async r => (await r.text()).includes('<html') && !!await sessionsNow(), o.pause, u => plainGet(u, {}, 4000))) { restartOthers(); return ''; }
-    point(old);
+    save({ ...read(), precedent: old }); point(`versions/${name}`);
+    const settled = () => { const s = read(); delete s.precedent; save(s); };
+    if (await alive(o.app + '/', async r => (await r.text()).includes('<html') && !!await sessionsNow(), o.pause, u => plainGet(u, {}, 4000))) { settled(); restartOthers(); return ''; }
+    point(old); settled();
     return 'la nouvelle version ne répondait pas : l’ancienne est revenue';
   }
   async function installPage(from, sha) {
@@ -210,6 +213,7 @@ function deployer(o) {
     if (!done) return;
     const { attente } = read(); save({ sha, at: new Date().toISOString(), ...(attente ? { attente } : {}) }); // le report déjà pris compte encore
     if (touches(files, ['session-server'])) say('Kalyxo : porte non changée', 'Le dossier session-server a changé : à installer depuis l’ordinateur.');
+    if (files.some(f => f !== PAGE && /^(?:sync-worker\/src|memory-server)\//.test(f))) say('Kalyxo : synchro non changée', 'Le serveur de synchro ou de mémoire a changé : à installer depuis l’ordinateur.');
     if (done.length) say('Kalyxo : en ligne', `${done.join(' et ')} : version ${sha.slice(0, 7)} installée.`);
     tidy();
   };

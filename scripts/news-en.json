@@ -1,4 +1,10 @@
 {
+  "3.163.0": [
+    "Kalyxo’s skills and agents: Claude uses them on its own when your request calls for it. No names to remember.",
+    "One session, several computers: after sleep, what was written elsewhere is received before anything new is sent.",
+    "Permissions: a message or button can no longer answer a request from Claude that appeared in the meantime.",
+    "Online Kalyxo: cutting off a computer also closes the access it had already opened."
+  ],
   "3.162.0": [
     "A session open on one of your machines has the same status everywhere: ready, working or waiting, never “asleep” on the others.",
     "Mockups: no more “Design” button. When your request needs a screen, a page or a presentation, Claude draws a mockup first and it opens by itself in the preview.",

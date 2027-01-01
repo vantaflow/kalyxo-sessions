@@ -97,6 +97,7 @@ module.exports = function setupUpdater({ enabled, canRestart = async () => false
   const BOOT = Date.now();
   // installation précédente : réussie (version atteinte) ou pas (toujours dans la version d'origine)
   const failed = lastFailure(log); // { version, tries } d'une installation qui n'a pas pris, sinon null
+  if (failed) state.failed = failed.version; // dit dans Réglages › À propos
   const failedHere = () => failed && failed.version === state.version;
   let atLaunch = async () => { };
   let readyVersion = null; // Windows : version téléchargée (update-downloaded)
@@ -177,20 +178,21 @@ module.exports = function setupUpdater({ enabled, canRestart = async () => false
     const r = await fetchT(url, {}, 10 * 60e3); // .dmg : téléchargement long
     if (!r.ok) throw new Error(`téléchargement : HTTP ${r.status}`);
     const hash = crypto.createHash('sha512'), out = fs.createWriteStream(file);
-    let got = 0, shown = -1, broken = null;
-    out.on('error', e => { broken = e; }); // disque plein : dit, et l'attente ci-dessous s'arrête
+    let got = 0, shown = -1, broken = null, wake = () => { };
+    out.on('error', e => { broken = e; wake(); }); // disque plein : dit, et l'attente ci-dessous s'arrête
+    out.on('drain', () => wake());
     const reader = r.body.getReader();
     try {
       for (;;) {
         const { done, value } = await reader.read();
         if (done) break;
         hash.update(value); got += value.length;
-        if (!out.write(Buffer.from(value)) && !broken) await new Promise(res => { out.once('drain', res); out.once('error', res); });
+        if (!out.write(Buffer.from(value)) && !broken) await new Promise(res => { wake = res; });
         if (broken) throw broken;
         const p = total ? Math.floor(got * 100 / total) : 0;
         if (p !== shown && p % 5 === 0) { shown = p; set({ progress: p }); }
       }
-    } finally { if (!broken) await new Promise(res => { out.once('error', res); out.end(res); }); }
+    } finally { if (!broken) await new Promise(res => { wake = res; out.end(res); }); }
     if (broken) throw broken;
     return hash.digest('base64');
   }
@@ -268,6 +270,7 @@ module.exports = function setupUpdater({ enabled, canRestart = async () => false
     let rel = null;
     try {
       const r = await fetchT(`https://api.github.com/repos/${REPO}/releases/latest`, { headers: { Accept: 'application/vnd.github+json' } });
+      if (!r.ok) throw new Error(r.status === 403 || r.status === 429 ? 'GitHub limite les demandes : nouvel essai dans 30 min' : `GitHub : HTTP ${r.status}`); // jamais pris pour « à jour »
       rel = await r.json();
       await prepareMac(rel, byHand);
     } catch (e) { macFailed(rel, e); } finally { busy = false; }
@@ -370,6 +373,7 @@ module.exports = function setupUpdater({ enabled, canRestart = async () => false
   }, 60e3);
   // installable sans personne pour taper un mot de passe (macOS : app modifiable par l'utilisateur)
   const silentOk = () => !locked() && state.status === 'ready' && (process.platform !== 'darwin' || !!(staged && bundle() && macMode(bundle()) !== 'admin'));
+  const quitOk = () => silentOk() && state.later !== state.version; // « Plus tard » : pas non plus en quittant
   atLaunch = async () => {
     if (installing || !silentOk() || failedHere()) return; // ratée juste avant : jamais en boucle au lancement
     try {
@@ -383,13 +387,13 @@ module.exports = function setupUpdater({ enabled, canRestart = async () => false
   };
   // Quitter : la version prête s'installe, l'app ne se relance pas (les sessions reprendront au prochain lancement).
   const installOnQuit = async () => {
-    if (installing || !silentOk() || (failedHere() && failed.tries >= ATTEMPT_MAX) || !(await enabled().catch(() => false))) return false;
+    if (installing || !quitOk() || (failedHere() && failed.tries >= ATTEMPT_MAX) || !(await enabled().catch(() => false))) return false;
     installing = true;
     log(`[maj] installation de la version ${state.version} en quittant`);
     try { await install(false, false); return true; } catch (e) { installing = false; log(`[maj] installation en quittant : ${e.message}`); return false; }
   };
   const onFocus = () => { if (Date.now() - last > 3600e3 && state.status !== 'ready' && state.status !== 'downloading') run().catch(() => { }); };
   const postpone = () => { if (state.version) { log(`[maj] version ${state.version} reportée (Plus tard)`); set({ later: state.version }); } };
-  return { state, check: run, install, onFocus, postpone, installOnQuit, readyOnQuit: silentOk };
+  return { state, check: run, install, onFocus, postpone, installOnQuit, readyOnQuit: quitOk };
 };
 module.exports.olderOs = olderOs;

@@ -52,6 +52,14 @@ jobs:
       run:
         working-directory: sync-worker
     steps:
+      # une étiquette v* posée hors du code officiel n'installe rien
+      - name: Étiquette sur le code officiel
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          etat=$(gh api "repos/$GITHUB_REPOSITORY/compare/main...$GITHUB_SHA" --jq .status)
+          case "$etat" in identical|behind) ;; *) echo "::error::ce commit n'est pas dans main ($etat)"; exit 1 ;; esac
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:

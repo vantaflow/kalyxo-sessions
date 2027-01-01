@@ -1814,6 +1814,28 @@ test('chantiers : icône de la barre latérale et Ctrl+Alt+C ouvrent puis fermen
   } finally { await win.evaluate(() => window.csmFeatures.chantierHide()); }
 });
 
+test('« À traiter » : la demande a changé depuis l’affichage de la carte, « Autoriser » n’envoie rien et la carte est refaite', async () => {
+  const r = await win.evaluate(async () => {
+    const s = { id: 'essaidem', name: 'demande', cwd: '/x', alive: true, status: 'attention', message: 'Claude needs your permission', statusSince: Date.now() - 9000 }, sent = [], was = window.send; sessions.set(s.id, s); window.send = m => { if (m.t === 'input' && m.id === s.id) sent.push(m.d); return true; };
+    const ok = () => [...document.querySelectorAll('#atList [data-sid=essaidem] button')].find(b => b.classList.contains('primary'));
+    try {
+      window.csmFeatures.openAttention(); const first = ok(); s.statusSince = Date.now(); first.click(); const none = sent.length, redone = ok() !== first; ok().click(); return { none, redone, then: sent };
+    } finally { window.send = was; sessions.delete(s.id); document.querySelector('#dlgAttention').close(); render(); }
+  });
+  assert.deepEqual(r, { none: 0, redone: true, then: ['1'] });
+});
+test('« Autoriser les lectures seules » : jugé sur la demande, jamais sur ce qui l’entoure', async () => {
+  const r = await win.evaluate(() => [['Read file', '  /x/a.js', 'Do you want to proceed?'], ['⏺ Read(a.js)', 'Bash command', '  npm install paquet', 'Do you want to proceed?'], ['Bash command', '  node outil.js --ecrire', '  Read log file', 'Do you want to proceed?'], ['  Read(a.js)', 'Bash command (sans bac à sable)', '  npm install', 'Do you want to proceed?']].map(l => window.csmFeatures.readsOnly(l.join('\n'))));
+  assert.deepEqual(r, [true, false, false, false]);
+});
+test('textes commencés : gardés sur l’appareil après un redémarrage, jamais ceux d’une session à mot de passe, effacés avec la session ; modèle sans message : le tien reste', async () => {
+  const r = await win.evaluate(() => {
+    const raw = k => localStorage.getItem('csm.txt.' + k), out = {};
+    keepText.set('chat:zz', 'un début'); out.kept = [keepText.get('chat:zz'), !!raw('chat:zz')]; keepText.drop('zz'); out.gone = raw('chat:zz');
+    const f = document.querySelector('#formNew'), was = f.prompt.value; f.prompt.value = 'mon message'; applyTemplate({ name: 'x' }); out.mine = f.prompt.value; applyTemplate({ name: 'y', prompt: 'du modèle' }); applyTemplate({ name: 'z' }); out.tpl = f.prompt.value; f.prompt.value = was; f.reset(); return out;
+  });
+  assert.deepEqual(r, { kept: ['un début', true], gone: null, mine: 'mon message', tpl: '' });
+});
 test('ouverte sur une autre machine : même état partout (pastille, compteurs, texte), jamais « en veille » ; éteinte : en veille', async () => {
   const r = await win.evaluate(() => {
     const one = x => ({ id: 'x', name: 'x', cwd: '/x', status: 'exited', sleeping: true, ...x }), at = x => { const s = one(x); return [statusOf(s), ...['running', 'sleeping', 'working', 'attention'].map(f => !!ST_FILTERS[f](s))]; }, home = h => ({ home: { name: 'Mac', on: true, busy: '', ...h } });
@@ -1841,7 +1863,7 @@ test('menu d’une session : serveur muet au démarrage, « Continuer sur le ser
   const has = () => win.evaluate(() => { sessions.set('essaimenu', { id: 'essaimenu', name: 'x', cwd: '/x', status: 'idle' }); try { return window.csmFeatures.serverItems('essaimenu').some(x => Array.isArray(x) && /^(Continuer sur le serveur|Continue on the server)/.test(x[0])); } finally { sessions.delete('essaimenu'); } });
   try {
     await win.evaluate(() => window.dispatchEvent(new Event('csm:online'))); for (let i = 0; i < 40 && !asked; i++) await new Promise(r => setTimeout(r, 50)); await new Promise(r => setTimeout(r, 300)); assert.ok(asked > 0); assert.equal(await has(), false); up = true;
-    for (let i = 0; i < 40 && !await has(); i++) await new Promise(r => setTimeout(r, 200)); assert.equal(await has(), true); const n = asked; await new Promise(r => setTimeout(r, 2500)); assert.ok(asked <= n + 1, 'trouvé : plus redemandé');
+    for (let i = 0; i < 40 && !await has(); i++) await new Promise(r => setTimeout(r, 200)); assert.equal(await has(), true); const n = asked; await new Promise(r => setTimeout(r, 2500)); assert.ok(asked <= n + 3, `trouvé : plus redemandé (${asked - n})`); // le menu « Piloter » la pose aussi chaque minute
   } finally { await win.unroute('**/api/serverlink'); await win.evaluate(() => window.dispatchEvent(new Event('csm:online'))); }
 });
 test('piloter une autre machine : le serveur du compte est dans la liste, et rien n’apparaît sans lui', async () => {
@@ -2358,6 +2380,18 @@ test('version mobile : tiroir des sessions, saisie et touches, une session à la
     await win.click('#mobileInput [data-a=send]');
     await win.waitForFunction(() => { const b = terms.get(active).term.buffer.active; for (let y = 0; y < b.length; y++) if (b.getLine(y).translateToString().includes('echo: depuis le mobile')) return true; return false; }, null, { timeout: 15000 });
     if (process.env.CSM_SHOT) await win.screenshot({ path: process.env.CSM_SHOT.replace(/(\.png)?$/, '-mobile.png') });
+    // erreur de Claude : « continue » part ; question en cours : un texte est retenu, un numéro part seul, sans Entrée
+    const typed = await win.evaluate(async () => {
+      const real = send, out = [], ta = document.querySelector('#mobileInput textarea'), term = terms.get(active).term, paste = term.paste, go = async (v, o) => { const s = sessions.get(active); sessions.set(active, { ...s, ...o }); ta.value = v; document.querySelector('#mobileInput [data-a=send]').click(); sessions.set(active, s); // remise aussitôt : le serveur la met à jour en même temps
+        await new Promise(r => { setTimeout(r, 120); }); };
+      send = m => { if (m.t === 'input') out.push(m.d); else real(m); }; term.paste = v => out.push(v);
+      try {
+        const q = { status: 'attention', message: 'Claude needs your permission', asking: true };
+        await go('continue', { ...q, message: 'arrêtée par une erreur de Claude', asking: undefined }); const after = out.splice(0);
+        await go('fais autre chose', q); const kept = ta.value, none = out.splice(0); await go('2', q); return { after, kept, none, pick: out };
+      } finally { send = real; term.paste = paste; ta.value = ''; }
+    });
+    assert.deepEqual(typed, { after: ['continue', '\r'], kept: 'fais autre chose', none: [], pick: ['2'] });
   } finally { await win.setViewportSize({ width: 1280, height: 800 }); }
   await win.waitForFunction(() => !document.body.classList.contains('mobile'));
 });
@@ -2841,9 +2875,9 @@ test('party mode : les débats sont dans la liste des sessions et s’ouvrent da
     }, id);
     await win.waitForFunction(pid => { const items = [...document.querySelectorAll('#list li')]; const h = items.findIndex(x => x.classList.contains('ghead') && x.textContent.includes('Débats')); const k = items.findIndex(x => x.dataset.party === pid); return h >= 0 && k > h; }, id);
     assert.equal((await win.evaluate(() => api('GET', '/api/party'))).find(x => x.id === id).group, 'Débats');
-    // filtre « En cours » : un débat terminé n'y est pas
-    await win.evaluate(() => { stFilter = 'running'; render(); });
-    assert.equal(await win.evaluate(pid => !!document.querySelector(`#list li[data-party="${pid}"]`), id), false);
+    // filtre « En cours » : un débat terminé y reste le temps qu'une session au repos met à s'endormir, puis n'y est plus
+    const inList = () => win.evaluate(pid => { stFilter = 'running'; render(); return !!document.querySelector(`#list li[data-party="${pid}"]`); }, id);
+    assert.equal(await inList(), true); await win.evaluate(pid => { window.csmFeatures.partyDebates().find(x => x.id === pid).endedAt = Date.now() - 86400e3; }, id); assert.equal(await inList(), false);
     // clic sur une session : retour au terminal
     rid = await win.evaluate(async cwd => (await api('POST', '/api/sessions', { cwd, name: 'party-retour' })).id, WORK);
     await win.waitForFunction(rs => !!document.querySelector(`#list li[data-id="${rs}"]`), rid);

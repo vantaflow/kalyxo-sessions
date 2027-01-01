@@ -16,6 +16,25 @@ test('la session est repartie avant l’heure annoncée : plus de « continue »
   x.emit('working', a); x.emit('idle', a); // l'utilisateur a continué à la main (usage supplémentaire, autre modèle) : Claude a répondu
   await wait(900); assert.equal(a.limitHit, undefined); assert.equal(a.quotaWait, undefined); assert.match(x.said.b || '', /message de b/); assert.doesNotMatch(x.said.a || '', /continue/);
 });
+test('limite d’un seul modèle : cette session attend, les autres continuent ; un autre modèle choisi la relance', async () => {
+  const x = fake(), a = x.make('a'), b = x.make('b'); x.emit('working', a); x.emit('data', a, "You've hit your Opus limit · resets 3pm\n"); x.emit('idle', a); assert.ok(a.limitHit && a.quotaWait && a.modelWait); assert.equal(x.ctx.quota.blockedUntil, 0);
+  b.queue = [{ id: '1', text: 'message de b' }]; x.emit('idle', b); await wait(900); assert.match(x.said.b || '', /message de b/); assert.equal(b.quotaWait, undefined); assert.ok(a.quotaWait, 'toujours en attente'); assert.equal(x.said.a, undefined);
+  x.emit('working', a); x.emit('idle', a); await wait(300); assert.equal(a.modelWait, undefined); assert.equal(a.limitHit, undefined);
+});
+test('limite d’un modèle, puis limite générale : la générale décide ; arrêt reçu avant la ligne de limite : pas de « continue » en trop', async () => {
+  const x = fake(), a = x.make('a'); a.modelWait = Date.now() + 72 * HOUR; x.cut(a); assert.equal(a.modelWait, undefined); x.ctx.quota.blockedUntil = 0; x.emit('quota', a, { pct: 1, resetAt: Date.now() + 5 * HOUR }); await wait(900); assert.equal(count(x.said.a, 'continue'), 1);
+  const b = x.make('b'); b.retryAt = Date.now() + 50; x.emit('data', b, "You've hit your Opus limit · resets 3pm\n"); x.emit('idle', b); assert.equal(b.retryAt, undefined); await wait(200); assert.equal(x.said.b, undefined);
+});
+test('réglage « file en pause » décoché, limite d’un modèle : pas de « continue » en boucle', async () => {
+  const x = fake(), a = x.make('a'); x.ctx.getSettings = () => ({ queueQuotaPause: false }); x.emit('working', a); x.emit('data', a, "You've hit your Opus limit · resets 3pm\n"); x.emit('idle', a); await wait(900); assert.equal(x.said.a, undefined); assert.ok(a.limitHit);
+});
+test('la limite est passée : la session qui l’a montré envoie aussi sa propre file', async () => {
+  const x = fake(), a = x.make('a'); x.cut(a); x.emit('working', a); x.emit('idle', a); a.queue = [{ id: '1', text: 'message de a' }]; await wait(1000); assert.match(x.said.a || '', /message de a/);
+});
+test('réinitialisation à plus de 24 jours : pas de boucle de minuteries', async () => {
+  const x = fake(), a = x.make('a'), real = globalThis.setTimeout; let n = 0; x.ctx.quota.blockedUntil = Date.now() + 40 * 24 * HOUR; a.queue = [{ id: '1', text: 'x' }];
+  globalThis.setTimeout = (f, ms, ...r) => { if (ms > 1e6) { n++; assert.ok(ms < 2 ** 31); } return real(f, ms, ...r); }; try { x.emit('idle', a); await wait(100); } finally { globalThis.setTimeout = real; } assert.equal(n, 1);
+});
 test('toujours limitée : la marque reste ; message de limite reçu après la fin du tour : compté aussi', async () => {
   const x = fake(), a = x.make('a'); x.cut(a); x.cut(a); assert.ok(a.limitHit && a.quotaWait, 'seconde coupure');
   x.emit('working', a); x.emit('idle', a); await wait(40); x.emit('data', a, LIMIT); await wait(300); assert.ok(a.limitHit && a.quotaWait, 'ligne arrivée en retard'); assert.equal(x.said.a, undefined);

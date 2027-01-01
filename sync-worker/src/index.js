@@ -50,7 +50,7 @@ import { store, storeKind, blobHandler } from './store.js';
 import { ipOf, jsonBody, burst, count, room, NO_ROOM, spaceMax, totalMax, spaceLimit, EXTRA, TOTAL, ROW_COST, NEW_IP, rowsStmt } from './limits.js';
 import { readBody } from './read-body.js';
 import { salonRoutes, dropOldMessages } from './salon.js';
-import { approveReady, news } from './approve.js';
+import { approveReady, news, autoConf, autoRun } from './approve.js';
 import { hasPlace, serverKnown, serverReport } from './places.js';
 import { actionRoutes, dropOpens, isOwnerSpace, takeOpens } from './owner-entry.js';
 import { gate, wipeRoutes, wipeDone, wipeAnswer, wipeReport, adminRoutes, accountRoutes, audit, sureAlert, alert, placeMails, tellSpaceLeft, forgetSpaceStmts, blockedStop, eachSalon, ownerAlone, OWNER_KEEPS } from './security.js';
@@ -749,13 +749,16 @@ async function endAccess(env) { try { for (const sp of await accessSweep(env)) a
 const NEWS = 'annonce de proposition';
 async function announce(env, ctx) {
   if (!approveReady(env)) return;
-  const known = async key => !!await env.DB.prepare('SELECT 1 AS x FROM csm_audit WHERE action = ? AND detail = ?').bind(NEWS, key).first();
-  for (const { key, text } of await news(env, known)) {
+  const when = async key => Number((await env.DB.prepare('SELECT MAX(at) AS at FROM csm_audit WHERE action = ? AND detail = ?').bind(NEWS, key).first())?.at) || 0, known = async key => (await when(key)) > 0;
+  const { on } = await autoConf(env);
+  for (const { key, text } of await news(env, known, on)) {
     if (await known(key)) continue;
     await audit(env, null, null, 'serveur', NEWS, { detail: key });
     // pas partie : redite au passage suivant
     if (!(await sureAlert(env, 'annonce:' + key, text))) await env.DB.prepare('DELETE FROM csm_audit WHERE action = ? AND detail = ?').bind(NEWS, key).run();
   }
+  const r = on ? await autoRun(env, when) : null;
+  if (r) { await audit(env, null, null, 'serveur', NEWS, { detail: r.key }); await sureAlert(env, 'annonce:' + r.key, r.text); }
 }
 // porte des sessions du serveur (session-server/porte.js), qui ne garde que l'empreinte du compte : ce code vaut-il encore, est-ce celui du
 // propriétaire ? Empreinte impossible à deviner (256 bits), réponse sans rien d'autre
@@ -998,7 +1001,7 @@ export default {
       await dropParts(env, stale);
       if (stale.length < 1000) break;
     }
-    await env.DB.prepare('DELETE FROM csm_sessions WHERE deleted = 1 AND updatedAt < ?').bind(Date.now() - TOMBSTONE_DAYS * DAY).run();
+    await env.DB.prepare('DELETE FROM csm_sessions WHERE deleted = 1 AND updatedAt < ? AND rev < (SELECT MAX(m.rev) FROM csm_sessions m WHERE m.space = csm_sessions.space)').bind(Date.now() - TOMBSTONE_DAYS * DAY).run();
     await env.DB.batch([
       env.DB.prepare('UPDATE csm_usage SET bytes = (SELECT COALESCE(SUM(size), 0) FROM csm_parts WHERE csm_parts.space = csm_usage.space)'),
       env.DB.prepare('INSERT INTO csm_usage (space, bytes) SELECT space, SUM(size) FROM csm_parts GROUP BY space ON CONFLICT(space) DO NOTHING'),

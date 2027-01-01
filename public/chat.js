@@ -7,18 +7,15 @@
   const chats = new Map(); // session → { box, list, foot, ta, conv, from, to, more, items, sent, busy }
   const trays = new Map(); // session → fichiers joints pas encore envoyés
   const held = new Map(); // session à mot de passe : texte commencé gardé en mémoire seulement, jamais dans le navigateur
-  const drafts = { // texte commencé, gardé si la fenêtre se recharge
+  const drafts = { // texte commencé, gardé si la fenêtre se recharge ou si l'application redémarre (public/app.js keepText)
     get(id) {
       if (held.has(id)) return held.get(id);
-      try { return sessionStorage.getItem('csm.chatdraft.' + id) || ''; } catch { return ''; }
+      return keepText.get('chat:' + id);
     },
     set(id, v) {
       const lock = !!sessions.get(id)?.locked;
       if (lock && v) held.set(id, v); else held.delete(id);
-      try {
-        if (v && !lock) sessionStorage.setItem('csm.chatdraft.' + id, v);
-        else sessionStorage.removeItem('csm.chatdraft.' + id);
-      } catch { /* stockage refusé */ }
+      keepText.set('chat:' + id, lock ? '' : v);
     },
     delete: id => drafts.set(id, ''),
   };
@@ -585,7 +582,7 @@
       } catch (e) { c.up.lost++; toast(t(e.message), true); }
       c.up.going--; drawFiles(here());
     }
-    here().ta.focus();
+    if (c.id === active) here().ta.focus(); // pas si tu écris dans une autre session entre-temps
   }
   function join(c, files) {
     c.up.joining = Promise.resolve(c.up.joining).then(() => upload(c, files)).catch(() => { });
@@ -747,7 +744,11 @@
     box.append(el('b', '', q.kind === 'perm' ? t('Claude demande ton accord') : t('Claude attend ta réponse')));
     box.append(...about(c, q));
     // déjà traitée entre-temps (autre fenêtre, terminal) : rien n'est tapé, un « 1 » irait dans le message suivant
+    const shown = shownAbove(c.id);
     const say = d => {
+      // texte de la demande fini de s'afficher après la carte (terminal lent) : la même. Un autre texte : une autre demande
+      const now = sessions.get(c.id), text = shownAbove(c.id);
+      if (now?.status === 'attention' && shown && text && !text.includes(shown)) { c.state = ''; state(c, now); toast(t('La demande vient de changer : relis-la, puis réponds'), true); return; }
       const late = q.kind === 'perm' && over(c);
       if (!late && !sendKey(c.id, d)) return; // liaison coupée : dit, et la carte reste utilisable
       box.classList.add('done'); row.querySelectorAll('button').forEach(b => { b.disabled = true; });
@@ -781,6 +782,7 @@
   function stopped(c, s) {
     const box = el('section', 'cAsk'), row = el('div', 'cRow'), why = s.message && !/^code 0$/.test(s.message) ? ` (${t(s.message)})` : '';
     row.append(button(t(s.claudeSessionId ? 'Reprendre' : 'Relancer'), 'primary', () => { Promise.resolve(resume(c.id)).catch(e => toast(t(e.message), true)); }), seeTerminal(c));
+    if (s.leaving) { box.append(el('b', '', t('Elle part sur ton Kalyxo en ligne…')), el('p', '', t('La discussion continue là-bas dans un instant.'))); return box; }
     if (s.home) {
       row.firstChild.textContent = t(s.home.want ? 'Annuler la demande' : 'Reprendre ici');
       box.append(el('b', '', homeText(s.home)), el('p', '', t('La discussion suit ici. « Reprendre ici » : elle s’endort sur l’ordinateur et continue ici.')), row);
@@ -808,8 +810,8 @@
     const what = s.status === 'attention' ? askedTool(c, shownAbove(c.id))?.id || '' : ''; // l'action demandée arrive parfois après la question
     const past = s.status === 'attention' && !c.ask && c.told === s.statusSince && (!onScreen(c) || Date.now() - c.toldAt < TOLD_MS); // ta réponse est partie : l'action tourne, ou Claude a repris. Aucun signal ne le dit, la question n'est plus là
     // choix lus dans le terminal : ils y paraissent parfois après l'annonce de la demande, la carte est alors refaite avec ses boutons
-    const choices = s.status === 'attention' && !c.ask ? `${onScreen(c)} ${over(c)} ${menuOf(c.id).join('|')}` : '';
-    const far = s.far, key = `${far ? far.status + far.on + far.message : ''} ${what} ${choices} ${menu} ${slow} ${past} ${c.ask?.at || ''} ${s.status} ${s.statusSince} ${s.message} ${!!s.alive} ${!!s.sleeping} ${s.liveOn || ''} ${s.home ? homeText(s.home) : ''}`;
+    const choices = s.status === 'attention' && !c.ask ? `${onScreen(c)} ${over(c)} ${menuOf(c.id).join('|')} ${shownAbove(c.id)}` : '';
+    const far = s.far, key = `${far ? far.status + far.on + far.message : ''} ${what} ${choices} ${menu} ${slow} ${past} ${c.ask?.at || ''} ${s.status} ${s.statusSince} ${s.message} ${!!s.alive} ${!!s.leaving} ${!!s.sleeping} ${s.liveOn || ''} ${s.home ? homeText(s.home) : ''}`;
     if (c.state === key) return;
     c.state = key;
     const end = atEnd(c), kids = [];

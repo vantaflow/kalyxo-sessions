@@ -90,6 +90,9 @@ test('pas copié, et dit : plus de 100 Mo, nom refusé par Windows, deux noms à
   } finally { w.end(); }
 });
 
+test('fichier illisible : dit, et les autres passent ; jamais retiré de l’autre côté', { skip: process.platform === 'win32' || process.getuid?.() === 0 }, async () => {
+  const { reader } = require('../lib/serversync'), d = fs.mkdtempSync(path.join(os.tmpdir(), 'csm-illis-')); try { fs.writeFileSync(path.join(d, 'a.txt'), 'a'); fs.writeFileSync(path.join(d, 'b.txt'), 'b'); fs.chmodSync(path.join(d, 'b.txt'), 0); const { files } = await reader()(d); assert.equal(files.get('a.txt').h.length, 64); assert.deepEqual(files.get('b.txt'), { rel: 'b.txt', h: '', size: 0, unread: true }); } finally { fs.rmSync(d, { recursive: true, force: true }); }
+});
 test('emplacement de Kalyxo Drive changé : les fichiers du serveur et des autres ordinateurs restent ; corbeille vidée sans ouvrir la page', async () => {
   const w = await world(); try {
     const a = w.pc('mac'); put(a.D, 'un.txt', '1'); put(a.D, 'deux.txt', '2'); assert.ok(!await a.sync()); assert.deepEqual(Object.keys(tree(w.SRV)).sort(), ['deux.txt', 'un.txt']);

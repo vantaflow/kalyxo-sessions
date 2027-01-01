@@ -4,8 +4,27 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; ve
 
 ## [Non publié]
 
+## [3.163.0] — 2027-01-01
 ### Ajouté
 - Bibliothèque de 348 guides, que Claude lit à la demande : une case à cocher dans Réglages, Sessions. Éteinte au départ.
+
+### Modifié
+- Skills et agents de Kalyxo : Claude s'en sert de lui-même quand ta demande y correspond (essais, relecture, mémoire, reprise, sécurité, argent). Plus besoin de connaître leur nom. Commit, pull request, publication et avis de Mistral attendent toujours ta demande, dite avec tes mots.
+
+### Corrigé
+- Reprendre une session sur ton Kalyxo en ligne n'attend plus que l'ordinateur ait tout synchronisé : elle part dès que Claude s'est arrêté. L'ordinateur affiche qu'elle est en route, au lieu de « Session arrêtée ».
+- Une session, plusieurs ordinateurs : si l'un dort pendant que l'autre travaille, la suite écrite ailleurs est reçue au réveil avant tout nouvel envoi. Elle pouvait être remplacée par l'ancienne discussion.
+- Passer la main est plus rapide : seule cette discussion est envoyée, sans attendre les gros fichiers. Kalyxo relancé pendant l'attente refait la demande, et un second clic n'ouvre plus une vieille copie.
+- Autorisations : un message, un bouton ou une réponse préparée ne valide plus une demande de Claude apparue entre-temps. Il attend, ou Kalyxo te le dit.
+- Textes commencés (chat, téléphone, nouvelle session) : gardés après un redémarrage. File d'une session verrouillée : ses messages ne s'effacent plus quand tu la ranges. Échap deux fois vide bien l'invite pour Kalyxo aussi.
+- Un fichier de Kalyxo illisible n'est plus pris pour un fichier vide : mot de passe toujours demandé, discussions verrouillées toujours cachées, notes du Savoir et secrets gardés.
+- Limite d'un seul modèle (Opus par exemple) : seule la session concernée attend, les autres continuent.
+- Demande programmée pour une session partie en ligne : la session revient et la demande part.
+- Kalyxo en ligne : couper un ordinateur ferme aussi ses accès déjà ouverts, et le mot de passe maître protège aussi l'affichage en direct. Une mise à jour attend ta réponse à Claude et les commandes en cours, six heures au plus.
+- Kalyxo en ligne : deux sessions dans le même projet ne se prennent plus leur travail, et une session déjà revenue puis repartie est bien suivie partout.
+- Débat avec une autre IA : les fichiers d'identifiants courants (`.npmrc`, `credentials.json`, `*.tfvars`…) ne sont plus copiés dans son dossier.
+- Mes fichiers : un fichier illisible est signalé au lieu d'arrêter toute la copie. Textes trop longs : refusés avec la raison, plus jamais coupés sans le dire.
+- Mac : une mise à jour ratée s'affiche avec sa raison, et « Plus tard » est respecté en quittant.
 
 ## [3.162.0] — 2027-01-01
 ### Ajouté

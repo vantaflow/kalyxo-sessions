@@ -1,6 +1,6 @@
 ---
 name: explorateur
-description: "Cartographie le code lié à un sujet (fichiers, fonctions, flux, conventions) et rend une carte courte avec fichier:ligne, pour préparer une modification. Lecture seule."
+description: "Cartographie le code lié à un sujet (fichiers, fonctions, flux, conventions) et rend une carte courte avec fichier:ligne, pour préparer une modification. Lecture seule. À lancer de toi-même avant de modifier une zone étendue ou inconnue d'un projet."
 tools: Read, Grep, Glob
 ---
 

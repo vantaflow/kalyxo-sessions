@@ -458,6 +458,17 @@ function filesHtml(f) {
 }
 var dropped = {}; // propositions décochées
 function ready(x) { return x.state === 'vert' && !!x.files && !x.inside; }
+// « Approuver tout seul » : allumé une fois, plus rien à cliquer ; chaque carte garde de quoi l'arrêter
+function autoHtml(p) {
+  var on = !!(p.auto && p.auto.on);
+  return '<section class="box"><div class="pad stack"><label class="check"><input type="checkbox" id="pullAuto"' + (on ? ' checked' : '') + '><span><b>Approuver et publier tout seul</b></span></label>'
+    + '<p class="muted" style="margin:0">' + (on ? 'Allumé : dès que les tests sont verts, tu reçois une notification, et 15 minutes plus tard c’est fait. « Bloquer » l’arrête.' : 'Éteint : chaque proposition et chaque version attend ton clic.') + '</p></div></section>';
+}
+function holdHtml(p, x) {
+  if (!p.auto || !p.auto.on || x.inside) return '';
+  var held = p.auto.held.indexOf(x.sha) >= 0;
+  return '<p class="muted" style="margin:0">' + (held ? '<b>Bloquée par toi.</b>' : 'Partira toute seule 15 minutes après sa notification, tests verts.') + ' <button class="linkbtn" data-hold="' + esc(x.sha) + '" data-on="' + (held ? '' : '1') + '">' + (held ? 'Débloquer' : 'Bloquer') + '</button></p>';
+}
 function pullsHtml(p) {
   var STATE = { vert: ['ok', 'Tests verts'], rouge: ['bad', 'Tests rouges'], 'en cours': ['warn', 'Tests en cours'] }, tag = function (s) { var t = STATE[s] || STATE['en cours']; return '<span class="tag ' + t[0] + '">' + t[1] + '</span>'; };
   var many = p.pulls.filter(ready).length > 1, cards = p.pulls.map(function (x) {
@@ -467,6 +478,7 @@ function pullsHtml(p) {
       + (x.more ? '<p class="muted" style="margin:0">Et ' + x.more + ' autres changements, à lire sur GitHub.</p>' : '') + filesHtml(x.files)
       + x.warn.map(function (w) { return '<p class="muted" style="margin:0"><b>À savoir :</b> ' + esc(w) + '</p>'; }).join('')
       + '<p class="muted small" style="margin:0">Proposition n° ' + x.n + ' · ' + esc(when(x.at)) + '</p>'
+      + holdHtml(p, x)
       + (x.inside ? '<p style="margin:0"><b>Déjà comprise dans la n° ' + x.inside + ' :</b> approuve seulement celle-là.</p>' : '')
       + (many && ready(x) ? '<label class="check"><input type="checkbox" data-pick="' + x.n + '"' + (dropped[x.n] ? '' : ' checked') + '><span>À mettre en ligne avec les autres</span></label>' : '')
       + '<div class="duo" style="margin-top:0"><button class="btn" data-go="accueil">Pas maintenant</button><button class="btn pri" data-pull="' + x.n + '"' + (ready(x) ? '' : ' disabled') + '>Mettre en ligne</button></div></div></section>';
@@ -474,9 +486,10 @@ function pullsHtml(p) {
   var bar = many ? '<section class="box"><div class="pad stack"><p style="margin:0"><b>' + p.pulls.filter(ready).length + ' propositions sont prêtes.</b> <span class="muted">Décoche celles que tu veux garder pour plus tard.</span></p><button class="btn pri" style="justify-content:center" data-pulls>Tout mettre en ligne</button></div></section>' : '';
   var v = p.release, out = v ? '<section class="box"><h2><span class="grow">Publier la version ' + esc(v.tag.slice(1)) + '</span>' + tag(v.state) + '</h2><div class="pad stack"><p class="muted" style="margin:0">Tout ce que tu as déjà approuvé. Publier l’envoie sur tes ordinateurs, et chez tous ceux qui utilisent Kalyxo.</p>'
     + (v.done.length ? '<details><summary>Ce qui change (' + (v.done.length + v.more) + ')</summary><ul style="margin:4px 0 0;padding-left:20px">' + v.done.map(function (l) { return '<li>' + esc(l) + '</li>'; }).join('') + '</ul></details>' : '')
+    + holdHtml(p, v)
     + '<div class="duo" style="margin-top:0"><button class="btn" data-go="accueil">Pas maintenant</button><button class="btn pri" data-publish="' + esc(v.tag) + '"' + (v.state === 'vert' ? '' : ' disabled') + '>Publier</button></div></div></section>' : '';
   var next = p.drafts.length ? '<section class="box"><h2><span class="grow">En préparation</span></h2><div>' + p.drafts.map(function (x) { return '<div class="dev"><div class="grow"><b>' + esc(x.name.replace(/-/g, ' ')) + '</b></div>' + tag(x.state) + '</div>'; }).join('') + '</div></section>' : '';
-  return out + bar + (cards || (out ? '' : '<section class="box"><div class="empty">Rien à approuver pour l’instant.</div></section>')) + next;
+  return autoHtml(p) + out + bar + (cards || (out ? '' : '<section class="box"><div class="empty">Rien à approuver pour l’instant.</div></section>')) + next;
 }
 function pickDraw() { var b = $('#pulls [data-pulls]'), n = picked().length, all = pulls ? pulls.pulls.filter(ready).length : 0; if (b) { b.disabled = !n; b.textContent = n === all ? 'Tout mettre en ligne (' + n + ')' : 'Mettre en ligne la sélection (' + n + ')'; } }
 function pullsDraw() { $('#pulls').innerHTML = pullsHtml(pulls); pickDraw(); var n = pulls ? pulls.pulls.filter(function (x) { return x.state === 'vert' && !x.inside; }).length + (pulls.release && pulls.release.state === 'vert' ? 1 : 0) : 0, b = $('#nb-approuver'); b.textContent = n || ''; b.hidden = !n; }
@@ -508,6 +521,16 @@ async function pullMergeAll() {
   }
   await pullsLoad(); toast(bad.length ? done + ' sur ' + list.length + ' acceptées. ' + bad.join(' ; ') : 'Les ' + done + ' sont acceptées : le serveur s’en occupe', bad.length ? 'bad' : '');
 }
+async function pullAuto(box) {
+  var on = box.checked;
+  if (on && !(await ask({ title: 'Approuver et publier tout seul ?', text: 'Les propositions et les versions aux tests verts partiront sans toi, 15 minutes après une notification.<br><br><b>Le risque :</b> du code que personne n’a relu peut arriver sur ton serveur, puis chez tous ceux qui utilisent Kalyxo. Une version publiée ne se reprend pas.', ok: 'Allumer' }))) { box.checked = false; return; }
+  try { await api('pull-auto', { on: on }); toast(on ? 'Allumé : plus rien à cliquer' : 'Éteint : chaque proposition attend ton clic'); } catch (e) { if (e.message === 'session') return; toast(e.message, 'bad'); }
+  await pullsLoad();
+}
+async function pullHold(b) {
+  try { await api('pull-auto', { hold: !!b.dataset.on, sha: b.dataset.hold }); toast(b.dataset.on ? 'Bloquée : elle ne partira pas seule' : 'Débloquée'); } catch (e) { if (e.message === 'session') return; toast(e.message, 'bad'); }
+  await pullsLoad();
+}
 async function pullPublish() {
   var v = pulls && pulls.release; if (!v) return;
   var r = await ask({ title: 'Publier la ' + esc(v.tag.slice(1)) + ' ?', text: 'Elle sera proposée à tous les ordinateurs qui utilisent Kalyxo, dans environ 30 minutes.<br><br>Une version publiée ne se reprend pas : pour corriger, il faut en publier une autre.', ok: 'Publier' });
@@ -515,8 +538,8 @@ async function pullPublish() {
   try { await api('publish', { tag: v.tag, sha: v.sha }); toast('Publiée : les installateurs arrivent dans environ 30 minutes'); } catch (e) { if (e.message === 'session') return; toast(e.message, 'bad'); }
   await pullsLoad();
 }
-document.addEventListener('click', function (e) { var b = e.target.closest('[data-pull]'); if (b) pullMerge(Number(b.dataset.pull)); if (e.target.closest('[data-publish]')) pullPublish(); if (e.target.closest('[data-pulls]')) pullMergeAll(); });
-document.addEventListener('change', function (e) { var c = e.target.closest('[data-pick]'); if (c) { dropped[c.dataset.pick] = !c.checked; pickDraw(); } });
+document.addEventListener('click', function (e) { var b = e.target.closest('[data-pull]'); if (b) pullMerge(Number(b.dataset.pull)); if (e.target.closest('[data-publish]')) pullPublish(); if (e.target.closest('[data-pulls]')) pullMergeAll(); var h = e.target.closest('[data-hold]'); if (h) pullHold(h); });
+document.addEventListener('change', function (e) { if (e.target.id === 'pullAuto') pullAuto(e.target); var c = e.target.closest('[data-pick]'); if (c) { dropped[c.dataset.pick] = !c.checked; pickDraw(); } });
 // raccourcis : pages du serveur (même adresse que l'administration) et du même domaine (servie sur admin.<domaine> seulement)
 function linksHtml(host, m) {
   if (!/^admin\.[a-z0-9.-]+$/.test(host)) return '';

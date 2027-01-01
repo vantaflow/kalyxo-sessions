@@ -116,11 +116,11 @@ function createPorte(o) {
     req.on('end', () => { try { resolve(JSON.parse(Buffer.concat(parts).toString('utf8')) || {}); } catch (e) { reject(e); } });
     req.on('error', reject);
   });
-  // compte d'une empreinte : { on : code toujours valable, owner : propriétaire du serveur } ; null : pas de réponse sûre, on ne ferme rien
+  // compte d'une empreinte : { on : code toujours valable, owner : propriétaire du serveur, cut : date de la dernière machine coupée ou effacée } ; null : pas de réponse sûre, on ne ferme rien
   async function account(print) {
     try {
       const r = await fetch(stateUrl, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ space: print }), redirect: 'error', signal: AbortSignal.timeout(8000) }), j = r.ok ? await r.json() : null;
-      return typeof j?.on === 'boolean' ? { on: j.on, owner: j.owner === true, place: j.place === true } : null;
+      return typeof j?.on === 'boolean' ? { on: j.on, owner: j.owner === true, place: j.place === true, cut: Number(j.cut) || 0 } : null;
     } catch { return null; }
   }
   // ferme tout ce qui répond à la condition, connexions en direct et billets compris (h : adresse de l'espace d'une autre personne)
@@ -135,7 +135,7 @@ function createPorte(o) {
     const keys = allowed(), list = spaces();
     // espace retiré, ou passé à une autre empreinte : fermé sans attendre la synchro. Accès sans empreinte (versions de 2026) : plus admis
     closeAll(v => !v.k || (v.h && !list.some(x => x.name === v.h && x.k === v.k)));
-    const used = [...new Set(Object.values(open).map(v => v.k))]; for (const k of heard.keys()) if (!used.includes(k)) heard.delete(k);
+    const used = [...new Set([...Object.values(open), ...tickets.values()].map(v => v.k))]; for (const k of heard.keys()) if (!used.includes(k)) heard.delete(k);
     await Promise.all(used.map(async k => {
       const a = await account(k);
       if (!a) { // pas de réponse sûre : une place retirée entre-temps ne se saurait pas
@@ -143,10 +143,12 @@ function createPorte(o) {
         return;
       }
       heard.set(k, now());
-      closeAll(v => v.k === k && !(a.on && (v.h ? a.place && !a.owner : keys.includes(k) || a.owner)));
+      // ouvert avant qu'une machine soit coupée : c'est peut-être elle. À redemander, avec un nouveau code (known)
+      closeAll(v => v.k === k && (v.at < a.cut || !(a.on && (v.h ? a.place && !a.owner : keys.includes(k) || a.owner))));
     }));
   }
-  // espace où mène cette clé ; false : refusée ; null : serveur de synchro injoignable ; 'attente' : place accordée, espace pas encore prêt
+  // espace où mène cette clé ; false : refusée ; null : serveur de synchro injoignable ; 'attente' : place accordée, espace pas encore prêt ;
+  // 'machine' : une machine du compte est coupée ou à effacer, et elle connaît aussi ce code
   async function known(key) {
     if (!HEX64.test(key)) return false;
     const k = sha(key); let dest = mine;
@@ -155,13 +157,16 @@ function createPorte(o) {
       if (!a?.owner) {
         if (!a) return own ? null : false;
         if (!a.on || !a.place) return false;
-        dest = own || 'attente';
+        // la synchro vient de reconnaître ce compte. Lui demander encore, sans machine, serait refusé à tout autre que le propriétaire (src/signup.js)
+        if (a.cut) return 'machine';
+        return own || 'attente';
       }
     }
     try {
       const r = await fetch(o.checkUrl, { headers: { Authorization: `Bearer ${key}` }, redirect: 'error', signal: AbortSignal.timeout(8000) });
       await r.arrayBuffer();
       if (r.ok) return dest;
+      if (r.status === 426) return 'machine';
       return r.status === 401 || r.status === 403 ? false : null;
     } catch { return null; }
   }
@@ -179,7 +184,10 @@ function createPorte(o) {
     const print = sha(String(b.key || '')), own = spaces().find(x => x.k === print), l = own && load(own.name);
     if (l && l.entries >= parts.entries) { t.n--; return reply(res, 429, { error: 'essais' }); }
     if (l) l.entries++;
-    const ok = await known(String(b.key || ''));
+    const at = now(), ok = await known(String(b.key || '')); // at : une machine coupée pendant ou après ceci ferme aussi ce billet et son accès
+    // code juste, ou synchro muette : rien d'un essai raté, sinon une application qui réessaie fermait la porte à toute la maison
+    if (ok === null || typeof ok === 'string') t.n--;
+    if (ok === 'machine') return reply(res, 409, { error: 'machine' });
     if (ok === 'attente') return reply(res, 409, { error: 'preparation' }); // NOSONAR known() rend bien 'attente' : place accordée, espace pas encore prêt
     if (ok === null) return reply(res, 503, { error: 'synchro' });
     if (!ok) return reply(res, 403, { error: 'code' });
@@ -190,7 +198,7 @@ function createPorte(o) {
     }
     const waiting = [...tickets].filter(([, v]) => (v.h || '') === ok.name); if (waiting.length >= parts.tickets) tickets.delete(waiting[0][0]); // le plus ancien, de cet espace seulement
     const ticket = crypto.randomBytes(32).toString('hex');
-    tickets.set(sha(ticket), { until: now() + TICKET_MS, days: b.remember === true ? 30 : 0, k: sha(String(b.key)), ...(ok.name ? { h: ok.name } : {}) });
+    tickets.set(sha(ticket), { at, until: now() + TICKET_MS, days: b.remember === true ? 30 : 0, k: sha(String(b.key)), ...(ok.name ? { h: ok.name } : {}) });
     return reply(res, 200, { url: `${ok.origin}/__porte?t=${ticket}${NEXT.test(String(b.next || '')) ? '&vers=' + encodeURIComponent(b.next) : ''}` });
   }
   // accès ouvert pour cette adresse-là seulement : un cookie copié sur l'adresse d'un autre espace n'y vaut rien
@@ -210,7 +218,7 @@ function createPorte(o) {
     const old = Object.entries(open).filter(([, v]) => (v.h || '') === dest.name).sort((a, b) => a[1].at - b[1].at);
     while (old.length >= SESSIONS_MAX) { const [id] = old.shift(); delete open[id]; cut(id); }
     heard.set(t.k, now()); // la synchro vient de confirmer ce compte
-    open[sha(v)] = { at: now(), until: now() + ms, k: t.k, ...(t.h ? { h: t.h } : {}) }; save();
+    open[sha(v)] = { at: t.at, until: now() + ms, k: t.k, ...(t.h ? { h: t.h } : {}) }; save();
     const age = t.days ? `; Max-Age=${ms / 1000}` : '';
     const next = String(url.searchParams.get('vers') || '');
     res.writeHead(302, { Location: NEXT.test(next) ? next : '/', 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer', ...(dest.reused ? { 'Clear-Site-Data': '"cache", "storage"' } : {}), 'Set-Cookie': `${COOKIE}=${v}; Path=/; Secure; HttpOnly; SameSite=Lax${age}` });
@@ -219,8 +227,8 @@ function createPorte(o) {
   // en-têtes transmis à Kalyxo : ni le cookie de la porte, ni l'adresse publique, ni les marques réservées à son relais
   const forward = req => {
     const h = {};
-    for (const [k, v] of Object.entries(req.headers)) if (!HOP.has(k) && !['host', 'cookie', 'origin', 'referer', 'x-real-ip'].includes(k) && !/^x-(csm-remote|forwarded)/.test(k)) h[k] = v;
-    return { ...h, host: kalyxoHost };
+    for (const [k, v] of Object.entries(req.headers)) if (!HOP.has(k) && !['host', 'cookie', 'origin', 'referer', 'x-real-ip'].includes(k) && !/^x-(csm-remote|forwarded|kalyxo-)/.test(k)) h[k] = v;
+    return { ...h, host: kalyxoHost, 'x-kalyxo-porte': '1' }; // vient de dehors : mot de passe maître toujours demandé (lib/master.js)
   };
   const back = headers => Object.fromEntries(Object.entries(headers).filter(([k]) => !HOP.has(k) && !['set-cookie', 'service-worker-allowed', 'clear-site-data'].includes(k)));
   function proxy(req, res, dest) {

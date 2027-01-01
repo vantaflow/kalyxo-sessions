@@ -1,6 +1,6 @@
 ---
 name: relire
-description: "Relit les changements non commités (diff indexé, non indexé et nouveaux fichiers) avant un commit : remarques classées bloquant / important / mineur, avec fichier:ligne et correction proposée."
+description: "Relit les changements non commités : remarques classées bloquant / important / mineur, avec fichier:ligne et correction proposée. À utiliser de toi-même avant de commiter ou de dire fini un changement qui n'est pas minime, et quand l'utilisateur veut faire vérifier son code."
 argument-hint: "[fichiers ou sujet à regarder]"
 ---
 

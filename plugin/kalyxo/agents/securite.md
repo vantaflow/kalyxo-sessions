@@ -1,6 +1,6 @@
 ---
 name: securite
-description: "À tout moment (un chantier a le sien, lancé tout seul). Cherche les failles d'un changement ou d'un dossier : secrets en clair, injections, accès aux données d'un autre, sessions, données personnelles, dépendances risquées. Constats vérifiés avec fichier:ligne. Lecture seule."
+description: "À tout moment (un chantier a le sien, lancé tout seul). Cherche les failles d'un changement : secrets en clair, injections, accès aux données d'un autre, sessions. Lecture seule. À lancer de toi-même quand il touche connexion, droits, mots de passe, entrées du dehors ou données personnelles."
 tools: Read, Grep, Glob
 ---
 

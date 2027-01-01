@@ -1385,6 +1385,14 @@ test('verrouillage par mot de passe : appliqué côté serveur', async () => {
   assert.equal((await req('GET', `/api/sessions/${L.id}/timeline`, undefined, tk)).status, 200, 'ticket accepté');
   assert.equal((await req('GET', `/api/sessions/${L.id}/timeline`, undefined, { headers: { 'X-CSM-Unlock': `${L.id}:inventé` } })).status, 423, 'faux ticket refusé');
 
+  // file réordonnée depuis l'écran, qui n'en a pas les textes : ils restent
+  const ev = (event, data) => api('POST', '/api/hook', { csm: L.id, event, data }), kept = () => JSON.parse(fs.readFileSync(path.join(DATA, 'sessions.json'), 'utf8')).find(x => x.id === L.id).queue?.map(q => q.text);
+  await waitFor(async () => (await session(L.id)).status === 'idle', 10000, 'au repos'); await ev('attention', { message: 'Claude needs your permission to use Bash' });
+  for (const text of ['un', 'deux']) assert.equal((await req('POST', `/api/sessions/${L.id}/queue`, { text }, tk)).status, 200);
+  const shown = (await session(L.id)).queue; assert.deepEqual(shown.map(q => q.text), ['', '']);
+  await req('PUT', `/api/sessions/${L.id}/queue`, shown.toReversed(), tk); assert.deepEqual(kept(), ['deux', 'un']);
+  await req('PUT', `/api/sessions/${L.id}/queue`, [], tk); assert.equal(kept(), undefined); await ev('idle');
+
   // une autre fenêtre ne profite pas du déverrouillage
   const c2 = await wsClient(); await sleep(400);
   assert.equal(c2.out[L.id], undefined, 'autre fenêtre : toujours verrouillée');
@@ -5943,7 +5951,10 @@ test('Skills et agents de Kalyxo : en-têtes et règles des 8 skills et 4 agents
     assert.match(text, /coffre/i, `${n} : secrets par le coffre`);
     assert.match(text, /Azure DevOps.{0,40}lecture seule/is, `${n} : Azure DevOps en lecture seule`);
   }
-  for (const n of ['publier', 'pr']) assert.equal(String(frontmatter(fs.readFileSync(path.join(dir, 'skills', n, 'SKILL.md'), 'utf8'))['disable-model-invocation']), 'true', `${n} : seulement tapé par l’utilisateur`);
+  // à la demande, dite avec ses mots : plus besoin de taper la commande ; jamais de lui-même pour ce qui part au dehors
+  const dit = n => String(frontmatter(fs.readFileSync(path.join(dir, 'skills', n, 'SKILL.md'), 'utf8')).description);
+  for (const n of ['publier', 'pr', 'debat', 'commit']) assert.match(dit(n), /jamais (?:sans sa demande|de toi-même)/, n); for (const n of ['relire', 'tests', 'reprise', 'memoire']) assert.match(dit(n), /de toi-même/, n);
+  for (const n of ['publier', 'pr']) assert.match(fs.readFileSync(path.join(dir, 'skills', n, 'SKILL.md'), 'utf8'), /Seulement à la demande[^\n]*dans ce message[^\n]*s'arrêter et lui demander/, n);
   const pr = fs.readFileSync(path.join(dir, 'skills', 'pr', 'SKILL.md'), 'utf8');
   assert.match(pr, /--force/); assert.match(pr, /gh auth login/);
   assert.match(fs.readFileSync(path.join(dir, 'skills', 'commit', 'SKILL.md'), 'utf8'), /ne pousse jamais/i);
@@ -5973,7 +5984,7 @@ test('Skills et agents de Kalyxo : plugin csm chargé avec Chantier, coupé seul
   try {
     assert.deepEqual(dirsOf(await argsOf(A.id)), [chantier, csm]);
     assert.ok(!/plugin-dir/.test((await session(A.id)).args || ''), 'jamais mémorisé');
-    assert.match((await api('POST', '/api/hook', { csm: A.id, event: 'start', data: { source: 'startup' } })).context || '', /Skills et agents de Kalyxo.*\/kalyxo:relire/);
+    assert.match((await api('POST', '/api/hook', { csm: A.id, event: 'start', data: { source: 'startup' } })).context || '', /Skills et agents de Kalyxo.*de toi-même.*kalyxo:relire/);
   } finally { await api('DELETE', `/api/sessions/${A.id}`); }
   await api('PUT', '/api/settings', { csmTools: false });
   const B = await api('POST', '/api/sessions', { cwd: WORK, name: 'outils-off' });
@@ -6436,6 +6447,10 @@ test('audit : view-action — {draft} pris tel quel ($&), échappements retirés
     // deux appuis coup sur coup : deux messages, jamais collés en un seul
     await idle(s.id); c.out[s.id] = ''; await Promise.all([1, 2].map(() => api('POST', `/api/sessions/${s.id}/view-action`, { action: 'aa' })));
     await waitFor(() => (c.out[s.id].match(/echo: action\[201~ fin\r/g) || []).length === 2, 10000, 'deux messages séparés');
+    // demande d'autorisation à l'écran : rien ne part, ce texte y répondrait ; un message attend en file
+    await idle(s.id); c.out[s.id] = ''; await api('POST', '/api/hook', { csm: s.id, event: 'attention', data: { message: 'Claude needs your permission to use Bash' } });
+    assert.equal((await req('POST', `/api/sessions/${s.id}/view-action`, { action: 'aa' })).status, 409); assert.equal((await api('POST', `/api/sessions/${s.id}/prompt`, { text: 'apres-accord' })).queued, true);
+    await sleep(1000); assert.equal(/echo: (action|apres)/.test(c.out[s.id]), false); await api('POST', '/api/hook', { csm: s.id, event: 'idle' }); await waitFor(() => c.out[s.id].includes('echo: apres-accord'), 10000, 'partie ensuite');
   } finally {
     c.ws.close();
     if (s) await api('DELETE', `/api/sessions/${s.id}`).catch(() => { });

@@ -1,6 +1,6 @@
 ---
 name: commit
-description: "Écrit le message de commit à partir du diff, dans la langue et le style des commits du dépôt, puis commite (sans jamais pousser)."
+description: "Écrit le message de commit à partir du diff, dans la langue et le style du dépôt, puis commite (sans jamais pousser). À utiliser dès que l'utilisateur demande, avec ses mots, d'enregistrer ou de commiter ; jamais sans sa demande."
 argument-hint: "[précision sur le message ou fichiers à inclure]"
 ---
 

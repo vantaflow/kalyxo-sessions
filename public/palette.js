@@ -216,7 +216,7 @@
     const q = (mode ? raw.slice(1) : raw).trim();
     const all = [
       // la dernière ouverte, mise en veille ou arrêtée d'abord (lib/lastuse.js)
-      ...sorted().sort((a, b) => (b.usedAt || 0) - (a.usedAt || 0)).map(s => ({ sec: 'session', id: s.id, icon: 'session', cls: s.status, label: s.name, sub: sessionSub(s), run: () => select(s.id), runPane: () => openInPane(s.id) })),
+      ...sorted().sort((a, b) => (b.usedAt || 0) - (a.usedAt || 0)).map(s => ({ sec: 'session', id: s.id, icon: 'session', cls: statusOf(s), label: s.name, sub: sessionSub(s), run: () => select(s.id), runPane: () => openInPane(s.id) })),
       ...actions(),
       ...prompts.map(p => ({ sec: 'prompt', icon: 'note', label: p.title, sub: p.text.slice(0, 90), run: () => insertPrompt(active, p) })),
       ...extPrompts.map(p => ({ sec: 'prompt', icon: 'puzzle', label: p.title, sub: `${p.extName} · ${p.text.slice(0, 80)}`, run: () => insertPrompt(active, p) })),
@@ -395,8 +395,8 @@
   // Insère dans la ligne de saisie de Claude sans valider (l'utilisateur relit puis Entrée).
   function insertPrompt(id, p) {
     if (!id) return;
+    select(id); // crée son écran s'il n'existe pas encore
     const tt = terms.get(id); if (!tt) return;
-    select(id);
     const text = fill(p.text, id); if (F.chatInsert?.(id, text)) return;
     tt.term.paste(text);
     tt.term.focus();
@@ -432,17 +432,19 @@
       if (!promptsRead) { toast(t('Bibliothèque illisible pour le moment : rien n’a été changé'), true); return; }
       if (i != null) return;
     }
-    const p = i == null ? { title: '', text: '', tags: '' } : prompts[i];
+    const p = i == null ? { title: '', text: '', tags: '' } : prompts[i], was = JSON.stringify(p);
     $('#peTitle').value = p.title; $('#peText').value = p.text; $('#peTags').value = p.tags || '';
     $('#peDelete').hidden = i == null;
     const d = $('#dlgPromptEdit'); d.returnValue = ''; d.showModal(); $('#peTitle').focus();
     for (;;) { // enregistrement refusé : rouvert avec le texte saisi
       const r = await new Promise(res => d.addEventListener('close', () => res(d.returnValue), { once: true })); // eslint-disable-line no-await-in-loop
-      const next = prompts.slice(), v = { ...p, title: $('#peTitle').value.trim(), text: $('#peText').value, tags: $('#peTags').value.trim() };
-      if (r === 'delete') next.splice(i, 1);
-      else if (r !== 'ok') return;
-      else if (i == null) next.push(v);
-      else next[i] = v;
+      if (r !== 'ok' && r !== 'delete') return;
+      // la liste a pu changer pendant que tu écrivais (autre machine) : retrouvé par son contenu, jamais par sa place
+      const next = prompts.slice(), at = i == null ? -1 : next.findIndex(x => JSON.stringify(x) === was), v = { ...p, title: $('#peTitle').value.trim(), text: $('#peText').value, tags: $('#peTags').value.trim() };
+      if (r === 'delete' && at < 0) { toast(t('Ce prompt a changé ailleurs entre-temps : rien n’a été supprimé'), true); break; }
+      if (r === 'delete') next.splice(at, 1);
+      else if (at < 0) next.push(v); // nouveau, ou l'ancien a changé ailleurs : les deux sont gardés
+      else next[at] = v;
       try { prompts = await api('PUT', '/api/prompts', next); break; } // eslint-disable-line no-await-in-loop
       catch (e) { toast(e.message, true); d.returnValue = ''; d.showModal(); }
     }

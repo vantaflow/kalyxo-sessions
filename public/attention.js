@@ -7,7 +7,7 @@
   const $ = s => document.querySelector(s);
   const F = window.csmFeatures;
   const RISK = /\b(git\s+push|push\s+--force|rm\s+-rf?|rmdir|del\s+\/|drop\s+(table|database)|delete\s+from|truncate|deploy|publish|npm\s+publish|wrangler\s+deploy|kubectl|terraform\s+apply|format\s+[a-z]:|shutdown|curl[^|]*\|\s*(ba)?sh)\b/i;
-  const READ_ONLY = /(?:^\s*(?:Read|Glob|Grep|LS|WebFetch|WebSearch|NotebookRead)\b)|(?:\b(?:Read|Glob|Grep|LS)\()/;
+  const READ_ONLY = /^(?:Read|Glob|Grep|LS|WebFetch|WebSearch|NotebookRead)\b/, WRITES = /\b(?:command|Bash|PowerShell|Edit|Write|Update|MultiEdit|NotebookEdit)\b/i;
 
   // dernières lignes utiles du terminal d'une session (contexte de la demande)
   function context(id, n = 12) {
@@ -30,12 +30,19 @@
     if (q < 0) return { ask: '', tool: '', cmd: '', rest: ctx };
     let h = -1; for (let i = q - 1; i >= Math.max(0, q - 8); i--) if (TOOL.test(L[i])) { h = i; break; }
     if (h < 0) return { ask: L[q].trim(), tool: '', cmd: '', rest: L.filter((_, i) => i !== q).join(NL) };
+    // la description d'une commande (« Read log file ») n'est pas l'outil : l'en-tête « Bash command », plus haut, l'emporte
+    for (let i = h - 1; i >= Math.max(0, q - 12); i--) if (/^\s*[A-Z][\w ]*command\s*$/.test(L[i])) { h = i; break; }
     const call = /^\s*(\w+)\((.*)\)\s*$/.exec(L[h]);
     const body = L.slice(h + 1, q).map(x => x.replace(/^ {1,4}/, '')).join(NL).trim();
     return {
       ask: L[q].trim(), tool: call ? call[1] : L[h].trim(), cmd: call ? call[2] : body,
       rest: [...L.slice(0, h), ...L.slice(q + 1)].join(NL),
     };
+  }
+  // lecture seule : jugé sur la demande elle-même, pas sur ce qui est affiché au-dessus (« Read(a.js) », puis « npm install »)
+  function readsOnly(ctx) {
+    const p = splitPerm(ctx), L = ctx.split(NL), q = L.findLastIndex(l => ASK.test(l)), h = L.findLastIndex((l, i) => i < q && TOOL.test(l));
+    return READ_ONLY.test(p.tool) && h >= 0 && !L.slice(0, q).some((l, i) => WRITES.test(l) && (i > h || TOOL.test(l) || /^\s*[A-Z][\w ]*(?:command|file)\b/.test(l)));
   }
   const ago = ts => {
     const m = Math.max(0, Math.round((Date.now() - ts) / 60000)), since = m < 60 ? `${m} min` : `${Math.round(m / 60)} h`;
@@ -55,7 +62,7 @@
       else if (s.status === 'attention') {
         const ctx = context(s.id);
         const perm = isPerm(s, ctx);
-        out.push({ s, kind: perm ? 'perm' : 'question', ctx, risk: perm && RISK.test(ctx), readOnly: perm && READ_ONLY.test(ctx) && !RISK.test(ctx) });
+        out.push({ s, kind: perm ? 'perm' : 'question', ctx, risk: perm && RISK.test(ctx), readOnly: perm && readsOnly(ctx) && !RISK.test(ctx) });
       } else if (s.status === 'idle' && s.message === 'terminé' && unread.has(s.id)) {
         out.push({ s, kind: 'review', ctx: context(s.id, 6) });
       }
@@ -68,7 +75,12 @@
   const keys = sendKey; // faux : liaison coupée, dit à l'écran (public/app.js)
   // réponse uniquement si la session attend toujours (la demande a pu être réglée dans le terminal entre-temps)
   const stillAsks = id => sessions.get(id)?.status === 'attention';
-  const answer = (id, d) => { if (!stillAsks(id)) { render(true); return false; } return keys(id, d); };
+  // seen : ce que la carte montrait. Une autre demande est arrivée entre-temps dans la même session : rien n'est envoyé, la carte est refaite
+  const answer = (id, d, seen) => {
+    if (!stillAsks(id)) { render(true); return false; }
+    if (seen && (seen.since !== sessions.get(id).statusSince || seen.ctx !== context(id))) { render(true); toast(t('La demande vient de changer : relis-la, puis réponds'), true); return false; }
+    return keys(id, d);
+  };
   // texte libre : ni échappement (sortie du collage encadré) ni caractère de contrôle
   const clean = v => v.replace(/[\x00-\x1f\x7f-\x9f]/g, '');
   const drafts = new Map(); // réponse en cours de saisie, par session (survit aux reconstructions)
@@ -95,13 +107,14 @@
       }
       if (p.rest.trim()) art.append(el('pre', 'atCtx', p.rest));
     } else if (x.ctx) art.append(el('pre', 'atCtx', x.ctx));
-    const acts = el('div', 'atActs');
-    const done = () => setTimeout(() => render(true), 400);
+    const acts = el('div', 'atActs'), seen = { since: s.statusSince, ctx: x.ctx };
+    // un seul appui : le second irait à la demande suivante. La carte est refaite ensuite
+    const done = () => { acts.querySelectorAll('button').forEach(b => { b.disabled = true; }); cards.delete(s.id); setTimeout(() => render(true), 400); };
     if (x.kind === 'perm') {
       acts.append(
-        btn(t('Autoriser'), 'primary', () => { if (answer(s.id, '1')) done(); }),
-        btn(t('Toujours pour ce projet'), '', () => { if (answer(s.id, '2')) done(); }),
-        btn(t('Refuser'), 'danger', () => { if (answer(s.id, '\x1b')) done(); }));
+        btn(t('Autoriser'), 'primary', () => { if (answer(s.id, '1', seen)) done(); }),
+        btn(t('Toujours pour ce projet'), '', () => { if (answer(s.id, '2', seen)) done(); }),
+        btn(t('Refuser'), 'danger', () => { if (answer(s.id, '\x1b', seen)) done(); }));
     } else {
       // question : réponse à la demande ; à relire : message suivant à la session (elle a fini son tour et attend
       // une nouvelle consigne), sans ouvrir la session
@@ -113,10 +126,11 @@
       const go = () => {
         const v = clean(inp.value).trim(); if (!v) return;
         if (review) {
-          if (sessions.get(s.id)?.status !== 'idle' && !sessions.get(s.id)?.note) { render(true); return; } // la session a repris entre-temps
+          const cur = sessions.get(s.id), info = cur?.status === 'attention' && cur.note && cur.note === cur.message;
+          if (cur?.status !== 'idle' && !info) { render(true); return; } // la session a repris, ou attend maintenant une autorisation
           if (!keys(s.id, `\x1b[200~${v}\x1b[201~`)) return;
           unread.delete(s.id); api('POST', `/api/sessions/${s.id}/seen`).catch(() => { });
-        } else if (!answer(s.id, `\x1b[200~${v}\x1b[201~`)) return;
+        } else if (!answer(s.id, `\x1b[200~${v}\x1b[201~`, seen)) return;
         setTimeout(() => keys(s.id, '\r'), 120); inp.value = ''; drafts.delete(s.id); done();
       };
       inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); go(); } });
@@ -141,7 +155,7 @@
   const cards = new Map(); // session → { key, art }
   let order = [], pressing = false;
   function cardOf(x) {
-    const key = JSON.stringify([x.kind, !!x.risk, !!x.readOnly, x.ctx, x.s.name, x.s.status, x.s.message]), old = cards.get(x.s.id);
+    const key = JSON.stringify([x.kind, !!x.risk, !!x.readOnly, x.ctx, x.s.name, x.s.status, x.s.message, x.s.statusSince]), old = cards.get(x.s.id);
     if (old?.key === key) { old.art.querySelector('.atWhen').textContent = ago(x.s.statusSince); return old.art; }
     const art = card(x); cards.set(x.s.id, { key, art });
     return art;
@@ -190,7 +204,7 @@
   window.addEventListener('csm:session', () => render());
   setInterval(render, 5000); // « il y a N min »
   window.addEventListener('csm:ready', render);
-  F.attentionItems = items;
+  F.attentionItems = items; F.readsOnly = readsOnly;
   // vue partagée : un panneau dont la session attend une autorisation affiche Oui / Toujours / Non
   F.paneAsk = id => { const s = sessions.get(id); return !!(s && !s.locked && s.status === 'attention' && isPerm(s, context(id))); };
   F.answerPerm = (id, choice) => { if (CHOICE[choice] && answer(id, CHOICE[choice])) setTimeout(() => render(true), 400); };

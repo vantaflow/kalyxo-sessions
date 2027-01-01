@@ -7,6 +7,13 @@ const PAGE_KEY = document.querySelector('meta[name="csm-page"]')?.content;
 if (PAGE_KEY) { try { sessionStorage.setItem('kalyxo.page', PAGE_KEY); } catch { } if (location.search.includes('cle=')) history.replaceState(null, '', location.pathname + location.hash); }
 const IS_MAC = /Mac/i.test(navigator.platform || navigator.userAgent);
 const LS = { get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { } } };
+// textes commencés (chat, téléphone, nouvelle session, débat) : gardés sur cet appareil, même si l'application redémarre ; un mois au plus
+const keepText = {
+  get: k => LS.get('csm.txt.' + k, null)?.v || '',
+  set(k, v) { if (v) LS.set('csm.txt.' + k, { v: String(v).slice(0, 200000), at: Date.now() }); else try { localStorage.removeItem('csm.txt.' + k); } catch { /* stockage refusé */ } },
+  drop(id) { for (const p of ['chat:', 'mob:']) keepText.set(p + id, ''); },
+};
+try { for (const k of Object.keys(localStorage)) if (k.startsWith('csm.txt.') && (Number(LS.get(k, {}).at) || 0) <= Date.now() - 30 * 86400e3) localStorage.removeItem(k); } catch { /* stockage refusé */ }
 // Page chargée pendant un redémarrage du serveur (mise à jour) : le terminal (xterm) n'a pas pu se charger.
 // On recharge la page dès que le serveur répond, au lieu de laisser « Terminal is not defined » à la création.
 if (typeof Terminal === 'undefined' || typeof FitAddon === 'undefined') {
@@ -232,6 +239,7 @@ function ensureTerm(id) {
   // Images / fichiers : glisser-déposer ou coller → copie enregistrée par le serveur, chemin collé dans Claude.
   // le cadre « Déposer » s'en va aussi quand le chat prend le fichier avant le terminal, ou quand le glisser s'arrête sans rien dire
   let dropOff = 0;
+  el.dataset.drop = t2('Déposer pour joindre à la session'); // t : le terminal, ici
   const endDrop = () => { clearTimeout(dropOff); el.classList.remove('dropping'); };
   el.addEventListener('dragover', e => { if (hasFiles(e.dataTransfer)) { e.preventDefault(); el.classList.add('dropping'); clearTimeout(dropOff); dropOff = setTimeout(endDrop, 1500); } });
   el.addEventListener('dragleave', e => { if (!el.contains(e.relatedTarget)) endDrop(); });
@@ -763,6 +771,7 @@ function connect() {
     } else if (m.t === 'sonar') {
     window.csmFeatures.renderSonar?.(m.status);
   } else if (m.t === 'removed') {
+      keepText.drop(m.id);
       removeLocal(m.id);
       panes = panes.map(x => (x === m.id ? null : x));
       if (active === m.id) movedAt = Date.now();
@@ -1049,8 +1058,10 @@ function awayState(s) {
   if (s.alive) return '';
   if (s.far) return ['working', 'attention'].includes(s.far.status) ? s.far.status : 'idle';
   if (s.home) return s.home.on || s.home.moving ? { works: 'working', asks: 'attention' }[s.home.busy] || 'idle' : '';
-  if (s.liveOn) return 'idle';
-  return ['idle', 'working', 'attention', 'starting'].includes(s.onServer?.status) ? s.onServer.status : '';
+  if (s.liveOn || s.awayOn) return 'idle';
+  if (!s.onServer) return '';
+  if (!s.onServer.status) return 'idle'; // état pas encore lu, ou jamais suivi (copie nettoyée)
+  return ['idle', 'working', 'attention', 'starting'].includes(s.onServer.status) ? s.onServer.status : '';
 }
 const openSomewhere = s => !!s.alive || !!awayState(s), statusOf = s => awayState(s) || s.status;
 const ST_FILTERS = { all: () => true, running: openSomewhere, sleeping: s => !openSomewhere(s), working: s => statusOf(s) === 'working' || (s.alive && s.bgShells > 0), attention: s => statusOf(s) === 'attention' };
@@ -1075,7 +1086,7 @@ function renderStFilter() {
 // Doigt ou souris posés sur la liste : redessinée une fois relâchés, sinon le clic tombait dans le vide (beaucoup de sessions au travail)
 let pressed = 0, renderDue = false;
 $('#list').addEventListener('pointerdown', () => { pressed = Date.now(); });
-for (const ev of ['pointerup', 'pointercancel', 'dragend', 'blur']) window.addEventListener(ev, () => { if (pressed) { pressed = 0; setTimeout(() => { if (renderDue && !pressed) render(); }, 0); } });
+for (const ev of ['pointerup', 'pointercancel', 'dragend', 'blur']) window.addEventListener(ev, () => { if (pressed) { pressed = 0; setTimeout(() => { if (renderDue && !pressed) render(); }, 60); } });
 function render() {
   if (pressed && Date.now() - pressed < 3000) { renderDue = true; return; }
   renderDue = false;
@@ -1428,7 +1439,7 @@ $('#ctx').addEventListener('keydown', e => {
 // sélection du terminal, remise en forme pour être collée ailleurs (public/copytext.js)
 const selText = term => (window.tidyCopy ? window.tidyCopy(term.getSelection(), term.cols) : term.getSelection());
 const clip = {
-  copy: t => navigator.clipboard.writeText(t).catch(() => { }),
+  copy: text => navigator.clipboard.writeText(text).catch(e => { toast(t('Copie impossible'), true); throw e; }), // refusée : dit, et « Copié » ne s'affiche pas
   read: () => navigator.clipboard.readText().catch(() => ''),
   // Images du presse-papiers (menu « Coller ») ; [] si refusé ou sans image.
   async images() {
@@ -1505,6 +1516,7 @@ const t2 = s => (typeof t === 'function' ? t(s) : s);
 // Colle les chemins comme le ferait un terminal après un glisser-déposer : Claude détecte les images et les attache.
 async function attachFiles(id, files) {
   const tt = terms.get(id); if (!tt || window.csmFeatures?.chatFiles?.(id, files)) return; // mode chat : joints à son message
+  if (!sessions.get(id)?.alive) { toast(t('Session arrêtée : reprends-la avant de joindre un fichier'), true); return; }
   toast(`${t('Envoi de')} ${files.length > 1 ? `${files.length} ${t('fichiers')}` : `« ${files[0].name || 'image'} »`}…`);
   try {
     const paths = [];
@@ -1514,7 +1526,7 @@ async function attachFiles(id, files) {
     addAttachments(id, files);
     toast(files.length > 1 ? `${files.length} ${t('fichiers ajoutés')}` : t('Ajouté — il sera envoyé avec ton message'));
   } catch (e) { toast(`${t('Échec')} : ${e.message}`, true); }
-  tt.term.focus();
+  if (id === active) tt.term.focus(); // pas si tu écris dans une autre session entre-temps
 }
 
 // même geste répété (double appui au doigt, réponse lente) : un seul envoi. Rend undefined pour celui qui est de trop
@@ -1552,10 +1564,14 @@ const panelOf = (id, tab) => {
   if (id !== active) select(id);
   window.csmFeatures.showPanel(tab);
 };
+function resumeLabel(s) {
+  if (s.home) return s.home.want ? 'Annuler la demande' : 'Reprendre ici';
+  return s.alive ? 'Relancer' : 'Reprendre';
+}
 const hostedItems = (id, s) => [
   ['Renommer', () => renameSession(id)],
   [t('Déplacer vers le groupe…'), () => showMenu(moveItems(id), ...lastMenuPos)],
-  [s.alive ? 'Relancer' : 'Reprendre', () => api('POST', `/api/sessions/${id}/restart`)],
+  [resumeLabel(s), () => resume(id)], // ouverte sur un ordinateur : demandée, comme le bouton de la barre
   ['Arrêter', () => api('POST', `/api/sessions/${id}/kill`), { disabled: !s.alive }],
   '-',
   [t('File d’attente…'), () => window.csmFeatures.openQueue(id)],
@@ -1876,7 +1892,7 @@ async function addTemplate(tpl) {
 }
 async function loadTemplates() { try { templates = await api('GET', '/api/templates'); } catch { templates = []; } return templates; }
 window.addEventListener('csm:templates', e => { templates = e.detail; });
-let newDraft = ''; // premier message écrit, fenêtre fermée sans créer la session : remis à la prochaine ouverture
+let newDraft = keepText.get('new'); // premier message écrit, fenêtre fermée sans créer la session : remis à la prochaine ouverture
 function openNew(tpl) {
   if (tpl && !tpl.id) tpl = null; // seul un vrai modèle (avec id) préremplit le formulaire
   const f = $('#formNew');
@@ -1913,13 +1929,16 @@ function openNew(tpl) {
   const kb = $('#nsKbd'); if (kb) kb.textContent = IS_MAC ? '⌃⌥N' : 'Ctrl Alt N';
   f.cwd.select();
 }
+let fromTpl = ''; // dernier message mis par un modèle
 function applyTemplate(x) {
   const f = $('#formNew');
   if (!x) return;
   if (x.cwd) f.cwd.value = x.cwd;
   f.name.value = x.name || '';
   f.model.value = x.model ?? f.model.value; f.mode.value = x.mode || '';
-  f.extra.value = x.extra || ''; f.prompt.value = x.prompt || ''; setGroupField(x.group);
+  f.extra.value = x.extra || '';
+  if (x.prompt || f.prompt.value === fromTpl) f.prompt.value = x.prompt || '';
+  fromTpl = x.prompt || ''; setGroupField(x.group); // un message déjà écrit n'est pas effacé par un modèle qui n'en a pas
   f.worktree.checked = !!x.worktree;
   f.dataset.type = x.type || ''; // type de session d'une extension (affichage dédié)
   showTplInput(x.input);
@@ -1984,7 +2003,7 @@ function checkRepo() {
   }, 250);
 }
 for (const n of ['cwd', 'name']) $('#formNew')[n].addEventListener('input', checkRepo);
-$('#formNew').prompt.addEventListener('input', e => { newDraft = e.target.value; });
+$('#formNew').prompt.addEventListener('input', e => { newDraft = e.target.value; keepText.set('new', newDraft); });
 $('#formNew').worktree.addEventListener('change', checkRepo);
 $('#formNew').branch.addEventListener('input', e => { e.target.dataset.touched = '1'; });
 $('#btnSaveTpl').onclick = async () => {
@@ -2021,7 +2040,7 @@ $('#dlgNew').addEventListener('close', async () => {
     const s = f.worktree.checked && !$('#wtBox').hidden
       ? await api('POST', '/api/worktree/session', { ...body, branch: f.branch.value.trim() })
       : await api('POST', '/api/sessions', body);
-    newDraft = ''; // parti avec elle ; création ratée : le texte reste
+    newDraft = ''; keepText.set('new', ''); // parti avec elle ; création ratée : le texte reste
     adopt(s); ensureTerm(s.id); select(s.id);
     if (cap) api('POST', `/api/sessions/${s.id}/quota-stop`, cap).catch(e => toast(`${t('Plafond de quota')} : ${e.message}`, true));
     if (wantLock) window.csmFeatures.setPassword?.(s.id); // même flux que « Verrouiller par mot de passe… »
@@ -2114,7 +2133,11 @@ async function resumeHistory(h) {
   if (!existing && h.elsewhere && !confirm(t('Cette conversation a continué sur « {m} » le {d}. La copie de cet ordinateur s’arrête au {c}. Reprendre quand même cette ancienne copie ?')
     .replace('{m}', () => h.elsewhere.name).replace('{d}', new Date(h.elsewhere.at).toLocaleDateString(LANG)).replace('{c}', new Date(h.mtime).toLocaleDateString(LANG)))) return;
   $('#dlgHistory').close();
-  if (existing) { select(existing.id); if (!existing.alive) api('POST', `/api/sessions/${existing.id}/restart`).catch(() => { }); return; }
+  if (existing) {
+    select(existing.id);
+    if (!existing.alive) Promise.resolve(resume(existing.id)).catch(e => toast(t(e.message), true));
+    return;
+  }
   const s = await api('POST', '/api/sessions', { cwd: h.cwd, name: h.title.slice(0, 40), resume: h.id });
   adopt(s); ensureTerm(s.id); select(s.id);
 }

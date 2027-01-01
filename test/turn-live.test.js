@@ -142,3 +142,14 @@ test('passage de main dans les pires moments : aucun message perdu ni doublé, j
   await until(async () => { await both(); return once(B, 'rude-pendant-veille', 'rude-au-reveil'); }, 20000, 'pareil sur le pc');
   assert.equal((await b()).alive, false); clearInterval(watch); assert.deepEqual(never, []);
 });
+
+test('le mac dort, le pc travaille puis rend la session ; au réveil, la suite du pc n’est ni perdue ni recouverte', { timeout: 150000 }, async () => {
+  const at = K => async () => (await K.list()).find(s => s.name === 'dort'), a = at(A), b = at(B), say = async (K, f, text) => K.api('POST', `/api/sessions/${(await f()).id}/chat`, { text });
+  const both = async () => { for (const K of [A, B]) await K.raw('POST', '/api/sync/now'); }, idle = f => async () => { const s = await f(); return s?.alive && s.status === 'idle'; }, once = (K, ...words) => words.every(w => times(talk(K), w) === 1);
+  await A.api('POST', '/api/sessions', { cwd: A.dirs.work, name: 'dort' }); await until(idle(a), 20000, 'prête'); await say(A, a, 'dort-un'); await until(async () => { await both(); return once(B, 'dort-un') && await idle(a)(); }, 30000, 'arrivée sur le pc');
+  A.proc.kill('SIGSTOP'); await say(B, b, 'dort-pc'); await until(async () => once(B, 'dort-pc') && await idle(b)(), 40000, 'le pc continue'); await sleep(1200); await until(idle(b), 15000, 'pc au repos'); await B.raw('POST', '/api/sync/now');
+  await B.api('POST', `/api/sessions/${(await b()).id}/sleep`, {}); await until(async () => !(await b()).alive, 15000, 'en veille sur le pc'); await sleep(7000); // le tour est rendu
+  A.proc.kill('SIGCONT'); await say(A, a, 'dort-reveil');
+  await until(async () => { await both(); return once(A, 'dort-un', 'dort-pc', 'dort-reveil') && await idle(a)(); }, 45000, 'la suite du pc, puis le message');
+  await until(async () => { await both(); return once(B, 'dort-un', 'dort-pc', 'dort-reveil'); }, 20000, 'pareil sur le pc');
+});

@@ -106,7 +106,7 @@
     try { await api('DELETE', '/api/remote/web'); } catch (e) { toast(t(e.message), true); }
     renderState().catch(() => { });
   });
-  $('#remoteLinkCopy')?.addEventListener('click', () => { clip.copy($('#remoteLink').value).catch(() => { }); toast(t('Lien copié')); });
+  $('#remoteLinkCopy')?.addEventListener('click', () => { clip.copy($('#remoteLink').value).then(() => toast(t('Lien copié')), () => { }); });
   F.renderRemote = renderState;
   window.addEventListener('csm:ready', () => { refreshMachines().catch(() => { }); renderState().catch(() => { }); setInterval(refreshMachines, 60e3); });
 })();

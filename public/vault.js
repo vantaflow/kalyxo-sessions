@@ -89,7 +89,7 @@
         try {
           if (b.dataset.a === 'copy') {
             if (!confirm(`${t('Copier la valeur de')} « ${it.name} » ${t('dans le presse-papiers ?')}`)) return;
-            clip.copy((await api('POST', `/api/vault/${id}/reveal`)).value).catch(() => { }); toast(t('Copié'));
+            clip.copy((await api('POST', `/api/vault/${id}/reveal`)).value).then(() => toast(t('Copié')), () => { });
           } else if (b.dataset.a === 'show') { // affichée à la demande, masquée par défaut (et à chaque rechargement de la liste)
             const c = li.querySelector('.vVal');
             const lab = on => { b.innerHTML = on ? IC.eyeOff : IC.eye; b.title = t(on ? 'Masquer' : 'Afficher'); b.setAttribute('aria-label', b.title); };

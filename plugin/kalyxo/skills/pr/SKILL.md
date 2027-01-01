@@ -1,13 +1,12 @@
 ---
 name: pr
-description: "Ouvre la pull request de la branche courante sur GitHub (titre et description à partir des commits) ; sur Azure DevOps, prépare seulement le titre et la description sans rien créer."
-disable-model-invocation: true
+description: "Ouvre la pull request de la branche courante sur GitHub ; sur Azure DevOps, prépare seulement le titre et la description sans rien créer. À utiliser quand l'utilisateur demande, avec ses mots, d'ouvrir une pull request ou une proposition ; jamais sans sa demande."
 argument-hint: "[branche cible] [brouillon]"
 ---
 
 # /kalyxo:pr — pull request
 
-Lancée seulement par l'utilisateur : la taper vaut demande de pousser la branche courante (GitHub).
+Seulement à la demande de l'utilisateur, tapée ou dite avec ses mots dans ce message : elle vaut demande de pousser la branche courante (GitHub). Sinon, s'arrêter et lui demander.
 
 1. Hébergeur : `git remote get-url origin`. Branche courante et branche par défaut (`git symbolic-ref refs/remotes/origin/HEAD`). Sur la branche par défaut → s'arrêter et le dire.
 2. Titre et description : à partir de `git log <cible>..HEAD` et du diff : ce qui change, pourquoi, comment tester. Work item dans le nom de branche → `AB#n` (Azure) ou `#n` (GitHub) dans la description.

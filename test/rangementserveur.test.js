@@ -28,6 +28,9 @@ test('jamais rangé : ouvert, gardé, servi, lien, ou demandes absentes, vieille
   const link = place(); link.project('vrai', 1); fs.symlinkSync('/etc', link.d('projets/etc')); await twice(link); assert.ok(fs.existsSync('/etc/passwd')); assert.ok(fs.lstatSync(link.d('projets/etc')).isSymbolicLink());
   const off = place({ active: false }); off.project('p'); await twice(off); assert.ok(off.has('p')); assert.equal(off.shown().actif, false); assert.equal(off.shown().prochains.length, 1);
 });
+test('suivi abîmé : arrêt net, rien n’est réécrit ni rangé', async () => {
+  const x = place(); fs.writeFileSync(x.d('etat/suivi.json'), '{"projects":{"vie'); await assert.rejects(async () => x.run(), /illisible/); assert.equal(fs.readFileSync(x.d('etat/suivi.json'), 'utf8'), '{"projects":{"vie'); assert.deepEqual(x.sent(), []);
+});
 test('copie refusée, abîmée, ou projet touché pendant l’envoi : rien n’est effacé', { skip }, async () => {
   const no = place(); no.project('p'); no.drive.put = async () => { throw new Error('quota du Drive'); }; await twice(no); assert.ok(no.has('p')); assert.deepEqual([no.shown().projets[0].etat, no.shown().projets[0].raison], ['echec', 'quota du Drive']);
   const bad = place(); bad.project('p'); const put = bad.drive.put; bad.drive.put = async (f, n) => { await put(f, n); fs.appendFileSync(bad.d('drive/' + n), 'x'); }; await twice(bad); assert.ok(bad.has('p')); assert.match(bad.shown().projets[0].raison, /différente/);

@@ -554,10 +554,13 @@ function ours(url) {
   return u.protocol === 'https:' && u.pathname === '/__porte' && u.port === m.port && (u.hostname === m.hostname || (up(u.hostname) === up(m.hostname) && up(m.hostname).indexOf('.') > 0));
 }
 // entrée demandée à la porte avec la clé de la page : adresse à usage unique, ou '' (refus, porte injoignable)
+var enterWhy = ''; // pourquoi l'entrée est refusée, quand l'utilisateur peut y faire quelque chose
 async function serverEnter(next, remember) {
+  enterWhy = '';
   try {
     var r = await fetch('/serveur/entrer', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key: key, remember: remember, next: next }) });
-    var url = String((await r.json()).url || '');
+    var j = await r.json(), url = String(j.url || '');
+    if (j.error === 'machine') enterWhy = 'Une machine de ton compte est coupée ou à effacer, et elle connaît ce code. Change ton code de synchro, puis entre avec le nouveau.';
     return r.ok && ours(url) ? url : '';
   } catch (e) { return ''; }
 }
@@ -572,8 +575,8 @@ async function sessionsOpen(next) {
   toApp = '';
   var url = await serverEnter(next, until > Date.now());
   if (!key) return;
-  if (!url && passTo) return passEnd('Tes sessions ne s’ouvrent pas pour l’instant.');
-  if (url) location.assign(url); else toast('Tes sessions ne s’ouvrent pas pour l’instant. Réessaie dans un instant.', 'bad');
+  if (!url && passTo) return passEnd(enterWhy || 'Tes sessions ne s’ouvrent pas pour l’instant.');
+  if (url) location.assign(url); else toast(enterWhy || 'Tes sessions ne s’ouvrent pas pour l’instant. Réessaie dans un instant.', 'bad');
 }
 $('#navSessions').onclick = function () { sessionsOpen('/'); };
 function filesOpen() { if (key && files.app && !files.frame) filesFrame(files.app + '/fichiers', filesEnter); }

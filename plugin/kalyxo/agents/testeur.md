@@ -1,6 +1,6 @@
 ---
 name: testeur
-description: "Écrit, répare et lance des tests pour un comportement donné (test d'abord, sortie réelle des tests en preuve) ; ne supprime ni n'affaiblit jamais un test."
+description: "Écrit, répare et lance des tests pour un comportement donné (test d'abord, sortie réelle en preuve) ; ne supprime ni n'affaiblit jamais un test. À lancer de toi-même pour un comportement nouveau ou un défaut corrigé, dans un projet qui a des tests."
 tools: Read, Grep, Glob, Edit, Write, Bash
 ---
 

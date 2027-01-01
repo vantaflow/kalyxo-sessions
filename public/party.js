@@ -123,7 +123,7 @@
       box.append(el('div', { class: 'ptConnect' }, [
         el('h4', { text: t('Se connecter à Mistral') }),
         el('p', { class: 'hint', text: t('Ouvre un terminal, colle cette commande et suis les étapes (clé d\'API Mistral), puis clique « Vérifier ». Kalyxo vérifie par un vrai appel gratuit (--max-price 0).') }),
-        el('div', { class: 'ptCmd' }, [el('code', { id: 'ptSetupCmd', text: cmd }), el('button', { type: 'button', text: t('Copier'), onclick: () => { void clip.copy(cmd); toast(t('Commande copiée')); } })]),
+        el('div', { class: 'ptCmd' }, [el('code', { id: 'ptSetupCmd', text: cmd }), el('button', { type: 'button', text: t('Copier'), onclick: () => { clip.copy(cmd).then(() => toast(t('Commande copiée')), () => { }); } })]),
         el('small', { id: 'ptCheckMsg', class: cls, text: msg }),
       ]));
     }
@@ -198,7 +198,7 @@
     }
   };
   $('#ptInstLater').onclick = () => inst.close();
-  $('#ptInstCopy').onclick = () => { void clip.copy($('#ptInstCmd').textContent); toast(t('Commande copiée')); };
+  $('#ptInstCopy').onclick = () => { clip.copy($('#ptInstCmd').textContent).then(() => toast(t('Commande copiée')), () => { }); };
   window.addEventListener('csm:partySetup', async e => {
     const m = e.detail || {};
     const step = { uv: t('Installation de uv…'), vibe: t('Installation de Mistral Vibe…') }[m.step];
@@ -514,7 +514,7 @@
     }
     return lines.join('\n');
   }
-  $('#ptCopy').onclick = () => { const e = lastSynth(); if (e) { void clip.copy(e.text); toast(t('Synthèse copiée')); } };
+  $('#ptCopy').onclick = () => { const e = lastSynth(); if (e) { clip.copy(e.text).then(() => toast(t('Synthèse copiée')), () => { }); } };
   $('#ptSave').onclick = async () => {
     const name = `party-${String(cur.d.topic).replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '').slice(0, 40) || cur.id}.md`, text = markdown();
     const n = window.csmNative;
@@ -576,7 +576,7 @@
   function summary(d) {
     const s = d.state || d;
     return { id: d.id, topic: d.topic, cwd: d.cwd, rounds: d.rounds, createdAt: d.createdAt, name: d.name || '', group: d.group || '', sessionId: d.sessionId || null,
-      sendToSession: !!d.sendToSession, phase: s.phase, round: s.round, pendingSend: s.pendingSend || null, stopReason: s.stopReason || null, pauseReason: s.pauseReason || null };
+      sendToSession: !!d.sendToSession, phase: s.phase, round: s.round, pendingSend: s.pendingSend || null, stopReason: s.stopReason || null, pauseReason: s.pauseReason || null, endedAt: s.endedAt || 0 };
   }
   let listRaf = 0;
   function renderList() {
@@ -609,7 +609,7 @@
     if (m.meta) { Object.assign(x, m.meta); renderList(); }
     if (m.state) {
       const before = `${x.phase}|${x.pendingSend}|${x.round}`;
-      Object.assign(x, { phase: m.state.phase, round: m.state.round, pendingSend: m.state.pendingSend || null, stopReason: m.state.stopReason || null, pauseReason: m.state.pauseReason || null });
+      Object.assign(x, { phase: m.state.phase, round: m.state.round, pendingSend: m.state.pendingSend || null, stopReason: m.state.stopReason || null, pauseReason: m.state.pauseReason || null, endedAt: m.state.endedAt || 0 });
       if (before !== `${x.phase}|${x.pendingSend}|${x.round}`) renderList();
     }
   }
@@ -707,6 +707,7 @@
       paintTab(true);
     }).catch(e => { box.replaceChildren(el('p', { class: 'err', text: errMsg(e) })); }).finally(() => { tabLoading = null; });
   }
+  const sayings = new Map(); // débat → message commencé : gardé quand on va voir une autre session
   // squelette construit une fois par débat (le champ de saisie garde son texte) ; en-tête et fil mis à jour par trame
   function paintTab(scroll) {
     const box = tabBox();
@@ -715,11 +716,12 @@
     const log = el('div', { class: 'ptLog', 'aria-live': 'polite' }, tab.log.map(e => entryNode(e, tab)));
     const say = el('textarea', { rows: '2', class: 'ptTabSay', placeholder: t('Écrire au débat…'), 'aria-label': t('Écrire au débat') });
     const id = tab.id;
+    say.value = sayings.get(id) || ''; say.addEventListener('input', () => sayings.set(id, say.value));
     let saying = false;
     const send = async () => {
       const text = say.value.trim(); if (!text || saying) return;
       saying = true;
-      try { await api('POST', `/api/party/${id}/say`, { text }); if (say.value.trim() === text) say.value = ''; } catch (e) { toast(errMsg(e), true); } finally { saying = false; }
+      try { await api('POST', `/api/party/${id}/say`, { text }); if (say.value.trim() === text) { say.value = ''; sayings.delete(id); } } catch (e) { toast(errMsg(e), true); } finally { saying = false; }
     };
     say.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); void send(); } });
     const head = el('div', { class: 'ptTabHead' }), ctl = el('div', { class: 'row ptTabCtl' });
