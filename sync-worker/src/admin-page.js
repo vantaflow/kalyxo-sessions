@@ -482,7 +482,7 @@ function holdHtml(p, x) {
   }, READ = {
     attente: '<b>En relecture</b> par Mistral et Gemini, quelques minutes. Elle partira ensuite toute seule.',
     bloquant: '<b>À l’arrêt :</b> un problème grave a été trouvé à la relecture. Elle attend une correction, ou ton clic si tu n’es pas d’accord.',
-    panne: '<b>Attend ton clic :</b> ni Mistral ni Gemini n’a pu la relire.'
+    panne: '<b>Attend ton clic :</b> Mistral n’a pas pu la relire.'
   }, read = x.review && Object.hasOwn(READ, x.review.state) ? READ[x.review.state] : '', main = Object.hasOwn(WAIT, p.auto.main) ? p.auto.main : '', soon = read || WAIT[main] || 'Partira toute seule 15 minutes après sa notification, tests verts.';
   return '<p class="muted" style="margin:0">' + (held ? '<b>Bloquée par toi.</b>' : soon) + ' <button class="linkbtn" data-hold="' + esc(x.sha) + '" data-on="' + (held ? '' : '1') + '">' + (held ? 'Débloquer' : 'Bloquer') + '</button></p>';
 }

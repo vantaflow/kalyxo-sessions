@@ -17,9 +17,9 @@ test('part avec un « bon » et personne en attente ; un « bloquant » arrête 
   assert.equal((await p.go({ sha: B, who: 'gemini', v: 'bloquant' })).status, 400, 'sans raison'); await p.go({ sha: B, who: 'gemini', v: 'bloquant', notes: NOTE }); assert.equal(await p.state(B), 'bloquant'); await p.go({ sha: B, who: 'mistral', v: 'bon' }); assert.equal(await p.state(B), 'bloquant');
   assert.equal((await p.go({ sha: B, who: 'gemini', v: 'bon' })).status, 409); assert.deepEqual(verdict(await reviews(p.env), B).avis[1].notes, [{ file: 'x.js', text: 'efface tout', how: 's' }]);
 });
-test('relecteur en panne : trois essais, puis l’autre suffit ; les deux en panne : jamais « bon »', async () => {
+test('Gemini en panne : trois essais, puis Mistral suffit ; Mistral en panne : jamais « bon », même si Gemini l’a dit', async () => {
   const p = place(); await p.go({ sha: A, who: 'mistral', v: 'bon' }); for (let i = 0; i < 3; i++) { assert.equal(await p.state(A), 'attente'); await p.go({ sha: A, who: 'gemini' }); } assert.equal(await p.state(A), 'bon');
-  for (let i = 0; i < 3; i++) for (const who of ['mistral', 'gemini']) await p.go({ sha: B, who }); assert.equal(await p.state(B), 'panne'); assert.equal((await p.go({ list: true })).due.length, 0);
+  await p.go({ sha: B, who: 'gemini', v: 'bon' }); for (let i = 0; i < 3; i++) { assert.equal(await p.state(B), 'attente'); await p.go({ sha: B, who: 'mistral' }); } assert.equal(await p.state(B), 'panne'); assert.equal((await p.go({ list: true })).due.length, 0);
 });
 test('code inconnu, avis ou relecteur inventé : refusés', async () => {
   const p = place(); assert.equal((await p.go({ sha: 'e'.repeat(40), who: 'gemini', v: 'bon' })).status, 409); for (const b of [{ sha: 'x', who: 'gemini' }, { sha: A, who: 'moi', v: 'bon' }, { sha: A, who: 'gemini', v: 'oui' }, null]) assert.equal((await p.go(b)).status, 400);

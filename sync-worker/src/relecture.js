@@ -1,7 +1,8 @@
 // Relecture de chaque proposition par d'autres IA (Mistral, Gemini), sur le serveur (session-server/relecture.js), avant « Approuver tout seul » : aucune session
 // n'a besoin d'être allumée. Un avis vaut pour un commit précis ; le code poussé ensuite est à relire. Un avis ne fait jamais partir plus que ce que les essais
 // et l'annonce permettent déjà : il ne peut que retenir. Réglage : RELECTURE_TOKEN (64 caractères hexadécimaux), connu du seul service.
-// Règle : aucun « bloquant », au moins un « bon », et plus personne en attente. Un relecteur en panne (ESSAIS ratés) ne retient plus ; les deux en panne : on attend
+// Règle : aucun « bloquant », le « bon » de Mistral, et plus personne en attente. Gemini peut arrêter, jamais suffire : à l'épreuve (01/01/2027), il a laissé
+// passer une version fautive que Mistral bloquait. Gemini en panne (ESSAIS ratés) ne retient plus ; Mistral en panne : le clic du propriétaire
 export const WHO = ['mistral', 'gemini'], ESSAIS = 3;
 const K = 'relecture', SHA = /^[0-9a-f]{40}$/, KEPT = 60;
 export const relectureReady = env => /^[0-9a-f]{64}$/.test(env.RELECTURE_TOKEN || '');
@@ -16,7 +17,7 @@ export function verdict(all, sha) {
   const r = Object.hasOwn(all, sha) ? all[sha] : {}, avis = WHO.map(who => ({ who, v: r[who]?.v || '', notes: r[who]?.notes || [], tries: r[who]?.tries || 0 })), has = v => avis.some(a => a.v === v);
   if (has('bloquant')) return { state: 'bloquant', avis };
   if (avis.some(a => !a.v && a.tries < ESSAIS)) return { state: 'attente', avis };
-  return { state: has('bon') ? 'bon' : 'panne', avis };
+  return { state: avis.find(a => a.who === 'mistral').v === 'bon' ? 'bon' : 'panne', avis };
 }
 export const reviews = async env => (relectureReady(env) ? stored(env) : null);
 const cleanNotes = l => (Array.isArray(l) ? l : []).slice(0, 5).map(x => ({ file: line(x?.fichier, 120), text: line(x?.probleme, 400), how: line(x?.scenario, 500) })).filter(x => x.text);

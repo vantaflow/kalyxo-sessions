@@ -119,11 +119,11 @@ async function reason(token, repo, sha) {
 // à annoncer au propriétaire (minuterie, src/index.js) : proposition prête, tests en échec d'une branche du serveur ou du code officiel.
 // key : proposition ou branche, et commit ; annoncé une fois. known(key) évite de demander la raison d'un échec déjà annoncé
 const NAMES = { mistral: 'Mistral', gemini: 'Gemini' };
-// relue par d'autres IA (src/relecture.js) : encore en cours, rien à dire ; arrêtée, ou personne n'a pu relire : dit une fois. Le quart d'heure ne part qu'après un « bon »
+// relue par d'autres IA (src/relecture.js) : encore en cours, rien à dire ; arrêtée, ou Mistral n'a pas pu relire : dit une fois. Le quart d'heure ne part qu'après un « bon »
 function heldNews(p, at) {
   if (p.review.state === 'attente') return [];
   const no = p.review.avis.find(a => a.v === 'bloquant');
-  return [{ key: `relue ${p.n} ${p.sha}`, text: no ? `Proposition n° ${p.n} à l’arrêt. ${NAMES[no.who]} a trouvé un problème : ${plain(no.notes[0]?.text || '').slice(0, 300)}${at}` : `Proposition n° ${p.n} : ni Mistral ni Gemini n’a pu la relire, elle attend ton clic.${at}` }];
+  return [{ key: `relue ${p.n} ${p.sha}`, text: no ? `Proposition n° ${p.n} à l’arrêt. ${NAMES[no.who]} a trouvé un problème : ${plain(no.notes[0]?.text || '').slice(0, 300)}${at}` : `Proposition n° ${p.n} : Mistral n’a pas pu la relire, elle attend ton clic.${at}` }];
 }
 export async function news(env, known, auto = false) {
   const repo = env.APPROVE_REPO, token = await access(env), { pulls, drafts, release: next } = await list(env), at = /^https:\/\/[\w.-]+$/.test(env.ACCOUNT_URL || '') ? ` ${env.ACCOUNT_URL}/?vers=approuver` : '', out = [];
