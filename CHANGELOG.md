@@ -3,6 +3,8 @@
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; versions [SemVer](https://semver.org/lang/fr/).
 
 ## [Non publié]
+### Ajouté
+- Mon compte : ton Kalyxo en ligne apparaît dans « Mes machines », au-dessus de tes ordinateurs, avec « Ouvrir ».
 
 ## [3.163.0] — 2027-01-01
 ### Ajouté

@@ -154,9 +154,10 @@ dialog{width:calc(100vw - 24px)}
       <section class="box"><h2><span class="grow">Dernière activité</span><button class="btn ghost sm" data-go="securite">Tout voir</button></h2><ul class="log" id="logShort"></ul></section>
     </div>
     <div class="view" data-view="machines" hidden>
-      <p class="lead">« Ouvrir » affiche le Kalyxo d’une machine dans un nouvel onglet : ses sessions et ses terminaux, chiffrés de bout en bout.</p>
+      <p class="lead">Tous tes Kalyxo, en ligne et sur tes ordinateurs. « Ouvrir » affiche leurs sessions et leurs terminaux.</p>
       <p id="places" class="muted small" hidden></p>
-      <section class="box"><div id="devs"></div></section>
+      <section class="box" id="onlineBox" hidden><h2><span class="grow">En ligne</span></h2><div class="dev"><div class="grow"><b>Kalyxo en ligne</b><div class="muted small">Tes sessions sur le serveur, même ordinateurs éteints</div></div><button type="button" class="btn pri sm" id="onlineOpen">Ouvrir</button></div></section>
+      <section class="box"><h2><span class="grow">Ordinateurs</span></h2><div id="devs"></div></section>
       <details class="help"><summary>Une machine ne s’ouvre pas ?</summary><p>Elle doit être allumée, avec Kalyxo ouvert et « Autoriser le contrôle à distance » coché (Réglages › Synchronisation › Avancé). « Créer l’accès web » choisit ici son mot de passe : il ne quitte pas ce navigateur, et le serveur ne peut pas le lire.</p></details>
     </div>
     <div class="view" data-view="offre" hidden>
@@ -523,14 +524,14 @@ async function passGo() {
 $('#passRetry').onclick = function () { passGo(); };
 $('#passHome').onclick = function () { passTo = toApp = ''; document.body.classList.remove('passing'); $('#pass').hidden = true; document.title = 'Mon compte · Kalyxo Sessions'; history.replaceState(null, '', location.pathname); };
 function filesLink(d) {
-  var a = $('#navFiles'), s = $('#navSessions');
+  var a = $('#navFiles'), s = $('#navSessions'), o = $('#onlineBox'); // o : ton Kalyxo en ligne, parmi « Mes machines »
   // le propriétaire a ses sessions en ligne même quand sa mémoire n'est pas (encore) là : juste après un changement de code
   var place = !!(d.place && d.place.state === 'pret'), docs = !!(d.memory && d.memory.docs);
-  if (!docs && !place && !d.owner) { a.hidden = s.hidden = true; if (toApp) { toApp = ''; passEnd('Ce compte n’a pas de sessions en ligne.'); } if (view === 'fichiers') show('accueil'); return; }
-  if (files.app) { a.hidden = place || !docs; s.hidden = false; if (view === 'fichiers') { if (a.hidden) show('accueil'); else filesOpen(); } return; }
+  if (!docs && !place && !d.owner) { a.hidden = s.hidden = o.hidden = true; if (toApp) { toApp = ''; passEnd('Ce compte n’a pas de sessions en ligne.'); } if (view === 'fichiers') show('accueil'); return; }
+  if (files.app) { a.hidden = place || !docs; s.hidden = o.hidden = false; if (view === 'fichiers') { if (a.hidden) show('accueil'); else filesOpen(); } return; }
   fetch('/serveur/info').then(function (r) { return r.ok ? r.json() : {}; }).then(function (j) {
     if (!/^https:\/\/[\w.-]+$/.test(j.app || '')) throw new Error('pas de Kalyxo hébergé');
-    files.app = j.app; a.hidden = place || !docs; s.hidden = false; if (toApp) { toApp = ''; passGo(); } else if (view === 'fichiers') { if (a.hidden) show('accueil'); else filesOpen(); }
+    files.app = j.app; a.hidden = place || !docs; s.hidden = o.hidden = false; if (toApp) { toApp = ''; passGo(); } else if (view === 'fichiers') { if (a.hidden) show('accueil'); else filesOpen(); }
   }).catch(function () { if (toApp) { toApp = ''; passEnd('Le serveur des sessions ne répond pas.'); } if (view === 'fichiers') show('accueil'); });
 }
 function filesReset() { files.frame = null; files.ready = false; $('#files').replaceChildren(); }
@@ -578,7 +579,7 @@ async function sessionsOpen(next) {
   if (!url && passTo) return passEnd(enterWhy || 'Tes sessions ne s’ouvrent pas pour l’instant.');
   if (url) location.assign(url); else toast(enterWhy || 'Tes sessions ne s’ouvrent pas pour l’instant. Réessaie dans un instant.', 'bad');
 }
-$('#navSessions').onclick = function () { sessionsOpen('/'); };
+$('#navSessions').onclick = $('#onlineOpen').onclick = function () { sessionsOpen('/'); };
 function filesOpen() { if (key && files.app && !files.frame) filesFrame(files.app + '/fichiers', filesEnter); }
 window.addEventListener('message', function (e) {
   if (!files.frame || e.origin !== files.app || e.source !== files.frame.contentWindow || !e.data || e.data.t !== 'kalyxo-fichiers') return;
