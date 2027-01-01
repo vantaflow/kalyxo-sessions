@@ -41,6 +41,10 @@ jobs:
             ~/AppData/Local/electron/Cache
             ~/Library/Caches/electron
           key: electron-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+      # Linux : le terminal (node-pty) se compile, avec les en-têtes du Node déjà installé plutôt qu'un téléchargement
+      - name: En-têtes de Node (Linux)
+        if: runner.os == 'Linux'
+        run: echo "npm_config_nodedir=$(dirname "$(dirname "$(readlink -f "$(command -v node)")")")" >> "$GITHUB_ENV"
       - run: npm ci # NOSONAR scripts d'installation nécessaires (téléchargement d'Electron, node-pty)
       # téléchargement d'Electron raté en silence (réseau du runner) : nouvel essai, sinon échec net ici
       - name: Electron installé
