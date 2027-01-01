@@ -2073,7 +2073,7 @@ function renderHistory() {
     ti.textContent = h.title;
     if (h.managed) ti.insertAdjacentHTML('beforeend', `<span class="tag">${t('ouverte')}</span>`);
     if (h.online) {
-      ti.insertAdjacentHTML('beforeend', `<span class="tag net">${t('sur le Kalyxo en ligne')}</span>`);
+      ti.insertAdjacentHTML('beforeend', `<span class="tag net">${h.copy ? t('venue du Kalyxo en ligne') : t('sur le Kalyxo en ligne')}</span>`);
       ti.insertAdjacentHTML('afterbegin', '<span class="ren none" aria-hidden="true">✎</span>'); // place du crayon : titres alignés
     } else {
       const ren = document.createElement('button');

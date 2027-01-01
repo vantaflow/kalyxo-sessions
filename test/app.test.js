@@ -1857,6 +1857,28 @@ test('conversation du serveur : montrée comme le chat (Markdown, bulles), les p
     await win.click('.talkText .cMore'); const b = await see(); assert.deepEqual([b.n, b.first, b.more], [72, 'message 0', false]); assert.equal(await win.evaluate(() => window.pris), undefined);
   } finally { await win.evaluate(() => document.querySelector('.talkDlg')?.close()); await win.unroute('**/api/serverlink/talks/*'); }
 });
+test('« Reprendre ici » quand le serveur n’a plus la conversation : la copie de cet ordinateur est proposée, jamais prise sans accord ; un refus du serveur reste un refus', async () => {
+  const sent = [], T = '**/api/serverlink/talks/*', id = await win.evaluate(() => [...sessions.keys()][0]); let first = { status: 404, body: { error: 'conversation absente du serveur', copy: true } };
+  const answer = (r, status, body) => r.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
+  await win.route(T, r => answer(r, 200, { title: 'À reprendre', text: '## Demande\n\nbonjour' })); await win.route('**/api/pick-folder', r => answer(r, 200, { path: '/tmp/choisi' }));
+  const native = await win.evaluate(() => !!window.csmNative); // dans l'application, le dossier se choisit dans la fenêtre du système
+  if (native) await app.evaluate(({ dialog }) => { global.__open = dialog.showOpenDialog; dialog.showOpenDialog = async () => ({ canceled: false, filePaths: ['/tmp/choisi'] }); });
+  await win.route(`${T}/take`, r => { const b = r.request().postDataJSON(); sent.push(b); return b.copy ? answer(r, 200, { id, branches: [], files: [] }) : answer(r, first.status, first.body); });
+  const go = ok => win.evaluate(async yes => {
+    const was = window.confirm; window.asked = ''; window.confirm = q => { window.asked = q; return yes; };
+    try {
+      for (let i = 0; i < 50 && document.querySelector('.talkDlg'); i++) await new Promise(r => setTimeout(r, 50)); // celle d'avant, fermée, est retirée juste après
+      window.csmFeatures.readTalk({ id: '11111111-2222-4333-8444-666666666666', title: 'x', copy: true }); for (let i = 0; i < 50 && !document.querySelector('.talkDlg button.primary'); i++) await new Promise(r => setTimeout(r, 100));
+      const d = document.querySelector('.talkDlg'), said = d.querySelector('.hint').textContent, b = d.querySelector('button.primary'); b.click(); for (let i = 0; i < 50 && (b.disabled || !i) && d.isConnected; i++) await new Promise(r => setTimeout(r, 100));
+      const out = { said, asked: window.asked, open: d.isConnected && d.open, msg: [...d.querySelectorAll('.hint')].at(-1).textContent }; d.close(); return out;
+    } finally { window.confirm = was; }
+  }, ok);
+  try {
+    let r = await go(false); assert.match(r.said, /Copie gardée/); assert.match(r.asked, /copie gardée sur cet ordinateur/); assert.deepEqual([r.open, r.msg, sent.length], [true, 'conversation absente du serveur', 1], 'refusée : rien n’est repris');
+    r = await go(true); assert.deepEqual([r.open, sent.length, sent[2]], [false, 3, { dir: '/tmp/choisi', copy: true }]);
+    first = { status: 502, body: { error: 'Claude travaille encore sur le serveur : attends la fin' } }; r = await go(true); assert.deepEqual([r.asked, r.open, sent.length], ['', true, 4], 'vrai refus : rien n’est proposé'); assert.match(r.msg, /travaille encore/);
+  } finally { await win.evaluate(() => document.querySelector('.talkDlg')?.close()); for (const u of [T, `${T}/take`, '**/api/pick-folder']) await win.unroute(u); if (native) await app.evaluate(({ dialog }) => { dialog.showOpenDialog = global.__open; }); }
+});
 test('menu d’une session : serveur muet au démarrage, « Continuer sur le serveur… » arrive tout seul en quelques secondes', async () => {
   // d'autres écrans posent aussi la question (public/remote.js, chaque minute) : la réponse change par « up », jamais par le nombre de demandes
   let asked = 0, up = false; await win.route('**/api/serverlink', r => { asked++; return r.fulfill({ contentType: 'application/json', body: JSON.stringify({ app: up ? 'https://app.exemple.test' : '', login: '' }) }); });

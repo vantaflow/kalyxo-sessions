@@ -34,7 +34,7 @@ const git = (cwd, ...a) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user
 let mac, srv, repo;
 // information jointe par Kalyxo à un message (hook UserPromptSubmit), lue dans les conversations d'une machine
 const toldTo = box => { const d = path.join(box.home, '.claude', 'projects'); return fs.readdirSync(d, { recursive: true }).map(String).filter(f => f.endsWith('.jsonl')).flatMap(f => fs.readFileSync(path.join(d, f), 'utf8').split('\n')).filter(l => l.includes('hook_additional_context')).join('\n'); };
-const MAC = { CSM_TAKE_MS: '1000', CSM_SERVER_PULL_MS: '400', CSM_KEEP_MS: '400', CSM_REMOVED_SWEEP: '1000', CSM_MAIL_EVERY_MS: '500' };
+const MAC = { CSM_TAKE_MS: '1000', CSM_SERVER_PULL_MS: '400', CSM_KEEP_MS: '400', CSM_REMOVED_SWEEP: '1000', CSM_MAIL_EVERY_MS: '500', CSM_KEEP_ONLINE_MS: '700' };
 const KNOWN = '11111111-2222-4333-8444-555555555555', LONG = '11111111-2222-4333-8444-666666666666'; // conversations de l'essai de la mémoire
 
 before(async () => {
@@ -625,4 +625,26 @@ test('envoyée par un ordinateur puis éteint : un autre la suit, a la même dis
   const now = await calm(here, 'ramenée ici'); assert.equal(now.onServer, undefined); assert.equal(now.awayOn, undefined); assert.equal((await one(srv, 'Relais')()).alive, false, 'jamais deux Claude');
   // le premier se rallume : il apprend qu'elle est revenue ailleurs, et ne la croit plus en ligne
   mac = start('mac', P, MAC); await until(async () => mac.list(), 'premier ordinateur rallumé'); await until(async () => !(await one(mac, 'Relais')()).onServer, 'lien rendu'); assert.equal((await one(mac, 'Relais')()).alive, false);
+});
+
+test('conversation née en ligne : copiée sur l’ordinateur une fois au repos, avec sa preuve ; lisible et reprise d’ici quand le serveur ne l’a plus', async () => {
+  const s = (await srv.api('POST', '/api/sessions', { cwd: srv.home, name: 'Née en ligne à garder' })).body, at = async () => (await srv.list()).find(x => x.id === s.id); await until(async () => (await at()).status === 'idle' && (await at()).claudeSessionId, 'prête en ligne');
+  await srv.api('POST', `/api/sessions/${s.id}/chat`, { text: 'à garder partout' }); const cid = (await at()).claudeSessionId, dir = path.join(srv.home, '.claude', 'projects');
+  const file = await until(() => fs.readdirSync(dir).map(d => path.join(dir, d, `${cid}.jsonl`)).find(f => fs.existsSync(f) && fs.readFileSync(f, 'utf8').includes('"assistant"')), 'écrite en ligne'); await until(async () => (await at()).status === 'idle', 'au repos');
+  assert.equal((await srv.api('DELETE', `/api/sessions/${s.id}`)).status, 200); const copy = path.join(mac.data, 'conversations-en-ligne', `${cid}.jsonl`), proof = path.join(srv.data, 'conversations-recuperees.json'), old = new Date(Date.now() - 3600e3), mine = async () => (await mac.api('GET', '/api/serverlink/talks')).body.talks.find(h => h.id === cid);
+  assert.ok(!fs.existsSync(copy), 'encore trop récente'); fs.utimesSync(file, old, old); await until(() => JSON.parse(fs.readFileSync(proof, 'utf8')).proofs[cid]?.[fs.readFileSync(path.join(mac.data, 'serveur', 'ordinateur'), 'utf8')], 'copiée et prouvée par cet ordinateur, pas par l’autre'); assert.equal(fs.readFileSync(copy, 'utf8'), fs.readFileSync(file, 'utf8'));
+  let h = await mine(); assert.deepEqual([h.kept, h.copy], [true, undefined], 'toujours en ligne : une seule ligne'); assert.ok(fs.existsSync(file), 'rien d’effacé en ligne'); assert.equal((await mac.list()).some(x => x.claudeSessionId === cid), false);
+  // repartie sur un autre ordinateur : plus proposée ici, la copie reste ; rouverte en ligne puis refermée, elle est de nouveau montrée
+  const gone = (await srv.api('POST', `/api/server/talks/${cid}/take`, { by: 'autre-ordinateur' })).body.id; assert.equal((await srv.api('POST', `/api/server/work/${gone}/done`, {})).status, 200); assert.equal(await mine(), undefined, 'elle continue ailleurs'); assert.ok(fs.existsSync(copy));
+  // verrouillée en ligne après coup : sa copie disparaît aussitôt de l'Historique d'ici, et n'est plus lisible ; déverrouillée et au repos, elle revient
+  const again = (await srv.api('POST', '/api/sessions', { cwd: srv.home, name: 'Rouverte', resume: cid })).body.id; await until(async () => (await srv.list()).find(x => x.id === again)?.status === 'idle', 'rouverte en ligne');
+  assert.equal((await srv.api('POST', `/api/sessions/${again}/lock`, { password: 'secret-1' })).status, 200); assert.equal(await mine(), undefined, 'cachée tout de suite'); assert.equal((await mac.api('GET', `/api/serverlink/talks/${cid}`)).status, 404); assert.ok(fs.existsSync(copy), 'cachée, pas effacée');
+  assert.equal((await srv.api('POST', `/api/sessions/${again}/unlock-remove`, { password: 'secret-1' })).status, 200); await srv.api('DELETE', `/api/sessions/${again}`); await sleep(500); fs.utimesSync(file, old, old); await until(async () => (await mine())?.kept, 'revenue');
+  fs.renameSync(file, file + '.ailleurs'); h = await until(async () => { const x = await mine(); return x?.copy && x; }, 'copie seule'); assert.match((await mac.api('GET', `/api/serverlink/talks/${cid}`)).body.text, /à garder partout/);
+  const to = path.join(mac.home, 'Projets', 'reprise'); fs.mkdirSync(to, { recursive: true }); const no = await mac.api('POST', `/api/serverlink/talks/${cid}/take`, { dir: to }); assert.deepEqual([no.status, no.body.copy], [404, true], 'jamais sans le dire');
+  // serveur mort : l'Historique montre les copies, et la reprise reste possible
+  porte.closeAllConnections(); await new Promise(ok => porte.close(ok)); const dead = (await mac.api('GET', '/api/serverlink/talks')).body; assert.ok(dead.down && dead.talks.some(x => x.id === cid && x.copy)); const off = await mac.api('POST', `/api/serverlink/talks/${cid}/take`, { dir: to }); assert.ok(off.status >= 500 && off.body.copy, JSON.stringify(off));
+ 
+  const r = await mac.api('POST', `/api/serverlink/talks/${cid}/take`, { dir: to, copy: true }); assert.equal(r.status, 200, JSON.stringify(r.body)); const here = await until(async () => (await mac.list()).find(x => x.id === r.body.id && x.status === 'idle'), 'reprise ici'); assert.equal(here.claudeSessionId, cid);
+  assert.ok(!(await mac.api('GET', '/api/serverlink/talks')).body.talks?.some(x => x.id === cid), 'plus en double dans l’Historique'); assert.ok(fs.existsSync(copy), 'la copie gardée reste'); assert.equal((await mac.api('POST', `/api/serverlink/talks/${cid}/take`, { dir: to, copy: true })).status, 409); await mac.api('DELETE', `/api/sessions/${here.id}`);
 });
