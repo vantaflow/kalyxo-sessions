@@ -114,7 +114,7 @@ function createRangement(o) {
   // dossiers en lecture seule compris (modules Go…) ; faux : il en reste, le passage suivant recommence
   async function wipe(name) {
     try {
-      if (plainDir(name)) await mine('chmod', ['-R', 'u+rwX', '--', at(name)]);
+      if (plainDir(name)) await mine('find', [at(name), '-xdev', '-type', 'd', '-exec', 'chmod', 'u+rwx', '{}', '+']); // dossiers seuls : un fichier peut être relié à un autre projet
       await mine('rm', ['-rf', '--', at(name)]); return true;
     } catch (e) { console.error('[rangement] reste', name, oneLine(e)); return false; }
   }
