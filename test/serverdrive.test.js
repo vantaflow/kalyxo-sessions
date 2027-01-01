@@ -65,6 +65,15 @@ test('fichier demandé : trouvé dans le dossier seulement, jamais dehors, ni la
   if (process.platform === 'win32') return;
   fs.symlinkSync(path.join(top, 'secret'), path.join(root, 'lien')); fs.symlinkSync(top, path.join(root, 'dossier')); for (const bad of ['lien', 'dossier/secret']) assert.equal(D.resolve(root, bad), '', bad);
 });
+test('corbeille : un fichier retiré y reste 30 jours, puis s’en va ; rien d’autre n’est touché', t => {
+  const D = load(), top = fs.mkdtempSync(path.join(os.tmpdir(), 'fichiers-')), root = path.join(top, 'fichiers'), bin = path.join(root, '.corbeille'), DAY = 864e5, now = Date.now(); t.after(() => fs.rmSync(top, { recursive: true, force: true }));
+  fs.mkdirSync(root); D.list(root); fs.writeFileSync(path.join(root, 'a.txt'), 'x'); assert.equal(D.remove(root, 'a.txt'), true); const [kept] = fs.readdirSync(bin); assert.match(kept, /^\d{13}-a\.txt$/);
+  const old = `${now - 31 * DAY}-vieux.txt`, fresh = `${now - 29 * DAY}-recent.txt`; for (const f of [old, fresh, 'sans-date.txt', '12-court.txt']) fs.writeFileSync(path.join(bin, f), 'x'); fs.mkdirSync(path.join(bin, `${now - 40 * DAY}-dossier`)); fs.writeFileSync(path.join(root, `${now - 40 * DAY}-hors.txt`), 'x');
+  D.emptyBin(root, now + 60e3); assert.ok(fs.existsSync(path.join(bin, old)), 'au plus un passage par heure');
+  D.emptyBin(root, now + 2 * 3600e3); assert.deepEqual(fs.readdirSync(bin).sort(), [kept, fresh, 'sans-date.txt', '12-court.txt', `${now - 40 * DAY}-dossier`].sort()); assert.ok(fs.existsSync(path.join(root, `${now - 40 * DAY}-hors.txt`)), 'hors de la corbeille');
+  if (process.platform === 'win32') return;
+  const other = path.join(top, 'autre'), away = path.join(top, 'ailleurs'); fs.mkdirSync(other); fs.mkdirSync(away); fs.writeFileSync(path.join(away, old), 'x'); fs.symlinkSync(away, path.join(other, '.corbeille')); D.emptyBin(other, now); assert.ok(fs.existsSync(path.join(away, old)), 'corbeille remplacée par un lien : rien');
+});
 
 test('écran d’accueil du téléphone : Kalyxo et Mes fichiers s’ouvrent comme des applications', async () => {
   const pub = f => fs.readFileSync(path.join(__dirname, '..', 'public', f), 'utf8'), html = pub('index.html'), m = JSON.parse(pub('app.webmanifest'));
