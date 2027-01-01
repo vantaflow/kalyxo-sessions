@@ -1865,6 +1865,7 @@ test('« Reprendre ici » quand le serveur n’a plus la conversation : la copie
   const go = ok => win.evaluate(async yes => {
     const was = window.confirm; window.asked = ''; window.confirm = q => { window.asked = q; return yes; };
     try {
+      for (let i = 0; i < 50 && document.querySelector('.talkDlg'); i++) await new Promise(r => setTimeout(r, 50)); // celle d'avant, fermée, est retirée juste après
       window.csmFeatures.readTalk({ id: '11111111-2222-4333-8444-666666666666', title: 'x', copy: true }); for (let i = 0; i < 50 && !document.querySelector('.talkDlg button.primary'); i++) await new Promise(r => setTimeout(r, 100));
       const d = document.querySelector('.talkDlg'), said = d.querySelector('.hint').textContent, b = d.querySelector('button.primary'); b.click(); for (let i = 0; i < 50 && (b.disabled || !i) && d.isConnected; i++) await new Promise(r => setTimeout(r, 100));
       const out = { said, asked: window.asked, open: d.isConnected && d.open, msg: [...d.querySelectorAll('.hint')].at(-1).textContent }; d.close(); return out;
