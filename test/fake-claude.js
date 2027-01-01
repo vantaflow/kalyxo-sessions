@@ -158,6 +158,7 @@ function hook(ev, data = {}) {
         const more = v?.hookSpecificOutput?.additionalContext; if (more) log({ type: 'attachment', attachment: { type: 'hook_additional_context', content: [more] } }); } catch { }
       res();
     });
+    p.stdin.on('error', () => { }); // commande finie avant d'avoir tout lu (EPIPE) : Claude continue, lui aussi
     p.stdin.end(JSON.stringify({ session_id: sessionId, hook_event_name: ev, cwd, ...(ev === 'SessionStart' ? {} : { permission_mode: mode }), ...data }));
   })));
 }
