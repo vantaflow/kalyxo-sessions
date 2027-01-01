@@ -481,11 +481,11 @@ export async function accountRoutes(req, env, url, space, ctx, { spaceLimit, usa
   // droits du Kalyxo en ligne sur les dépôts du propriétaire (src/depots.js) : { } liste ; { repo, level, main, force, del } règle
   if (url.pathname === '/account/depots') {
     if (!depotsReady(env) || !entryReady(env) || !await isOwnerSpace(env, space)) return json({ error: 'not found' }, 404, sec);
-    let r; try { r = b.repo === undefined ? { ok: true, ...await depotsList(env) } : await setDepot(env, b, await trustedBrowser(req, env, space)); } catch (e) { console.error('dépôts :', e.message); r = { status: 502, error: 'GitHub ne répond pas : réessaie dans un instant' }; }
+    let r; try { const trusted = await trustedBrowser(req, env, space); r = b.repo === undefined ? await depotsList(env, trusted) : await setDepot(env, b, trusted); } catch (e) { console.error('dépôts :', e.message); r = { status: 502, error: 'GitHub ne répond pas : réessaie dans un instant' }; }
     if (!r.ok) return json({ error: r.error, need: r.need }, r.status, sec);
     if (b.repo !== undefined) {
       const what = `${r.repo} : ${['aucun', 'lire', 'proposer', 'écrire'][r.level]}${r.main ? ', branche principale' : ''}${r.force ? ', envoi forcé' : ''}${r.del ? ', suppression' : ''}`;
-      void audit(env, ctx, req, 'compte', 'droit d’un dépôt', { space, detail: what }); if (r.up) void alert(env, ctx, `Kalyxo en ligne, droit augmenté sur ${what}`, space);
+      void audit(env, ctx, req, 'compte', 'droit d’un dépôt', { space, detail: what }); if (r.up) void alert(env, ctx, `Kalyxo en ligne, droit augmenté sur ${what}`); // jamais tue par la limite d'alertes d'un espace
     }
     return json(r, 200, sec);
   }

@@ -18,12 +18,18 @@ async function appToken(env) {
   const text = `${part({ alg: 'RS256', typ: 'JWT' })}.${part({ iat: now - 60, exp: now + 540, iss: env.DEPOTS_APP_ID })}`;
   return `${text}.${b64u(await crypto.subtle.sign('RSASSA-PKCS1-v1_5', key, enc.encode(text)))}`;
 }
-// droit rangé, lu strictement : toute autre forme vaut « aucun »
+// droit lu strictement : toute autre forme vaut « aucun ». Le dépôt de Kalyxo lui-même : lecture au plus, ses changements passent par les brouillons
+// (session-server/brouillons.js), qui gardent fermés les fichiers sensibles ; sinon une branche d'ici pourrait être approuvée toute seule
 const clean = x => { const level = [1, 2, 3].includes(x?.level) ? x.level : 0, full = level === 3; return { level, main: full && x.main === true, force: full && x.force === true, del: full && x.del === true }; };
-async function rights(env) {
-  const r = await env.DB.prepare('SELECT v FROM csm_online WHERE k = ?').bind(K).first(), all = r ? JSON.parse(r.v) : {};
-  return Object.fromEntries(Object.entries(all && typeof all === 'object' ? all : {}).filter(([k]) => REPO.test(k)).map(([k, v]) => [k.toLowerCase(), clean(v)]));
+const same = (a, b) => String(a || '').toLowerCase() === String(b || '').toLowerCase();
+const capped = (env, repo, x) => { const c = clean(x); return same(repo, env.APPROVE_REPO) && c.level > 1 ? clean({ level: 1 }) : c; };
+// rangés par identifiant GitHub : un nom repris par un autre dépôt n'hérite de rien. → { text : tel que rangé, all : { id: { repo, level… } } }
+async function stored(env) {
+  const r = await env.DB.prepare('SELECT v FROM csm_online WHERE k = ?').bind(K).first(), v = r ? JSON.parse(r.v) : {};
+  const all = Object.fromEntries(Object.entries(v && typeof v === 'object' ? v : {}).filter(([id, x]) => /^\d+$/.test(id) && REPO.test(x?.repo || '')).map(([id, x]) => [id, { repo: x.repo, ...capped(env, x.repo, x) }]));
+  return { text: r?.v ?? null, all };
 }
+const named = (all, repo) => Object.entries(all).find(([, x]) => same(x.repo, repo));
 // dépôts où le propriétaire a installé l'application : il n'y a qu'eux à régler
 async function repos(env) {
   const jwt = await appToken(env), out = [];
@@ -31,38 +37,49 @@ async function repos(env) {
     const { token } = await gh(jwt, 'POST', `/app/installations/${Number(i.id)}/access_tokens`, { permissions: { metadata: 'read' } });
     for (let page = 1; page <= PAGES; page++) {
       const part = (await gh(token, 'GET', `/installation/repositories?per_page=100&page=${page}`)).repositories || [];
-      out.push(...part.filter(r => REPO.test(r.full_name || '')).map(r => ({ repo: r.full_name, closed: r.private === true }))); if (part.length < 100) break;
+      out.push(...part.filter(r => REPO.test(r.full_name || '') && Number.isSafeInteger(r.id)).map(r => ({ id: String(r.id), repo: r.full_name, closed: r.private === true }))); if (part.length < 100) break;
     }
   }
   return out.sort((a, b) => a.repo.localeCompare(b.repo));
 }
-export async function depotsList(env) {
-  const [all, mine] = await Promise.all([repos(env), rights(env)]);
-  return { repos: all.map(r => ({ ...r, ...(mine[r.repo.toLowerCase()] || clean(null)) })) };
+// trusted : navigateur confirmé par mail. Exigé pour voir la liste (noms de dépôts privés) et pour augmenter un droit ; un droit baisse sans lui
+const CONFIRM = { status: 403, need: 'navigateur', error: 'confirme d’abord ce navigateur' };
+export async function depotsList(env, trusted) {
+  if (!trusted) return CONFIRM;
+  const [list, { all }] = await Promise.all([repos(env), stored(env)]);
+  return { ok: true, repos: list.map(r => ({ repo: r.repo, closed: r.closed, kalyxo: same(r.repo, env.APPROVE_REPO), ...capped(env, r.repo, all[r.id]) })) };
 }
 const more = (a, b) => b.level > a.level || ['main', 'force', 'del'].some(k => b[k] && !a[k]);
-// trusted : navigateur confirmé par mail. Sans lui, un droit ne peut que baisser : une session qui connaît le code de synchro ne s'en donne pas
-export async function setDepot(env, b, trusted) {
+export async function setDepot(env, b, trusted, tries = 4) {
   const repo = String(b?.repo || ''), next = clean(b);
   if (!REPO.test(repo) || ![0, 1, 2, 3].includes(b.level)) return { status: 400, error: 'réglage inconnu' };
-  const all = await rights(env), key = repo.toLowerCase(), was = all[key] || clean(null), up = more(was, next);
-  if (up && !trusted) return { status: 403, need: 'navigateur', error: 'confirme d’abord ce navigateur' };
-  if (up && !(await repos(env)).some(r => r.repo.toLowerCase() === key)) return { status: 404, error: 'ce dépôt n’est pas ouvert à Kalyxo sur GitHub' };
-  if (next.level) all[key] = next; else delete all[key];
+  if (same(repo, env.APPROVE_REPO) && next.level > 1) return { status: 409, error: 'le projet Kalyxo se lit seulement ici : ses changements passent déjà par les propositions' };
+  const { text, all } = await stored(env), known = named(all, repo), was = known ? known[1] : clean(null), up = more(was, next);
+  if (up && !trusted) return CONFIRM;
+  let id = known?.[0];
+  if (up) { // dépôts d'aujourd'hui : droits d'un dépôt retiré de l'application oubliés, nom et identifiant à jour
+    const list = await repos(env), now = list.find(r => same(r.repo, repo)); if (!now) return { status: 404, error: 'ce dépôt n’est pas ouvert à Kalyxo sur GitHub' };
+    for (const x of Object.keys(all)) { const r = list.find(y => y.id === x); if (r) all[x].repo = r.repo; else delete all[x]; }
+    id = now.id;
+  }
+  if (id) { if (next.level) all[id] = { repo, ...next }; else delete all[id]; }
   if (Object.keys(all).length > KEPT) return { status: 409, error: 'trop de dépôts réglés' };
-  await env.DB.prepare('INSERT INTO csm_online (k, v, at) VALUES (?1, ?2, ?3) ON CONFLICT(k) DO UPDATE SET v = excluded.v, at = excluded.at').bind(K, JSON.stringify(all), Date.now()).run();
+  // écrit seulement si rien n'a changé depuis la lecture : deux réglages à la fois ne s'effacent pas l'un l'autre
+  const v = JSON.stringify(all), w = text === null ? await env.DB.prepare('INSERT INTO csm_online (k, v, at) VALUES (?1, ?2, ?3) ON CONFLICT(k) DO NOTHING').bind(K, v, Date.now()).run() : await env.DB.prepare('UPDATE csm_online SET v = ?2, at = ?3 WHERE k = ?1 AND v = ?4').bind(K, v, Date.now(), text).run();
+  if (!w.meta?.changes) return tries > 1 ? setDepot(env, b, trusted, tries - 1) : { status: 409, error: 'réglage changé en même temps : recommence' };
   return { ok: true, repo, ...next, up };
 }
-// demande du guichet : { list: true } → dépôts permis ; { repo, write } → { level, main, force, del, token }
+// demande du guichet : { list: true } → dépôts permis ; { repo } → son droit ; { repo, write, token: true } → et un accès
 export async function depotsGate(req, env, b) {
   const given = /^Bearer ([0-9a-f]{64})$/.exec(req.headers.get('authorization') || '')?.[1] || '';
   if (await sha(given) !== await sha(env.DEPOTS_TOKEN)) return { status: 401, error: 'jeton refusé' };
-  const all = await rights(env);
-  if (b?.list === true) return { ok: true, repos: Object.entries(all).filter(([, v]) => v.level).map(([repo, v]) => ({ repo, level: v.level })) };
-  const repo = String(b?.repo || ''), right = REPO.test(repo) ? all[repo.toLowerCase()] || clean(null) : clean(null), write = b?.write === true;
+  const { all } = await stored(env);
+  if (b?.list === true) return { ok: true, repos: Object.values(all).filter(v => v.level).map(({ repo, level }) => ({ repo, level })) };
+  const known = named(all, b?.repo), right = clean(known?.[1]), write = b?.write === true;
   if (b?.token !== true) return { ok: true, ...right };
   if (right.level < (write ? 2 : 1)) return { status: 403, error: 'droit insuffisant' };
-  const jwt = await appToken(env), { id } = await gh(jwt, 'GET', `/repos/${repo}/installation`);
-  const t = await gh(jwt, 'POST', `/app/installations/${Number(id)}/access_tokens`, { repositories: [repo.split('/')[1]], permissions: { contents: write ? 'write' : 'read' } });
+  const jwt = await appToken(env), { id } = await gh(jwt, 'GET', `/repos/${known[1].repo}/installation`);
+  // par identifiant : un autre dépôt qui aurait pris ce nom n'est pas ouvert
+  const t = await gh(jwt, 'POST', `/app/installations/${Number(id)}/access_tokens`, { repository_ids: [Number(known[0])], permissions: { contents: write ? 'write' : 'read' } });
   return { ok: true, ...right, token: t.token };
 }

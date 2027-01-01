@@ -592,17 +592,19 @@ var depots = null, LEVELS = ['Aucun', 'Lire', 'Proposer', 'Écrire'], MORE = [['
 // Fonction pure (testée hors navigateur) : l = [{ repo, closed, level, main, force, del }]
 function depotsHtml(l) {
   if (!l.length) return '<p class="muted" style="margin:0">Aucun dépôt ouvert à Kalyxo sur GitHub pour l’instant. Ajoute-les dans l’application GitHub de Kalyxo, puis actualise.</p>';
-  return '<div><b>Ce que ton Kalyxo en ligne peut faire dans chaque projet</b><p class="muted small" style="margin:4px 0 0"><b>Lire</b> : récupérer le code. <b>Proposer</b> : préparer un changement à part, que tu acceptes sur GitHub. <b>Écrire</b> : envoyer directement dans les branches de travail.</p></div>'
+  return '<div><b>Ce que ton Kalyxo en ligne peut faire dans chaque projet</b><p class="muted small" style="margin:4px 0 0"><b>Lire</b> : récupérer le code. <b>Proposer</b> : préparer un changement à part, que tu acceptes sur GitHub. <b>Écrire</b> : envoyer directement dans les branches de travail. Une branche envoyée lance aussi les automatismes GitHub du projet, s’il en a.</p></div>'
     + l.map(function (r, i) {
-      return '<div class="row" style="padding:12px 0"><div class="grow"><b style="overflow-wrap:anywhere">' + esc(r.repo) + '</b><div class="muted small">GitHub' + (r.closed ? ' · privé' : ' · public, lisible par tous') + '</div></div><div role="group" aria-label="Droits de ' + esc(r.repo) + '" style="display:flex;flex-wrap:wrap;gap:6px">'
-        + LEVELS.map(function (n, k) { return '<button type="button" class="btn sm' + (r.level === k ? ' pri' : '') + '" aria-pressed="' + (r.level === k) + '" data-depot="' + i + '" data-level="' + k + '">' + n + '</button>'; }).join('') + '</div>'
+      return '<div class="row" style="padding:12px 0"><div class="grow"><b style="overflow-wrap:anywhere">' + esc(r.repo) + '</b><div class="muted small">GitHub' + (r.closed ? ' · privé' : ' · public, lisible par tous') + (r.kalyxo ? ' · ses changements passent déjà par les propositions' : '') + '</div></div><div role="group" aria-label="Droits de ' + esc(r.repo) + '" style="display:flex;flex-wrap:wrap;gap:6px">'
+        + LEVELS.map(function (n, k) { return r.kalyxo && k > 1 ? '' : '<button type="button" class="btn sm' + (r.level === k ? ' pri' : '') + '" aria-pressed="' + (r.level === k) + '" data-depot="' + i + '" data-level="' + k + '">' + n + '</button>'; }).join('') + '</div>'
         + (r.level === 3 ? '<div style="flex-basis:100%;display:grid;gap:6px">' + MORE.map(function (m) { return '<label class="check"><input type="checkbox" data-depot="' + i + '" data-more="' + m[0] + '"' + (r[m[0]] ? ' checked' : '') + '><span>' + m[1] + '</span></label>'; }).join('') + '</div>' : '') + '</div>';
     }).join('');
 }
 /* ---- fin droits ---- */
 async function depotsLoad() {
   if (!depots) $('#depots').innerHTML = '<div class="muted">Chargement…</div>';
-  try { depots = (await api('/depots', {})).repos; $('#depots').innerHTML = depotsHtml(depots); } catch (x) { depots = null; $('#depots').innerHTML = '<div class="muted">' + esc(x.message) + '</div>'; }
+  try {
+    var got; try { got = await api('/depots', {}); } catch (x) { if (!x.body || x.body.need !== 'navigateur') throw x; if (!(await adminKnown())) { $('#depots').innerHTML = '<div class="muted">Confirme ce navigateur pour voir tes projets.</div>'; return; } got = await api('/depots', {}); }
+    depots = got.repos; $('#depots').innerHTML = depotsHtml(depots); } catch (x) { depots = null; $('#depots').innerHTML = '<div class="muted">' + esc(x.message) + '</div>'; }
 }
 async function depotsSet(r, change) {
   var want = Object.assign({ repo: r.repo, level: r.level, main: !!r.main, force: !!r.force, del: !!r.del }, change);
