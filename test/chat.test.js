@@ -191,6 +191,21 @@ test('message envoyé à une session arrêtée, puis pendant son démarrage : el
   await until(async () => (await mine()).length === 3 && (await S()).status === 'idle', 'messages reçus'); assert.deepEqual(await mine(), ['avant', 'reprends ici', 'et ensuite']); assert.equal((await S()).queue?.length || 0, 0);
 });
 
+test('conversation disparue du disque : jamais relancée à vide sans le dire ; un message attend, « Relancer » en commence une nouvelle', async () => {
+  const id = (await api('POST', '/api/sessions', { cwd: REPO, name: 'Disparue' })).body.id, S = async () => (await api('GET', '/api/sessions')).body.find(s => s.id === id), dir = path.join(HOME, '.claude', 'projects');
+  const file = conv => fs.readdirSync(dir).map(d => path.join(dir, d, `${conv}.jsonl`)).find(f => fs.existsSync(f));
+  await until(async () => (await S()).status === 'idle' && (await S()).claudeSessionId, 'prête'); await api('POST', `/api/sessions/${id}/chat`, { text: 'avant' }); const conv = (await S()).claudeSessionId;
+  await until(async () => file(conv) && (await S()).status === 'idle', 'écrite'); assert.equal((await api('POST', `/api/sessions/${id}/kill`)).status, 200); await until(async () => !(await S()).alive, 'arrêtée');
+  const here = file(conv), aside = here + '.parti'; fs.renameSync(here, aside);
+  await api('POST', `/api/sessions/${id}/chat`, { text: 'suite' }); await until(async () => /introuvable/.test((await S()).message), 'dit'); let s = await S();
+  assert.deepEqual([s.alive, s.claudeSessionId, s.queue?.length, s.seenTalk, s.lostTalk], [false, conv, 1, undefined, undefined], 'message gardé, conversation non remplacée'); assert.equal(file(conv), undefined);
+  fs.renameSync(aside, here); await api('POST', `/api/sessions/${id}/restart`); await until(async () => (await S()).alive && (await S()).status === 'idle' && !(await S()).queue?.length, 'revenue : elle reprend'); assert.equal((await S()).claudeSessionId, conv);
+  await api('POST', `/api/sessions/${id}/kill`); await until(async () => !(await S()).alive, 'arrêtée'); fs.renameSync(file(conv), aside);
+  await api('POST', `/api/sessions/${id}/restart`); await until(async () => /introuvable/.test((await S()).message), 'premier clic : dit'); assert.equal((await S()).alive, false);
+  await api('POST', `/api/sessions/${id}/restart`); await until(async () => { s = await S(); return s.alive && s.status === 'idle' && s.claudeSessionId && s.claudeSessionId !== conv; }, 'second clic : nouvelle conversation'); assert.ok(fs.existsSync(aside));
+  await api('DELETE', `/api/sessions/${id}`);
+});
+
 test('message à une session arrêtée ici mais ouverte sur un autre ordinateur, ou sur le serveur : refusé, jamais relancée en double', async () => {
   let post, there = 'pc-bureau'; const done = [], s = { id: 'a1', name: 'X', pty: null, status: 'exited' };
   const ctx = { sessions: new Map([['a1', s]]), route: (m, re, h) => { if (m === 'POST' && re.test('/api/sessions/a1/chat')) post = h; }, json: (res, code, body) => { res.code = code; res.body = body; }, readBody: async () => ({ text: 'bonjour' }), asking: () => false,
