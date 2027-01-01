@@ -4,6 +4,9 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; ve
 
 ## [Non publié]
 
+### Ajouté
+- Bibliothèque de 348 guides, que Claude lit à la demande : une case à cocher dans Réglages, Sessions. Éteinte au départ.
+
 ## [3.162.0] — 2027-01-01
 ### Ajouté
 - Une session ouverte sur une de tes machines a le même état partout : prête, au travail ou en attente, jamais « en veille » à côté.
