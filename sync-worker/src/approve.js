@@ -145,6 +145,7 @@ export async function merge(env, n, sha) {
 
 // ---- « Approuver tout seul », allumé une fois par le propriétaire dans l'administration : tests verts, annonce sur son téléphone, puis un quart
 // d'heure pour l'arrêter (held : commits bloqués par lui). Les mêmes contrôles que son clic : merge et publish relisent tout. Éteint au départ
+export const alertReady = env => String(env.ALERT_WEBHOOK || '').startsWith('https://'); // sans adresse de notification, rien ne part seul
 const AUTO = 'approbation', AUTO_MS = 15 * 60e3, WORKFLOWS = /^\.github\//i;
 export async function autoConf(env) {
   const r = await env.DB.prepare('SELECT v FROM csm_online WHERE k = ?').bind(AUTO).first();
@@ -154,19 +155,22 @@ export async function autoConf(env) {
 const keep = (env, v) => env.DB.prepare('INSERT INTO csm_online (k, v, at) VALUES (?1, ?2, ?3) ON CONFLICT(k) DO UPDATE SET v = excluded.v, at = excluded.at').bind(AUTO, JSON.stringify(v), Date.now()).run();
 export async function setAuto(env, { on, hold, sha }) {
   const c = await autoConf(env);
+  if (on === true && !alertReady(env)) return { status: 409, error: 'règle d’abord les notifications du serveur : sans elles, rien ne peut partir tout seul' };
   if (typeof on === 'boolean') { if (on !== c.on) Object.assign(c, { on, since: Date.now() }); } else if (typeof hold === 'boolean' && SHA.test(sha || '')) c.held = [...c.held.filter(x => x !== sha), ...(hold ? [sha] : [])].slice(-50);
   else return { status: 400, error: 'réglage inconnu' };
   await keep(env, c);
   return { ok: true, ...c };
 }
-// since(clé) : heure de l'annonce reçue par le propriétaire, ou 0 ; jamais annoncée, jamais mise en ligne. Une seule à la fois : la suivante est
+// since(clé) : heure de l'annonce vraiment partie vers le propriétaire, ou 0 ; jamais annoncée, jamais mise en ligne. Une seule à la fois : la suivante est
 // relue sur le nouveau code. → ce qui a été fait, ou ce qui n'a pas pu l'être : { key, text } (key : dit une fois), ou null
 export async function autoRun(env, since, now = Date.now()) {
-  const c = await autoConf(env); if (!c.on) return null;
+  const c = await autoConf(env); if (!c.on || !alertReady(env)) return null;
   const due = async key => { const at = await since(key); return at > 0 && now - Math.max(at, c.since) >= AUTO_MS; };
-  // code officiel rouge : tout s'arrête de soi-même jusqu'à sa correction, acceptée d'un clic
+  // code officiel entièrement vert, sinon on attend : en essais, la proposition suivante s'ajouterait à un code pas encore vérifié ; rouge (essais ou
+  // publication ratés), tout s'arrête de soi-même jusqu'à sa correction, acceptée d'un clic
   const repo = env.APPROVE_REPO, token = await access(env), main = (await gh(token, 'GET', `/repos/${repo}/git/ref/heads/main`)).object?.sha;
-  if (!SHA.test(main || '') || await tests(token, repo, main) === 'rouge') return null;
+  const runs = SHA.test(main || '') ? await runsOf(token, repo, main) : [];
+  if (runs.some(r => broken(r) || !r.conclusion) || !runs.some(r => r.name === 'publication' && r.conclusion === 'success')) return null;
   const { pulls, release: next } = await list(env), ready = pulls.filter(p => p.state === 'vert' && !p.inside && p.files && !c.held.includes(p.sha)).sort((a, b) => a.n - b.n);
   for (const p of ready) {
     if (!await due(`verte ${p.n} ${p.sha}`)) continue;

@@ -116,22 +116,37 @@ test('annonces : proposition verte une fois par commit, échec expliqué, rien p
   assert.match(r[0].text, /^Proposition n° 1 à approuver : Titre ‹b›\. Tests verts\. https:\/\/compte\.exemple\.test\/\?vers=approuver$/); assert.match(r[1].text, /« telephone »\. menu mobile : attendu 1, reçu 2$/); assert.match(r[2].text, /code officiel.*« synchro »$/);
   for (const x of r) seen.add(x.key); assert.deepEqual((await news(g.env, known)).map(x => x.key), [`verte 1 ${a.head.sha}`], 'échecs connus : raison plus redemandée');
 });
+const MAIN = [run('tests', 'success'), run('publication', 'success')], M0 = hex();
 test('approuver tout seul : éteint au départ ; annoncée, puis 15 minutes ; jamais bloquée, rouge, ou pas annoncée ; une à la fois', async t => {
-  const a = pull(1), b = headed(2, { ref: 'vps/deux' }), g = github(t, { pulls: [a, b], runs: { [a.head.sha]: GREEN, [b.head.sha]: GREEN } }), env = { ...g.env, DB: memoryDb() }, M = 60e3; let said = {}; const since = async k => said[k] || 0, now = () => Date.now() + 16 * M;
+  const a = pull(1), b = headed(2, { ref: 'vps/deux' }), g = github(t, { pulls: [a, b], main: M0, runs: { [M0]: MAIN, [a.head.sha]: GREEN, [b.head.sha]: GREEN } }), env = { ...g.env, DB: memoryDb(), ALERT_WEBHOOK: 'https://ntfy.exemple.test/sujet' }, M = 60e3; let said = {}; const since = async k => said[k] || 0, now = () => Date.now() + 16 * M;
   said = { [`verte 1 ${a.head.sha}`]: 1, [`verte 2 ${b.head.sha}`]: 1 }; assert.equal(await autoRun(env, since, now()), null); assert.deepEqual(g.merged, [], 'éteint');
   await setAuto(env, { on: true }); assert.equal(await autoRun(env, since), null, 'vieille annonce : 15 minutes depuis l’allumage'); await setAuto(env, { hold: true, sha: a.head.sha }); assert.deepEqual((await autoConf(env)).held, [a.head.sha]);
   const r = await autoRun(env, since, now()); assert.match(r.text, /n° 2 mise en ligne toute seule/); assert.deepEqual(g.merged.map(x => x.sha), [b.head.sha], 'la bloquée reste'); await setAuto(env, { hold: false, sha: a.head.sha }); await autoRun(env, since, now()); assert.equal(g.merged.length, 2); assert.equal(g.merged[1].sha, a.head.sha, 'une à la fois');
   said = {}; g.merged.length = 0; assert.equal(await autoRun(env, since, now()), null); assert.deepEqual(g.merged, [], 'jamais annoncée'); assert.equal((await setAuto(env, { on: 'oui' })).status, 400);
 });
 test('approuver tout seul : règles de GitHub refusées, dit une fois, sans arrêter les autres ; version publiée seule', async t => {
-  const a = pull(1), g = github(t, { pulls: [a], runs: { [a.head.sha]: GREEN }, files: ['.github/workflows/x.yml'], refuse: 403 }), env = { ...g.env, DB: memoryDb() }; await setAuto(env, { on: true }); const said = { [`verte 1 ${a.head.sha}`]: 1 }, since = async k => said[k] || 0, later = Date.now() + 16 * 60e3;
+  const a = pull(1), g = github(t, { pulls: [a], main: M0, runs: { [M0]: MAIN, [a.head.sha]: GREEN }, files: ['.github/workflows/x.yml'], refuse: 403 }), env = { ...g.env, DB: memoryDb(), ALERT_WEBHOOK: 'https://ntfy.exemple.test/sujet' }; await setAuto(env, { on: true }); const said = { [`verte 1 ${a.head.sha}`]: 1 }, since = async k => said[k] || 0, later = Date.now() + 16 * 60e3;
   const r = await autoRun(env, since, later); assert.match(r.text, /règles de GitHub, que seul ton compte/); said[r.key] = 1; assert.equal(await autoRun(env, since, later), null);
-  const main = hex(), v = github(t, { main, version: '4.0.0', log: '# x\n\n## [4.0.0]\n- neuf\n', runs: { [main]: [run('tests', 'success'), run('publication', 'success')] } }), e2 = { ...v.env, DB: memoryDb() }; await setAuto(e2, { on: true });
+  const main = hex(), v = github(t, { main, version: '4.0.0', log: '# x\n\n## [4.0.0]\n- neuf\n', runs: { [main]: [run('tests', 'success'), run('publication', 'success')] } }), e2 = { ...v.env, DB: memoryDb(), ALERT_WEBHOOK: 'https://ntfy.exemple.test/sujet' }; await setAuto(e2, { on: true });
   assert.match((await autoRun(e2, async k => (k === `version v4.0.0 ${main}` ? 1 : 0), later)).text, /4\.0\.0 publiée toute seule/); assert.equal(v.released[0].tag_name, 'v4.0.0');
 });
 test('approuver tout seul : code officiel rouge, plus rien ne part, ni proposition ni version', async t => {
-  const a = pull(1), main = hex(), g = github(t, { pulls: [a], main, version: '4.0.0', log: '# x\n\n## [4.0.0]\n- neuf\n', runs: { [a.head.sha]: GREEN, [main]: [run('tests', 'failure')] } }), env = { ...g.env, DB: memoryDb() };
+  const a = pull(1), main = hex(), g = github(t, { pulls: [a], main, version: '4.0.0', log: '# x\n\n## [4.0.0]\n- neuf\n', runs: { [a.head.sha]: GREEN, [main]: [run('tests', 'failure')] } }), env = { ...g.env, DB: memoryDb(), ALERT_WEBHOOK: 'https://ntfy.exemple.test/sujet' };
   await setAuto(env, { on: true }); assert.equal(await autoRun(env, async () => 1, Date.now() + 16 * 60e3), null); assert.deepEqual([g.merged, g.released], [[], []]);
+});
+test('approuver tout seul : code officiel encore en essais, ou publication ratée : on attend ; sans notifications, impossible à allumer', async t => {
+  for (const runs of [[run('tests', null)], [run('tests', 'success')], [...MAIN, run('release', 'failure')], [...MAIN, run('release', null)]]) {
+    const a = pull(1), main = hex(), g = github(t, { pulls: [a], main, runs: { [a.head.sha]: GREEN, [main]: runs } }), env = { ...g.env, DB: memoryDb(), ALERT_WEBHOOK: 'https://ntfy.exemple.test/sujet' };
+    await setAuto(env, { on: true }); assert.equal(await autoRun(env, async () => 1, Date.now() + 16 * 60e3), null); assert.deepEqual(g.merged, []);
+  }
+  const r = await setAuto({ DB: memoryDb() }, { on: true }); assert.equal(r.status, 409); assert.match(r.error, /notifications/);
+});
+test('minuterie, approuver tout seul : notification en panne, rien ne part jamais ; partie, mise en ligne un quart d’heure après', async t => {
+  const a = pull(1), g = github(t, { pulls: [a], main: M0, runs: { [M0]: MAIN, [a.head.sha]: GREEN } }), gh = globalThis.fetch, real = Date.now; let works = false, late = 0, sent = 0; Date.now = () => real() + late; t.after(() => { Date.now = real; });
+  globalThis.fetch = async (u, o) => (String(u).startsWith('https://ntfy.') ? (works && sent++, new Response('{}', { status: works ? 200 : 500 })) : gh(u, o));
+  const go = async (n, env) => { for (let i = 0; i < n; i++) { await worker.scheduled({ cron: '*/5 * * * *' }, env, {}); late += 5 * 60e3; } }, fresh = () => ({ ...g.env, DB: memoryDb(), ALERT_WEBHOOK: 'https://ntfy.exemple.test/sujet' });
+  let env = fresh(); await setAuto(env, { on: true }); await go(20, env); assert.deepEqual(g.merged, [], 'jamais reçue'); works = true; await go(5, env); assert.deepEqual(g.merged, [], 'abandonnée : attend un clic');
+  env = fresh(); await setAuto(env, { on: true }); await go(3, env); assert.deepEqual(g.merged, [], 'pas encore un quart d’heure'); assert.equal(sent, 1); await go(1, env); assert.equal(g.merged.length, 1);
 });
 test('minuterie : chaque annonce part une seule fois', async t => {
   const a = pull(1), g = github(t, { pulls: [a], runs: { [a.head.sha]: GREEN } }), gh = globalThis.fetch, sent = [];

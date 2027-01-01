@@ -74,9 +74,9 @@ export function alert(env, ctx, text, space = '') {
   })());
 }
 // alerte dite une seule fois : false si elle n'est pas partie, à redire au passage suivant (douze essais au plus : un webhook en panne ne
-// fait pas tourner la minuterie sans fin)
+// fait pas tourner la minuterie sans fin). 'partie' : acceptée ; true : abandonnée
 export async function sureAlert(env, key, text) {
-  return await alert(env, null, text) === true || await count(env, 'alerte-ratee:' + key, 864e5) >= 12;
+  return await alert(env, null, text) === true ? 'partie' : await count(env, 'alerte-ratee:' + key, 864e5) >= 12;
 }
 // nom lisible d'un espace pour les alertes : libellé de l'administrateur, sinon nom choisi dans CSM, sinon empreinte
 async function spaceName(env, space) {

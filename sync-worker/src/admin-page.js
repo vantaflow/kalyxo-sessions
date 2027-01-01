@@ -462,7 +462,7 @@ function ready(x) { return x.state === 'vert' && !!x.files && !x.inside; }
 function autoHtml(p) {
   var on = !!(p.auto && p.auto.on);
   return '<section class="box"><div class="pad stack"><label class="check"><input type="checkbox" id="pullAuto"' + (on ? ' checked' : '') + '><span><b>Approuver et publier tout seul</b></span></label>'
-    + '<p class="muted" style="margin:0">' + (on ? 'Allumé : dès que les tests sont verts, tu reçois une notification, et 15 minutes plus tard c’est fait. « Bloquer » l’arrête.' : 'Éteint : chaque proposition et chaque version attend ton clic.') + '</p></div></section>';
+    + '<p class="muted" style="margin:0">' + (on ? 'Allumé : dès que les tests sont verts, tu reçois une notification, et 15 minutes plus tard c’est fait. « Bloquer » l’arrête. Notification pas partie, ou code officiel pas encore vert : rien ne part.' : 'Éteint : chaque proposition et chaque version attend ton clic.') + '</p></div></section>';
 }
 function holdHtml(p, x) {
   if (!p.auto || !p.auto.on || x.inside) return '';
