@@ -218,7 +218,7 @@
     el.textContent = { busy: t('Bibliothèque : en cours…'), on: `${t('Bibliothèque installée')} · ${r.version}`, error: `${t('Bibliothèque : erreur')} : ${t(r.error)}`,
       kept: t('Installée par toi dans Claude Code : elle reste. Pour la retirer, tape /plugin dans une session.') }[r.state] || '';
     if (r.state === 'busy') setTimeout(() => renderGuides(true).catch(() => { }), 1500);
-    else if (wasBusy && (r.state === 'on' || r.state === 'off')) offerApply();
+    else if (wasBusy && (r.state === 'on' || r.state === 'off')) offerApply().catch(() => { });
   }
   dlg.addEventListener('focusin', () => { if (!renderGuides.at || Date.now() - renderGuides.at > 5000) { renderGuides.at = Date.now(); renderGuides().catch(() => { }); } });
   // Plugins Claude Code reçus d'une autre machine : à installer (ou désinstaller) après validation
