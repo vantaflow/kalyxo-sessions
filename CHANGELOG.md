@@ -8,9 +8,11 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; ve
 - Une session, tous tes ordinateurs : écris dans celui que tu veux, il prend la main, et l'autre passe en lecture dès que Claude a fini sa réponse. En lecture, l'écran et la discussion s'affichent en direct.
 - Session envoyée sur ton Kalyxo en ligne : ton ordinateur l'affiche en direct, discussion comprise, et l'inverse aussi. Écrire d'un côté y prend la main, dès que Claude a fini de l'autre. Un seul Claude à la fois, donc jamais deux discussions. Serveur de synchro coupé : tes messages attendent et partent seuls à son retour.
 - Sessions créées sur ton Kalyxo en ligne : elles apparaissent en haut de la liste de ton ordinateur, sous « Kalyxo en ligne ». Ouvre-les et ramène-les ici.
+- Bouton « Design » dans la discussion : décris un écran, Claude le dessine et l'aperçu l'affiche tout seul. Ensuite, « Modifier… » ou « En faire du code… ».
 
 ### Corrigé
 - Un message envoyé juste avant une relance de la session (modèle changé sur un autre ordinateur) n'est plus perdu.
+- Le message d'accueil de la mémoire ne cache plus les boutons du panneau de droite.
 
 ## [3.160.0] — 2026-12-31
 ### Ajouté

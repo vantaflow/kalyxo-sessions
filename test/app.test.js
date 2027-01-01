@@ -3068,6 +3068,22 @@ test('barre du chat : modèle, mode, commandes en fond, contexte et limites ; me
   } finally { await win.setViewportSize({ width: 1280, height: 800 }); await win.evaluate(async ([i, back]) => { localStorage.removeItem('csm.chat.' + i); await api('DELETE', `/api/sessions/${i}`); if (back && sessions.has(back)) select(back); }, [id, was]); }
 });
 
+test('Design : décrit dans la discussion, demandé à Claude, affiché dès que la page existe ; puis modifier, et en faire du code', async () => {
+  const was = await win.evaluate(() => active), id = await win.evaluate(async w => { const s = await api('POST', '/api/sessions', { cwd: w, name: 'dessin' }); adopt(s); ensureTerm(s.id); select(s.id); return s.id; }, WORK), file = path.join(WORK, 'maquettes', 'ecran-de-connexion-tres-simple.html');
+  const said = text => win.waitForFunction(async ([i, v]) => (await api('GET', `/api/sessions/${i}/chat`)).items.some(x => x.k === 'me' && x.text.includes(v)), [id, text], { timeout: 30000, polling: 500 }), write = body => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, `<!doctype html><title>x</title><h1>${body}</h1>`); };
+  try {
+    await win.waitForFunction(i => sessions.get(i)?.status === 'idle', id, { timeout: 60000 }); await win.evaluate(i => { if (!window.csmFeatures.chatOn(i)) window.csmFeatures.toggleChat(); }, id);
+    await win.waitForFunction(i => [...terms.get(i)?.el.querySelectorAll('.cChip') || []].some(b => b.textContent === 'Design'), id, { timeout: 20000 });
+    await win.evaluate(i => [...terms.get(i).el.querySelectorAll('.cChip')].find(b => b.textContent === 'Design').click(), id); await win.waitForSelector('.designDlg[open]');
+    await win.click('.designDlg .primary'); assert.ok(await win.evaluate(() => !!document.querySelector('.designDlg[open]')), 'rien à dessiner : la fenêtre reste');
+    await win.fill('.designDlg textarea', 'Écran de connexion très simple'); await win.click('.designDlg .primary'); await win.waitForSelector('.designDlg', { state: 'detached' }); await said('maquettes/ecran-de-connexion-tres-simple.html');
+    write('Première'); await win.waitForFunction(() => document.querySelector('#tab-preview iframe.pvFrame')?.dataset.url === 'page:maquettes/ecran-de-connexion-tres-simple.html', null, { timeout: 20000 });
+    await win.waitForSelector('#tab-preview [data-design=edit]:not([hidden])'); await win.click('#tab-preview [data-design=edit]'); await win.fill('.designDlg textarea', 'Bouton plus grand'); await win.click('.designDlg .primary'); await said('Bouton plus grand');
+    await win.waitForSelector('.designDlg', { state: 'detached' }); await win.click('#tab-preview [data-design=code]'); await win.click('.designDlg .primary'); await said('fais-en du vrai code');
+    assert.ok(await win.evaluate(() => document.querySelector('#pvSel').getBoundingClientRect().width > 120), 'liste des pages lisible');
+  } finally { fs.rmSync(path.dirname(file), { recursive: true, force: true }); await win.evaluate(async ([i, back]) => { document.querySelector('.designDlg')?.close(); window.csmFeatures.togglePanel?.('preview'); localStorage.removeItem('csm.chat.' + i); await api('DELETE', `/api/sessions/${i}`); if (back && sessions.has(back)) select(back); }, [id, was]); }
+});
+
 // presque en dernier : force l'affichage des parties cachées
 test('Réglages : rien de collé au bord d’un cadre, parties cachées comprises', async () => {
   const bad = await win.evaluate(() => {
