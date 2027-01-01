@@ -1,0 +1,7 @@
+[Unit]
+Description=Kalyxo - rangement du serveur, toutes les cinq minutes
+[Timer]
+OnBootSec=5min
+OnUnitInactiveSec=5min
+[Install]
+WantedBy=timers.target

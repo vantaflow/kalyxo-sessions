@@ -1,4 +1,10 @@
 {
+  "3.161.0": [
+    "One session, all your computers: write on whichever you like, it takes over, and the other one switches to reading once Claude has finished its answer.",
+    "Session sent to your online Kalyxo: your computer shows it live, conversation included, and the other way round too.",
+    "“Design” button in the conversation: describe a screen, Claude draws it and the preview shows it by itself.",
+    "Sessions created on your online Kalyxo: they appear at the top of your computer’s list, under “Kalyxo online”."
+  ],
   "3.160.0": [
     "Online Kalyxo for people close to you: each one turns it on from My account and picks an address (“lea” gives lea.your-domain).",
     "Very long conversations: they now sync up to 150 MB (40 until now), once all your machines are up to date.",

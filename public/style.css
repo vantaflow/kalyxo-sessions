@@ -236,7 +236,7 @@ dialog menu { display: flex; justify-content: flex-end; gap: 8px; margin: 14px 0
 #histList .d { color: var(--dim); font-size: 11px; text-align: right; white-space: nowrap; }
 #histList .c { color: var(--dim); font-size: 11px; font-family: Consolas, Menlo, monospace; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #histList .p { grid-column: 1 / 3; color: var(--dim); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#histList .tag { color: var(--accent); font-size: 11px; margin-left: 6px; }
+#histList .tag { color: var(--accent); font-size: 11px; margin-left: 6px; } #histList .tag.net { color: var(--dim); } #histList .ren.none { visibility: hidden; }
 
 ::-webkit-scrollbar { width: 10px; } ::-webkit-scrollbar-thumb { background: var(--hover); border-radius: 5px; border: 2px solid transparent; background-clip: padding-box; }
 
@@ -786,8 +786,8 @@ body.compact #list { overflow-x: hidden; padding-inline: 2px; scrollbar-width: t
 
 /* mémoire IA : message d'accueil, une seule fois (public/settings.js aiWelcome) ; en haut à droite, sous la barre
    de la session (en bas, il couvrait le bouton « Envoyer » de la vue partagée) */
-.memAiBanner { position: fixed; right: 16px; top: 96px; z-index: 60; max-width: min(460px, calc(100vw - 32px)); background: var(--panel); border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 8px; padding: 12px 14px; box-shadow: 0 6px 24px rgba(0, 0, 0, .25); font-size: 13px; line-height: 1.45; }
-.memAiBanner p { margin: 0 0 10px; }
+.memAiBanner { position: relative; z-index: 6; /* au-dessus de l'accueil sans session (#empty) */ flex: none; display: flex; align-items: center; gap: 8px 16px; flex-wrap: wrap; margin: 8px 12px; background: var(--panel); border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 8px; padding: 10px 14px; font-size: 13px; line-height: 1.45; }
+.memAiBanner p { margin: 0; flex: 1 1 320px; }
 .memAiBanner b { display: block; margin-bottom: 4px; }
 .memAiBanner .acts { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
 #memEdit ul[data-k=o] li span b { display: inline; }
@@ -1334,9 +1334,9 @@ label:has(> .comboList) { position: relative; }
 
 /* aperçu de l'application (panneau, 3.113) */
 #tab-preview:not([hidden]) { display: flex; flex-direction: column; padding: 8px; gap: 6px; }
-.pvBar { display: flex; gap: 6px; align-items: center; }
+.pvBar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .pvBar input { flex: 1; min-width: 0; height: 30px; padding: 0 8px; border: 1px solid var(--line2); border-radius: 7px; background: var(--panel); color: var(--fg); font-size: 12.5px; }
-.pvBar select { flex: 1; min-width: 0; height: 30px; border: 1px solid var(--line2); border-radius: 7px; background: var(--panel); color: var(--fg); font-size: 12.5px; }
+.pvBar select { flex: 1 1 200px; min-width: 0; height: 30px; border: 1px solid var(--line2); border-radius: 7px; background: var(--panel); color: var(--fg); font-size: 12.5px; }
 .pvPage { flex: 1; min-height: 300px; display: flex; overflow: hidden; } .pvPage.wide { display: block; } .pvPage.wide .pvFrame { width: 1280px; height: calc(100% / var(--k, 1)); transform: scale(var(--k, 1)); transform-origin: 0 0; box-sizing: border-box; }
 .pvFrame { flex: 1; min-height: 300px; width: 100%; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
 
@@ -1461,8 +1461,8 @@ details.syncDanger .setRowBtn { display: flex; gap: 8px; padding: 0 14px 14px; m
 .slDlg { width: min(600px, 94vw); } .slDlg fieldset { display: grid; gap: 8px; border: 0; padding: 0; margin: 14px 0; } .slDlg legend { font-weight: 600; padding: 0 0 6px; } .slDlg label.check { flex-direction: row; align-items: baseline; gap: 8px; margin: 0; } .slDlg small { color: var(--dim); }
 [data-serveur] :is(#btnOpen) { display: none !important; }
 .showAsleep { margin-top: 8px; font-style: normal; }
-#histServer { flex: 0 1 auto; max-height: 45%; overflow-y: auto; border-top: 1px solid var(--line); padding: 8px 12px; } #histServer h3 { margin: 4px 0 6px; font-size: 13px; }
-#histServer button { display: grid; gap: 2px; width: 100%; padding: 8px 10px; margin-bottom: 4px; text-align: left; } #histServer small { color: var(--dim); overflow-wrap: anywhere; }
+#histServer:not([hidden]) { display: block; } #histServer { margin: 0; padding: 8px 16px; border-top: 1px solid var(--line); }
+
 .talkDlg { width: min(900px, 96vw); max-height: 90vh; } .talkDlg pre { max-height: 65vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; }
 /* résumé du matin (public/morning.js) */
 .moBody section { margin: 14px 0; } .moBody h3 { margin: 0 0 6px; font-size: 13px; } .moBody ul { list-style: none; margin: 0; padding: 0; }
@@ -1488,17 +1488,17 @@ dialog.chDoc { width: min(760px, 94vw); max-height: 88dvh; } dialog.chDoc[open] 
 dialog.openAsk { width: min(460px, 92vw); } .openAsk .mailMany { max-height: 52dvh; overflow: auto; margin: 6px 0 12px; } .openAsk .mailMany blockquote { max-height: none; margin-bottom: 18px; } .openAsk h3 { margin: 0 0 8px; } .openAsk p { margin: 6px 0; overflow-wrap: anywhere; } .openAsk blockquote { margin: 4px 0 12px; padding: 8px 10px; border-left: 3px solid var(--line2); max-height: 30dvh; overflow: auto; overflow-wrap: anywhere; white-space: pre-wrap; } .openAsk .row { display: flex; justify-content: flex-end; gap: 8px; }
 
 /* « À rouvrir » : sessions en veille les plus utilisées (public/frequent.js) */
-#frequent { margin: 0 12px 6px; padding: 4px; border: 1px solid var(--line); border-radius: 10px; flex: none; }
-#frequent button { font: inherit; background: none; border: 0; color: var(--fg); cursor: pointer; border-radius: 6px; }
-#frequent button:hover:not(:disabled), #frequent button:focus-visible { background: color-mix(in srgb, var(--fg) 8%, transparent); }
-#frequent .freqHead::before { content: '▸'; } #frequent .freqHead[aria-expanded=true]::before { content: '▾'; } #frequent .freqHead b { margin-left: auto; }
-#frequent .freqHead { display: flex; gap: 6px; width: 100%; padding: 6px 8px; font-size: 11px; font-weight: 600; color: var(--dim); }
-#frequent .freqRow { display: block; width: 100%; padding: 6px 8px; text-align: left; }
-#frequent .freqRow .n { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#frequent .freqRow small { color: var(--dim); font-size: 11px; }
-#frequent .freqFoot { display: flex; align-items: center; justify-content: space-between; min-height: 32px; } #frequent .freqPages { display: flex; align-items: center; gap: 2px; margin-left: auto; } #frequent .freqPages small { color: var(--dim); font-size: 11px; } #frequent .freqTurn { padding: 4px 10px; font-size: 16px; line-height: 1; } #frequent .freqTurn:disabled { opacity: .35; cursor: default; }
-#frequent .freqAll { padding: 6px 8px; font-size: 12px; color: var(--dim); }
-body.compact #frequent { display: none; }
+:is(#frequent, #onlineList) { margin: 0 12px 6px; padding: 4px; border: 1px solid var(--line); border-radius: 10px; flex: none; }
+:is(#frequent, #onlineList) button { font: inherit; background: none; border: 0; color: var(--fg); cursor: pointer; border-radius: 6px; }
+:is(#frequent, #onlineList) button:hover:not(:disabled), :is(#frequent, #onlineList) button:focus-visible { background: color-mix(in srgb, var(--fg) 8%, transparent); }
+:is(#frequent, #onlineList) .freqHead::before { content: '▸'; } :is(#frequent, #onlineList) .freqHead[aria-expanded=true]::before { content: '▾'; } :is(#frequent, #onlineList) .freqHead b { margin-left: auto; }
+:is(#frequent, #onlineList) .freqHead { display: flex; gap: 6px; width: 100%; padding: 6px 8px; font-size: 11px; font-weight: 600; color: var(--dim); }
+:is(#frequent, #onlineList) .freqRow { display: block; width: 100%; padding: 6px 8px; text-align: left; }
+:is(#frequent, #onlineList) .freqRow .n { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+:is(#frequent, #onlineList) .freqRow small { color: var(--dim); font-size: 11px; }
+:is(#frequent, #onlineList) .freqFoot { display: flex; align-items: center; justify-content: space-between; min-height: 32px; } :is(#frequent, #onlineList) .freqPages { display: flex; align-items: center; gap: 2px; margin-left: auto; } :is(#frequent, #onlineList) .freqPages small { color: var(--dim); font-size: 11px; } :is(#frequent, #onlineList) .freqTurn { padding: 4px 10px; font-size: 16px; line-height: 1; } :is(#frequent, #onlineList) .freqTurn:disabled { opacity: .35; cursor: default; }
+:is(#frequent, #onlineList) .freqAll { padding: 6px 8px; font-size: 12px; color: var(--dim); }
+body.compact :is(#frequent, #onlineList) { display: none; }
 .sfAll > .primary { margin-top: 12px; } /* « Choisir ce dossier » : pas collé au champ au-dessus */
 
 /* mode chat (public/chat.js) : par-dessus le terminal de la session */
@@ -1577,3 +1577,6 @@ body.compact #frequent { display: none; }
 #rangement h3 { margin: 0 0 6px; font-size: 15px; } #rangement .rgOff { color: var(--warn); font-size: 13px; }
 .rgBar { height: 6px; margin: 6px 0 4px; border-radius: 3px; background: var(--line); overflow: hidden; } .rgBar i { display: block; height: 100%; background: var(--accent); } .rgBar.high i { background: var(--warn); }
 .rgRow { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line); } .rgRow > div { flex: 1; min-width: 0; overflow-wrap: anywhere; } .rgRow small { display: block; color: var(--dim); } .rgRow button { flex: none; min-height: 36px; }
+
+/* Design (public/design.js) */
+.designDlg textarea { width: 100%; resize: vertical; font: inherit; margin: 10px 0; } .designRow { display: flex; flex-wrap: wrap; gap: 8px 16px; } .designRow label { display: inline-flex; align-items: center; gap: 6px; }

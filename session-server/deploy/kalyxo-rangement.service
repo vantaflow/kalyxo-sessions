@@ -1,0 +1,28 @@
+# Rangement du serveur (session-server/rangement.js) : projets inutilisés vers le Drive, caches, alerte disque. ACTIVE=1 : allumé ; sinon, il annonce
+# seulement. Les dossiers sont lus, archivés et effacés sous le compte des sessions (OWNER_UID), jamais en administrateur.
+[Unit]
+Description=Kalyxo - rangement du serveur
+After=network-online.target
+Wants=network-online.target
+OnFailure=csm-alerte@%n.service
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/kalyxo-rangement.env
+StateDirectory=kalyxo-rangement
+StateDirectoryMode=0755
+ExecStart=/usr/bin/node /opt/kalyxo-rangement/rangement.js
+TimeoutStartSec=2h
+UMask=0077
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/srv/kalyxo/projets -/srv/kalyxo/.cache -/srv/kalyxo/.npm /root/.config/rclone
+PrivateTmp=yes
+NoNewPrivileges=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+CapabilityBoundingSet=CAP_SETUID CAP_SETGID CAP_DAC_OVERRIDE CAP_DAC_READ_SEARCH CAP_SYS_PTRACE
+CPUWeight=20
+IOSchedulingClass=idle
+Nice=10
+MemoryMax=1G

@@ -50,7 +50,7 @@ body.phone #bar .spacer, body.phone #bar #btnRestart, body.phone #bar #btnPause,
 body.phone.stopped #bar #btnRestart { display: inline-flex; }
 body.mobile kbd { display: none; }
 body.mobile #side { padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); }
-body.mobile.sideOpen .memAiBanner { display: none; } body.mobile .memAiBanner { left: 10px; right: 10px; width: auto; max-width: none; top: auto; bottom: calc(110px + env(safe-area-inset-bottom)); }
+body.mobile.sideOpen .memAiBanner { display: none; } body.mobile .memAiBanner { position: fixed; z-index: 60; margin: 0; box-shadow: 0 6px 24px rgba(0, 0, 0, .25); left: 10px; right: 10px; width: auto; max-width: none; top: auto; bottom: calc(110px + env(safe-area-inset-bottom)); }
 body.mobile dialog { overflow-x: hidden; } body.mobile dialog input:not([type=checkbox], [type=radio]), body.mobile dialog select, body.mobile dialog textarea { font-size: 16px; }
 body.mobile #formNew .row { flex-direction: column; align-items: stretch; } body.mobile #formNew .row > * { width: 100%; }
 body.mobile dialog menu { flex-wrap: wrap; } body.mobile dialog menu button { height: auto; min-height: 44px; flex: 1 1 auto; }

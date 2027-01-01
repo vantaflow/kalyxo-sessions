@@ -99,8 +99,8 @@
     toast(t('Retour en cours…'));
     try { const r = await post(`/api/serverlink/${id}/bring`, {}); broughtBack(r); } catch (e) { fail(e); }
   }
-  // Historique : partie « Sur le serveur », chargée à l'ouverture ; un appui ouvre la conversation en lecture seule
-  const box = document.querySelector('#histServer'), find = document.querySelector('#histSearch');
+  // Historique : les conversations du serveur, dans la même liste que celles d'ici ; un appui ouvre la conversation en lecture seule
+  const box = document.querySelector('#histServer');
   let talks = [], opened = 0;
   async function readTalk(h) {
     let r; try { r = await api('GET', `/api/serverlink/talks/${h.id}`); } catch (e) { fail(e); return; }
@@ -115,30 +115,25 @@
         if (!dir) return;
         msg.textContent = t('Retour en cours…');
         const r = await post(`/api/serverlink/talks/${h.id}/take`, { dir });
-        dlg.close(); document.querySelector('#dlgHistory').close(); broughtBack(r); select(r.id);
+        dlg.close(); document.querySelector('#dlgHistory').close(); broughtBack(r); select(r.id); F.onlineList?.();
       } catch (e) { msg.textContent = t(e.message); } finally { take.disabled = false; }
     };
     dlg.addEventListener('close', () => dlg.remove());
     document.body.append(dlg); dlg.showModal(); text.scrollTop = text.scrollHeight;
   }
-  const say = text => box.replaceChildren(el('h3', { textContent: t('Sur le serveur') }), el('p', { className: 'hint', textContent: text }));
-  function drawTalks() {
-    const q = find.value.toLowerCase().trim(), some = talks.filter(h => `${h.title} ${h.cwd} ${h.lastPrompt} ${h.branch}`.toLowerCase().includes(q)).slice(0, 200);
-    if (!some.length) { say(t(q ? 'Aucune conversation de ce nom sur le serveur.' : 'Aucune autre conversation sur le serveur.')); return; }
-    box.replaceChildren(el('h3', { textContent: t('Sur le serveur') }), ...some.map(h => el('button', { type: 'button', onclick: () => readTalk(h) }, el('b', { textContent: h.title }),
-      el('small', { textContent: [new Date(h.mtime).toLocaleString(LANG === 'en' ? 'en-GB' : 'fr-FR', { dateStyle: 'short', timeStyle: 'short' }), h.cwd].filter(Boolean).join(' · ') }))));
-  }
+  const say = text => { box.hidden = !text; box.textContent = text; };
+  F.onlineTalks = () => talks;
   F.serverHistory = async () => {
     const turn = ++opened;
-    talks = []; box.hidden = !link.app; say(t('Chargement…'));
+    talks = []; say('');
+    if (!link.app) return;
     try {
       const r = await api('GET', '/api/serverlink/talks');
       if (turn !== opened) return;
-      box.hidden = !!r.off; talks = r.talks; drawTalks();
-    } catch (e) { if (turn === opened) { box.hidden = false; talks = []; say(`${t('Le serveur ne répond pas : ses conversations ne sont pas affichées.')} (${t(e.message)})`); } }
+      talks = r.talks.map(h => ({ ...h, online: true })); renderHistory();
+    } catch (e) { if (turn === opened) { talks = []; say(`${t('Le serveur ne répond pas : ses conversations ne sont pas affichées.')} (${t(e.message)})`); } }
   };
-  find.addEventListener('input', () => { if (talks.length) drawTalks(); });
-  F.serverBring = bring;
+  F.serverBring = bring; F.readTalk = h => { void readTalk(h); };
   // permise d'avance : « ramène-la ici », dit sur le Kalyxo en ligne, l'envoie sans question (lib/courrier.js). Se règle sur cet ordinateur seulement
   async function allowBring(id, ok, sure = false) {
     const warn = t('Quand tu le demanderas là-bas, tout son projet et toute sa conversation partiront seuls, y compris ce que Claude a lu. Un serveur piraté pourrait la demander aussi.');
