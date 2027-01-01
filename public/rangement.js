@@ -4,7 +4,7 @@
 Object.assign(EN, {
   'Projets rangés sur Google Drive': 'Projects stored on Google Drive', 'Un projet que tu n’utilises pas pendant une semaine quitte le serveur : sa copie est vérifiée sur ton Google Drive, puis il est retiré d’ici. « Reprendre » le ramène.': 'A project you do not use for a week leaves the server: its copy is checked on your Google Drive, then it is removed from here. “Bring back” returns it.',
   'Pas encore en marche : rien n’est rangé. Voici ce qui le serait.': 'Not running yet: nothing is stored. Here is what would be.', 'Place utilisée sur le serveur': 'Space used on the server', 'Bientôt rangés': 'Stored soon', 'le': 'on', 'Garder sur le serveur': 'Keep on the server', 'Gardés sur le serveur': 'Kept on the server', 'Ne plus garder': 'Stop keeping',
-  'Rangés': 'Stored', 'Reprendre': 'Bring back', 'Retour demandé…': 'Return requested…', 'revient sur le serveur…': 'coming back to the server…', 'part sur Google Drive…': 'going to Google Drive…', 'rangé le': 'stored on', 'fichiers': 'files', 'échec, rien n’est perdu': 'failed, nothing is lost', 'Aucun projet rangé pour l’instant.': 'No project stored yet.', 'Il revient sur le serveur : quelques minutes.': 'It is coming back to the server: a few minutes.', 'Gardé sur le serveur.': 'Kept on the server.',
+  'Rangés': 'Stored', 'Reprendre ce projet': 'Bring this project back', 'Retour demandé…': 'Return requested…', 'revient sur le serveur…': 'coming back to the server…', 'part sur Google Drive…': 'going to Google Drive…', 'rangé le': 'stored on', 'fichiers': 'files', 'échec, rien n’est perdu': 'failed, nothing is lost', 'Aucun projet rangé pour l’instant.': 'No project stored yet.', 'Il revient sur le serveur : quelques minutes.': 'It is coming back to the server: a few minutes.', 'Gardé sur le serveur.': 'Kept on the server.',
 });
 (() => {
   if (document.documentElement.dataset.serveur === undefined) return;
@@ -30,8 +30,8 @@ Object.assign(EN, {
     if (p.state === 'envoi') return line(p.name, t('part sur Google Drive…'));
     if (p.state === 'retour') return line(p.name, t('revient sur le serveur…'));
     const info = p.state === 'echec' ? [t('échec, rien n’est perdu'), p.why] : [p.at && `${t('rangé le')} ${day(p.at)}`, p.size && sizeText(p.size), p.files && `${p.files} ${t('fichiers')}`];
-    if (p.asked) return line(p.name, t('Retour demandé…'));
-    return line(p.name, info.filter(Boolean).join(' · '), 'Reprendre', () => ask('reprendre', p.name, {}, 'Il revient sur le serveur : quelques minutes.'), true);
+    if (p.asked && p.state !== 'echec') return line(p.name, t('Retour demandé…')); // raté : la raison, et de quoi réessayer tout de suite
+    return line(p.name, info.filter(Boolean).join(' · '), 'Reprendre ce projet', () => ask('reprendre', p.name, {}, 'Il revient sur le serveur : quelques minutes.'), true);
   }
   const group = (title, rows) => (rows.length ? [el('h4', t(title)), ...rows] : []);
   async function draw() {

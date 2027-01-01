@@ -51,3 +51,18 @@ test('état illisible, absent ou inattendu : fonction cachée, rien de faux à l
   assert.equal(r.active, false); assert.deepEqual(r.disk, { used: 0, total: 0 }); assert.deepEqual(r.projects.map(p => p.name), ['c']); assert.equal(r.projects[0].size, 0); assert.equal(r.projects[0].why.length, 200); assert.deepEqual(r.next, []);
   process.env.CSM_SERVER = ''; const b = app('bureau'); process.env.CSM_SERVER = '1'; assert.equal(b.routes.length, 0); assert.equal(b.ctx.folderStored, undefined);
 });
+
+test('session suivie sur un ordinateur : son projet sert encore ; nom avec espace ou accent : compté comme les autres', async () => {
+  write({ projets: [{ nom: 'Été 2026', etat: 'range' }] }); dir('suivi'); dir('Mon site');
+  const a = app('suivi', [{ cwd: path.join(ROOT, 'suivi'), usedAt: 5, homeOn: 'mac', paused: true }, { cwd: path.join(ROOT, 'Mon site', 'src'), usedAt: 7 }]); await a.call('POST', '/api/rangement/garder', { name: 'Mon site' });
+  assert.deepEqual(a.asked().ouverts, ['suivi']); assert.deepEqual(a.asked().garder, ['Mon site']); assert.equal(a.asked().usage['Mon site'], 7); assert.deepEqual((await a.call('GET', '/api/rangement')).v.projects.map(p => p.name), ['Été 2026']);
+  for (const name of ['.cache', '-rf', 'a/b', 'a\\b', ' x', 'x\u0000']) assert.equal((await a.call('POST', '/api/rangement/garder', { name })).code, 404, JSON.stringify(name));
+});
+
+test('nom d’un projet rangé : réservé jusqu’à son retour ; retour raté : raison dite à la session, puis elle repart quand même', async () => {
+  write({ projets: [{ nom: 'pris', etat: 'range' }] }); const s = { cwd: path.join(ROOT, 'pris') }, a = app('pris', [s]), said = []; a.ctx.setStatus = (x, status, message) => said.push([x.id, status, message]);
+  assert.equal(a.ctx.nameStored('pris'), true); assert.equal(a.ctx.nameStored('libre'), false);
+  assert.equal(a.ctx.folderBack(s), true); write({ projets: [{ nom: 'pris', etat: 'echec', raison: 'le Drive est plein' }] }); await wait(120);
+  assert.deepEqual(said, [['0', 'exited', 'son projet n’est pas revenu de Google Drive : le Drive est plein']], 'dit une fois');
+  dir('pris'); write({}); await wait(120); assert.deepEqual(a.ctx.started, ['0']); assert.equal(a.ctx.nameStored('pris'), false);
+});
