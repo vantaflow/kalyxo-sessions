@@ -65,6 +65,17 @@ test('demandée alors que rien ne tourne ici : le tour est rendu ; réponse perd
   m.x.answer = () => ({ ok: true }); await m.ctx.turnPass(); assert.ok(m.deletes().length > n); assert.equal(m.deletes().at(-1).to, PC);
 });
 
+test('réveil : l’autre machine a travaillé puis rendu le tour ; rien ne part dans l’ancien Claude, la suite est reçue d’abord', async () => {
+  const m = machine(); await m.ctx.onSyncLive(); await m.start(); await until(() => m.s.pty, 'lancée'); let behind = true, asked = 0; m.ctx.turnBehind = async () => { asked++; if (behind === 'muet') throw new Error('réseau'); return behind; };
+  m.x.heard = () => 0; m.x.answer = () => no(undefined); await sleep(450); m.ctx.enqueue(m.s, 'au réveil'); m.x.heard = () => Date.now(); m.x.answer = () => ({ ok: true, from: '' }); behind = 'muet'; await m.ctx.turnPass(); assert.equal(m.ctx.turnHeld(m.s), true, 'liste pas encore lue : retenu'); assert.equal(m.x.resumed, undefined); assert.equal(await m.ctx.turnElsewhere(m.s), true, 'rien n’est envoyé par-dessus'); assert.equal(m.x.killed, 0);
+  behind = true; m.x.ready = false; await m.ctx.turnPass(); await until(() => /récupération/.test(m.s.message), 'suite demandée'); assert.equal(m.x.killed, 1); assert.equal(m.x.launched, 1, 'pas relancée sur la vieille copie'); assert.equal(m.s.yielded, true); assert.equal(m.s.queue.length, 1);
+  await m.start(); assert.equal(m.x.launched, 1, 'un second clic non plus'); m.x.ready = true; await m.ctx.turnPass(); await until(() => m.x.launched === 2, 'repart sur la suite'); assert.equal(m.ctx.turnHeld(m.s), false);
+  // rien de plus récent : elle continue sans être arrêtée
+  const n = machine(); await n.ctx.onSyncLive(); await n.start(); await until(() => n.s.pty, 'lancée'); n.ctx.turnBehind = async () => false; n.x.heard = () => 0; n.x.answer = () => no(undefined); await sleep(450); n.ctx.enqueue(n.s, 'x'); n.x.heard = () => Date.now(); n.x.answer = () => ({ ok: true, from: '' }); await n.ctx.turnPass(); assert.equal(n.x.killed, 0); assert.equal(n.ctx.turnHeld(n.s), false); assert.ok(n.x.resumed);
+});
+test('version illisible sur le serveur : reprise avec la copie d’ici après trois essais, pas une attente sans fin', async () => {
+  const m = machine(); await m.ctx.onSyncLive(); m.x.ready = 'illisible'; await m.start(); await sleep(30); assert.equal(m.x.launched, 0); await m.ctx.turnPass(); assert.equal(m.x.launched, 0); await m.ctx.turnPass(); assert.equal(m.x.launched, 1);
+});
 test('session partagée avec un contact : ni prise, ni passée à une autre machine', async () => {
   const there = machine({ sharedOn: 'pc' }); await there.ctx.onSyncLive(); assert.equal(there.ctx.turnTake(there.s), false);
   const here = machine({ collab: true }); await here.ctx.onSyncLive(); await here.start(); await until(() => here.s.pty, 'lancée');
