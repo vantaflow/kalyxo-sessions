@@ -153,8 +153,12 @@
   }
   $('#atList').addEventListener('pointerdown', () => {
     pressing = true;
-    const free = () => { for (const e of ['pointerup', 'pointercancel', 'blur']) removeEventListener(e, free, true); setTimeout(() => { pressing = false; render(); }, 60); }; // après le clic lui-même
-    for (const e of ['pointerup', 'pointercancel', 'blur']) addEventListener(e, free, true);
+    const ends = ['pointerup', 'pointercancel', 'blur'];
+    const free = () => {
+      for (const e of ends) removeEventListener(e, free, true);
+      setTimeout(() => { pressing = false; render(); }, 60); // après le clic lui-même
+    };
+    for (const e of ends) addEventListener(e, free, true);
   });
   function render(force) {
     const list = items();

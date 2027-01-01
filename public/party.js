@@ -36,7 +36,10 @@
     for (const c of [].concat(kids)) if (c != null && c !== false) e.append(c);
     return e;
   }
-  const kTok = n => (n >= 1000 ? `${numText(n / 1000, n >= 10000 ? 0 : 1)} k` : String(n || 0));
+  const kTok = n => {
+    const digits = n >= 10000 ? 0 : 1;
+    return n >= 1000 ? `${numText(n / 1000, digits)} k` : String(n || 0);
+  };
   const errMsg = e => t(String(e?.message || e));
 
   let setup = null; // dernier GET /api/party/setup
