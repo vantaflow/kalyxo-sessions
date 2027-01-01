@@ -239,7 +239,7 @@ module.exports = function setupUpdater({ enabled, canRestart = async () => false
     const version = validVersion(rel.tag_name);
     if (!version || !newer(version, app.getVersion())) { set({ status: 'uptodate' }); return; }
     set({ url: rel.html_url, version });
-    if (!(staged && staged.version === version && fs.existsSync(staged.app))) {
+    if (!(staged?.version === version && fs.existsSync(staged.app))) {
       if (!bundle()) throw new Error('emplacement de l’application inconnu');
       const held = byHand ? null : readHeld(version);
       if (held?.until > Date.now()) { set({ status: 'available', error: held.error, progress: null }); return; }
