@@ -18,7 +18,7 @@ function pc({ words = [], never = [], session = {} } = {}) {
   s.serverCopy = { id: 'w1', repos: [], conv: CONV, size: fs.statSync(file).size, ok: { files: [], words: [], company: false } };
   const ctx = {
     sessions, persist() { }, broadcast: m => told.push(m.what), publicView: x => x, hubNever: () => never, on: (ev, fn) => { on[ev] = fn; },
-    pauseAndSave: async x => { seen.push('pause'); if (!x.stuck) x.pty = null; x.paused = true; }, restartSession: async x => { assert.ok(!x.onServer && !x.leaving, 'jamais deux Claude'); seen.push('restart'); x.pty = {}; },
+    pauseAndSave: async (x, o) => { assert.equal(o?.wait, false, 'jamais toute la synchro avant de partir'); seen.push('pause'); if (!x.stuck) x.pty = null; x.paused = true; }, restartSession: async x => { assert.ok(!x.onServer && !x.leaving, 'jamais deux Claude'); seen.push('restart'); x.pty = {}; },
   };
   const call = async (method, p, { body } = {}) => {
     const what = p.replace(/^\/api\/server\/(work\/\w+\/)?/, '').replace(/\?.*/, ''), b = Buffer.isBuffer(body) ? body.toString() : JSON.parse(body || '{}'); if (what !== 'homes') seen.push(what);
