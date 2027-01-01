@@ -3175,7 +3175,7 @@ test('maquette : créée par Claude, elle s’ouvre seule dans l’aperçu, une 
     other = await make('autre'); await idle(other); await close(); put('fiche.html', 'Fiche'); await say(id, 'et la fiche'); assert.equal(await shown(), '', 'pas par-dessus une autre session');
     await win.evaluate(i => select(i), id); await win.waitForFunction(() => document.querySelector('#tab-preview iframe.pvFrame')?.dataset.url === 'page:maquettes/fiche.html', null, { timeout: 20000 });
     assert.equal(await win.evaluate(() => [...document.querySelectorAll('button')].some(b => /^(Design|Dessiner)/.test(b.textContent))), false);
-  } finally { await close(); fs.rmSync(dir, { recursive: true, force: true }); await win.evaluate(async ([a, b, back]) => { for (const i of [a, b]) if (i) await api('DELETE', `/api/sessions/${i}`).catch(() => { }); if (back && sessions.has(back)) select(back); }, [id, other, was]); }
+  } finally { await close(); await win.evaluate(async ([a, b, back]) => { for (const i of [a, b]) if (i) await api('DELETE', `/api/sessions/${i}`).catch(() => { }); if (back && sessions.has(back)) select(back); }, [id, other, was]); fs.rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 }); } // sessions fermées d'abord : sous Windows, leur dossier est tenu
 });
 
 // presque en dernier : force l'affichage des parties cachées
