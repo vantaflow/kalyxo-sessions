@@ -1,25 +1,26 @@
 'use strict';
 // Conversations du Kalyxo en ligne gardées sur l'ordinateur (lib/talkserve.js, lib/talkkeep.js) : copie exacte, preuve recalculée des deux côtés, rien d'effacé.
 const { test } = require('node:test'), assert = require('node:assert/strict'), fs = require('node:fs'), os = require('node:os'), path = require('node:path');
-const talkserve = require('../lib/talkserve'), talkkeep = require('../lib/talkkeep'), { filesOf, okPath } = require('../lib/talkfiles');
+const talkserve = require('../lib/talkserve'), talkkeep = require('../lib/talkkeep'), { filesOf, okPath, sumOf } = require('../lib/talkfiles');
 const A = '11111111-2222-4333-8444-aaaaaaaaaaaa', B = '11111111-2222-4333-8444-bbbbbbbbbbbb', OLD = new Date(Date.now() - 3600e3), line = (uuid, text = 'x') => JSON.stringify({ type: 'user', uuid, message: { content: text } }) + '\n';
 function make(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'csm-garder-')), routes = [], asked = [], projects = path.join(root, 'serveur', 'projects', '-srv-x'), local = path.join(root, 'local'); t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   for (const d of [projects, local, path.join(root, 'ds'), path.join(root, 'dp')]) fs.mkdirSync(d, { recursive: true });
-  const find = (dir, id) => { const f = path.join(dir, `${id}.jsonl`); return fs.existsSync(f) ? f : null; }, json = (res, code, v) => Object.assign(res, { code, v }), state = { locked: new Set(), unread: false, followed: new Set(), cut: 0, lie: null };
-  const srv = { DATA: path.join(root, 'ds'), json, readBody: async r => r, route: (method, re, fn) => routes.push({ method, re, fn }), transcriptPath: id => find(projects, id), conversationLocked: id => state.locked.has(id), locksUnread: () => state.unread,
+  const find = (dir, id) => { const f = path.join(dir, `${id}.jsonl`); return fs.existsSync(f) ? f : null; }, json = (res, code, v) => Object.assign(res, { code, v }), state = { locked: new Set(), unread: false, followed: new Set(), cut: 0, lie: null, hidden: new Set(), left: new Set(), keep: true };
+  const srv = { DATA: path.join(root, 'ds'), json, readBody: async r => r, route: (method, re, fn) => routes.push({ method, re, fn }), transcriptPath: id => find(projects, id), conversationLocked: id => state.locked.has(id), lockedConversations: () => [...state.locked], locksUnread: () => state.unread,
     history: () => fs.readdirSync(projects).filter(f => f.endsWith('.jsonl')).map(f => ({ id: f.slice(0, -6), title: `Titre ${f.slice(-7, -6)}`, cwd: '/srv/x', lastPrompt: 'p', mtime: fs.statSync(path.join(projects, f)).mtimeMs })) };
-  const served = talkserve(srv, { followed: id => state.followed.has(id) });
+  const served = talkserve(srv, { followed: id => state.followed.has(id), left: id => state.left.has(id) });
   async function call(method, p, { body, raw } = {}) {
     const url = new URL(p, 'http://x'), r = routes.find(x => x.method === method && x.re.test(url.pathname)), res = { writeHead(code) { this.code = code; }, end(b) { this.raw = b; } }; asked.push(`${method} ${url.pathname}`);
     if (raw && state.cut && --state.cut === 0) throw new Error('coupure');
     await r.fn({ req: body ? JSON.parse(body) : {}, res, m: url.pathname.match(r.re), url });
     if (res.code !== 200) throw Object.assign(new Error(res.v?.error || ''), { http: res.code, code: res.code === 404 ? 404 : 502 });
-    return raw ? { arrayBuffer: async () => state.lie?.(res.raw) || res.raw } : JSON.parse(JSON.stringify(state.edit?.(url.pathname, res.v) || res.v));
+    if (raw) return { body: state.flood ? state.flood() : (async function* () { yield state.lie?.(res.raw) || res.raw; })() };
+    return JSON.parse(JSON.stringify(state.edit?.(url.pathname, res.v) || res.v));
   }
-  const mk = by => { const ctx = { DATA: path.join(root, 'dp'), transcriptPath: id => find(local, id), getSettings: () => ({}), isWiping: () => false }; return talkkeep(ctx, { call, computer: () => by, name: () => 'mon-mac', ready: async () => true, chunk: 50 }); };
+  const mk = by => { const ctx = { DATA: path.join(root, 'dp'), transcriptPath: id => find(local, id), getSettings: () => ({ keepOnline: state.keep }), isWiping: () => false, conversationHidden: id => state.hidden.has(id) }; return talkkeep(ctx, { call, computer: () => by, name: () => 'mon-mac', ready: async () => true, chunk: 50 }); };
   const put = (rel, text, at = OLD) => { const f = path.join(projects, rel); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, text); fs.utimesSync(f, at, at); }, kept = rel => path.join(root, 'dp', 'conversations-en-ligne', rel), read = rel => fs.readFileSync(kept(rel), 'utf8');
-  return { root, projects, local, state, asked, served, put, kept, read, pc: mk('ordinateur-1'), other: () => mk('ordinateur-2'), proofs: id => served.proofs(id), gets: () => asked.filter(x => x.endsWith('/file')).length };
+  return { root, projects, local, state, asked, served, put, kept, read, pc: mk('ordinateur-1'), again: () => mk('ordinateur-1'), other: () => mk('ordinateur-2'), proofs: id => served.proofs(id), gets: () => asked.filter(x => x.endsWith('/file')).length };
 }
 
 test('copie exacte, sous-agents compris ; preuve gardée par ordinateur ; rien de redemandé tant que rien ne change', async t => {
@@ -43,11 +44,35 @@ test('preuve : calculée sur le disque de l’ordinateur ; copie abîmée, répo
   const k = make(t); k.put(`${A}.jsonl`, line('m1')); k.state.lie = b => Buffer.from(b).fill(120); await k.pc.pass(); assert.equal(k.proofs(A), null); assert.ok(!fs.existsSync(k.kept(`${A}.jsonl`))); k.state.lie = null; await k.pc.pass(); assert.ok(k.proofs(A));
   fs.writeFileSync(k.kept(`${A}.jsonl`), 'abîmée'); k.put(`${A}/r.txt`, 'neuf'); await k.pc.pass(); assert.equal(k.read(`${A}.jsonl`), line('m1'), 'réparée avant de prouver'); assert.ok(k.proofs(A)['ordinateur-1'].sum);
   await k.other().pass(); assert.deepEqual(Object.keys(k.proofs(A)).sort(), ['ordinateur-1', 'ordinateur-2']);
-  k.put(`${B}.jsonl`, line('m1')); for (const bad of ['../../dehors.jsonl', `${B}/../x`, `${B}/con.txt`, `${B}/a:b`, `${A}.jsonl`, '/etc/x', `${B}\\x`]) { k.state.edit = (p, v) => (p.endsWith('/files') ? { ...v, files: [...v.files, { path: bad, size: 1, sha256: 'a'.repeat(64) }] } : v); await k.pc.pass(); assert.equal(k.proofs(B), null, bad); }
+  // somme refaite, comme le ferait un serveur piraté : le refus vient du chemin
+  k.put(`${B}.jsonl`, line('m1')); for (const bad of ['../../dehors.jsonl', `${B}/../x`, `${B}/con.txt`, `${B}/a:b`, `${A}.jsonl`, '/etc/x', `${B}\\x`]) { k.state.edit = (p, v) => { if (!p.endsWith('/files')) return v; const files = [...v.files, { path: bad, size: 1, sha256: 'a'.repeat(64) }]; return { files, sum: sumOf(files) }; }; await k.pc.pass(); assert.equal(k.proofs(B), null, bad); }
   assert.ok(!fs.existsSync(path.join(k.root, 'dehors.jsonl')) && !fs.existsSync(k.kept(`${B}.jsonl`)));
 });
-test('déjà sur l’ordinateur à l’identique : prouvée sans rien copier ; un lien ou un nom impossible ailleurs : gardée en ligne, jamais dite complète', async t => {
-  const k = make(t); k.put(`${A}.jsonl`, line('m1')); fs.copyFileSync(path.join(k.projects, `${A}.jsonl`), path.join(k.local, `${A}.jsonl`)); await k.pc.pass(); assert.equal(k.gets(), 0); assert.ok(k.proofs(A)); assert.deepEqual(k.pc.copies(), []);
+test('déjà sur l’ordinateur : copiée d’ici sans rien demander au serveur, même si elle a continué ; un lien ou un nom impossible ailleurs : gardée en ligne, jamais dite complète', async t => {
+  const k = make(t); k.put(`${A}.jsonl`, line('m1')); fs.writeFileSync(path.join(k.local, `${A}.jsonl`), line('m1') + line('suite écrite ici')); await k.pc.pass(); assert.equal(k.gets(), 0); assert.ok(k.proofs(A)); assert.equal(k.read(`${A}.jsonl`), line('m1'), 'la preuve porte sur la copie, pas sur le fichier de Claude');
   for (const n of ['fin.', 'aux.txt', '..', '.cache', 'a\nb', 'a/b']) assert.equal(okPath(`${A}/${n}`, A), n === 'a/b', n);
   if (process.platform !== 'win32') { k.put(`${B}.jsonl`, line('m1')); fs.mkdirSync(path.join(k.projects, B)); fs.symlinkSync('/etc/hostname', path.join(k.projects, B, 'lien')); assert.throws(() => filesOf(k.projects, B)); await k.pc.pass(); assert.equal(k.proofs(B), null); }
+});
+test('fiche illisible : les autres restent, et la sienne est refaite sans rien recevoir de nouveau', async t => {
+  const k = make(t); k.put(`${A}.jsonl`, line('m1')); k.put(`${B}.jsonl`, line('m1')); await k.pc.pass(); const n = k.gets(); fs.writeFileSync(k.kept(`fiches/${A}.json`), '{"titre":'); const again = k.again();
+  assert.deepEqual(again.copies().map(c => c.id), [B]); await again.pass(); assert.deepEqual(again.copies().map(c => c.id).sort(), [A, B]); assert.equal(k.gets(), n);
+});
+test('copie effacée ou raccourcie ici après sa preuve : refaite au passage suivant, même si le serveur ne demande rien', async t => {
+  const k = make(t); k.put(`${A}.jsonl`, line('m1')); k.put(`${A}/r.txt`, 'résultat'); await k.pc.pass(); for (const harm of [() => fs.rmSync(k.kept(`${A}.jsonl`)), () => fs.truncateSync(k.kept(`${A}/r.txt`), 2)]) { harm(); await k.pc.pass(); assert.equal(k.read(`${A}.jsonl`), line('m1')); assert.equal(k.read(`${A}/r.txt`), 'résultat'); }
+});
+test('même taille, contenu différent : reprise du début, l’ancienne gardée à côté', async t => {
+  const k = make(t), long = line('m1', 'a'.repeat(9000)); k.put(`${A}.jsonl`, long); await k.pc.pass(); const other = long.replace('aaa', 'bbb'); k.put(`${A}.jsonl`, other, new Date(OLD.getTime() + 5000)); await k.pc.pass(); assert.equal(k.read(`${A}.jsonl`), other); assert.ok(k.proofs(A)['ordinateur-1']); assert.equal(fs.readdirSync(k.kept('.')).filter(f => f.endsWith('.ancien')).length, 1);
+});
+test('verrou : la copie reste cachée tant que le serveur ne la redonne pas lui-même ; verrouillée sur un autre ordinateur, ou ici ; réglage éteint ; verrous pas relus', async t => {
+  const k = make(t), ids = () => k.pc.copies().map(c => c.id); k.put(`${A}.jsonl`, line('m1')); await k.pc.pass(); assert.deepEqual(ids(), [A]);
+  k.state.keep = false; k.state.locked.add(A); await k.pc.look(); assert.deepEqual(ids(), [], 'même réglage éteint'); k.state.locked.clear(); fs.renameSync(path.join(k.projects, `${A}.jsonl`), path.join(k.root, 'x')); await k.pc.look(); assert.deepEqual(ids(), [], 'disparue de la liste n’est pas déverrouillée'); assert.deepEqual(k.again().copies(), [], 'même après un redémarrage');
+  fs.renameSync(path.join(k.root, 'x'), path.join(k.projects, `${A}.jsonl`)); await k.pc.look(); assert.deepEqual(ids(), [A], 'redonnée'); k.served.seal([A]); fs.renameSync(path.join(k.projects, `${A}.jsonl`), path.join(k.root, 'x')); await k.pc.look(); assert.deepEqual(ids(), [], 'retirée du serveur parce qu’un ordinateur l’a verrouillée');
+  fs.renameSync(path.join(k.root, 'x'), path.join(k.projects, `${A}.jsonl`)); await k.pc.look(); assert.deepEqual(ids(), [A]); k.state.hidden.add(A); assert.deepEqual([ids(), k.pc.fileOf(A), k.pc.place(A, k.local)], [[], '', false], 'verrouillée ici'); k.state.hidden.clear(); k.state.unread = true; assert.equal(await k.pc.look(), null, 'verrous pas relus là-bas : on ne sait pas');
+});
+test('repartie sur un ordinateur : copiée et prouvée, mais pas proposée aux autres', async t => {
+  const k = make(t); k.put(`${A}.jsonl`, line('m1')); await k.pc.pass(); assert.equal(k.pc.copies().length, 1); k.state.left.add(A); await k.pc.look(); assert.deepEqual([k.pc.copies(), k.pc.fileOf(A)], [[], '']); assert.ok(k.proofs(A)); assert.ok(fs.existsSync(k.kept(`${A}.jsonl`)));
+});
+test('serveur piraté qui répond sans fin : coupé à la taille demandée ; réglage éteint pendant une réception : arrêtée là', { timeout: 15000 }, async t => {
+  const k = make(t); k.put(`${A}.jsonl`, line('m1', 'a'.repeat(400))); let sent = 0; k.state.flood = async function* () { for (;;) { sent += 1000; yield Buffer.alloc(1000); } }; await k.pc.pass(); assert.ok(sent < 20000, String(sent)); assert.equal(k.proofs(A), null); k.state.flood = null;
+  k.state.lie = b => { if (k.gets() % 5 === 0) k.state.keep = false; return b; }; await k.pc.pass(); assert.equal(k.proofs(A), null); assert.ok(!fs.existsSync(k.kept(`${A}.jsonl`))); k.state.lie = null; k.state.keep = true; await k.pc.pass(); assert.ok(k.proofs(A));
 });

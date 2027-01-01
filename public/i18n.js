@@ -1043,6 +1043,7 @@ const EN = {
   "Garder ici une copie des conversations de mon Kalyxo en ligne": "Keep a copy here of the conversations from my online Kalyxo",
   "Elles restent lisibles dans l'Historique, même si le serveur ne répond plus": "They stay readable in History, even if the server no longer answers",
   "venue du Kalyxo en ligne": "from the online Kalyxo",
+  "Cet ordinateur n’a plus assez de place pour garder toutes tes conversations en ligne. Elles restent sur le serveur.": "This computer no longer has enough room to keep all your online conversations. They stay on the server.",
   "Copie gardée sur cet ordinateur, en lecture seule.": "Copy kept on this computer, read-only.",
   "Reprendre la copie gardée sur cet ordinateur ? Si cette conversation continue aussi en ligne, elle aura deux suites différentes.": "Resume the copy kept on this computer? If this conversation also continues online, it will have two different continuations.",
   "Le serveur ne répond pas : seules les copies gardées sur cet ordinateur sont affichées.": "The server is not responding: only the copies kept on this computer are shown.",

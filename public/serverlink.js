@@ -153,7 +153,7 @@
         msg.textContent = t('Retour en cours…');
         const take = copy => post(`/api/serverlink/talks/${h.id}/take`, { dir, ...(copy ? { copy } : {}) });
         const r = await take(false).catch(e => { // le serveur ne l'a plus, ou ne répond pas : la copie d'ici, si l'utilisateur la veut
-          if (!h.kept || !confirm(`${t(e.message)}\n\n${t('Reprendre la copie gardée sur cet ordinateur ? Si cette conversation continue aussi en ligne, elle aura deux suites différentes.')}`)) throw e;
+          if (!e.data?.copy || !confirm(`${t(e.message)}\n\n${t('Reprendre la copie gardée sur cet ordinateur ? Si cette conversation continue aussi en ligne, elle aura deux suites différentes.')}`)) throw e;
           return take(true);
         });
         dlg.close(); document.querySelector('#dlgHistory').close(); broughtBack(r); select(r.id); F.onlineList?.();
@@ -170,7 +170,8 @@
     try {
       const r = await api('GET', '/api/serverlink/talks');
       if (turn !== opened) return;
-      talks = r.talks.map(h => ({ ...h, online: true })); renderHistory();
+      talks = r.talks.map(h => ({ ...h, online: true })); if (talks.length) renderHistory();
+      if (r.full) say(t('Cet ordinateur n’a plus assez de place pour garder toutes tes conversations en ligne. Elles restent sur le serveur.'));
       if (r.down) say(t('Le serveur ne répond pas : seules les copies gardées sur cet ordinateur sont affichées.'));
     } catch (e) { if (turn === opened) { talks = []; say(`${t('Le serveur ne répond pas : ses conversations ne sont pas affichées.')} (${t(e.message)})`); } }
   };
