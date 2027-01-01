@@ -13,7 +13,7 @@ const keepText = {
   set(k, v) { if (v) LS.set('csm.txt.' + k, { v: String(v).slice(0, 200000), at: Date.now() }); else try { localStorage.removeItem('csm.txt.' + k); } catch { /* stockage refusé */ } },
   drop(id) { for (const p of ['chat:', 'mob:']) keepText.set(p + id, ''); },
 };
-try { for (const k of Object.keys(localStorage)) if (k.startsWith('csm.txt.') && !(Date.now() - LS.get(k, {}).at < 30 * 86400e3)) localStorage.removeItem(k); } catch { /* stockage refusé */ }
+try { for (const k of Object.keys(localStorage)) if (k.startsWith('csm.txt.') && (Number(LS.get(k, {}).at) || 0) <= Date.now() - 30 * 86400e3) localStorage.removeItem(k); } catch { /* stockage refusé */ }
 // Page chargée pendant un redémarrage du serveur (mise à jour) : le terminal (xterm) n'a pas pu se charger.
 // On recharge la page dès que le serveur répond, au lieu de laisser « Terminal is not defined » à la création.
 if (typeof Terminal === 'undefined' || typeof FitAddon === 'undefined') {
@@ -1564,10 +1564,14 @@ const panelOf = (id, tab) => {
   if (id !== active) select(id);
   window.csmFeatures.showPanel(tab);
 };
+function resumeLabel(s) {
+  if (s.home) return s.home.want ? 'Annuler la demande' : 'Reprendre ici';
+  return s.alive ? 'Relancer' : 'Reprendre';
+}
 const hostedItems = (id, s) => [
   ['Renommer', () => renameSession(id)],
   [t('Déplacer vers le groupe…'), () => showMenu(moveItems(id), ...lastMenuPos)],
-  [s.home ? (s.home.want ? 'Annuler la demande' : 'Reprendre ici') : (s.alive ? 'Relancer' : 'Reprendre'), () => resume(id)], // ouverte sur un ordinateur : demandée, comme le bouton de la barre
+  [resumeLabel(s), () => resume(id)], // ouverte sur un ordinateur : demandée, comme le bouton de la barre
   ['Arrêter', () => api('POST', `/api/sessions/${id}/kill`), { disabled: !s.alive }],
   '-',
   [t('File d’attente…'), () => window.csmFeatures.openQueue(id)],
@@ -1932,7 +1936,9 @@ function applyTemplate(x) {
   if (x.cwd) f.cwd.value = x.cwd;
   f.name.value = x.name || '';
   f.model.value = x.model ?? f.model.value; f.mode.value = x.mode || '';
-  f.extra.value = x.extra || ''; if (x.prompt || f.prompt.value === fromTpl) f.prompt.value = x.prompt || ''; fromTpl = x.prompt || ''; setGroupField(x.group); // un message déjà écrit n'est pas effacé par un modèle qui n'en a pas
+  f.extra.value = x.extra || '';
+  if (x.prompt || f.prompt.value === fromTpl) f.prompt.value = x.prompt || '';
+  fromTpl = x.prompt || ''; setGroupField(x.group); // un message déjà écrit n'est pas effacé par un modèle qui n'en a pas
   f.worktree.checked = !!x.worktree;
   f.dataset.type = x.type || ''; // type de session d'une extension (affichage dédié)
   showTplInput(x.input);
@@ -2127,7 +2133,11 @@ async function resumeHistory(h) {
   if (!existing && h.elsewhere && !confirm(t('Cette conversation a continué sur « {m} » le {d}. La copie de cet ordinateur s’arrête au {c}. Reprendre quand même cette ancienne copie ?')
     .replace('{m}', () => h.elsewhere.name).replace('{d}', new Date(h.elsewhere.at).toLocaleDateString(LANG)).replace('{c}', new Date(h.mtime).toLocaleDateString(LANG)))) return;
   $('#dlgHistory').close();
-  if (existing) { select(existing.id); if (!existing.alive) Promise.resolve(resume(existing.id)).catch(e => toast(t(e.message), true)); return; }
+  if (existing) {
+    select(existing.id);
+    if (!existing.alive) Promise.resolve(resume(existing.id)).catch(e => toast(t(e.message), true));
+    return;
+  }
   const s = await api('POST', '/api/sessions', { cwd: h.cwd, name: h.title.slice(0, 40), resume: h.id });
   adopt(s); ensureTerm(s.id); select(s.id);
 }
