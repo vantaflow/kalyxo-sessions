@@ -13,7 +13,7 @@
     show,
   };
   const call = async (method, url, body) => {
-    const r = await fetch(url, { method, headers: { 'Content-Type': 'application/json', 'X-CSM-Token': document.querySelector('meta[name="csm-token"]').content, 'X-CSM-Master': M.ticket }, body: body ? JSON.stringify(body) : undefined });
+    const r = await fetch(url, { method, headers: { 'Content-Type': 'application/json', 'X-CSM-Token': document.querySelector('meta[name="csm-token"]').content, 'X-CSM-Master': M.ticket }, body: body ? JSON.stringify(body) : undefined }).catch(() => { throw new Error(tr('Kalyxo ne répond pas : réessaie dans un instant')); });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(j.error || r.statusText);
     return j;

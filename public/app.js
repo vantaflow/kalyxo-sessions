@@ -75,7 +75,18 @@ async function saveSettings(patch) {
 }
 
 // Kalyxo injoignable (coupure, redémarrage) : dit en clair, pas « Failed to fetch »
-const reach = (url, o) => fetch(url, o).catch(() => { throw new Error(t('Kalyxo ne répond pas : réessaie dans un instant')); });
+const reach = (url, o) => sayWaiting(fetch(url, o)).catch(() => { throw new Error(t('Kalyxo ne répond pas : réessaie dans un instant')); });
+// réponse lente à un geste : un filet animé en haut de l'écran (public/style.css), pour qu'un bouton ne paraisse jamais muet
+let lastGesture = 0, waitingFor = 0;
+for (const k of ['click', 'keydown']) window.addEventListener(k, () => { lastGesture = Date.now(); }, true);
+function sayWaiting(p) {
+  if (Date.now() - lastGesture > 300) return p; // pas demandé par toi : rien à l'écran
+  let shown = false;
+  const show = on => { waitingFor += on ? 1 : -1; document.documentElement.toggleAttribute('data-waiting', waitingFor > 0); };
+  const timer = setTimeout(() => { shown = true; show(true); }, 450), over = () => { clearTimeout(timer); if (shown) show(false); };
+  p.then(over, over);
+  return p;
+}
 async function api(method, url, body) {
   if (url === '/api/pick-folder' && window.csmServerFolder) return { path: await window.csmServerFolder(body?.initial) }; // hébergé (public/serverfolders.js)
   const r = await reach(url, {
@@ -1520,6 +1531,7 @@ window.addEventListener('drop', e => {
 });
 
 const HOSTED = 'serveur' in document.documentElement.dataset; // Kalyxo sur un serveur (session-server/)
+if (HOSTED) { $('#srvDown b').textContent = t('Kalyxo en ligne ne répond pas'); $('#srvDown span').textContent = t('Liaison coupée : tout revient dès qu’elle est rétablie, rien n’est perdu.'); }
 // sur un serveur : l'essentiel seulement (le reste se fait sur l'ordinateur ou n'a pas de sens là-bas)
 // panneau de droite : toujours celui de la session du menu, même si une autre est affichée
 const panelOf = (id, tab) => {
@@ -1528,6 +1540,7 @@ const panelOf = (id, tab) => {
 };
 const hostedItems = (id, s) => [
   ['Renommer', () => renameSession(id)],
+  [t('Déplacer vers le groupe…'), () => showMenu(moveItems(id), ...lastMenuPos)],
   [s.alive ? 'Relancer' : 'Reprendre', () => api('POST', `/api/sessions/${id}/restart`)],
   ['Arrêter', () => api('POST', `/api/sessions/${id}/kill`), { disabled: !s.alive }],
   '-',

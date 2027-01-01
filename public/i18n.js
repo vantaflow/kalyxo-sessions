@@ -711,6 +711,7 @@ const EN = {
   'en ce moment : « Déplacer » l’arrête dans le terminal, puis la tâche reprend toute seule dans Kalyxo. « Copier » ne l’interrompt pas.': 'right now: “Move” stops it in the terminal, then the task resumes on its own in csm. “Copy” doesn’t interrupt it.',
   'Cliquer pour la ramener dans Kalyxo': 'Click to bring it into csm', 'prête': 'ready',
   'Le fichier joint n’est pas parti : ton message est resté ici. Joins-le de nouveau, ou envoie sans lui.': 'The attached file was not sent: your message is still here. Attach it again, or send without it.',
+  'Kalyxo en ligne ne répond pas': 'Kalyxo online is not responding', 'Liaison coupée : tout revient dès qu’elle est rétablie, rien n’est perdu.': 'Connection lost: everything comes back as soon as it is restored, nothing is lost.',
   'Claude propose un nouveau texte ; le tien est gardé.': 'Claude suggests a new text; yours is kept.', 'Voir le nouveau': 'See the new one',
   'l’affichage vient de changer : relis-le, puis recommence': 'the view has just changed: read it again, then retry',
   'Envoi de': 'Sending', 'fichiers': 'files', 'fichiers ajoutés': 'files added', 'Échec': 'Failed', 'Sélecteur indisponible': 'Picker unavailable', 'Renommage impossible': 'Rename failed',

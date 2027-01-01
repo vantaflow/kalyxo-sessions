@@ -2360,6 +2360,17 @@ test('chat : photo en envoi annoncée, message retenu si elle n’est pas partie
   } finally { release(); await win.unroute('**/api/upload').catch(() => { }); await win.unroute('**/chat').catch(() => { }); await win.evaluate(i => api('DELETE', `/api/sessions/${i}`).catch(() => { }), id); }
 });
 
+test('geste lent : un filet le dit, puis disparaît ; une lecture de fond n’affiche rien', async () => {
+  let release; const held = new Promise(r => { release = r; }), on = () => win.evaluate(() => document.documentElement.hasAttribute('data-waiting'));
+  await win.route('**/api/quota-stop/default', async r => { await held; await r.continue(); });
+  try {
+    await win.waitForTimeout(400); await win.evaluate(() => { void api('GET', '/api/quota-stop/default'); }); await win.waitForTimeout(700); assert.equal(await on(), false, 'pas demandé par un geste');
+    await win.evaluate(() => { const b = document.createElement('button'); b.onclick = () => { void api('GET', '/api/quota-stop/default'); }; document.body.append(b); b.click(); b.remove(); });
+    await win.waitForFunction(() => document.documentElement.hasAttribute('data-waiting'), null, { timeout: 4000 }); release(); await win.waitForFunction(() => !document.documentElement.hasAttribute('data-waiting'), null, { timeout: 4000 });
+    const labels = await win.evaluate(() => { const s = [...sessions.values()][0]; return hostedItems(s.id, s).filter(x => x !== '-').map(x => x[0]); }); assert.ok(labels.includes('Déplacer vers le groupe…'), labels.join(', '));
+  } finally { release(); await win.unroute('**/api/quota-stop/default'); }
+});
+
 test('rien ne se perd en silence : texte d’une session gardé pour elle, premier message gardé, échec d’un enregistrement et d’une liste dits', async () => {
   const two = await win.evaluate(async cwd => { const out = []; for (const name of ['texte-un', 'texte-deux']) { const s = await api('POST', '/api/sessions', { cwd, name }); adopt(s); out.push(s.id); } return out; }, WORK), box = '#mobileInput textarea';
   const go = id => win.evaluate(x => select(x), id), said = () => win.textContent('#toast');
