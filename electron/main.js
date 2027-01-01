@@ -667,7 +667,7 @@ function registerIpc() {
   });
   ipcMain.handle('csm:update', async (e, action) => {
     if (!trusted(e) || !updates) return updates?.state || null;
-    if (action === 'check') await updates.check();
+    if (action === 'check') await updates.check(true);
     else if (action === 'install') await updates.install();
     else if (action === 'later') updates.postpone?.();
     return updates.state;
@@ -830,7 +830,7 @@ function buildTray() {
     { label: 'Historique…', click: () => send('history') },
     { label: 'Réglages…', click: () => send('settings') },
     { type: 'separator' },
-    { label: 'Rechercher des mises à jour', click: () => updates?.check(), visible: !!updates && app.isPackaged },
+    { label: 'Rechercher des mises à jour', click: () => updates?.check(true), visible: !!updates && app.isPackaged },
     { label: 'Lancer au démarrage de l’ordinateur', type: 'checkbox', checked: loginItem(), click: i => setLoginItem(i.checked), visible: !process.windowsStore }, // version Store : non géré par l'app
     { label: 'Recharger la fenêtre', click: reloadWindow },
     { label: 'Redémarrer le serveur (les sessions reviennent)', click: async () => { await stopServer(); await ensureServer(); await loadPage(win); } },

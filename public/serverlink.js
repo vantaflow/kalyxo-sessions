@@ -6,7 +6,13 @@
   const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
   const fail = e => toast(t(e.message), true);
   let link = { app: '', login: '' };
-  const refresh = () => api('GET', '/api/serverlink').then(l => { link = l; }).catch(() => { });
+  // pas de réponse au démarrage (réseau pas encore là) : redemandé vite, puis de moins en moins souvent ; sinon l'option manquait au menu dix minutes
+  let soon = 0, tries = 0;
+  const ask = () => api('GET', '/api/serverlink').then(l => { link = l; }).catch(() => { }).then(() => {
+    clearTimeout(soon); soon = 0;
+    if (!link.app && tries < 7) { soon = setTimeout(ask, 3000 * 2 ** tries); tries++; }
+  });
+  const refresh = () => { tries = 0; return ask(); };
   window.addEventListener('csm:ready', refresh);
   window.addEventListener('csm:online', refresh);
   setInterval(refresh, 10 * 60e3);
@@ -30,7 +36,7 @@
   }
   // réponse avec ses détails (fichiers en cause, confirmation possible)
   async function post(url, body) {
-    const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSM-Token': TOKEN, 'X-CSM-Unlock': window.csmUnlockHeader?.() || '', 'X-CSM-Master': window.csmMaster?.ticket || '' }, body: JSON.stringify(body) });
+    const r = await reach(url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSM-Token': TOKEN, 'X-CSM-Unlock': window.csmUnlockHeader?.() || '', 'X-CSM-Master': window.csmMaster?.ticket || '' }, body: JSON.stringify(body) });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw Object.assign(new Error(j.error || r.statusText), j);
     return j;
@@ -102,9 +108,40 @@
   // Historique : les conversations du serveur, dans la même liste que celles d'ici ; un appui ouvre la conversation en lecture seule
   const box = document.querySelector('#histServer');
   let talks = [], opened = 0;
+  // texte du serveur (lib/servertext.js clean) découpé aux titres qu'il pose lui-même, jamais à ceux écrits par Claude
+  const TITLES = ['## Demande', '## Réponse', '## Résumé du début'];
+  function talkParts(text) {
+    const parts = [];
+    for (const line of String(text || '').split('\n')) {
+      const k = TITLES.indexOf(line);
+      if (k >= 0 || !parts.length) parts.push({ me: k === 0, sum: k === 2, lines: [] }); // sans titre : début coupé, conversation trop longue
+      if (k < 0) parts.at(-1).lines.push(line);
+    }
+    return parts.map(p => ({ ...p, text: p.lines.join('\n').trim() })).filter(p => p.text);
+  }
+  function talkBubble(p) {
+    const body = el('div', { className: 'cBody' }), box = el('article', { className: `cMsg ${p.me ? 'me' : 'claude'}` });
+    if (p.sum) box.append(el('small', { className: 'cWho', textContent: t('Résumé du début') }));
+    if (p.me) body.textContent = p.text; else body.append(window.renderMarkdown(p.text, { tables: true }));
+    box.append(body); return box;
+  }
+  // comme le mode chat : les derniers messages d'abord, les plus anciens à la demande
+  const TALK_PAGE = 60;
+  function talkView(raw) {
+    const list = el('div', { className: 'cList talkText', tabIndex: 0 }), parts = talkParts(raw);
+    if (!parts.length) { list.append(el('p', { className: 'hint', textContent: t('Conversation vide.') })); return list; }
+    let from = Math.max(0, parts.length - TALK_PAGE);
+    const more = el('button', { type: 'button', className: 'cMore', textContent: t('Messages plus anciens') });
+    more.hidden = !from; list.append(more, ...parts.slice(from).map(talkBubble));
+    more.onclick = () => {
+      const was = list.scrollHeight - list.scrollTop, start = Math.max(0, from - TALK_PAGE);
+      more.after(...parts.slice(start, from).map(talkBubble)); from = start; more.hidden = !from; list.scrollTop = list.scrollHeight - was;
+    };
+    return list;
+  }
   async function readTalk(h) {
     let r; try { r = await api('GET', `/api/serverlink/talks/${h.id}`); } catch (e) { fail(e); return; }
-    const text = el('pre', { textContent: r.text || t('Conversation vide.'), tabIndex: 0 }), close = el('button', { type: 'button', textContent: t('Fermer') });
+    const text = talkView(r.text), close = el('button', { type: 'button', textContent: t('Fermer') });
     const take = el('button', { type: 'button', className: 'primary', textContent: t('Reprendre ici…'), title: t('Choisis le dossier d’ici où elle continue. Rien n’y est remplacé, et le dossier du serveur ne change pas.') }), msg = el('p', { className: 'hint warn', role: 'alert' });
     const dlg = el('dialog', { className: 'talkDlg' }, el('h2', { textContent: r.title || h.title }), el('p', { className: 'hint', textContent: t('Conversation du serveur, en lecture seule.') }), text, msg, el('menu', {}, close, take));
     close.onclick = () => dlg.close();

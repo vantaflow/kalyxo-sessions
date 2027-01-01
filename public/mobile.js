@@ -32,9 +32,21 @@
     if (!active) return;
     if (v) { const tt = terms.get(active); if (tt) tt.term.paste(v); else input(v); }
     setTimeout(() => input('\r'), v ? 60 : 0); // après le collage : Entrée envoie
-    ta.value = ''; grow();
+    ta.value = ''; drafts.delete(active); grow();
   }
-  ta.addEventListener('input', grow);
+  // un texte commencé par session : il ne part pas à une autre, et il est encore là au retour
+  const drafts = new Map(); let writing = active;
+  ta.addEventListener('input', () => {
+    if (active) drafts.set(active, ta.value);
+    grow();
+  });
+  // session à mot de passe, verrouillée : son texte commencé n'est plus à l'écran ; il revient avec le mot de passe (comme dans le mode chat)
+  const putBack = () => { ta.value = window.csmFeatures.isLockedHere?.(active) ? '' : drafts.get(active) || ''; grow(); };
+  window.addEventListener('csm:active', () => {
+    if (active === writing) return;
+    writing = active; putBack();
+  });
+  for (const ev of ['csm:locked', 'csm:unlocked']) window.addEventListener(ev, putBack);
   ta.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); submit(); } });
   bar.querySelector('[data-a=send]').onclick = () => { submit(); ta.focus(); };
   // pointerdown sans perte du focus : le clavier du téléphone reste ouvert entre deux touches

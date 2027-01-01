@@ -624,7 +624,7 @@ function dropSharedSettings(id) {
 sessions.delete = function (id) { sessionTokens.drop(id); dropSharedSettings(id); return Map.prototype.delete.call(this, id); };
 
 // Champs ajoutés par les modules (lib/*) : mémorisés et envoyés à l'interface tels quels.
-const EXTRA_FIELDS = ['group', 'pinned', 'color', 'worktree', 'queue', 'quotaWait', 'limitHit', 'yielded', 'keptDraft', 'alerts', 'remote', 'syncId', 'origin', 'syncCwd', 'type', 'paused', 'quotaStop', 'sleeping', 'homeOn', 'serverCopy', 'noSleep', 'sonar', 'sonarState', 'usedAt', 'onServer', 'sendKey', 'returned', 'awayOn', 'wasShared', 'autoName', 'note', 'askTrust', 'bringOk'];
+const EXTRA_FIELDS = ['group', 'pinned', 'color', 'worktree', 'queue', 'quotaWait', 'limitHit', 'yielded', 'keptDraft', 'alerts', 'remote', 'syncId', 'origin', 'syncCwd', 'type', 'paused', 'quotaStop', 'sleeping', 'homeOn', 'serverCopy', 'noSleep', 'sonar', 'sonarState', 'usedAt', 'onServer', 'sendKey', 'tellNext', 'awayOn', 'wasShared', 'autoName', 'note', 'askTrust', 'bringOk'];
 const extra = s => Object.fromEntries(EXTRA_FIELDS.filter(k => s[k] !== undefined).map(k => [k, s[k]]));
 
 // Appelés après chaque écriture de sessions.json (lib/sync : repère les changements à envoyer).
@@ -676,7 +676,7 @@ function publicView(s) {
   return {
     id: s.id, name: s.name, cwd: s.cwd, args: s.args, status: s.status, message: s.message,
     typedBy: s.typedBy || '', claudeSessionId: s.lock ? null : s.claudeSessionId, createdAt: s.createdAt, lastActivity: s.lastActivity,
-    statusSince: s.statusSince, alive: !!s.pty, bgShells: s.pty && s.bgShells || undefined, order: s.order, ...extra(s), keptDraft: undefined, // texte pas envoyé : reste ici, jamais montré (session verrouillée comprise)
+    statusSince: s.statusSince, alive: !!s.pty, bgShells: s.pty && s.bgShells || undefined, order: s.order, ...extra(s), keptDraft: undefined, tellNext: undefined, // texte pas envoyé : reste ici, jamais montré (session verrouillée comprise)
     // copie d'une session ouverte ou partagée sur une autre machine (lib/sync.js) : affichée comme telle ici
     liveOn: !s.pty && s.liveOn && ctx.machineFresh?.(s.liveOn) ? s.liveOn : undefined, sharedOn: s.sharedOn || undefined, awayOn: !s.onServer && s.awayOn || undefined,
     far: ctx.farView?.(s), // vue en direct : tourne sur un autre ordinateur (lib/watch.js)
@@ -1298,6 +1298,7 @@ function readStore() {
 for (const x of readStore()) {
   const asleep = x.sleeping ? 'en veille' : 'arrêtée';
   const s = { ...x, status: 'exited', message: x.paused ? 'en pause' : asleep, statusSince: Date.now(), lastActivity: x.createdAt, buf: '', pty: null };
+  if (s.returned) { s.tellNext ||= require('./lib/servertext').backNote(s.returned); delete s.returned; } // retour en attente d'avant la 3.162
   sessions.set(x.id, s);
   const before = x.lock ? '' : savedScrollback(x.id);
   s.buf = before + (before ? restoredMark('avant le redémarrage de l\'app') : ''); // affiché dès l'ouverture de la fenêtre
@@ -1915,6 +1916,8 @@ const server = http.createServer(async (req, res) => {
           s.titleFor = s.claudeSessionId; persist();
         }
       }
+      // jamais avec le message d'une autre session ou d'un contact : il serait pris pour celui de l'utilisateur
+      if (event === 'working' && typeof data?.prompt === 'string' && s.tellNext && !data.prompt.startsWith('Message de ')) { hookOut = { context: s.tellNext }; delete s.tellNext; persist(); } // session arrivée d'une autre machine (lib/servertext.js)
       broadcast({ t: 'session', s: publicView(s) });
       return json(res, 200, hookOut);
     }

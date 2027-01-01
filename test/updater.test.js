@@ -72,11 +72,11 @@ test('mises à jour : deux demandes d’installation simultanées n’en lancent
 // 3.72.1 sur macOS : téléchargement coupé par le réseau (Wi-Fi, VPN), nouvel essai seulement 30 min plus tard.
 test('mises à jour macOS : coupure réseau pendant le téléchargement, nouvel essai dans la foulée', async () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'csm-maj-'));
-  let ymlTries = 0;
+  let ymlTries = 0, last = '2.0.0';
   const electron = {
     app: { isPackaged: true, getVersion: () => '1.0.0', getPath: () => tmp, quit: () => { } },
     net: { fetch: async u => {
-      if (/releases\/latest$/.test(u)) return { ok: true, json: async () => ({ tag_name: 'v2.0.0', html_url: 'https://x', assets: [{ name: 'x-arm64.dmg', size: 1 }, { name: 'x-x64.dmg', size: 1 }, { name: 'latest-mac.yml' }] }) };
+      if (/releases\/latest$/.test(u)) return { ok: true, json: async () => ({ tag_name: 'v' + last, html_url: 'https://x', assets: [{ name: 'x-arm64.dmg', size: 1 }, { name: 'x-x64.dmg', size: 1 }, { name: 'latest-mac.yml' }] }) };
       if (/latest-mac\.yml$/.test(u)) { ymlTries++; if (ymlTries <= 2) throw new Error('net::ERR_NETWORK_CHANGED'); return { ok: true, text: async () => 'version: 2.0.0\nfiles: []' }; }
       return { ok: false, status: 404, text: async () => '' }; // .sig absente : « version non signée », pas de nouvel essai
     } },
@@ -99,12 +99,24 @@ test('mises à jour macOS : coupure réseau pendant le téléchargement, nouvel 
     await up.check();
     assert.equal(ymlTries, 3, logs.join('\n'));
     assert.match(up.state.error || '', /non signée/, 'erreur finale : la vraie cause, sans nouvel essai');
+    // refusée pour de bon : pas retéléchargée à chaque contrôle, même après une relance ; à la main ou pour une version plus récente, oui
+    await up.check(); assert.equal(ymlTries, 3); assert.deepEqual([up.state.status, /non signée/.test(up.state.error)], ['available', true]);
+    const held = () => JSON.parse(fs.readFileSync(path.join(tmp, 'update-held.json'), 'utf8')), wait = () => Math.round((held().until - Date.now()) / 3600e3); assert.deepEqual([held().n, wait()], [1, 1]);
+    await up.check(true); assert.equal(ymlTries, 4); assert.deepEqual([held().n, wait()], [2, 2]); last = '3.0.0'; await up.check(); assert.equal(ymlTries, 5); assert.deepEqual([held().version, held().n], ['3.0.0', 1]);
   } finally {
     Module._load = realLoad;
     Object.defineProperty(process, 'platform', plat); process.execPath = exe;
     delete process.env.CSM_UPDATE_RETRY_MS;
     fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   }
+});
+
+test('mises à jour macOS : version minimale du système comparée nombre par nombre', () => {
+  const realLoad = Module._load; Module._load = function (req, ...rest) { return req === 'electron' ? {} : realLoad.call(this, req, ...rest); };
+  try {
+    delete require.cache[require.resolve('../electron/updater')]; const { olderOs } = require('../electron/updater');
+    for (const [have, need, old] of [['11.7.10', '12.0', true], ['12.0', '12.0', false], ['26.1', '12.0', false], ['10.15.7', '10.9', false], ['', '12.0', false], ['13.2', '', false]]) assert.equal(olderOs(have, need), old, `${have} / ${need}`);
+  } finally { Module._load = realLoad; delete require.cache[require.resolve('../electron/updater')]; }
 });
 
 // 3.95.2 sous Windows : installation silencieuse qui ne prend pas ; relancée dans l'ancienne version, l'app réinstallait

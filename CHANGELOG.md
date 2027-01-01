@@ -7,6 +7,13 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; ve
 ### Ajouté
 - Bibliothèque de 348 guides, que Claude lit à la demande : une case à cocher dans Réglages, Sessions. Éteinte au départ.
 
+## [3.162.0] — 2027-01-01
+### Ajouté
+- Une session ouverte sur une de tes machines a le même état partout : prête, au travail ou en attente, jamais « en veille » à côté.
+- Maquettes : plus de bouton « Design ». Quand ta demande a besoin d'un écran, d'une page ou d'une présentation, Claude en dessine d'abord une maquette de lui-même, et elle s'ouvre toute seule dans l'aperçu. Un bouton dans la barre de la session rouvre ses maquettes ; il n'apparaît que s'il y en a.
+- Une session qui passe de l'ordinateur au Kalyxo en ligne, ou qui en revient, n'écrit plus rien dans ta zone de saisie et n'ouvre plus de tour toute seule : Claude reçoit l'information avec ton prochain message.
+- Une conversation du serveur s'affiche comme le chat. « Ouvrir » mène à tes sessions en ligne, et « Continuer sur le serveur… » revient en quelques secondes quand le réseau manquait au démarrage.
+
 ### Modifié
 - Mes fichiers, sur ton Kalyxo en ligne : un fichier retiré reste 30 jours dans la corbeille du serveur, puis s'en va, comme sur tes ordinateurs.
 
@@ -21,6 +28,14 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; ve
 - Réglages, sessions, coffre et contacts : une lecture ou une écriture ratée ne remet plus rien à zéro.
 - Coffre : un secret remplacé sur un ordinateur est aussi remplacé sur les autres, et l'ancienne valeur ne revient plus.
 - Kalyxo en ligne : un projet suivi sur un ordinateur n'est plus rangé, et une session dont le projet est rangé attend son retour.
+- Mac : une mise à jour qui échoue pour de bon n'est plus retéléchargée toutes les trente minutes, et une version trop récente pour ton macOS est refusée avec la raison. « Rechercher des mises à jour » réessaie tout de suite.
+- Chaque version est maintenant ouverte sur Windows et sur Mac avant d'être publiée, et elle n'est proposée qu'une fois tous ses fichiers en ligne.
+- Kalyxo en ligne : Claude sait que le serveur a Internet ; si un projet lui interdit le web, il le dit ainsi au lieu de parler d'une coupure.
+- Kalyxo en ligne : une mise à jour attend la fin d'un envoi ou d'un retour de session, et une version qui ne répond plus n'empêche pas sa correction.
+- Chat : un message renvoyé après une coupure n'arrive plus deux fois à Claude, une photo encore en envoi part avec ton message, et un texte commencé reste à sa session.
+- Un échec est toujours dit à l'écran, avec « Réessayer » quand c'est utile, et une réponse lente se voit en haut de la fenêtre.
+- Savoir : textes d'Excel et de Windows lus avec leurs accents, documents illisibles signalés, et une page gardée quand sa session change de nom.
+- Mes fichiers : Kalyxo dit quels fichiers ne sont pas copiés, et pourquoi.
 
 ## [3.161.0] — 2027-01-01
 ### Ajouté

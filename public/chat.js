@@ -22,6 +22,17 @@
     },
     delete: id => drafts.set(id, ''),
   };
+  // envoi dont la réponse n'est pas revenue : même identifiant au renvoi (donné une seule fois à Claude), tant que tu n'as pas
+  // retouché le texte ; gardé comme le texte commencé si la page se recharge
+  const unsure = {
+    get(id, text) {
+      try { const x = JSON.parse(sessionStorage.getItem('csm.chatsend.' + id)); return x?.text === text && Date.now() - x.at < 600e3 ? x.mid : ''; } catch { return ''; }
+    },
+    set(id, text, mid) { try { sessionStorage.setItem('csm.chatsend.' + id, JSON.stringify({ text, mid, at: Date.now() })); } catch { /* stockage refusé */ } },
+    clear(id) { try { sessionStorage.removeItem('csm.chatsend.' + id); } catch { /* stockage refusé */ } },
+  };
+  const newId = () => [...crypto.getRandomValues(new Uint32Array(4))].map(n => n.toString(16)).join('-');
+  const ups = new Map(); // session → { going, lost, joining } : fichiers en envoi, même si le chat est refermé puis rouvert
   const el = (tag, cls = '', text = '') => Object.assign(document.createElement(tag), { className: cls, textContent: text });
   const button = (label, cls, fn) => { const b = el('button', cls, label); b.type = 'button'; b.onclick = fn; return b; };
   // choix fait pour cette session, sinon le réglage ; un affichage d'extension ou de chantier déjà ouvert passe d'abord. Réglages pas encore lus : terminal
@@ -247,8 +258,7 @@
       if (s.locked && k !== 'bg') x.disabled = true; // à mot de passe : modèle et mode se lisent, sans se changer
       return x;
     };
-    const draw = button(t('Design'), 'cChip', () => F.designAsk?.(c.id, 'make')); draw.title = t('Décrire un écran : Claude le dessine et l’aperçu l’affiche'); draw.disabled = !!s.locked;
-    c.left.replaceChildren(...info.map(chip), draw, ...limits.map(limitBox));
+    c.left.replaceChildren(...info.map(chip), ...limits.map(limitBox));
   }
   async function loadQuota() {
     if (!chats.size) return;
@@ -307,6 +317,12 @@
     const sel = getSelection();
     return !!sel && !sel.isCollapsed && c.list.contains(sel.anchorNode);
   }
+  // seulement ce qui change : un bloc de code que tu as fait défiler, resté en place, ne revient pas à son début
+  function arrange(list, out) {
+    const keep = new Set(out);
+    [...list.childNodes].filter(n => !keep.has(n)).forEach(n => n.remove());
+    out.forEach((n, i) => { if (list.childNodes[i] !== n) list.insertBefore(n, list.childNodes[i] || null); });
+  }
   function draw(c) {
     c.late = selecting(c);
     if (c.late) return;
@@ -360,7 +376,7 @@
     if (c.more) out.unshift(button(t('Messages plus anciens'), 'cMore', () => { void older(c); }));
     if (!out.length) out.push(el('p', 'cNote', t('La conversation s’affichera ici dès ton premier message.')));
     const was = c.list.scrollTop;
-    c.list.replaceChildren(...out);
+    arrange(c.list, out);
     for (const d of c.list.querySelectorAll('.cMem')) if (open.has(d.dataset.key)) d.open = true;
     if (c.list.scrollTop !== was) c.list.scrollTop = was; // l'élément cliqué, retiré le temps du dessin, faisait remonter la liste
   }
@@ -489,12 +505,13 @@
   }
   const paths = c => c.files.map(f => (/\s/.test(f.path) ? '"' + f.path + '"' : f.path));
   function drawFiles(c) {
-    c.tray.hidden = !c.files.length;
+    const n = c.up.going, going = n ? [el('span', 'cFile cGoing', `⏳ ${t('Envoi de')} ${n} ${t(n > 1 ? 'fichiers' : 'fichier')}…`)] : [];
+    c.tray.hidden = !c.files.length && !n;
     c.tray.replaceChildren(...c.files.map(f => {
       const box = el('span', 'cJoined'), off = button('×', 'cOff', () => { c.files.splice(c.files.indexOf(f), 1); drawFiles(c); });
       off.title = t('Retirer'); off.setAttribute('aria-label', `${t('Retirer')} ${f.name}`);
       box.append(f.url ? thumb(f.url, f.name) : el('span', 'cFile', '📄 ' + f.name), off); return box;
-    }));
+    }), ...going);
   }
   const joined = (c, p, url) => ({ path: p, name: p.split(/[\\/]/).pop().replace(/^\d{14}-[0-9a-f]{6}-/, ''), url: url || (isPicture(p) ? picture(fileUrl(c.id, p)) : '') });
   // téléphone : le terminal a sa propre zone de saisie (public/mobile.js)
@@ -534,14 +551,18 @@
     if (c.sending) return;
     c.sending = true; c.go.disabled = true;
     try {
-      await c.joining; // photo encore en envoi : le message part avec elle
+      const { lost } = c.up; await c.up.joining; // photo encore en envoi : le message part avec elle
+      if (c.up.lost !== lost) { toast(t('Le fichier joint n’est pas parti : ton message est resté ici. Joins-le de nouveau, ou envoie sans lui.'), true); return; }
       const own = c.ta.value.trim(), files = [...c.files], full = [own, ...paths(c)].filter(Boolean).join(' '); if (!full) return;
-      await api('POST', `/api/sessions/${c.id}/chat`, { text: full });
+      const mid = unsure.get(c.id, full) || newId(); unsure.set(c.id, full, mid);
+      await api('POST', `/api/sessions/${c.id}/chat`, { text: full, id: mid });
+      unsure.clear(c.id);
       sentNow(c, own, full, files);
     } catch (e) { await refused(c, e); } finally { c.sending = false; c.go.disabled = false; }
   }
   // refusé : le texte reste. Un autre, commencé dans le terminal, est montré ici avec lui : à relire puis envoyer
   async function refused(c, e) {
+    if (e.raw) unsure.clear(c.id); // le serveur a répondu : pas un doute
     const r = (e.raw || e.message).startsWith('un texte est déjà commencé') ? await takeDraft(c, true) : null;
     if (!r) toast(t(e.message), true);
     else if (!r.left) toast(t(r.text || r.files?.length ? 'Le texte commencé dans le terminal est repris ici : relis, puis envoie.' : 'La ligne du terminal est vidée : envoie de nouveau.'), true);
@@ -555,17 +576,20 @@
     c.files = c.files.filter(f => !files.includes(f)); trays.set(c.id, c.files); drawFiles(c); draw(c); toEnd(c);
   }
   async function upload(c, files) {
+    const here = () => chats.get(c.id) || c; // refermé puis rouvert pendant l'envoi : le nouvel écran
+    c.up.going += files.length; drawFiles(here());
     for (const f of files) {
       try { // l'un après l'autre : dans l'ordre choisi
         const p = await uploadFile(f);
-        c.files.push(joined(c, p, isImage(f) ? URL.createObjectURL(f) : '')); drawFiles(c);
-      } catch (e) { toast(t(e.message), true); }
+        here().files.push(joined(c, p, isImage(f) ? URL.createObjectURL(f) : ''));
+      } catch (e) { c.up.lost++; toast(t(e.message), true); }
+      c.up.going--; drawFiles(here());
     }
-    c.ta.focus();
+    here().ta.focus();
   }
   function join(c, files) {
-    c.joining = Promise.resolve(c.joining).then(() => upload(c, files)).catch(() => { });
-    return c.joining;
+    c.up.joining = Promise.resolve(c.up.joining).then(() => upload(c, files)).catch(() => { });
+    return c.up.joining;
   }
   F.chatFiles = (id, files) => {
     const c = chats.get(id);
@@ -578,10 +602,11 @@
     ta.rows = 1; ta.placeholder = t('Écrire à Claude…'); ta.setAttribute('aria-label', t('Écrire à Claude…')); ta.value = drafts.get(id) || ''; go.type = 'submit';
     const stop = button('■', 'cStop', () => sendKey(id, '\x1b')); stop.hidden = true; stop.title = t('Arrêter Claude'); stop.setAttribute('aria-label', stop.title);
     form.append(stop, ta, go); topic.hidden = true; call.hidden = true; call.setAttribute('role', 'status'); box.append(topic, list, foot, call, tray, form, left); host.append(box);
-    const c = { id, box, topic, left, list, foot, call, rang: new Map(), unfolded: new Set(), tray, ta, go, stop, files: trays.get(id) || [], conv: '', from: 0, to: 0, more: false, items: [], sent: [], busy: false, state: '', seen: new Set(), opened: new Map(), pin: true, top: 0, touched: 0, tails: new Map() };
+    const up = ups.get(id) || { going: 0, lost: 0, joining: null }; ups.set(id, up);
+    const c = { id, up, box, topic, left, list, foot, call, rang: new Map(), unfolded: new Set(), tray, ta, go, stop, files: trays.get(id) || [], conv: '', from: 0, to: 0, more: false, items: [], sent: [], busy: false, state: '', seen: new Set(), opened: new Map(), pin: true, top: 0, touched: 0, tails: new Map() };
     followScroll(c);
     form.onsubmit = e => { e.preventDefault(); void submit(c); };
-    ta.addEventListener('input', () => { drafts.set(id, ta.value); grow(ta); });
+    ta.addEventListener('input', () => { drafts.set(id, ta.value); unsure.clear(id); grow(ta); });
     // téléphone : Entrée va à la ligne, le bouton envoie ; Ctrl+Alt+T revient au terminal (raccourcis de l'app coupés dans un champ)
     ta.addEventListener('keydown', e => { if (e.ctrlKey && e.altKey && e.code === 'KeyT') { e.preventDefault(); e.stopPropagation(); toggle(id, false); } else if (e.key === 'Enter' && (e.altKey || e.metaKey) && !e.isComposing) { e.preventDefault(); ta.setRangeText('\n', ta.selectionStart, ta.selectionEnd, 'end'); ta.dispatchEvent(new Event('input')); } else if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !document.body.classList.contains('phone')) { e.preventDefault(); void submit(c); } });
     ta.addEventListener('paste', e => { const f = [...(e.clipboardData?.files || [])]; if (f.length) { e.preventDefault(); e.stopPropagation(); void join(c, f); } });
@@ -806,7 +831,7 @@
   // verrouillée : rien de la conversation ne reste à l'écran ni en mémoire ; ton texte commencé t'attend, caché
   function forget(id) {
     const c = chats.get(id);
-    if (sessions.get(id)?.locked) drafts.set(id, c ? c.ta.value : drafts.get(id));
+    if (sessions.get(id)?.locked) { drafts.set(id, c ? c.ta.value : drafts.get(id)); unsure.clear(id); }
     if (c) { clearTimeout(c.ringing); c.items = []; c.box.remove(); chats.delete(id); }
     let shown = false;
     for (const [url, p] of pictures) if (url.startsWith(`/api/sessions/${id}/`)) { shown = true; pictures.delete(url); p.then(u => URL.revokeObjectURL(u), () => { }); }

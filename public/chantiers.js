@@ -160,7 +160,8 @@
     sel.onchange = () => chosen.set(c.key, sel.value);
     return { sel, node: c.sessions.length > 1 ? sel : null };
   }
-  const say = async (c, to, more) => {
+  const say = (c, to, more) => onlyOnce(JSON.stringify(['chantier', to.sel.value, c.slug, more]), () => sayNow(c, to, more));
+  const sayNow = async (c, to, more) => {
     try { await api('POST', '/api/chantiers/say', { session: to.sel.value, slug: c.slug, ...more }); toast(t('Envoyé à la session')); return true; } catch (e) { toast(t(e.message), true); return false; }
   };
   function decisionRow(c, d, to) {
