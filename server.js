@@ -2077,6 +2077,8 @@ server.on('upgrade', (req, sock, head) => {
       if (!s) return;
       if (s.lock && !ctx.wsCan?.(s, ws)) return; // verrouillée : ni saisie ni redimensionnement
       if (m.t === 'input' && s.pty && typeof m.d === 'string') {
+        // continue en ligne, finit ici sa réponse (lib/serverlink.js) : répondre à sa question ou l'interrompre, rien d'autre
+        if (s.onServer && !asking(s) && m.d !== '\x1b' && m.d !== '\x03') return;
         ptyInput(s, m.d);
         // qui a tapé en dernier (pilotage à distance : « ici » ou le nom du pilote), signalé aux fenêtres s'il change
         const by = ws.csmRemote || '';

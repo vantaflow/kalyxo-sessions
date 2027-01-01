@@ -1145,7 +1145,7 @@ function farText(f) {
 // main demandée, ou refusée : dit aussi pendant le direct
 function farWait(s) {
   if (s.home?.want || s.home?.why) return ` · ${homeText(s.home)}`;
-  const m = /^(?:ton message attend|pas revenue d)/.test(s.message || '') ? t(s.message) : '';
+  const m = /^(?:ton message attend|pas revenue d|la dernière réponse faite ici)/.test(s.message || '') ? t(s.message) : '';
   return m && ` · ${m}`;
 }
 function stateText(s, sep) {

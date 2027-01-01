@@ -7,7 +7,7 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; ve
 ## [3.161.0] — 2027-01-01
 ### Ajouté
 - Une session, tous tes ordinateurs : écris dans celui que tu veux, il prend la main, et l'autre passe en lecture dès que Claude a fini sa réponse. En lecture, l'écran et la discussion s'affichent en direct. Un seul Claude à la fois, donc jamais deux discussions. Serveur de synchro coupé : tes messages attendent et partent seuls à son retour.
-- Session envoyée sur ton Kalyxo en ligne : ton ordinateur l'affiche en direct, discussion comprise, et l'inverse aussi. Écrire d'un côté y prend la main, dès que Claude a fini de l'autre : une question ou une commande en cours n'est jamais coupée, et l'écran dit ce qui fait attendre.
+- Session envoyée sur ton Kalyxo en ligne : ton ordinateur l'affiche en direct, discussion comprise, et l'inverse aussi. Écrire d'un côté y prend la main, dès que Claude a fini de l'autre : une question ou une commande en cours n'est jamais coupée, et l'écran dit ce qui fait attendre. Un message écrit pendant l'envoi d'une session ne laisse plus deux Claude ouverts : sa réponse se termine, puis la session s'arrête ici.
 - Bouton « Design » dans la discussion : décris un écran, Claude le dessine et l'aperçu l'affiche tout seul. Ensuite, « Modifier… » ou « En faire du code… ».
 - Sessions créées sur ton Kalyxo en ligne : elles apparaissent en haut de la liste de ton ordinateur, sous « Kalyxo en ligne ». Ouvre-les et ramène-les ici.
 - Réglages › Synchronisation : la liste « Machines » montre aussi ton Kalyxo en ligne, avec sa version et le nombre de sessions partagées. Chaque ordinateur y est dit allumé ou éteint.
