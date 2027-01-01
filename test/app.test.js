@@ -1797,12 +1797,25 @@ test('chantiers : icône de la barre latérale et Ctrl+Alt+C ouvrent puis fermen
   } finally { await win.evaluate(() => window.csmFeatures.chantierHide()); }
 });
 
+test('conversation du serveur : montrée comme le chat (Markdown, bulles), les plus anciens messages à la demande, rien d’exécuté', async () => {
+  const many = Array.from({ length: 70 }, (_, i) => `## ${i % 2 ? 'Réponse' : 'Demande'}\n\nmessage ${i}\n`).join('\n');
+  const text = `${many}\n## Demande\n\n**brut** <img src=x onerror=window.pris=1>\n\n## Réponse\n\n## Mon titre\n\n**Contrôles**\n- un\n- deux \`code\` <img src=x onerror=window.pris=1>\n`;
+  await win.route('**/api/serverlink/talks/*', r => r.fulfill({ contentType: 'application/json', body: JSON.stringify({ title: 'Essai lecture', text }) }));
+  try {
+    await win.evaluate(() => window.csmFeatures.readTalk({ id: '11111111-2222-4333-8444-555555555555', title: 'x' })); await win.waitForSelector('.talkDlg .cMsg');
+    const see = () => win.evaluate(() => { const d = document.querySelector('.talkText'), l = [...d.querySelectorAll('.cMsg')], z = l.at(-1); return { n: l.length, first: l[0].textContent, me: l.at(-2).className, said: l.at(-2).textContent, strong: z.querySelector('strong')?.textContent, li: z.querySelectorAll('li').length, code: z.querySelector('code')?.textContent, h: !!z.querySelector('h1,h2,h3,h4'), img: d.querySelectorAll('img').length, end: d.scrollHeight - d.scrollTop - d.clientHeight < 3, more: !d.querySelector('.cMore').hidden }; });
+    const a = await see(); assert.deepEqual([a.n, a.first, a.me, a.strong, a.li, a.code, a.h, a.img, a.end, a.more], [60, 'message 12', 'cMsg me', 'Contrôles', 2, 'code', true, 0, true, true]); assert.match(a.said, /^\*\*brut\*\* <img/);
+    if (process.env.CSM_SHOT) await win.screenshot({ path: process.env.CSM_SHOT });
+    await win.click('.talkText .cMore'); const b = await see(); assert.deepEqual([b.n, b.first, b.more], [72, 'message 0', false]); assert.equal(await win.evaluate(() => window.pris), undefined);
+  } finally { await win.evaluate(() => document.querySelector('.talkDlg')?.close()); await win.unroute('**/api/serverlink/talks/*'); }
+});
 test('menu d’une session : serveur muet au démarrage, « Continuer sur le serveur… » arrive tout seul en quelques secondes', async () => {
-  let asked = 0; await win.route('**/api/serverlink', r => { asked++; return r.fulfill({ contentType: 'application/json', body: JSON.stringify(asked < 2 ? { app: '', login: '' } : { app: 'https://app.exemple.test', login: '' }) }); });
+  // d'autres écrans posent aussi la question (public/remote.js, chaque minute) : la réponse change par « up », jamais par le nombre de demandes
+  let asked = 0, up = false; await win.route('**/api/serverlink', r => { asked++; return r.fulfill({ contentType: 'application/json', body: JSON.stringify({ app: up ? 'https://app.exemple.test' : '', login: '' }) }); });
   const has = () => win.evaluate(() => { sessions.set('essaimenu', { id: 'essaimenu', name: 'x', cwd: '/x', status: 'idle' }); try { return window.csmFeatures.serverItems('essaimenu').some(x => Array.isArray(x) && /^(Continuer sur le serveur|Continue on the server)/.test(x[0])); } finally { sessions.delete('essaimenu'); } });
   try {
-    await win.evaluate(() => window.dispatchEvent(new Event('csm:online'))); for (let i = 0; i < 40 && !asked; i++) await new Promise(r => setTimeout(r, 50)); await new Promise(r => setTimeout(r, 300)); assert.equal(await has(), false);
-    for (let i = 0; i < 40 && !await has(); i++) await new Promise(r => setTimeout(r, 200)); assert.equal(await has(), true); assert.equal(asked, 2, 'trouvé : plus redemandé');
+    await win.evaluate(() => window.dispatchEvent(new Event('csm:online'))); for (let i = 0; i < 40 && !asked; i++) await new Promise(r => setTimeout(r, 50)); await new Promise(r => setTimeout(r, 300)); assert.ok(asked > 0); assert.equal(await has(), false); up = true;
+    for (let i = 0; i < 40 && !await has(); i++) await new Promise(r => setTimeout(r, 200)); assert.equal(await has(), true); const n = asked; await new Promise(r => setTimeout(r, 2500)); assert.ok(asked <= n + 1, 'trouvé : plus redemandé');
   } finally { await win.unroute('**/api/serverlink'); await win.evaluate(() => window.dispatchEvent(new Event('csm:online'))); }
 });
 test('piloter une autre machine : le serveur du compte est dans la liste, et rien n’apparaît sans lui', async () => {
