@@ -81,7 +81,7 @@ function createDepots(o) {
     if (!h.authorization) delete h.authorization;
     let n = 0; const cap = new Transform({ transform(c, _, next) { n += c.length; next(n > ASK_MAX ? new Error('demande trop longue') : null, c); } });
     const body = req.method === 'POST' ? Readable.toWeb(req.pipe(cap)) : undefined;
-    const r = await fetch(url, { method: req.method, headers: h, body, ...(body ? { duplex: 'half' } : {}), redirect: 'error' });
+    const r = await fetch(url, { method: req.method, headers: h, body, ...(body ? { duplex: 'half' } : {}), redirect: 'error' }); // NOSONAR hôte fixe ; nom du dépôt contrôlé par NAME, « .. » refusé (handle)
     if (r.status === 401 || r.status === 404) throw refuse(404, open ? `Kalyxo : aucun droit sur ${repo}, et il n’est pas public. Le droit se règle dans Mon compte › Mes machines.` : `${repo} : introuvable, ou pas ouvert à Kalyxo sur GitHub`);
     res.writeHead(r.status, { 'Content-Type': r.headers.get('content-type') || 'application/octet-stream', 'Cache-Control': 'no-cache' });
     if (r.body) await pipeline(Readable.fromWeb(r.body), res); else res.end();
