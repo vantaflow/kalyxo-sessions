@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import vm from 'node:vm';
-import { list, merge, news, publish, approveReady } from '../src/approve.js';
+import { list, merge, news, publish, approveReady, autoRun, setAuto, autoConf } from '../src/approve.js';
 import { ADMIN_PAGE as page } from '../src/admin-page.js';
 const ADMIN_PAGE = page(true, false, true, true);
 import { memoryDb } from './helpers-db.mjs';
@@ -115,6 +115,19 @@ test('annonces : proposition verte une fois par commit, échec expliqué, rien p
   assert.deepEqual(r.map(x => x.key), [`verte 1 ${a.head.sha}`, `rouge ${d}`, `rouge ${main}`]);
   assert.match(r[0].text, /^Proposition n° 1 à approuver : Titre ‹b›\. Tests verts\. https:\/\/compte\.exemple\.test\/\?vers=approuver$/); assert.match(r[1].text, /« telephone »\. menu mobile : attendu 1, reçu 2$/); assert.match(r[2].text, /code officiel.*« synchro »$/);
   for (const x of r) seen.add(x.key); assert.deepEqual((await news(g.env, known)).map(x => x.key), [`verte 1 ${a.head.sha}`], 'échecs connus : raison plus redemandée');
+});
+test('approuver tout seul : éteint au départ ; annoncée, puis 15 minutes ; jamais bloquée, rouge, ou pas annoncée ; une à la fois', async t => {
+  const a = pull(1), b = headed(2, { ref: 'vps/deux' }), g = github(t, { pulls: [a, b], runs: { [a.head.sha]: GREEN, [b.head.sha]: GREEN } }), env = { ...g.env, DB: memoryDb() }, M = 60e3; let said = {}; const since = async k => said[k] || 0, now = () => Date.now() + 16 * M;
+  said = { [`verte 1 ${a.head.sha}`]: 1, [`verte 2 ${b.head.sha}`]: 1 }; assert.equal(await autoRun(env, since, now()), null); assert.deepEqual(g.merged, [], 'éteint');
+  await setAuto(env, { on: true }); assert.equal(await autoRun(env, since), null, 'vieille annonce : 15 minutes depuis l’allumage'); await setAuto(env, { hold: true, sha: a.head.sha }); assert.deepEqual((await autoConf(env)).held, [a.head.sha]);
+  const r = await autoRun(env, since, now()); assert.match(r.text, /n° 2 mise en ligne toute seule/); assert.deepEqual(g.merged.map(x => x.sha), [b.head.sha], 'la bloquée reste'); await setAuto(env, { hold: false, sha: a.head.sha }); await autoRun(env, since, now()); assert.equal(g.merged.length, 2); assert.equal(g.merged[1].sha, a.head.sha, 'une à la fois');
+  said = {}; g.merged.length = 0; assert.equal(await autoRun(env, since, now()), null); assert.deepEqual(g.merged, [], 'jamais annoncée'); assert.equal((await setAuto(env, { on: 'oui' })).status, 400);
+});
+test('approuver tout seul : règles de GitHub refusées, dit une fois, sans arrêter les autres ; version publiée seule', async t => {
+  const a = pull(1), g = github(t, { pulls: [a], runs: { [a.head.sha]: GREEN }, files: ['.github/workflows/x.yml'], refuse: 403 }), env = { ...g.env, DB: memoryDb() }; await setAuto(env, { on: true }); const said = { [`verte 1 ${a.head.sha}`]: 1 }, since = async k => said[k] || 0, later = Date.now() + 16 * 60e3;
+  const r = await autoRun(env, since, later); assert.match(r.text, /règles de GitHub, que seul ton compte/); said[r.key] = 1; assert.equal(await autoRun(env, since, later), null);
+  const main = hex(), v = github(t, { main, version: '4.0.0', log: '# x\n\n## [4.0.0]\n- neuf\n', runs: { [main]: [run('tests', 'success'), run('publication', 'success')] } }), e2 = { ...v.env, DB: memoryDb() }; await setAuto(e2, { on: true });
+  assert.match((await autoRun(e2, async k => (k === `version v4.0.0 ${main}` ? 1 : 0), later)).text, /4\.0\.0 publiée toute seule/); assert.equal(v.released[0].tag_name, 'v4.0.0');
 });
 test('minuterie : chaque annonce part une seule fois', async t => {
   const a = pull(1), g = github(t, { pulls: [a], runs: { [a.head.sha]: GREEN } }), gh = globalThis.fetch, sent = [];

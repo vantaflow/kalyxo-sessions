@@ -30,7 +30,7 @@ import { DEV, devOf, identify, mayLoosen, LOOSEN, ALONE, ALONE_BLOCK, isAlone, a
 import { listBilling, billingCode, offerInfo, attachCode, billingOn, overUntil } from './billing.js';
 import { ownerEntry, takeTicket, entryReady, entryOnly, entryUsable, linkSession, sessionStands, forgetBrowsers, isOwnerSpace, trustedBrowser } from './owner-entry.js';
 import { askMail, askPlace, cancelPlace, confirmMail, decidePlace, forgetPlace, hostFree, mailPlaces, placeSeen, placesList, placesMax, setNames, setPlaces, spaceLeft } from './places.js';
-import { approveReady, list as pullList, merge as pullMerge, publish as pullPublish } from './approve.js';
+import { approveReady, list as pullList, merge as pullMerge, publish as pullPublish, autoConf, setAuto } from './approve.js';
 import { policy, overStop, isOwner as signupOwner, ownerSet as signupOwnerSet, ownerOf, OWNERS, signupState, accountsState, listInvitations, goneAccounts, adminSignup, modeOf, planOf, SLOT_USED, contactOf } from './signup.js';
 
 const json = (body, status = 200, headers = {}) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', ...headers } });
@@ -793,7 +793,7 @@ export async function adminRoutes(req, env, url, { clearSpace, spaceLimit, defau
   // ---- lectures (GET)
   if (req.method === 'GET') {
     if (url.pathname === '/admin/api/pulls' && approveReady(env)) {
-      try { return json(await pullList(env), 200, sec); } catch (e) { console.error('propositions :', e.message); return json({ error: GH_DOWN }, 502, sec); }
+      try { return json({ ...await pullList(env), auto: await autoConf(env) }, 200, sec); } catch (e) { console.error('propositions :', e.message); return json({ error: GH_DOWN }, 502, sec); }
     }
     if (url.pathname === '/admin/api/places') return json(await placesList(env), 200, sec);
     if (url.pathname === '/admin/api/spaces') {
@@ -883,6 +883,11 @@ export async function adminRoutes(req, env, url, { clearSpace, spaceLimit, defau
     if (!r.ok) return json({ error: r.error }, r.status, sec);
     void log(`proposition ${b.n} mise en ligne`, {}); void alert(env, ctx, `proposition ${b.n} approuvée depuis l’administration`);
     return json({ ok: true }, 200, sec);
+  }
+  if (url.pathname === '/admin/api/pull-auto' && approveReady(env)) {
+    const r = await setAuto(env, b); if (!r.ok) return json({ error: r.error }, r.status, sec);
+    if (typeof b.on === 'boolean') { void log(`approbation automatique ${r.on ? 'allumée' : 'éteinte'}`, {}); void alert(env, ctx, `approbation automatique ${r.on ? 'allumée' : 'éteinte'} depuis l’administration`); } else void log(b.hold ? 'mise en ligne bloquée' : 'mise en ligne débloquée', { detail: String(b.sha).slice(0, 12) });
+    return json(r, 200, sec);
   }
   if (url.pathname === '/admin/api/publish' && approveReady(env)) {
     let r; try { r = await pullPublish(env, String(b.tag || ''), String(b.sha || '')); } catch (e) { console.error('publication :', e.message); r = { status: 502, error: GH_DOWN }; }
