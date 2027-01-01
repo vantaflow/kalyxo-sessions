@@ -395,21 +395,13 @@
   document.addEventListener('focusout', () => {
     if (late.size) setTimeout(() => { for (const id of late) if (!writingIn(boxOf(id) || document.createElement('i'))) { late.delete(id); renderView(id); } }, 500); // après le clic qui a fait quitter le champ
   });
-  function renderView(id, fromOutside) {
-    const s = sessions.get(id), b = boxOf(id), d = views.get(id);
-    if (!b) return;
-    b.hidden = !((s?.typeInfo || byChantier(s)) && modeOf(id) === 'view') || !!s.locked;
-    if (b.hidden) return;
-    if (fromOutside && writingIn(b)) { late.add(id); return; }
-    late.delete(id);
-    if (byChantier(s)) { renderChantier(id, b, d); return; }
-    const ti = s.typeInfo, v = d?.view;
-    const items = v?.items || [];
-    // lot : compteurs par état (et éléments à risque)
+  // en-tête : titre, compteurs du lot par état (et éléments à risque), actions du type
+  function viewHead(id, s, v, items) {
+    const ti = s.typeInfo;
     const counts = {};
     for (const x of items) if (x.state) counts[x.state] = (counts[x.state] || 0) + 1;
     const risks = items.filter(x => x.risk).length;
-    const head = el('header', { class: 'tvHead' },
+    return el('header', { class: 'tvHead' },
       el('span', { class: 'tvType', text: ti.badge || ti.name, style: ti.color ? `--tc:${ti.color}` : null }),
       el('div', { class: 'tvTitle' }, el('h2', { text: v?.title || s.name }), v?.subtitle ? el('div', { class: 'hint', text: v.subtitle }) : null,
         v?.meta?.length ? el('div', { class: 'tvMeta' }, v.meta.map(m => el('span', { class: 'tvChip', title: m.label }, m.value || m.label))) : null),
@@ -419,49 +411,60 @@
         type: 'button', class: a.primary ? 'primary' : '', text: a.label,
         onclick: () => act(id, { action: a.id }, a.confirm ? `${a.label} ?` : ''),
       }))));
-    // champ du type (ex. numéros de tickets) : envoyé à la session avec son bouton
-    if (ti.input) {
-      const inp = el('input', { type: 'text', autocomplete: 'off', spellcheck: 'false', placeholder: ti.input.placeholder || '', 'aria-label': ti.input.label || t('Valeur') });
-      inp.value = inputVals.get(id) || '';
-      if (b.contains(document.activeElement) && document.activeElement.closest('.tvInput')) queueMicrotask(() => inp.focus()); // vue mise à jour pendant la saisie
-      inp.id = `tvIn-${id}`;
-      const send = el('button', { type: 'submit', class: 'primary', text: ti.input.button || t('Envoyer') });
-      const clear = el('button', { type: 'button', class: 'tvClear', title: t('Effacer'), 'aria-label': t('Effacer'), text: '×' });
-      const sync = () => { const has = !!inp.value.trim(); send.disabled = !has; clear.hidden = !inp.value; }; // bouton actif seulement avec une valeur
-      inp.addEventListener('input', () => { inputVals.set(id, inp.value); sync(); });
-      clear.onclick = () => { inp.value = ''; inputVals.delete(id); sync(); inp.focus(); };
-      const form = el('form', { class: 'tvInput' }, ti.input.label ? el('label', { text: ti.input.label, for: inp.id }) : null, inp, clear, send);
-      form.onsubmit = async e => {
-        e.preventDefault();
-        if (!inp.value.trim()) return inp.focus();
-        send.disabled = true;
-        if (await act(id, { input: inp.value })) { inputVals.delete(id); inp.value = ''; }
-        sync();
-      };
+  }
+  // champ du type (ex. numéros de tickets) : envoyé à la session avec son bouton
+  function viewField(id, ti, b) {
+    const inp = el('input', { type: 'text', autocomplete: 'off', spellcheck: 'false', placeholder: ti.input.placeholder || '', 'aria-label': ti.input.label || t('Valeur') });
+    inp.value = inputVals.get(id) || '';
+    if (b.contains(document.activeElement) && document.activeElement.closest('.tvInput')) queueMicrotask(() => inp.focus()); // vue mise à jour pendant la saisie
+    inp.id = `tvIn-${id}`;
+    const send = el('button', { type: 'submit', class: 'primary', text: ti.input.button || t('Envoyer') });
+    const clear = el('button', { type: 'button', class: 'tvClear', title: t('Effacer'), 'aria-label': t('Effacer'), text: '×' });
+    const sync = () => { const has = !!inp.value.trim(); send.disabled = !has; clear.hidden = !inp.value; }; // bouton actif seulement avec une valeur
+    inp.addEventListener('input', () => { inputVals.set(id, inp.value); sync(); });
+    clear.onclick = () => { inp.value = ''; inputVals.delete(id); sync(); inp.focus(); };
+    const form = el('form', { class: 'tvInput' }, ti.input.label ? el('label', { text: ti.input.label, for: inp.id }) : null, inp, clear, send);
+    form.onsubmit = async e => {
+      e.preventDefault();
+      if (!inp.value.trim()) return inp.focus();
+      send.disabled = true;
+      if (await act(id, { input: inp.value })) { inputVals.delete(id); inp.value = ''; }
       sync();
-      head.append(form);
-    }
+    };
+    sync();
+    return form;
+  }
+  // lot : liste des éléments, et celui qui est choisi
+  function viewLot(id, items) {
+    const sel = Math.min(lotSel.get(id) || 0, items.length - 1), it = items[sel];
+    const nav = el('nav', { class: 'tvLotNav', 'aria-label': t('Éléments') }, items.map((x, k) => el('button', {
+      type: 'button', class: k === sel ? 'on' : '', 'aria-current': k === sel ? 'true' : null,
+      onclick: () => { lotSel.set(id, k); renderView(id); },
+    }, el('span', { class: 'tvLotTop' }, x.id ? el('span', { class: 'tvLotId', text: x.id }) : null, x.state ? el('span', { class: 'tvChip', text: x.state }) : null,
+      x.risk ? el('span', { class: 'tvRisk', text: t('risque') }) : null),
+      el('b', { text: x.title || x.id }), x.verdict ? el('span', { class: 'hint', text: x.verdict.text }) : null)));
+    const go = k => () => { lotSel.set(id, k); renderView(id); };
+    const prev = sel > 0 ? el('button', { type: 'button', class: 'tvLink', text: '‹ ' + t('Élément précédent'), onclick: go(sel - 1) }) : null;
+    const next = sel < items.length - 1 ? el('button', { type: 'button', class: 'tvLink', text: t('Élément suivant') + ' ›', onclick: go(sel + 1) }) : null;
+    const detail = el('div', { class: 'tvLotDetail' },
+      el('div', { class: 'tvLotHead' }, el('h3', { text: [it.id, it.title].filter(Boolean).join(' · ') }),
+        prev || next ? el('span', { class: 'tvLotPager' }, prev, next) : null),
+      heroRow(it, id, sel), ...sectionsBlock(it.sections, id, sel));
+    return el('div', { class: 'tvLot' }, nav, detail);
+  }
+  function renderView(id, fromOutside) {
+    const s = sessions.get(id), b = boxOf(id), d = views.get(id);
+    if (!b) return;
+    b.hidden = !((s?.typeInfo || byChantier(s)) && modeOf(id) === 'view') || !!s.locked;
+    if (b.hidden) return;
+    if (fromOutside && writingIn(b)) { late.add(id); return; }
+    late.delete(id);
+    if (byChantier(s)) { renderChantier(id, b, d); return; }
+    const ti = s.typeInfo, v = d?.view, items = v?.items || [], head = viewHead(id, s, v, items);
+    if (ti.input) head.append(viewField(id, ti, b));
     const empty = !v || (!v.sections?.length && !items.length && !v.verdict && !v.next);
     if (empty) { b.replaceChildren(head, el('p', { class: 'tvEmpty', text: t('L’affichage se remplira quand Claude aura avancé. La conversation reste dans « Terminal ».') })); return; }
-    if (items.length) {
-      const sel = Math.min(lotSel.get(id) || 0, items.length - 1), it = items[sel];
-      const nav = el('nav', { class: 'tvLotNav', 'aria-label': t('Éléments') }, items.map((x, k) => el('button', {
-        type: 'button', class: k === sel ? 'on' : '', 'aria-current': k === sel ? 'true' : null,
-        onclick: () => { lotSel.set(id, k); renderView(id); },
-      }, el('span', { class: 'tvLotTop' }, x.id ? el('span', { class: 'tvLotId', text: x.id }) : null, x.state ? el('span', { class: 'tvChip', text: x.state }) : null,
-        x.risk ? el('span', { class: 'tvRisk', text: t('risque') }) : null),
-        el('b', { text: x.title || x.id }), x.verdict ? el('span', { class: 'hint', text: x.verdict.text }) : null)));
-      const go = k => () => { lotSel.set(id, k); renderView(id); };
-      const prev = sel > 0 ? el('button', { type: 'button', class: 'tvLink', text: '‹ ' + t('Élément précédent'), onclick: go(sel - 1) }) : null;
-      const next = sel < items.length - 1 ? el('button', { type: 'button', class: 'tvLink', text: t('Élément suivant') + ' ›', onclick: go(sel + 1) }) : null;
-      const detail = el('div', { class: 'tvLotDetail' },
-        el('div', { class: 'tvLotHead' }, el('h3', { text: [it.id, it.title].filter(Boolean).join(' · ') }),
-          prev || next ? el('span', { class: 'tvLotPager' }, prev, next) : null),
-        heroRow(it, id, sel), ...sectionsBlock(it.sections, id, sel));
-      b.replaceChildren(...[head, heroRow(v, id), el('div', { class: 'tvLot' }, nav, detail), ...sectionsBlock(v.sections || [], id)].filter(Boolean));
-      return;
-    }
-    b.replaceChildren(...[head, heroRow(v, id), ...sectionsBlock(v.sections || [], id)].filter(Boolean));
+    b.replaceChildren(...[head, heroRow(v, id), items.length ? viewLot(id, items) : null, ...sectionsBlock(v.sections || [], id)].filter(Boolean));
   }
   // avancement du chantier de la session (lib/chantiers.js), avec les mêmes cartes que l'écran Chantiers ; pas pendant une saisie
   function renderChantier(id, b, list) {

@@ -310,7 +310,7 @@
   // seulement ce qui change : un bloc de code que tu as fait défiler, resté en place, ne revient pas à son début
   function arrange(list, out) {
     const keep = new Set(out);
-    for (const n of [...list.childNodes]) if (!keep.has(n)) n.remove();
+    [...list.childNodes].filter(n => !keep.has(n)).forEach(n => n.remove());
     out.forEach((n, i) => { if (list.childNodes[i] !== n) list.insertBefore(n, list.childNodes[i] || null); });
   }
   function draw(c) {
@@ -544,7 +544,7 @@
       const lost = c.lost; await c.joining; // photo encore en envoi : le message part avec elle
       if (c.lost !== lost) { toast(t('Le fichier joint n’est pas parti : ton message est resté ici. Joins-le de nouveau, ou envoie sans lui.'), true); return; }
       const own = c.ta.value.trim(), files = [...c.files], full = [own, ...paths(c)].filter(Boolean).join(' '); if (!full) return;
-      if (c.msg?.text !== full) c.msg = { text: full, id: crypto.randomUUID?.() || `${Date.now()}-${Math.random()}` }; // réponse perdue puis renvoi : même identifiant, donné une seule fois à Claude
+      if (c.msg?.text !== full) c.msg = { text: full, id: [...crypto.getRandomValues(new Uint32Array(4))].map(n => n.toString(16)).join('-') }; // réponse perdue puis renvoi : même identifiant, donné une seule fois à Claude
       await api('POST', `/api/sessions/${c.id}/chat`, c.msg);
       c.msg = null;
       sentNow(c, own, full, files);

@@ -312,7 +312,10 @@
     const dir = window.csmNative ? await window.csmNative.pickFolder(f.cwd.value) : (await api('POST', '/api/pick-folder', { initial: f.cwd.value }).catch(() => ({}))).path;
     if (dir) f.cwd.value = dir;
   };
-  $('#pt-new').addEventListener('input', e => { if (e.target.name === 'topic') topicDraft = e.target.value; if (e.target.type === 'number' || e.target.name === 'brief') estimate(); });
+  $('#pt-new').addEventListener('input', e => {
+    if (e.target.name === 'topic') topicDraft = e.target.value;
+    if (e.target.type === 'number' || e.target.name === 'brief') estimate();
+  });
   $('#pt-new').onsubmit = async e => {
     e.preventDefault();
     const f = e.target, agents = readAgents();

@@ -359,7 +359,8 @@
     try { data = await api('GET', `/api/search-conv?q=${encodeURIComponent(q)}`); } catch (e) { data = { results: [], error: e.message }; }
     if ($('#srchInput').value.trim().toLowerCase() !== q || !$('#srchConvHead')) return; // frappe entre-temps
     const list = data.results || [];
-    $('#srchConvHead').querySelector('small').textContent = list.length ? (data.truncated ? t('les plus récents') : '') : t(data.error || 'aucun résultat');
+    const some = data.truncated ? t('les plus récents') : '';
+    $('#srchConvHead').querySelector('small').textContent = list.length ? some : t(data.error || 'aucun résultat');
     const when = ts => { const d = new Date(ts); return Number.isNaN(+d) ? '' : d.toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' }); };
     const html = list.map((r, k) => {
       const name = (r.session && sessions.get(r.session)?.name) || r.title || r.conv.slice(0, 8);

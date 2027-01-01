@@ -292,7 +292,11 @@
       const x = list[+li.dataset.i];
       li.querySelector('[data-a=run]').onclick = () => { dlg.close(); openNew(x); };
       li.querySelector('[data-a=ren]').onclick = async () => { const n = await askName(t('Renommer le modèle'), x.name, ' '); if (n) { x.name = n; try { await api('PUT', '/api/templates', list); } finally { renderTemplates().catch(() => { }); } } };
-      li.querySelector('[data-a=del]').onclick = async () => { if (!confirm(`${t('Supprimer le modèle')} « ${x.name} » ?`)) return; list.splice(+li.dataset.i, 1); try { await api('PUT', '/api/templates', list); } finally { renderTemplates().catch(() => { }); } };
+      li.querySelector('[data-a=del]').onclick = async () => {
+        if (!confirm(`${t('Supprimer le modèle')} « ${x.name} » ?`)) return;
+        list.splice(+li.dataset.i, 1);
+        try { await api('PUT', '/api/templates', list); } finally { renderTemplates().catch(() => { }); }
+      };
     });
   }
 
@@ -1016,7 +1020,9 @@
     if (d.error) out.textContent = t(d.error);
     else out.textContent = at && `${t('Dernier échange')} : ${at} (${d.files})`;
     const why = { big: 'plus de 100 Mo', name: 'nom refusé par Windows', case: 'deux noms qui ne diffèrent que par une majuscule' };
-    if (d.left?.length) out.textContent += ` · ${t('Pas copiés')} : ${d.left.slice(0, 5).map(x => `« ${x.name} » (${t(why[x.why])})`).join(', ')}${d.left.length + d.leftMore > 5 ? ` … +${d.left.length + d.leftMore - 5}` : ''}`;
+    if (!d.left?.length) return;
+    const names = d.left.slice(0, 5).map(x => `« ${x.name} » (${t(why[x.why])})`).join(', '), rest = d.left.length + d.leftMore - 5;
+    out.textContent += ` · ${t('Pas copiés')} : ${names}` + (rest > 0 ? ` … +${rest}` : '');
   };
   new MutationObserver(() => { show().catch(() => { }); }).observe(dlg, { attributes: true, attributeFilter: ['open'] });
 })();

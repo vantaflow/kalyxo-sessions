@@ -36,8 +36,14 @@
   }
   // un texte commencé par session : il ne part pas à une autre, et il est encore là au retour
   const drafts = new Map(); let writing = active;
-  ta.addEventListener('input', () => { if (active) drafts.set(active, ta.value); grow(); });
-  window.addEventListener('csm:active', () => { if (active === writing) return; writing = active; ta.value = drafts.get(active) || ''; grow(); });
+  ta.addEventListener('input', () => {
+    if (active) drafts.set(active, ta.value);
+    grow();
+  });
+  window.addEventListener('csm:active', () => {
+    if (active === writing) return;
+    writing = active; ta.value = drafts.get(active) || ''; grow();
+  });
   ta.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); submit(); } });
   bar.querySelector('[data-a=send]').onclick = () => { submit(); ta.focus(); };
   // pointerdown sans perte du focus : le clavier du téléphone reste ouvert entre deux touches
