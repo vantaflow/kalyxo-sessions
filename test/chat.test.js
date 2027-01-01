@@ -191,7 +191,7 @@ test('message envoyé à une session arrêtée, puis pendant son démarrage : el
   await until(async () => (await mine()).length === 3 && (await S()).status === 'idle', 'messages reçus'); assert.deepEqual(await mine(), ['avant', 'reprends ici', 'et ensuite']); assert.equal((await S()).queue?.length || 0, 0);
 });
 
-test('conversation disparue du disque : jamais relancée à vide sans le dire ; un message attend, « Relancer » en commence une nouvelle', async () => {
+test('conversation disparue du disque : jamais relancée à vide sans le dire ; un message attend, et seul un choix clair en commence une nouvelle', async () => {
   const id = (await api('POST', '/api/sessions', { cwd: REPO, name: 'Disparue' })).body.id, S = async () => (await api('GET', '/api/sessions')).body.find(s => s.id === id), dir = path.join(HOME, '.claude', 'projects');
   const file = conv => fs.readdirSync(dir).map(d => path.join(dir, d, `${conv}.jsonl`)).find(f => fs.existsSync(f));
   await until(async () => (await S()).status === 'idle' && (await S()).claudeSessionId, 'prête'); await api('POST', `/api/sessions/${id}/chat`, { text: 'avant' }); const conv = (await S()).claudeSessionId;
@@ -201,8 +201,8 @@ test('conversation disparue du disque : jamais relancée à vide sans le dire ; 
   assert.deepEqual([s.alive, s.claudeSessionId, s.queue?.length, s.seenTalk, s.lostTalk], [false, conv, 1, undefined, undefined], 'message gardé, conversation non remplacée'); assert.equal(file(conv), undefined);
   fs.renameSync(aside, here); await api('POST', `/api/sessions/${id}/restart`); await until(async () => (await S()).alive && (await S()).status === 'idle' && !(await S()).queue?.length, 'revenue : elle reprend'); assert.equal((await S()).claudeSessionId, conv);
   await api('POST', `/api/sessions/${id}/kill`); await until(async () => !(await S()).alive, 'arrêtée'); fs.renameSync(file(conv), aside);
-  await api('POST', `/api/sessions/${id}/restart`); await until(async () => /introuvable/.test((await S()).message), 'premier clic : dit'); assert.equal((await S()).alive, false);
-  await api('POST', `/api/sessions/${id}/restart`); await until(async () => { s = await S(); return s.alive && s.status === 'idle' && s.claudeSessionId && s.claudeSessionId !== conv; }, 'second clic : nouvelle conversation'); assert.ok(fs.existsSync(aside));
+  for (let i = 0; i < 3; i++) { const r = await api('POST', `/api/sessions/${id}/restart`); assert.deepEqual([r.status, /introuvable/.test(r.body.error)], [409, true]); s = await S(); assert.deepEqual([s.alive, s.gone, s.claudeSessionId, /introuvable/.test(s.message)], [false, true, conv, true], 'autant de clics qu’on veut : jamais de zéro'); }
+  await api('POST', `/api/sessions/${id}/restart`, { fresh: true }); await until(async () => { s = await S(); return s.alive && s.status === 'idle' && s.claudeSessionId && s.claudeSessionId !== conv; }, 'choisie : nouvelle conversation'); assert.ok(fs.existsSync(aside));
   await api('DELETE', `/api/sessions/${id}`);
 });
 

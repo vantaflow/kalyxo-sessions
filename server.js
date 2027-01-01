@@ -624,6 +624,7 @@ function dropSharedSettings(id) {
 sessions.delete = function (id) { sessionTokens.drop(id); dropSharedSettings(id); return Map.prototype.delete.call(this, id); };
 
 // Champs ajoutés par les modules (lib/*) : mémorisés et envoyés à l'interface tels quels.
+const { GONE } = require('./lib/losttalk');
 const EXTRA_FIELDS = ['group', 'pinned', 'color', 'worktree', 'queue', 'quotaWait', 'limitHit', 'modelWait', 'yielded', 'keptDraft', 'alerts', 'remote', 'syncId', 'origin', 'syncCwd', 'type', 'paused', 'quotaStop', 'sleeping', 'homeOn', 'serverCopy', 'noSleep', 'sonar', 'sonarState', 'usedAt', 'onServer', 'sendKey', 'tellNext', 'askedHand', 'awayOn', 'wasShared', 'autoName', 'note', 'askTrust', 'bringOk', 'seenTalk', 'lostTalk'];
 const extra = s => Object.fromEntries(EXTRA_FIELDS.filter(k => s[k] !== undefined).map(k => [k, s[k]]));
 
@@ -676,7 +677,7 @@ function publicView(s) {
   return {
     id: s.id, name: s.name, cwd: s.cwd, args: s.args, status: s.status, message: s.message,
     typedBy: s.typedBy || '', claudeSessionId: s.lock ? null : s.claudeSessionId, createdAt: s.createdAt, lastActivity: s.lastActivity,
-    statusSince: s.statusSince, alive: !!s.pty, bgShells: s.pty && s.bgShells || undefined, order: s.order, ...extra(s), keptDraft: undefined, tellNext: undefined, seenTalk: undefined, lostTalk: undefined, askedHand: undefined, modelWait: undefined, asking: asking(s) || undefined, // texte pas envoyé : reste ici, jamais montré (session verrouillée comprise)
+    statusSince: s.statusSince, alive: !!s.pty, bgShells: s.pty && s.bgShells || undefined, order: s.order, ...extra(s), keptDraft: undefined, tellNext: undefined, seenTalk: undefined, lostTalk: undefined, gone: ctx.talkLost?.(s) || undefined, askedHand: undefined, modelWait: undefined, asking: asking(s) || undefined, // texte pas envoyé : reste ici, jamais montré (session verrouillée comprise)
     // copie d'une session ouverte ou partagée sur une autre machine (lib/sync.js) : affichée comme telle ici
     liveOn: !s.pty && s.liveOn && ctx.machineFresh?.(s.liveOn) ? s.liveOn : undefined, sharedOn: s.sharedOn || undefined, awayOn: !s.onServer && s.awayOn || undefined,
     far: ctx.farView?.(s), // vue en direct : tourne sur un autre ordinateur (lib/watch.js)
@@ -1149,7 +1150,7 @@ function ptySpawn(s, args, env, { waitClaude, restored }) {
     }, 8000);
     appendOut(s, `\r\n\x1b[90m[Kalyxo] session terminée (code ${exitCode})\x1b[0m\r\n`);
     if (sandboxFailed(s, exitCode)) appendOut(s, "\x1b[31m[Kalyxo] Le bac à sable n'a pas pu démarrer : session arrêtée, sans repli hors du bac à sable (Linux : installer bubblewrap et socat).\x1b[0m\r\n");
-    setStatus(s, 'exited', s.paused ? 'en pause' : s.sleeping ? 'en veille' : `code ${exitCode}`);
+    setStatus(s, 'exited', s.paused ? 'en pause' : s.sleeping ? 'en veille' : ctx.talkLost?.(s) ? GONE : `code ${exitCode}`);
     emit('exit', s);
   });
 }
@@ -2017,8 +2018,9 @@ const server = http.createServer(async (req, res) => {
       if (s.leaving) return json(res, 409, { error: 'cette session est en train de partir sur le serveur' });
       if (s.awayOn && !s.pty) return json(res, 409, { error: `cette session continue sur le serveur : reprends-la depuis « ${s.awayOn} »` });
       ctx.turnTake?.(s); // tourne sur une autre machine : la main passe ici (lib/turn.js)
-      ctx.talkAgain?.(s); // conversation introuvable, déjà dit : ce clic en commence une nouvelle (lib/losttalk.js)
+      if ((await readBody(req).catch(() => ({})))?.fresh === true) ctx.talkAgain?.(s); // conversation introuvable : en commencer une nouvelle, choisi (lib/losttalk.js)
       await restartSession(s);
+      if (!s.pty && ctx.talkLost?.(s)) return json(res, 409, { error: GONE });
       return json(res, 200, publicView(s));
     }
     if (s && m[2] === 'seen' && req.method === 'POST') {

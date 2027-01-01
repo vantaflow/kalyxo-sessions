@@ -4,7 +4,7 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; ve
 
 ## [Non publié]
 ### Corrigé
-- Une session dont la conversation a disparu de la machine ne redémarre plus à vide sans le dire : elle s'arrête, l'explique, et garde tes messages en attente. « Relancer » en commence une nouvelle.
+- Une session dont la conversation a disparu de la machine ne redémarre plus à vide sans le dire : elle s'arrête, l'explique, et garde tes messages en attente. « Reprendre » laisse choisir : réessayer, ou nouvelle conversation.
 
 ### Modifié
 - Rien n'est supprimé sur ton ordinateur sans que tu le demandes : Claude n'efface plus les conversations restées 30 jours sans servir, et les historiques de sous-agents sont gardés (Réglages, « Espace disque », pour les nettoyer). Une durée que tu as choisie toi-même est respectée.
