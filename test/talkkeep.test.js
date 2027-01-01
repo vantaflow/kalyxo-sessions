@@ -76,3 +76,7 @@ test('serveur piraté qui répond sans fin : coupé à la taille demandée ; ré
   const k = make(t); k.put(`${A}.jsonl`, line('m1', 'a'.repeat(400))); let sent = 0; k.state.flood = async function* () { for (;;) { sent += 1000; yield Buffer.alloc(1000); } }; await k.pc.pass(); assert.ok(sent < 20000, String(sent)); assert.equal(k.proofs(A), null); k.state.flood = null;
   k.state.lie = b => { if (k.gets() % 5 === 0) k.state.keep = false; return b; }; await k.pc.pass(); assert.equal(k.proofs(A), null); assert.ok(!fs.existsSync(k.kept(`${A}.jsonl`))); k.state.lie = null; k.state.keep = true; await k.pc.pass(); assert.ok(k.proofs(A));
 });
+test('ordinateur restauré d’une sauvegarde plus ancienne : sa copie d’avant n’est pas prise pour celle qu’il a prouvée', async t => {
+  const k = make(t), dir = k.kept('.'), save = path.join(k.root, 'sauvegarde'); k.put(`${A}.jsonl`, line('m1')); await k.pc.pass(); fs.cpSync(dir, save, { recursive: true }); k.put(`${A}.jsonl`, line('m1') + line('m2'), new Date(OLD.getTime() + 5000)); await k.pc.pass(); assert.equal(k.read(`${A}.jsonl`), line('m1') + line('m2'));
+  fs.rmSync(dir, { recursive: true }); fs.cpSync(save, dir, { recursive: true }); const back = k.again(); assert.equal(k.read(`${A}.jsonl`), line('m1')); await back.pass(); assert.equal(k.read(`${A}.jsonl`), line('m1') + line('m2'));
+});

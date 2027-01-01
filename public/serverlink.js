@@ -153,7 +153,7 @@
         msg.textContent = t('Retour en cours…');
         const take = copy => post(`/api/serverlink/talks/${h.id}/take`, { dir, ...(copy ? { copy } : {}) });
         const r = await take(false).catch(e => { // le serveur ne l'a plus, ou ne répond pas : la copie d'ici, si l'utilisateur la veut
-          if (!e.data?.copy || !confirm(`${t(e.message)}\n\n${t('Reprendre la copie gardée sur cet ordinateur ? Si cette conversation continue aussi en ligne, elle aura deux suites différentes.')}`)) throw e;
+          if (!e.copy || !confirm(`${t(e.message)}\n\n${t('Reprendre la copie gardée sur cet ordinateur ? Si cette conversation continue aussi en ligne, elle aura deux suites différentes.')}`)) throw e;
           return take(true);
         });
         dlg.close(); document.querySelector('#dlgHistory').close(); broughtBack(r); select(r.id); F.onlineList?.();

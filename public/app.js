@@ -105,8 +105,8 @@ async function api(method, url, body) {
   // mot de passe maître (public/master.js) : on attend le déverrouillage, puis on réessaie
   if (r.status === 423 && window.csmMaster && (await r.clone().json().catch(() => ({}))).error === 'csm-master') { window.csmMaster.show(); await window.csmMaster.wait(); return api(method, url, body); }
   if (!r.ok) { // raw : le texte du serveur, pour reconnaître un cas précis ; message : dans la langue de l'interface
-    const data = await r.json().catch(() => ({})), raw = data.error || r.statusText;
-    throw Object.assign(new Error(tErr(raw)), { raw, data, act: method !== 'GET' });
+    const raw = (await r.json().catch(() => ({}))).error || r.statusText;
+    throw Object.assign(new Error(tErr(raw)), { raw, act: method !== 'GET' });
   }
   return r.json();
 }
