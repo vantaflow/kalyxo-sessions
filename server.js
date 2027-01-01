@@ -1298,6 +1298,7 @@ function readStore() {
 for (const x of readStore()) {
   const asleep = x.sleeping ? 'en veille' : 'arrêtée';
   const s = { ...x, status: 'exited', message: x.paused ? 'en pause' : asleep, statusSince: Date.now(), lastActivity: x.createdAt, buf: '', pty: null };
+  if (s.returned) { s.tellNext ||= require('./lib/servertext').backNote(s.returned); delete s.returned; } // retour en attente d'avant la 3.162
   sessions.set(x.id, s);
   const before = x.lock ? '' : savedScrollback(x.id);
   s.buf = before + (before ? restoredMark('avant le redémarrage de l\'app') : ''); // affiché dès l'ouverture de la fenêtre
@@ -1915,7 +1916,8 @@ const server = http.createServer(async (req, res) => {
           s.titleFor = s.claudeSessionId; persist();
         }
       }
-      if (event === 'working' && typeof data?.prompt === 'string' && s.tellNext) { hookOut = { context: s.tellNext }; delete s.tellNext; persist(); } // session arrivée d'une autre machine (lib/servertext.js)
+      // jamais avec le message d'une autre session ou d'un contact : il serait pris pour celui de l'utilisateur
+      if (event === 'working' && typeof data?.prompt === 'string' && s.tellNext && !data.prompt.startsWith('Message de ')) { hookOut = { context: s.tellNext }; delete s.tellNext; persist(); } // session arrivée d'une autre machine (lib/servertext.js)
       broadcast({ t: 'session', s: publicView(s) });
       return json(res, 200, hookOut);
     }
