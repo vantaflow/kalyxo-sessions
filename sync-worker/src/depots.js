@@ -50,24 +50,33 @@ export async function depotsList(env, trusted) {
   return { ok: true, repos: list.map(r => ({ repo: r.repo, closed: r.closed, kalyxo: same(r.repo, env.APPROVE_REPO), ...capped(env, r.repo, all[r.id]) })) };
 }
 const more = (a, b) => b.level > a.level || ['main', 'force', 'del'].some(k => b[k] && !a[k]);
+// dépôts d'aujourd'hui : droits d'un dépôt retiré de l'application oubliés, noms à jour. → identifiant de celui-ci, '' s'il n'est pas ouvert
+async function renew(env, all, repo) {
+  const list = await repos(env), by = new Map(list.map(r => [r.id, r]));
+  for (const id of Object.keys(all)) if (by.has(id)) all[id].repo = by.get(id).repo; else delete all[id];
+  return list.find(r => same(r.repo, repo))?.id || '';
+}
+// écrit seulement si rien n'a changé depuis la lecture : deux réglages à la fois ne s'effacent pas l'un l'autre
+async function write(env, was, all) {
+  const v = JSON.stringify(all), at = Date.now();
+  const q = was === null ? env.DB.prepare('INSERT INTO csm_online (k, v, at) VALUES (?1, ?2, ?3) ON CONFLICT(k) DO NOTHING').bind(K, v, at) : env.DB.prepare('UPDATE csm_online SET v = ?2, at = ?3 WHERE k = ?1 AND v = ?4').bind(K, v, at, was);
+  return !!(await q.run()).meta?.changes;
+}
+// réglage impossible quoi qu'il arrive : la réponse, sinon null
+function wrong(env, b) {
+  if (!REPO.test(String(b?.repo || '')) || ![0, 1, 2, 3].includes(b.level)) return { status: 400, error: 'réglage inconnu' };
+  return same(b.repo, env.APPROVE_REPO) && b.level > 1 ? { status: 409, error: 'le projet Kalyxo se lit seulement ici : ses changements passent déjà par les propositions' } : null;
+}
 export async function setDepot(env, b, trusted, tries = 4) {
-  const repo = String(b?.repo || ''), next = clean(b);
-  if (!REPO.test(repo) || ![0, 1, 2, 3].includes(b.level)) return { status: 400, error: 'réglage inconnu' };
-  if (same(repo, env.APPROVE_REPO) && next.level > 1) return { status: 409, error: 'le projet Kalyxo se lit seulement ici : ses changements passent déjà par les propositions' };
-  const { text, all } = await stored(env), known = named(all, repo), was = known ? known[1] : clean(null), up = more(was, next);
+  const no = wrong(env, b); if (no) return no;
+  const next = clean(b), { repo } = b, { text, all } = await stored(env), known = named(all, repo), up = more(known?.[1] || clean(null), next);
   if (up && !trusted) return CONFIRM;
-  let id = known?.[0];
-  if (up) { // dépôts d'aujourd'hui : droits d'un dépôt retiré de l'application oubliés, nom et identifiant à jour
-    const list = await repos(env), now = list.find(r => same(r.repo, repo)); if (!now) return { status: 404, error: 'ce dépôt n’est pas ouvert à Kalyxo sur GitHub' };
-    for (const x of Object.keys(all)) { const r = list.find(y => y.id === x); if (r) all[x].repo = r.repo; else delete all[x]; }
-    id = now.id;
-  }
-  if (id) { if (next.level) all[id] = { repo, ...next }; else delete all[id]; }
+  const id = up ? await renew(env, all, repo) : known?.[0];
+  if (up && !id) return { status: 404, error: 'ce dépôt n’est pas ouvert à Kalyxo sur GitHub' };
+  if (id && next.level) all[id] = { repo, ...next }; else if (id) delete all[id];
   if (Object.keys(all).length > KEPT) return { status: 409, error: 'trop de dépôts réglés' };
-  // écrit seulement si rien n'a changé depuis la lecture : deux réglages à la fois ne s'effacent pas l'un l'autre
-  const v = JSON.stringify(all), w = text === null ? await env.DB.prepare('INSERT INTO csm_online (k, v, at) VALUES (?1, ?2, ?3) ON CONFLICT(k) DO NOTHING').bind(K, v, Date.now()).run() : await env.DB.prepare('UPDATE csm_online SET v = ?2, at = ?3 WHERE k = ?1 AND v = ?4').bind(K, v, Date.now(), text).run();
-  if (!w.meta?.changes) return tries > 1 ? setDepot(env, b, trusted, tries - 1) : { status: 409, error: 'réglage changé en même temps : recommence' };
-  return { ok: true, repo, ...next, up };
+  if (await write(env, text, all)) return { ok: true, repo, ...next, up };
+  return tries > 1 ? setDepot(env, b, trusted, tries - 1) : { status: 409, error: 'réglage changé en même temps : recommence' };
 }
 // demande du guichet : { list: true } → dépôts permis ; { repo } → son droit ; { repo, write, token: true } → et un accès
 export async function depotsGate(req, env, b) {
