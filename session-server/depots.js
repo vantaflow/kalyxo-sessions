@@ -10,7 +10,7 @@ const { spawn } = require('node:child_process'), { pipeline } = require('node:st
 const GIT = process.platform === 'win32' ? 'git' : '/usr/bin/git', NAME = /^[A-Za-z0-9][\w.-]{0,99}$/, SHA = /^[0-9a-f]{40}$/, ZERO = '0'.repeat(40);
 const ROUTE = /^\/github\.com\/([^/]+)\/([^/]+?)(?:\.git)?\/(info\/refs|git-upload-pack|git-receive-pack)$/;
 const PROPOSE = /^refs\/heads\/kalyxo\/[A-Za-z0-9][\w./-]{0,120}$/, HEADS = /^refs\/heads\/[A-Za-z0-9][\w./#@+-]{0,200}$/;
-const ASK_MAX = 32 * 1024 * 1024, PUSH_MAX = 512 * 1024 * 1024, REFS_MAX = 20, FREE_MIN = 5 * 1024 ** 3, AT_ONCE = 2;
+const ASK_MAX = 32 * 1024 * 1024, PUSH_MAX = 512 * 1024 * 1024, REFS_MAX = 20, BIG = 'core.bigFileThreshold=50m', /* gros fichiers lus par morceaux, pas en mémoire */ FREE_MIN = 5 * 1024 ** 3, AT_ONCE = 2;
 const refuse = (status, message) => Object.assign(new Error(message), { status });
 
 // droits d'un dépôt ; tout ce qui n'est pas exactement attendu vaut « aucun »
@@ -74,14 +74,15 @@ function createDepots(o) {
     return r;
   };
   // lecture, et liste des branches : relayées, avec un accès qui n'en permet pas plus
-  async function relay(req, res, repo, what, service, write) {
-    const url = `${upstream}/${repo}.git/${what}${what === 'info/refs' ? '?service=' + service : ''}`, h = { 'user-agent': 'git/kalyxo', authorization: auth(await o.access(repo, write)) };
+  // open : sans droit, donc sans accès : ce que tout le monde peut lire, pas plus. Jamais de redirection : git y enverrait la clé des sessions
+  async function relay(req, res, repo, what, { service = '', write = false, open = false } = {}) {
+    const url = `${upstream}/${repo}.git/${what}${what === 'info/refs' ? '?service=' + service : ''}`, h = { 'user-agent': 'git/kalyxo', authorization: open ? '' : auth(await o.access(repo, write)) };
     for (const k of ['content-type', 'content-encoding', 'accept', 'git-protocol']) if (typeof req.headers[k] === 'string') h[k] = req.headers[k].slice(0, 200);
     if (!h.authorization) delete h.authorization;
     let n = 0; const cap = new Transform({ transform(c, _, next) { n += c.length; next(n > ASK_MAX ? new Error('demande trop longue') : null, c); } });
     const body = req.method === 'POST' ? Readable.toWeb(req.pipe(cap)) : undefined;
     const r = await fetch(url, { method: req.method, headers: h, body, ...(body ? { duplex: 'half' } : {}), redirect: 'error' });
-    if (r.status === 401 || r.status === 404) throw refuse(404, `${repo} : introuvable, ou pas ouvert à Kalyxo sur GitHub`);
+    if (r.status === 401 || r.status === 404) throw refuse(404, open ? `Kalyxo : aucun droit sur ${repo}, et il n’est pas public. Le droit se règle dans Mon compte › Mes machines.` : `${repo} : introuvable, ou pas ouvert à Kalyxo sur GitHub`);
     res.writeHead(r.status, { 'Content-Type': r.headers.get('content-type') || 'application/octet-stream', 'Cache-Control': 'no-cache' });
     if (r.body) await pipeline(Readable.fromWeb(r.body), res); else res.end();
   }
@@ -90,7 +91,7 @@ function createDepots(o) {
     const right = await allowed(repo, 2);
     if (receiving >= AT_ONCE) throw refuse(503, 'Kalyxo : d’autres envois sont en cours, réessaie dans un instant');
     const disk = fs.statfsSync(o.state); if (disk.bavail * disk.bsize < (o.free ?? FREE_MIN)) throw refuse(507, 'Kalyxo : plus assez de place sur le serveur');
-    receiving++; const box = fs.mkdtempSync(path.join(o.state, 'recu-')), tmp = path.join(box, 'envoi');
+    const box = fs.mkdtempSync(path.join(o.state, 'recu-')), tmp = path.join(box, 'envoi'); receiving++; // compté une fois le dossier créé
     try {
       let n = 0; const cap = new Transform({ transform(c, _, next) { n += c.length; next(n > PUSH_MAX ? refuse(413, 'envoi trop gros (512 Mo au plus)') : null, c); } });
       await pipeline([req, ...(req.headers['content-encoding'] === 'gzip' ? [zlib.createGunzip()] : []), cap, fs.createWriteStream(tmp, { mode: 0o600 })]);
@@ -109,10 +110,12 @@ function createDepots(o) {
     if (!fs.existsSync(path.join(dir, 'HEAD'))) await create(dir);
     await git(['-C', dir, 'fetch', '-q', '--prune', '--no-tags', '--force', url, '+refs/heads/*:refs/heads/*'], at);
   }
-  // copie d'ici remise à l'état de GitHub ; rend la branche principale, '' si inconnue. Copie abîmée (arrêt brutal) : refaite une fois, si GitHub répond
+  // abîmée par un arrêt brutal ? verrou resté là, réglages ou objets illisibles ; une coupure de réseau ne la fait pas repartir de zéro
+  const sick = async dir => fs.readdirSync(dir).some(f => f.endsWith('.lock')) || !await git(['-C', dir, 'fsck', '--connectivity-only', '--no-dangling', '--no-progress']).then(() => true, () => false);
+  // copie d'ici remise à l'état de GitHub ; rend la branche principale, '' si inconnue. Abîmée : refaite une fois
   async function refresh(dir, url, at) {
     const head = await git(['ls-remote', '--symref', url, 'HEAD'], at);
-    try { await pull(dir, url, at); } catch { await create(dir); await pull(dir, url, at); }
+    try { await pull(dir, url, at); } catch (e) { if (!await sick(dir)) throw e; await create(dir); await pull(dir, url, at); }
     return /^ref: refs\/heads\/(\S+)\tHEAD/m.exec(head.toString())?.[1] || '';
   }
   // objets reçus dans un dépôt jetable qui voit ceux de la copie : refusés, il n'en reste rien. git vérifie chaque objet, et que rien ne manque.
@@ -120,7 +123,7 @@ function createDepots(o) {
   async function take(dir, right, { list, file, size, end, box }) {
     const work = path.join(box, 'depot.git'), why = {}; await git(['init', '-q', '--bare', work]);
     fs.writeFileSync(path.join(work, 'objects', 'info', 'alternates'), path.join(dir, 'objects') + '\n');
-    if (size > end) await git(['-C', work, 'index-pack', '--stdin', '--fix-thin', '--strict'], { input: file, from: end });
+    if (size > end) await git(['-C', work, '-c', BIG, 'index-pack', '--stdin', '--fix-thin', '--strict'], { input: file, from: end });
     const refs = (await git(['-C', dir, 'for-each-ref', '--format=%(objectname) %(refname)', 'refs/heads'])).toString().split('\n').filter(Boolean).map(l => l.split(' ')), here = new Map(refs.map(([sha, ref]) => [ref, sha]));
     const one = async c => {
       if ((here.get(c.ref) || ZERO) !== c.old) { why[c.ref] = 'branche changée entre-temps : récupère-la d’abord'; return; }
@@ -146,7 +149,7 @@ function createDepots(o) {
     const gone = refusals(list, late, main); if (some(gone)) return all(OTHER, gone);
     if (right.force && !late.force) return all('droit changé pendant l’envoi : recommence');
     const side = c => (c.now === ZERO ? '' : c.now), lease = c => `--force-with-lease=${c.ref}:${c.old === ZERO ? '' : c.old}`;
-    try { await git(['-C', got.work, 'push', '-q', '--atomic', ...list.map(lease), url, ...list.map(c => `${side(c)}:${c.ref}`)], at); } catch (e) { fail('envoi', e); return all('refusé par GitHub'); }
+    try { await git(['-C', got.work, '-c', BIG, 'push', '-q', '--atomic', ...list.map(lease), url, ...list.map(c => `${side(c)}:${c.ref}`)], at); } catch (e) { fail('envoi', e); return all('refusé par GitHub'); }
     log('envoyé', repo, list.map(c => c.ref).join(' '));
     return report(list, caps, {});
   }
@@ -157,20 +160,16 @@ function createDepots(o) {
     const u = new URL(req.url, 'http://x'), m = ROUTE.exec(u.pathname);
     if (!m || !NAME.test(m[1]) || !NAME.test(m[2]) || m[2].includes('..')) throw refuse(404, 'adresse inconnue');
     const repo = `${m[1]}/${m[2]}`, what = m[3], service = u.searchParams.get('service');
+    const canRead = () => allowed(repo, 1).then(() => true, e => { if (e.status === 403) return false; throw e; });
     if (what === 'info/refs') {
       if (req.method !== 'GET' || !['git-upload-pack', 'git-receive-pack'].includes(service)) throw refuse(403, 'demande refusée');
-      const write = service === 'git-receive-pack';
-      try { await allowed(repo, write ? 2 : 1); } catch (e) {
-        if (write || e.status !== 403) throw e;
-        res.writeHead(302, { Location: `https://github.com/${repo}.git/info/refs?service=git-upload-pack` }); res.end(); return undefined; // sans droit : ce que tout le monde peut lire, sans passer par nous
-      }
-      return relay(req, res, repo, what, service, write);
+      if (service === 'git-receive-pack') { await allowed(repo, 2); return relay(req, res, repo, what, { service, write: true }); }
+      return relay(req, res, repo, what, { service, open: !await canRead() });
     }
     if (req.method !== 'POST') throw refuse(405, 'demande refusée');
     if (req.headers['content-type'] !== `application/x-${what}-request`) throw refuse(415, 'demande refusée');
     if (what === 'git-receive-pack') return receive(req, res, repo);
-    await allowed(repo, 1);
-    return relay(req, res, repo, what, '', false);
+    return relay(req, res, repo, what, { open: !await canRead() });
   }
   const server = http.createServer((req, res) => {
     handle(req, res).catch(e => {

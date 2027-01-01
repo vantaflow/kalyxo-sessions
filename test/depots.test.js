@@ -7,13 +7,13 @@ const TMP = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'csm-depots-')
 const sh = (dir, ...a) => { const r = spawnSync(GIT, a, { cwd: dir, env: ENV, encoding: 'utf8' }); return { ok: r.status === 0, out: r.stdout.trim(), err: r.stderr }; }, far = path.join(TMP, 'far', 'moi', 'site.git');
 // git du test attend une réponse de ce même processus : jamais bloquant
 const git = (dir, ...a) => new Promise(ok => { const p = spawn(GIT, ['-c', 'http.extraHeader=' + HEAD, '-c', 'http.followRedirects=false', ...a], { cwd: dir, env: ENV }); let out = '', err = ''; p.stdout.on('data', d => { out += d; }); p.stderr.on('data', d => { err += d; }); p.on('close', c => ok({ ok: c === 0, out: out.trim(), err })); });
-let hub, door, BASE, rights = {}, seen = [], broken = false, w, pause = null; const KEY = 'k'.repeat(64), HEAD = 'Authorization: Basic ' + Buffer.from('kalyxo:' + KEY).toString('base64'), STATE = path.join(TMP, 'etat'); const listen = s => new Promise(r => { s.listen(0, '127.0.0.1', () => r(s.address().port)); });
+let hub, door, BASE, rights = {}, seen = [], broken = false, isPublic = false, w, pause = null; const KEY = 'k'.repeat(64), HEAD = 'Authorization: Basic ' + Buffer.from('kalyxo:' + KEY).toString('base64'), STATE = path.join(TMP, 'etat'); const listen = s => new Promise(r => { s.listen(0, '127.0.0.1', () => r(s.address().port)); });
 
 before(async () => {
   if (skip) return;
   fs.mkdirSync(far, { recursive: true }); sh(far, 'init', '-q', '--bare', '-b', 'main'); sh(far, 'config', 'http.receivepack', 'true'); w = path.join(TMP, 'w'); fs.mkdirSync(w); sh(w, 'init', '-q', '-b', 'main'); fs.writeFileSync(path.join(w, 'a'), '1\n'); sh(w, 'add', '.'); sh(w, 'commit', '-qm', 'un'); sh(w, 'push', '-q', far, 'main');
   hub = http.createServer((q, r) => { // faux GitHub : accès exigé
-    const u = new URL(q.url, 'http://x'), token = Buffer.from((q.headers.authorization || '').slice(6), 'base64').toString(); seen.push(`${q.method} ${u.pathname}${u.search} ${token}`); if (!/^x-access-token:(?:lire|ecrire)$/.test(token)) { r.writeHead(401); return void r.end(); }
+    const u = new URL(q.url, 'http://x'), token = Buffer.from((q.headers.authorization || '').slice(6), 'base64').toString(); seen.push(`${q.method} ${u.pathname}${u.search} ${token}`); if (!(isPublic && !token) && !/^x-access-token:(?:lire|ecrire)$/.test(token)) { r.writeHead(401); return void r.end(); }
     const p = spawn(GIT, ['http-backend'], { env: { ...ENV, GIT_PROJECT_ROOT: path.join(TMP, 'far'), GIT_HTTP_EXPORT_ALL: '1', PATH_INFO: u.pathname, QUERY_STRING: u.search.slice(1), REQUEST_METHOD: q.method, CONTENT_TYPE: q.headers['content-type'] || '', HTTP_CONTENT_ENCODING: q.headers['content-encoding'] || '', GIT_PROTOCOL: q.headers['git-protocol'] || '', REMOTE_USER: 'x' } });
     q.pipe(p.stdin); p.stdin.on('error', () => { }); const all = []; p.stdout.on('data', d => all.push(d)); p.on('close', () => { const b = Buffer.concat(all), i = b.indexOf('\r\n\r\n'), h = Object.fromEntries(b.toString('latin1', 0, i).split('\r\n').map(l => l.split(': '))); r.writeHead(Number.parseInt(h.Status, 10) || 200, { 'content-type': h['Content-Type'] }); r.end(b.subarray(i + 4)); });
   });
@@ -25,8 +25,9 @@ const say = (u, h = {}, o = {}) => fetch(u, { redirect: 'manual', ...o, headers:
 const head = ref => sh(far, 'rev-parse', '-q', '--verify', ref).out, set = (level, more = {}) => { rights = { 'Moi/Site': { level, ...more } }; };
 let k = 0; const change = async () => { fs.writeFileSync(path.join(w, 'a'), `${++k}\n`); sh(w, 'commit', '-qam', `c${k}`); return sh(w, 'rev-parse', 'HEAD').out; };
 
-test('aucun droit, droits illisibles ou valeur inconnue : rien ne passe, et GitHub n’est même pas demandé', { skip }, async () => {
-  for (const r of [{}, { 'moi/site': { level: 0 } }, { 'moi/site': { level: '3' } }, { 'moi/autre': { level: 3 } }]) { rights = r; seen = []; const x = await git(TMP, 'ls-remote', BASE); assert.equal(x.ok, false); assert.match(x.err, /302|403/); assert.deepEqual(seen, []); }
+test('aucun droit, droits illisibles ou valeur inconnue : aucun accès donné, seulement ce qui est public', { skip }, async () => {
+  for (const r of [{}, { 'moi/site': { level: 0 } }, { 'moi/site': { level: '3' } }, { 'moi/autre': { level: 3 } }]) { rights = r; seen = []; const x = await git(TMP, 'ls-remote', BASE); assert.equal(x.ok, false); assert.match(x.err, /404|not found/); assert.ok(seen.length && seen.every(l => l.endsWith(' ')), 'jamais un accès'); assert.match(await (await say(BASE + '/info/refs?service=git-upload-pack')).text(), /aucun droit.*Mon compte/); }
+  isPublic = true; rights = {}; seen = []; const c = path.join(TMP, 'public'), pub = await git(TMP, 'clone', '-q', BASE, c); assert.ok(pub.ok, pub.err); assert.ok(seen.every(l => l.endsWith(' '))); isPublic = false;
   broken = true; assert.equal((await git(TMP, 'ls-remote', BASE)).ok, false); broken = false;
   for (const bad of ['/github.com/moi/../x/info/refs?service=git-upload-pack', '/gitlab.com/moi/site/info/refs?service=git-upload-pack', '/github.com/moi/site/info/refs?service=autre', '/github.com/moi/site/HEAD']) assert.ok((await say(new URL(bad, BASE))).status >= 403);
 });
@@ -48,9 +49,9 @@ test('écrire : les branches de travail ; main, envoi forcé et suppression seul
   set(3, { force: true }); assert.ok((await git(w, 'push', '-q', BASE, `+${a}:refs/heads/travail`)).ok); assert.equal(head('refs/heads/travail'), a); set(3, { del: true }); assert.ok((await git(w, 'push', '-q', BASE, ':refs/heads/travail')).ok); assert.equal(head('refs/heads/travail'), '');
   set(1); assert.equal((await git(w, 'push', '-q', BASE, 'HEAD:refs/heads/encore')).ok, false, 'droit retiré : tout de suite');
 });
-test('sans la clé des sessions, ou par une page web : rien, même en lecture ; dépôt sans droit : renvoyé à GitHub, comme tout le monde', { skip }, async () => {
+test('sans la clé des sessions, ou par une page web : rien, même en lecture ; aucune redirection', { skip }, async () => {
   set(3); const u = BASE + '/info/refs?service=git-upload-pack'; assert.equal((await fetch(u)).status, 403); assert.equal((await say(u, { authorization: 'Basic ' + Buffer.from('kalyxo:x').toString('base64') })).status, 403); assert.equal((await say(u)).status, 200);
-  assert.equal((await say(BASE + '/git-receive-pack', { 'content-type': 'text/plain' }, { method: 'POST', body: '0000' })).status, 415); set(0); const r = await say(u); assert.equal(r.status, 302); assert.equal(r.headers.get('location'), 'https://github.com/moi/site.git/info/refs?service=git-upload-pack');
+  assert.equal((await say(BASE + '/git-receive-pack', { 'content-type': 'text/plain' }, { method: 'POST', body: '0000' })).status, 415); set(0); assert.equal((await say(u)).status, 404);
 });
 test('droit baissé pendant l’envoi : il compte ; envois refusés : rien ne reste sur le disque ; copie abîmée : refaite seule', { skip }, async () => {
   set(3, { main: true }); const was = head('main'); await change(); pause = async () => { pause = null; set(2); }; assert.equal((await git(w, 'push', '-q', BASE, 'HEAD:refs/heads/main')).ok, false); assert.equal(head('main'), was);
@@ -67,4 +68,33 @@ test('règles sans réseau : cases lues strictement, envois trafiqués refusés'
 test('réglages git des sessions : seulement les dépôts réglés ; rien d’injecté par un nom', { skip }, () => {
   const f = path.join(TMP, 'gc'); fs.writeFileSync(f, gitconfig([{ repo: 'Moi/Site', level: 1 }, { repo: 'x/y"]\n[alias]', level: 3 }], 'http://10.0.0.1:7', KEY)); const say = u => spawnSync(GIT, ['ls-remote', '--get-url', u], { env: { ...ENV, GIT_CONFIG_GLOBAL: f }, encoding: 'utf8' }).stdout.trim();
   for (const u of ['https://github.com/moi/site.git', 'git@github.com:moi/site.git']) assert.equal(say(u), 'http://10.0.0.1:7/github.com/moi/site.git'); assert.equal(say('https://github.com/Moi/Site'), 'http://10.0.0.1:7/github.com/Moi/Site'); assert.equal(say('https://github.com/autre/public'), 'https://github.com/autre/public'); assert.equal(fs.readFileSync(f, 'utf8').includes('alias'), false);
+});
+const zero = '0'.repeat(40), ligne = s => (s.length + 4).toString(16).padStart(4, '0') + s, packOf = (...shas) => spawnSync(GIT, ['pack-objects', '--stdout', '-q'], { cwd: w, env: ENV, input: shas.join('\n') + '\n', maxBuffer: 1e9 }).stdout;
+const envoi = (cmds, pack, fin = '0000') => say(BASE + '/git-receive-pack', { 'content-type': 'application/x-git-receive-pack-request', connection: 'close' }, { method: 'POST', body: Buffer.concat([...cmds.map((c, i) => Buffer.from(ligne(c + (i ? '' : '\0report-status')))), Buffer.from(fin), pack]) });
+const propre = () => { sh(w, 'fetch', '-q', far, 'main'); sh(w, 'checkout', '-q', '-f', '-B', 'main', 'FETCH_HEAD'); sh(w, 'clean', '-qfd'); };
+
+test('envoi incomplet, tronqué ou trafiqué : rien n’arrive, même avec tous les droits', { skip }, async () => {
+  propre(); set(3, { main: true, force: true, del: true }); const c = await change(), tree = sh(w, 'rev-parse', 'HEAD^{tree}').out, blob = sh(w, 'rev-parse', 'HEAD:a').out, main = head('main'), full = packOf(c, tree, blob), one = `${zero} ${c} refs/heads/piege`;
+  for (const [nom, cmds, pack] of [['sans dossier ni fichiers', [one], packOf(c)], ['sans le fichier', [one], packOf(c, tree)], ['aucun objet', [one], Buffer.alloc(0)], ['tronqué', [one], full.subarray(0, -25)], ['un fichier à la place d’un commit', [`${zero} ${blob} refs/heads/piege`], full], ['deux fois la même branche', [one, `${zero} ${main} refs/heads/piege`], full]]) {
+    assert.doesNotMatch(await (await envoi(cmds, pack)).text(), /ok refs/, nom); assert.equal(head('refs/heads/piege'), '', nom); // eslint-disable-line no-await-in-loop -- l'un après l'autre
+  }
+  // fausse fin de liste, puis une commande cachée vers main et une étiquette
+  const cache = Buffer.from(ligne(`${main} ${c} refs/heads/main`) + ligne(`${zero} ${c} refs/tags/v9`) + '0000');
+  for (const fin of ['0000', '0zzz', '0x00', '0 00', '0001', '0002', '0004']) { await (await envoi([one], Buffer.concat([cache, full]), fin)).text(); assert.deepEqual([head('main'), sh(far, 'tag').out, head('refs/heads/piege')], [main, '', ''], fin); } // eslint-disable-line no-await-in-loop -- l'un après l'autre
+  assert.deepEqual(left(), []);
+});
+test('droit baissé pendant une réception lente : il compte', { skip }, async () => {
+  const lent = http.createServer((q, r) => { const all = []; q.on('data', d => all.push(d)); q.on('end', async () => {
+    const b = Buffer.concat(all), h = { ...q.headers, host: new URL(BASE).host }; delete h['content-length']; const out = http.request(new URL(q.url, BASE), { method: q.method, headers: h }, x => { r.writeHead(x.statusCode, x.headers); x.pipe(r); });
+    if (q.method === 'POST' && b.length > 4) { out.write(b.subarray(0, 10)); await new Promise(z => { setTimeout(z, 400); }); set(2); out.end(b.subarray(10)); } else out.end(b);
+  }); });
+  try { propre(); set(3, { main: true }); const main = head('main'); await change(); assert.equal((await git(w, 'push', '-q', `http://127.0.0.1:${await listen(lent)}/github.com/moi/site.git`, 'HEAD:refs/heads/main')).ok, false); assert.equal(head('main'), main); } finally { lent.closeAllConnections(); lent.close(); }
+});
+test('dépôt sans droit : la clé des sessions ne part jamais ailleurs', { skip }, async () => {
+  set(0); const r = await say(BASE + '/info/refs?service=git-upload-pack'); assert.notEqual(r.status, 302, 'après une redirection, git garde l’en-tête pour les demandes suivantes');
+});
+test('dossier de réception impossible à créer : la place n’est pas perdue', { skip }, async () => {
+  const vrai = fs.mkdtempSync, codes = []; let n = 0; fs.mkdtempSync = (...a) => { if (String(a[0]).includes('recu-') && n++ < 2) throw Object.assign(new Error('ENOSPC'), { code: 'ENOSPC' }); return vrai(...a); };
+  try { set(3); for (let i = 0; i < 4; i++) codes.push((await say(BASE + '/git-receive-pack', { 'content-type': 'application/x-git-receive-pack-request', connection: 'close' }, { method: 'POST', body: '0000' })).status); } finally { fs.mkdtempSync = vrai; } // eslint-disable-line no-await-in-loop -- l'un après l'autre
+  assert.deepEqual(codes.slice(2), [200, 200]);
 });
