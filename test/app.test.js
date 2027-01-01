@@ -132,7 +132,7 @@ test('pilotage dans la fenêtre : la page d’une autre machine n’a ni appels 
     const framed = win.frames().find(f => f.url().includes(String(local.address().port)));
     assert.ok(!framed || !(await framed.$('#dedans').catch(() => null)), 'un serveur local n’est pas encadré');
     await win.evaluate(h => { location.href = h + '/'; }, home);
-    win = await readyWindow(); assert.equal(new URL(await url()).origin, home);
+    await until(async () => new URL(await url()).origin === home, 'retour à l’accueil'); win = await readyWindow(); // la fausse page se dit prête, elle aussi
     await win.evaluate(() => { window.open('https://exemple.test/d'); }); await until(async () => (await app.evaluate(() => global.__opened)).includes('https://exemple.test/d'), 'depuis CSM : navigateur');
   } finally { await app.evaluate(({ shell }) => { shell.openExternal = global.__openExternal; }); local.close(); other.close(); }
 });
