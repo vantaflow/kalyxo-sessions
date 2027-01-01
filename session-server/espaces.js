@@ -258,7 +258,10 @@ function createEspaces(o) {
     }
   }
   // au repos : ni connexion ouverte (le relais s'arrête seul), ni session qui travaille. La prochaine ouverture le relance (prise du relais)
-  function isBusy(n) { if (active(unit.relay(n))) return true; try { return probe(n, 'dormir') === 'oui'; } catch { return false; } } // ne répond plus : compté comme au repos
+  function isBusy(n) {
+    if (active(unit.relay(n))) return true;
+    try { return probe(n, 'dormir') === 'oui'; } catch { return false; } // ne répond plus : compté comme au repos
+  }
   function rest(s) {
     for (const x of s.slots.filter(y => y.state === 'pret')) {
       if (!active(unit.app(x.n)) || isBusy(x.n)) { delete x.idle; continue; }
