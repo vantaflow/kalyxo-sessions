@@ -625,7 +625,22 @@ ${c.h.slice(0, 10)}">
     if (document.body.classList.contains('mobile')) { toast(t('Maquette prête : onglet Aperçu')); return; }
     awaited = { id, file, from: 0 }; F.showPanel('preview');
   }
-  window.addEventListener('csm:mockup', e => { fresh.set(e.detail.id, e.detail.file); showMockup(e.detail.id); });
+  // raccourci de la barre : là seulement si la session a des maquettes ; ouvre la dernière retouchée, les autres sont dans la liste de l'aperçu
+  const mockBtn = $('#btnMockups');
+  async function seeMockups() {
+    const id = active, l = id && !sessions.get(id)?.locked ? await api('GET', `/api/sessions/${id}/mockups`).catch(() => []) : [];
+    if (id !== active) return [];
+    mockBtn.hidden = !l.length; mockBtn.title = `${t('Maquettes')} (${l.length})`;
+    return l;
+  }
+  mockBtn.onclick = async () => {
+    if (open && tab === 'preview' && isPage(previewUrl)) { setOpen(false); return; }
+    const id = active, [last] = await seeMockups(); if (!last || id !== active) return;
+    awaited = { id, file: last.file, from: 0 }; setOpen(true, 'preview');
+  };
+  window.addEventListener('csm:active', () => { mockBtn.hidden = true; void seeMockups(); });
+  window.addEventListener('csm:session', e => { const { prev, s } = e.detail; if (s.id === active && prev?.status !== s.status && s.status === 'idle') void seeMockups(); });
+  window.addEventListener('csm:mockup', e => { if (e.detail.id === active) void seeMockups(); fresh.set(e.detail.id, e.detail.file); showMockup(e.detail.id); });
   window.addEventListener('csm:active', e => showMockup(e.detail?.id));
   function pickPreview(list) {
     const mine = awaited?.id === active && previewPages.find(x => x.file === awaited.file && x.at > awaited.from - 2000);
