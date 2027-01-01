@@ -4,6 +4,9 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; ve
 
 ## [Non publié]
 
+### Ajouté
+- Bibliothèque de 348 guides, que Claude lit à la demande : une case à cocher dans Réglages, Sessions. Éteinte au départ.
+
 ### Modifié
 - Mes fichiers, sur ton Kalyxo en ligne : un fichier retiré reste 30 jours dans la corbeille du serveur, puis s'en va, comme sur tes ordinateurs.
 

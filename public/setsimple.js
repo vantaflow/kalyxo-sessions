@@ -7,7 +7,7 @@
   const PAGES = new Set(['quality', 'party', 'transfer', 'diag', 'logs', 'templates', 'schedules']);
   // l'essentiel ; tout autre réglage lié (data-set) est avancé
   const SIMPLE = new Set(['lang', 'replyLanguage', 'theme', 'startView', 'autoUpdate', 'defaultModel', 'defaultMode', 'sleepMinutes', 'remoteAll', 'fontSize', 'notifications', 'sound', 'dnd',
-    'queueQuotaPause', 'queueResumeAfterLimit', 'authReminder', 'lockOnHide', 'autoLockMinutes', 'friendMessages', 'memoryAI', 'syncShare']);
+    'queueQuotaPause', 'queueResumeAfterLimit', 'authReminder', 'lockOnHide', 'autoLockMinutes', 'friendMessages', 'memoryAI', 'syncShare', 'guides']);
   let changed = new Set();
   const adv = (el, on) => el.classList.toggle('adv', on);
   function mark() {

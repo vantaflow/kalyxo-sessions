@@ -193,6 +193,7 @@
       // réglages lus par Claude Code au démarrage : proposer de relancer les sessions ouvertes
       if (['replyLanguage', 'memoryEngine', 'memoryAI', 'autoCompactWindow', 'statusLine', 'commitSignature', 'classicTerminal', 'rtk'].includes(k)) setTimeout(offerApply, 400);
       if (k === 'rtk') setTimeout(renderRtk, v ? 4000 : 300);
+      if (k === 'guides') setTimeout(() => renderGuides(true).catch(() => { }), 400);
       if (k === 'editor') $('#editorCmdRow').hidden = v !== 'custom';
       if (k === 'fontSize') { LS.set('csm.font', v); for (const tt of terms.values()) tt.term.options.fontSize = v; fitAll(); }
       if (k === 'notifications' && v && 'Notification' in window) Notification.requestPermission().catch(() => { });
@@ -210,6 +211,16 @@
   }
   window.csmFeatures.renderRtk = renderRtk;
   dlg.addEventListener('focusin', () => { if (!renderRtk.at || Date.now() - renderRtk.at > 5000) { renderRtk.at = Date.now(); renderRtk().catch(() => { }); } });
+  // Bibliothèque de guides (lib/guides.js) : suivie jusqu'à la fin de l'installation ou du retrait, puis sessions à relancer
+  async function renderGuides(wasBusy = false) {
+    const el = $('#guidesState'), r = await api('GET', '/api/guides');
+    el.className = 'hint' + (r.state === 'error' ? ' err' : '');
+    el.textContent = { busy: t('Bibliothèque : en cours…'), on: `${t('Bibliothèque installée')} · ${r.version}`, error: `${t('Bibliothèque : erreur')} : ${t(r.error)}`,
+      kept: t('Installée par toi dans Claude Code : elle reste. Pour la retirer, tape /plugin dans une session.') }[r.state] || '';
+    if (r.state === 'busy') setTimeout(() => renderGuides(true).catch(() => { }), 1500);
+    else if (wasBusy && (r.state === 'on' || r.state === 'off')) offerApply();
+  }
+  dlg.addEventListener('focusin', () => { if (!renderGuides.at || Date.now() - renderGuides.at > 5000) { renderGuides.at = Date.now(); renderGuides().catch(() => { }); } });
   // Plugins Claude Code reçus d'une autre machine : à installer (ou désinstaller) après validation
   async function renderPlugins() {
     let v; try { v = await api('GET', '/api/sync/plugins'); } catch { return; }

@@ -21,6 +21,16 @@ So an extension can add skills and agents. For that, it must come inside a Claud
 
 To remove them, type `/plugin` in a session, then remove the plugin.
 
+## The guide library
+
+Kalyxo can give Claude 348 guides, written in French: IT, résumés, travel, health, money, law… Claude looks up the right one when your request calls for it, then follows it.
+
+1. Open **Settings**, then **Sessions**.
+2. Tick **Library of 348 guides, read on demand**.
+3. Restart your open sessions when Kalyxo suggests it.
+
+It is off at first and updates every day. Untick the box to remove it. These guides do not replace a doctor, a lawyer or an accountant.
+
 ## Use a skill
 
 1. Open a session.
