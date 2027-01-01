@@ -112,10 +112,10 @@ async function reason(token, repo, sha) {
 }
 // à annoncer au propriétaire (minuterie, src/index.js) : proposition prête, tests en échec d'une branche du serveur ou du code officiel.
 // key : proposition ou branche, et commit ; annoncé une fois. known(key) évite de demander la raison d'un échec déjà annoncé
-export async function news(env, known) {
+export async function news(env, known, auto = false) {
   const repo = env.APPROVE_REPO, token = await access(env), { pulls, drafts, release: next } = await list(env), at = /^https:\/\/[\w.-]+$/.test(env.ACCOUNT_URL || '') ? ` ${env.ACCOUNT_URL}/?vers=approuver` : '', out = [];
-  for (const p of pulls.filter(x => x.state === 'vert' && !x.inside)) out.push({ key: `verte ${p.n} ${p.sha}`, text: `Proposition n° ${p.n} à approuver : ${plain(p.title)}. Tests verts.${at}` });
-  if (next?.state === 'vert') out.push({ key: `version ${next.tag} ${next.sha}`, text: `Version ${next.tag.slice(1)} prête à publier sur tes ordinateurs. Tests verts, Mac compris.${at}` });
+  for (const p of pulls.filter(x => x.state === 'vert' && !x.inside)) out.push({ key: `verte ${p.n} ${p.sha}`, text: auto ? `Proposition n° ${p.n} : ${plain(p.title)}. Tests verts, mise en ligne seule dans 15 minutes. Pour l’arrêter :${at}` : `Proposition n° ${p.n} à approuver : ${plain(p.title)}. Tests verts.${at}` });
+  if (next?.state === 'vert') out.push({ key: `version ${next.tag} ${next.sha}`, text: auto ? `Version ${next.tag.slice(1)} : tests verts, Mac compris, publiée seule dans 15 minutes. Pour l’arrêter :${at}` : `Version ${next.tag.slice(1)} prête à publier sur tes ordinateurs. Tests verts, Mac compris.${at}` });
   const main = (await gh(token, 'GET', `/repos/${repo}/git/ref/heads/main`)).object?.sha, red = [...pulls.map(p => ({ ...p, name: p.branch.slice(4) })), ...drafts].filter(x => x.state === 'rouge').map(x => ({ sha: x.sha, what: `Tests en échec pour « ${x.name} »` }));
   if (SHA.test(main || '') && await tests(token, repo, main) === 'rouge') red.push({ sha: main, what: 'Tests en échec pour le code officiel : rien ne sera installé' });
   const told = await Promise.all(red.map(x => known(`rouge ${x.sha}`))), fresh = red.filter((x, i) => !told[i]);
@@ -141,4 +141,42 @@ export async function merge(env, n, sha) {
     return { status: 502, error: e.status === 405 || e.status === 409 ? 'GitHub refuse la fusion : conflit avec le code officiel, ou droit manquant' : 'GitHub ne répond pas : réessaie dans un instant' };
   }
   return { ok: true, title: String(p.title || '').slice(0, 160) };
+}
+
+// ---- « Approuver tout seul », allumé une fois par le propriétaire dans l'administration : tests verts, annonce sur son téléphone, puis un quart
+// d'heure pour l'arrêter (held : commits bloqués par lui). Les mêmes contrôles que son clic : merge et publish relisent tout. Éteint au départ
+const AUTO = 'approbation', AUTO_MS = 15 * 60e3, WORKFLOWS = /^\.github\//i;
+export async function autoConf(env) {
+  const r = await env.DB.prepare('SELECT v FROM csm_online WHERE k = ?').bind(AUTO).first();
+  const v = r ? JSON.parse(r.v) : {};
+  return { on: v.on === true, since: Number(v.since) || 0, held: Array.isArray(v.held) ? v.held.filter(x => SHA.test(x)) : [] };
+}
+const keep = (env, v) => env.DB.prepare('INSERT INTO csm_online (k, v, at) VALUES (?1, ?2, ?3) ON CONFLICT(k) DO UPDATE SET v = excluded.v, at = excluded.at').bind(AUTO, JSON.stringify(v), Date.now()).run();
+export async function setAuto(env, { on, hold, sha }) {
+  const c = await autoConf(env);
+  if (typeof on === 'boolean') { if (on !== c.on) Object.assign(c, { on, since: Date.now() }); } else if (typeof hold === 'boolean' && SHA.test(sha || '')) c.held = [...c.held.filter(x => x !== sha), ...(hold ? [sha] : [])].slice(-50);
+  else return { status: 400, error: 'réglage inconnu' };
+  await keep(env, c);
+  return { ok: true, ...c };
+}
+// since(clé) : heure de l'annonce reçue par le propriétaire, ou 0 ; jamais annoncée, jamais mise en ligne. Une seule à la fois : la suivante est
+// relue sur le nouveau code. → ce qui a été fait, ou ce qui n'a pas pu l'être : { key, text } (key : dit une fois), ou null
+export async function autoRun(env, since, now = Date.now()) {
+  const c = await autoConf(env); if (!c.on) return null;
+  const due = async key => { const at = await since(key); return at > 0 && now - Math.max(at, c.since) >= AUTO_MS; };
+  // code officiel rouge : tout s'arrête de soi-même jusqu'à sa correction, acceptée d'un clic
+  const repo = env.APPROVE_REPO, token = await access(env), main = (await gh(token, 'GET', `/repos/${repo}/git/ref/heads/main`)).object?.sha;
+  if (!SHA.test(main || '') || await tests(token, repo, main) === 'rouge') return null;
+  const { pulls, release: next } = await list(env), ready = pulls.filter(p => p.state === 'vert' && !p.inside && p.files && !c.held.includes(p.sha)).sort((a, b) => a.n - b.n);
+  for (const p of ready) {
+    if (!await due(`verte ${p.n} ${p.sha}`)) continue;
+    const r = await merge(env, p.n, p.sha);
+    if (r.ok) return { key: `seule ${p.n} ${p.sha}`, text: `Proposition n° ${p.n} mise en ligne toute seule : ${plain(p.title)}` };
+    if (await since(`bloquée ${p.n} ${p.sha}`)) continue; // déjà dit : elle n'arrête pas les suivantes
+    const rules = [...p.files.risky, ...p.files.others].some(f => WORKFLOWS.test(f));
+    return { key: `bloquée ${p.n} ${p.sha}`, text: `Proposition n° ${p.n} pas mise en ligne : ${rules ? 'elle change les règles de GitHub, que seul ton compte GitHub peut accepter' : r.error}` };
+  }
+  if (next?.state !== 'vert' || c.held.includes(next.sha) || !await due(`version ${next.tag} ${next.sha}`) || await since(`bloquée ${next.tag} ${next.sha}`)) return null;
+  const r = await publish(env, next.tag, next.sha);
+  return r.ok ? { key: `seule ${next.tag} ${next.sha}`, text: `Version ${next.tag.slice(1)} publiée toute seule : elle arrive sur les ordinateurs dans environ 30 minutes` } : { key: `bloquée ${next.tag} ${next.sha}`, text: `Version ${next.tag.slice(1)} pas publiée : ${r.error}` };
 }
