@@ -278,10 +278,11 @@
     $('#ptEstimate').textContent = agents.length ? `${t('Estimation')} : ${parts.join(' · ')}` : t('Ajoute au moins un agent.');
     $('#ptStart').disabled = !agents.length;
   }
+  let topicDraft = ''; // sujet écrit, débat pas encore lancé : gardé quand on va voir une session
   function openNew(prefill = {}) {
     const f = $('#pt-new');
     f.reset();
-    f.topic.value = prefill.topic || '';
+    f.topic.value = prefill.topic || topicDraft;
     f.cwd.value = prefill.cwd || (sessions.get(active)?.cwd || '');
     // lancé depuis une session (spec 8.2) : débat rattaché, synthèse envoyée à la session à la fin (case cochée)
     const sess = prefill.sessionId && sessions.get(prefill.sessionId);
@@ -311,7 +312,7 @@
     const dir = window.csmNative ? await window.csmNative.pickFolder(f.cwd.value) : (await api('POST', '/api/pick-folder', { initial: f.cwd.value }).catch(() => ({}))).path;
     if (dir) f.cwd.value = dir;
   };
-  $('#pt-new').addEventListener('input', e => { if (e.target.type === 'number' || e.target.name === 'brief') estimate(); });
+  $('#pt-new').addEventListener('input', e => { if (e.target.name === 'topic') topicDraft = e.target.value; if (e.target.type === 'number' || e.target.name === 'brief') estimate(); });
   $('#pt-new').onsubmit = async e => {
     e.preventDefault();
     const f = e.target, agents = readAgents();
@@ -323,6 +324,7 @@
         budget: { claudeTokens: Number(f.claudeTokens.value), vibeCalls: Number(f.vibeCalls.value), vibeSeconds: Number(f.vibeSeconds.value) },
         ...(newFor && sessions.has(newFor) ? { sessionId: newFor, sendToSession: f.sendToSession.checked } : {}) });
     } catch (err) { $('#ptNewErr').textContent = errMsg(err); $('#ptStart').disabled = false; return; }
+    topicDraft = '';
     remember(d);
     // débat créé : jamais de seconde création depuis ce formulaire (bouton laissé désactivé) ; fil illisible → débat
     // affiché quand même avec ce que POST a renvoyé, le fil arrive par la WebSocket

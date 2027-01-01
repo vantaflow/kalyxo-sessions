@@ -2328,6 +2328,26 @@ test('téléphone : le menu se ferme sur ce qu’on ouvre ; un champ touché ne 
   } finally { await win.evaluate(() => { document.body.classList.remove('phone', 'sideOpen'); }); await win.setViewportSize({ width: 1280, height: 800 }); }
 });
 
+test('rien ne se perd en silence : texte d’une session gardé pour elle, premier message gardé, échec d’un enregistrement et d’une liste dits', async () => {
+  const two = await win.evaluate(async cwd => { const out = []; for (const name of ['texte-un', 'texte-deux']) { const s = await api('POST', '/api/sessions', { cwd, name }); adopt(s); out.push(s.id); } return out; }, WORK), box = '#mobileInput textarea';
+  const go = id => win.evaluate(x => select(x), id), said = () => win.textContent('#toast');
+  await win.setViewportSize({ width: 390, height: 800 });
+  try {
+    await win.waitForFunction(ids => document.body.classList.contains('mobile') && ids.every(id => sessions.has(id)), two); await go(two[0]); await win.evaluate(() => { if (window.csmFeatures.chatOn(active)) window.csmFeatures.toggleChat(); });
+    await win.fill(box, 'pour la première'); await go(two[1]); await win.waitForFunction(s => document.querySelector(s).value === '', box); await go(two[0]); await win.waitForFunction(s => document.querySelector(s).value === 'pour la première', box); await win.fill(box, '');
+    await win.setViewportSize({ width: 1280, height: 800 });
+    // nouvelle session refermée, puis rouverte
+    await win.evaluate(() => openNew()); await win.fill('#formNew [name=prompt]', 'un long premier message'); await win.evaluate(() => document.querySelector('#dlgNew').close()); await win.evaluate(() => openNew()); assert.equal(await win.inputValue('#formNew [name=prompt]'), 'un long premier message');
+    await win.fill('#formNew [name=prompt]', ''); await win.evaluate(() => document.querySelector('#dlgNew').close());
+    // enregistrement refusé : dit, même si le bouton n'y a pas pensé
+    await win.route('**/api/templates', r => (r.request().method() === 'PUT' ? r.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"disque plein"}' }) : r.continue()));
+    await win.evaluate(() => { void api('PUT', '/api/templates', []); }); await win.waitForFunction(() => /disque plein|disk full/i.test(document.querySelector('#toast').textContent), null, { timeout: 5000 }); assert.match(await said(), /./); await win.unroute('**/api/templates');
+    // historique illisible : l'erreur et de quoi réessayer, pas une fenêtre vide
+    await win.route('**/api/history', r => r.abort()); await win.evaluate(() => openHistory()); await win.waitForSelector('#histList .histErr button', { timeout: 8000 }); assert.match(await win.textContent('#histList .histErr'), /ne répond pas/);
+    await win.unroute('**/api/history'); await win.click('#histList .histErr button'); await win.waitForFunction(() => !document.querySelector('#histList .histErr button'), null, { timeout: 8000 }); await win.evaluate(() => document.querySelector('#dlgHistory').close());
+  } finally { await win.setViewportSize({ width: 1280, height: 800 }); await win.evaluate(async ids => { for (const d of document.querySelectorAll('dialog[open]')) d.close(); for (const id of ids) await api('DELETE', `/api/sessions/${id}`).catch(() => { }); }, two); }
+});
+
 test('téléphone : rien ne dépasse de l’écran, dans chaque fenêtre et chaque page de Réglages', async () => {
   await win.setViewportSize({ width: 390, height: 800 });
   const bad = [], wait = ms => new Promise(r => setTimeout(r, ms));

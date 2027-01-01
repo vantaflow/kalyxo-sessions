@@ -291,8 +291,8 @@
     ul.querySelectorAll('li[data-i]').forEach(li => {
       const x = list[+li.dataset.i];
       li.querySelector('[data-a=run]').onclick = () => { dlg.close(); openNew(x); };
-      li.querySelector('[data-a=ren]').onclick = async () => { const n = await askName(t('Renommer le modèle'), x.name, ' '); if (n) { x.name = n; await api('PUT', '/api/templates', list); renderTemplates().catch(() => { }); } };
-      li.querySelector('[data-a=del]').onclick = async () => { if (!confirm(`${t('Supprimer le modèle')} « ${x.name} » ?`)) return; list.splice(+li.dataset.i, 1); await api('PUT', '/api/templates', list); renderTemplates().catch(() => { }); };
+      li.querySelector('[data-a=ren]').onclick = async () => { const n = await askName(t('Renommer le modèle'), x.name, ' '); if (n) { x.name = n; try { await api('PUT', '/api/templates', list); } finally { renderTemplates().catch(() => { }); } } };
+      li.querySelector('[data-a=del]').onclick = async () => { if (!confirm(`${t('Supprimer le modèle')} « ${x.name} » ?`)) return; list.splice(+li.dataset.i, 1); try { await api('PUT', '/api/templates', list); } finally { renderTemplates().catch(() => { }); } };
     });
   }
 
@@ -597,14 +597,14 @@
       li.querySelector('[data-a=del]').onclick = () => saveSchedules(schedules.filter((_, j) => j !== i));
     });
   }
-  async function saveSchedules(list) { schedules = await api('PUT', '/api/schedules', list); renderSchedules().catch(() => { }); }
+  // échec : dit (public/app.js, unhandledrejection), et la liste revient à ce qui est vraiment enregistré
+  async function saveSchedules(list) { try { schedules = await api('PUT', '/api/schedules', list); } finally { renderSchedules().catch(() => { }); } }
   schF.onsubmit = e => {
     e.preventDefault();
     const days = [...schF.querySelectorAll('[name=day]:checked')].map(c => +c.value);
     const x = { name: schF.name.value.trim(), target: schF.target.value, session: schF.session.value, template: schF.template.value, text: schF.text.value, time: schF.time.value, days, date: schF.date.value, enabled: true };
     if (x.target === 'session' && !x.text.trim()) return alert(t('Écris le prompt à envoyer.'));
-    saveSchedules([...schedules, x]).catch(() => { });
-    schF.name.value = ''; schF.text.value = '';
+    void saveSchedules([...schedules, x]).then(() => { schF.name.value = ''; schF.text.value = ''; }); // vidé seulement une fois enregistrée
   };
   window.addEventListener('csm:schedules', () => { if (dlg.open && !dlg.querySelector('section[data-st=schedules]').hidden) renderSchedules().catch(() => { }); });
 

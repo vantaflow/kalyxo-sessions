@@ -1580,3 +1580,4 @@ body.compact :is(#frequent, #onlineList) { display: none; }
 
 /* Design (public/design.js) */
 .designDlg textarea { width: 100%; resize: vertical; font: inherit; margin: 10px 0; } .designRow { display: flex; flex-wrap: wrap; gap: 8px 16px; } .designRow label { display: inline-flex; align-items: center; gap: 6px; }
+#histList li.histErr { display: flex; align-items: center; justify-content: space-between; gap: 12px; cursor: default; color: var(--dim); }
