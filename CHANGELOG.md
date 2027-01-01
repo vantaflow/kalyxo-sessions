@@ -12,6 +12,7 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; ve
 
 ### Corrigé
 - Un message envoyé juste avant une relance de la session (modèle changé sur un autre ordinateur) n'est plus perdu.
+- Historique : une seule liste, par date. Les conversations de ton Kalyxo en ligne y sont mêlées aux autres, avec une étiquette.
 - Le message d'accueil de la mémoire ne cache plus les boutons du panneau de droite.
 
 ## [3.160.0] — 2026-12-31

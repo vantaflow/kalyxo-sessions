@@ -3068,6 +3068,18 @@ test('barre du chat : modèle, mode, commandes en fond, contexte et limites ; me
   } finally { await win.setViewportSize({ width: 1280, height: 800 }); await win.evaluate(async ([i, back]) => { localStorage.removeItem('csm.chat.' + i); await api('DELETE', `/api/sessions/${i}`); if (back && sessions.has(back)) select(back); }, [id, was]); }
 });
 
+test('Historique : une seule liste par date, conversations en ligne étiquetées et lues sans être relancées ici', async () => {
+  const r = await win.evaluate(async () => {
+    const F = window.csmFeatures, was = { talks: F.onlineTalks, read: F.readTalk, load: F.serverHistory, list: historyCache }, seen = [];
+    try {
+      F.serverHistory = () => { }; await openHistory();
+      historyCache = [{ id: 'a', title: 'Ici, récente', cwd: '/x', lastPrompt: '', mtime: 3000 }, { id: 'c', title: 'Ici, ancienne', cwd: '/x', lastPrompt: '', mtime: 1000 }]; F.onlineTalks = () => [{ id: 'b', title: 'En ligne', cwd: '/y', lastPrompt: '', mtime: 2000, online: true }]; F.readTalk = h => seen.push(h.id); renderHistory();
+      const rows = [...document.querySelectorAll('#histList li')], out = { titles: rows.map(x => x.querySelector('.t').textContent.replace('✎', '').trim()), ren: rows.map(x => !!x.querySelector('button.ren')), left: new Set(rows.map(x => { const n = [...x.querySelector('.t').childNodes].find(c => c.nodeType === 3), r = document.createRange(); r.selectNode(n); return Math.round(r.getBoundingClientRect().left); })).size, box: document.querySelector('#histServer').hidden };
+      rows[1].click(); out.seen = seen; out.open = document.querySelector('#dlgHistory').open; return out;
+    } finally { document.querySelector('#dlgHistory').close(); F.onlineTalks = was.talks; F.readTalk = was.read; F.serverHistory = was.load; historyCache = was.list; }
+  });
+  assert.deepEqual(r, { titles: ['Ici, récente', 'En lignesur le Kalyxo en ligne', 'Ici, ancienne'], ren: [true, false, true], left: 1, box: true, seen: ['b'], open: true });
+});
 test('Design : décrit dans la discussion, demandé à Claude, affiché dès que la page existe ; puis modifier, et en faire du code', async () => {
   const was = await win.evaluate(() => active), id = await win.evaluate(async w => { const s = await api('POST', '/api/sessions', { cwd: w, name: 'dessin' }); adopt(s); ensureTerm(s.id); select(s.id); return s.id; }, WORK), file = path.join(WORK, 'maquettes', 'ecran-de-connexion-tres-simple.html');
   const said = text => win.waitForFunction(async ([i, v]) => (await api('GET', `/api/sessions/${i}/chat`)).items.some(x => x.k === 'me' && x.text.includes(v)), [id, text], { timeout: 30000, polling: 500 }), write = body => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, `<!doctype html><title>x</title><h1>${body}</h1>`); };

@@ -67,7 +67,7 @@ Un fichier fini t'attend dans **Mes fichiers**. Pour le télécharger, ouvre [Mo
 
 **Reprendre ici** ramène tout. Le code arrive dans une branche à part. Un fichier changé là-bas arrive à côté du tien, avec « (serveur) » dans son nom. La conversation continue au même endroit. Un message pour Claude est prêt : relis-le, puis appuie sur Entrée.
 
-Une session créée sur le serveur se reprend de la même façon : choisis le dossier où la ranger. Pour lire seulement une conversation du serveur, ouvre **Historique**, partie **Sur le serveur**.
+Une session créée sur le serveur se reprend de la même façon : choisis le dossier où la ranger. Pour lire seulement une conversation du serveur, ouvre **Historique** : elle y est étiquetée **sur le Kalyxo en ligne**. Les sessions créées en ligne sont aussi en haut de la liste, sous **Kalyxo en ligne**.
 
 ## Rester en sécurité
 
