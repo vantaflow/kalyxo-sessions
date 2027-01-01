@@ -9,6 +9,10 @@ test('réponse : seul un avis complet compte', () => {
   const long = readAnswer(JSON.stringify({ ...no, constats: Array.from({ length: 9 }, () => ({ fichier: 'f'.repeat(9e3), probleme: 'p"}{'.repeat(9e3), scenario: 's'.repeat(9e3) })) }), 'c0de'); assert.equal(long.v, 'bloquant'); assert.ok(JSON.stringify(long).length < 9000, 'jamais refusé pour sa taille');
   for (const bad of ['', 'bon', 'Stopped: deadline', '{"verdict":"bon"}', JSON.stringify({ verdict: 'bon', fin: 'c0de', regles: { ...R, 5: ' ' } }), JSON.stringify({ regles: R, verdict: 'ok', fin: 'c0de' }), JSON.stringify({ ...no, constats: [] }), good.slice(0, -1), null]) assert.equal(readAnswer(bad, 'c0de'), null, String(bad)); assert.equal(readAnswer(good, 'autre'), null, 'pas lu jusqu’au bout');
 });
+test('réponse piégée, pleine d’accolades ou de guillemets : abandonnée vite ; des accolades dans une phrase ne gênent pas', () => {
+  const t0 = performance.now(); for (const t of ['{'.repeat(64e3), '{"'.repeat(32e3), '"\\\\'.repeat(20e3), '{"a":'.repeat(12e3)]) assert.equal(readAnswer(t, 'c0de'), null); assert.ok(performance.now() - t0 < 5000);
+  assert.equal(readAnswer('il dit "bon" { voici } ' + good, 'c0de').v, 'bon');
+});
 test('changement : verrous, images et pages fabriquées retirés, leurs noms restent ; rien d’autre n’échappe à la relecture', () => {
   const part = (a, b = a, more = '') => `diff --git a/${a} b/${b}\n${more}+x\n`, shown = (...p) => !/non montrés/.test(trimDiff(part(...p))), out = trimDiff(part('lib/a.js') + part('package-lock.json') + part('docs/guide.html'));
   assert.match(out, /lib\/a\.js b/); assert.doesNotMatch(out, /diff --git a\/docs/); assert.match(out, /non montrés : package-lock\.json, docs\/guide\.html/); for (const n of ['docs/aide/en/index.html', 'public/a b.png']) assert.equal(shown(n), false, n);

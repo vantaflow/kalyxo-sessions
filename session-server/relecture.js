@@ -8,29 +8,35 @@ const fs = require('node:fs'), path = require('node:path'), crypto = require('no
 const MAX = 600e3, OUT = 64 * 1024, SHA = /^[0-9a-f]{40}$/;
 const RULES = fs.readFileSync(path.join(__dirname, 'relecture-consigne.txt'), 'utf8');
 // sans code à relire : verrous, images, polices, et les pages d'aide fabriquées par scripts/. Jamais docs/boutique (installé chez les gens) ni un script
-const DULL = /^(?:(?:sync-worker\/)?package-lock\.json|docs\/guide(?:-en)?\.html|docs\/aide\/(?:[\w-]+\/)*[\w-]+\.html|[^"]+\.(?:png|jpe?g|webp|ico|icns|woff2?))$/;
+const PICTURE = /\.(?:png|jpe?g|webp|ico|icns|woff2?)$/, PAGE = /^docs\/aide\/(?:[\w-]+\/)*[\w-]+\.html$/;
+const MADE = new Set(['package-lock.json', 'sync-worker/package-lock.json', 'docs/guide.html', 'docs/guide-en.html']), isDull = n => MADE.has(n) || PAGE.test(n) || (PICTURE.test(n) && !n.includes('"'));
 
 // retire ces fichiers de ce qui est relu ; leur nom reste dit. Un fichier déplacé, ou au nom inhabituel, est toujours montré
 function trimDiff(diff) {
   const parts = diff.split(/^(?=diff --git )/m).filter(Boolean), kept = [], names = [];
   for (const p of parts) {
     const head = p.slice(0, p.indexOf('\n')), half = (head.length - 'diff --git '.length - 1) / 2, n = head.slice('diff --git a/'.length, 'diff --git '.length + half);
-    if (head === `diff --git a/${n} b/${n}` && DULL.test(n) && !/^(?:rename|copy) (?:from|to) /m.test(p)) names.push(n); else kept.push(p);
+    if (head === `diff --git a/${n} b/${n}` && isDull(n) && !/^(?:rename|copy) (?:from|to) /m.test(p)) names.push(n); else kept.push(p);
   }
   return kept.join('') + (names.length ? `\n(fichiers non montrés : ${names.slice(0, 200).join(', ')})\n` : '');
 }
+// fin (incluse) de l'objet ouvert en i ; -1 : jamais refermé. Les accolades écrites dans un texte entre guillemets ne comptent pas
+function closing(t, i) {
+  let depth = 0;
+  for (const m of t.slice(i).matchAll(/"(?:[^"\\]|\\.)*"|[{}]/gs)) {
+    if (m[0] === '{') depth++;
+    else if (m[0] === '}' && --depth === 0) return i + m.index;
+  }
+  return -1;
+}
+const parsed = text => { try { return JSON.parse(text); } catch { return null; } };
 // objets JSON complets d'un texte, dans l'ordre
 function objects(t) {
-  const out = []; let i = t.indexOf('{');
-  while (i >= 0 && out.length < 20) {
-    let depth = 0, quoted = false, k = i;
-    for (; k < t.length; k++) {
-      const c = t[k];
-      if (quoted) { if (c === '\\') k++; else if (c === '"') quoted = false; } else if (c === '"') quoted = true; else if (c === '{') depth++; else if (c === '}' && !--depth) break;
-    }
-    let o = null; if (!depth) try { o = JSON.parse(t.slice(i, k + 1)); } catch { /* pas du JSON */ }
+  const out = []; let tries = 40; // réponse pleine d'accolades : abandonnée, donc un essai raté
+  for (let i = t.indexOf('{'); i >= 0 && tries--;) {
+    const end = closing(t, i), o = end < 0 ? null : parsed(t.slice(i, end + 1));
     if (o) out.push(o);
-    i = t.indexOf('{', o ? k + 1 : i + 1);
+    i = t.indexOf('{', o ? end + 1 : i + 1);
   }
   return out;
 }
