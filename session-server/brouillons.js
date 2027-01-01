@@ -13,7 +13,9 @@ const BRANCH = /^vps\/[a-z0-9][a-z0-9-]{0,48}$/;
 const COMMITS_MAX = 100, FILES_MAX = 300, RESULTS_MAX = 50;
 // changés depuis l'ordinateur seulement : ce qui publie, ce qui garde l'entrée, et ces règles elles-mêmes
 const CLOSED = [/^\.github\//i, /^session-server\//i, /(^|\/)\.git(attributes|modules)$/i, /^test\/(porte|brouillons)\.test\.js$/i, /^electron\/(update-key|update-verify|updater)\.js$/i,
-  /^scripts\/sign-[\w-]+\.js$/i, /^lib\/extsign\.js$/i, /^docs\/boutique\/[^/]+\.csm\.json$/i, /^sync-worker\/(scripts\/|wrangler\.toml$)/i];
+  /^scripts\/sign-[\w-]+\.js$/i, /^lib\/extsign\.js$/i, /^docs\/boutique\/[^/]+\.csm\.json$/i, /^sync-worker\/(scripts\/|wrangler\.toml$)/i,
+  // approbations et relecture ; et la page Mon compte, installée toute seule dans le même programme qu'elles (enligne.js)
+  /^sync-worker\/src\/(approve|relecture|account-page)\.js$/i, /^test\/relecture\.test\.js$/i, /^sync-worker\/test\/(approve|relecture)\.test\.js$/i];
 
 // raw : « git diff --raw -z --no-renames » ; authors : une ligne « auteur committer » par commit. Rend la raison du refus, sinon ''
 // email : une adresse, ou plusieurs séparées par des virgules (adresse changée en cours de route)

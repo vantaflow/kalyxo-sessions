@@ -52,7 +52,7 @@ test('refusés : publication, porte d’entrée, autre auteur, lien, mauvais nom
 
 test('ce qui signe, vérifie ou déploie une version ne se change que depuis l’ordinateur', () => {
   const { refusal } = require('../session-server/brouillons'), of = f => refusal({ raw: `:100644 100644 a b M\0${f}\0`, authors: 'a@x.fr a@x.fr', email: 'a@x.fr' });
-  for (const f of ['.github/workflows/release.yml', 'scripts/sign-update.js', 'electron/updater.js', 'Electron/Update-Verify.js', 'electron/update-key.js', 'lib/extsign.js', 'docs/boutique/notes.csm.json', 'sync-worker/scripts/turso-schema.mjs', 'sync-worker/wrangler.toml']) assert.match(of(f), /ordinateur/, f);
+  for (const f of ['.github/workflows/release.yml', 'scripts/sign-update.js', 'electron/updater.js', 'Electron/Update-Verify.js', 'electron/update-key.js', 'lib/extsign.js', 'docs/boutique/notes.csm.json', 'sync-worker/scripts/turso-schema.mjs', 'sync-worker/wrangler.toml', 'sync-worker/src/approve.js', 'sync-worker/src/relecture.js', 'sync-worker/src/account-page.js', 'sync-worker/test/approve.test.js']) assert.match(of(f), /ordinateur/, f);
   for (const f of ['lib/chat.js', 'package.json', 'docs/boutique/index.html', 'sync-worker/src/index.js']) assert.equal(of(f), '', f);
 });
 test('mise en ligne : seulement des commits de vantaflow, fusionnés par GitHub ou non', () => {
