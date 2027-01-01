@@ -4,6 +4,7 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; ve
 
 ## [Non publié]
 ### Corrigé
+- Administration, « À approuver » : une proposition verte dit maintenant qu'elle attend la fin des essais du code officiel, ou que tout est à l'arrêt, au lieu de promettre 15 minutes.
 - Une session dont la conversation a disparu de la machine ne redémarre plus à vide sans le dire : elle s'arrête, l'explique, et garde tes messages en attente. « Reprendre » laisse choisir : réessayer, ou nouvelle conversation.
 
 ### Modifié
