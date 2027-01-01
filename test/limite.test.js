@@ -32,6 +32,10 @@ test('plusieurs sessions avec un texte commencé, même ancien : une seule minut
   assert.ok(timers <= 16, `${timers} minuteries en 900 ms`); assert.ok(saved <= 3, `${saved} écritures`); assert.deepEqual(x.said, {}, 'texte vieux de deux heures : toujours pas envoyé');
   for (const s of all) s.draftLen = 0; await wait(900); for (const s of all) assert.equal(count(x.said[s.id], 'continue'), 1, s.id);
 });
+test('message parti juste avant la coupure : il ne compte pas, « continue » part quand même', async () => {
+  const x = fake(), s = x.make('a'); s.promptAt = Date.now(); await wait(20); x.cut(s); assert.ok(s.limitHit); x.ctx.quota.blockedUntil = 0; x.emit('quota', s, { pct: 1, resetAt: Date.now() + 5 * HOUR }); await wait(900);
+  assert.equal(count(x.said.a, 'continue'), 1);
+});
 test('redémarrage avec un message en file : il part seul, sans « continue » en plus', async () => {
   const x = fake(), s = x.make('a', { pty: null, status: 'exited', wantRun: true, limitHit: true, queue: [{ id: '1', text: 'la suite' }] }); await wait(1100);
   Object.assign(s, { status: 'idle', pty: { write: t => { x.said.a = (x.said.a || '') + t; } } }); x.emit('start', s, {}); await wait(4300); assert.equal(count(x.said.a, 'la suite'), 1); assert.equal(count(x.said.a, 'continue'), 0); assert.equal(s.limitHit, undefined);
