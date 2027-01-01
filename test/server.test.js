@@ -5446,6 +5446,43 @@ test('terminal gardé après un redémarrage de l’app, et discussion d’avant
   }
 });
 
+test('synchro : conversation d’une autre machine pas encore arrivée : jamais relancée à vide ; le message attend, et part dans la vraie dès qu’elle arrive', { timeout: 120000 }, async () => {
+  const { encodeCode, seal, unseal, txVersion } = require('../lib/sync'), KEY = '9'.repeat(32), fake = await fakeSyncServer([KEY]), c = await wsClient(), aad = (u, m) => `t|${u}|${m.cid}|${m.ver}|${m.updatedAt}`;
+  const now = () => api('POST', '/api/sync/now'), got = async u => (await api('GET', '/api/sessions')).find(s => s.syncId === u), again = async (s, b) => (await req('POST', `/api/sessions/${s.id}/restart`, b)).body, gone = async s => { const x = await session(s.id); return [x.alive, x.gone, x.claudeSessionId, x.farTalk, x.queue?.length || 0]; };
+  const talk = (cid, text) => Buffer.from(JSON.stringify({ type: 'user', message: { role: 'user', content: text }, sessionId: cid }) + '\n'), ids = ['a1', 'b2', 'c3'].map(x => `${x.repeat(4)}-2222-3333-4444-555555555555`), made = [];
+  const other = async (u, data = {}) => { fake.put(KEY, { uid: u, updatedAt: Date.now(), origin: 'pc-bureau', data: { name: u, cwd: '{home}', ...data } }); const s = await waitFor(async () => { await now(); return got(u); }, 15000, `${u} reçue`); made.push(s.id); return s; };
+  const plain = u => { const m = fake.tx(KEY).meta.get(u); return unseal(KEY, fake.tx(KEY).chunks.get(`${u}/${m.ver}/0`), aad(u, m)).toString('utf8'); };
+  try {
+    await api('PUT', '/api/settings', { syncCode: encodeCode(fake.url, KEY), syncMachine: 'mac-test' });
+    // annoncée par le serveur, son contenu n'arrive pas
+    const raw = talk(ids[0], 'écrit sur le PC'), ver = txVersion(KEY, raw), m = { cid: ids[0], ver, chunks: 1, updatedAt: Date.now(), origin: 'pc-bureau' }, blob = seal(KEY, raw, aad('pc-tard-1', m)); fake.tx(KEY).meta.set('pc-tard-1', { ...m, size: blob.length });
+    const late = await other('pc-tard-1'); assert.match((await again(late)).error, /introuvable/); assert.deepEqual(await gone(late), [false, true, null, undefined, 0]);
+    await api('POST', `/api/sessions/${late.id}/chat`, { text: 'suite-du-mac' }); await waitFor(async () => (await gone(late))[4] === 1 && /introuvable/.test((await session(late.id)).message), 15000, 'message gardé'); assert.deepEqual(await gone(late), [false, true, null, undefined, 1]);
+    fake.tx(KEY).chunks.set(`pc-tard-1/${ver}/0`, blob); await now();
+    await waitFor(() => (c.out[late.id] || '').includes('echo: suite-du-mac'), 20000, 'repartie toute seule'); assert.match(c.out[late.id], new RegExp(`reprise ${ids[0].slice(0, 8)}`)); assert.deepEqual(await gone(late), [true, undefined, ids[0], undefined, 0]);
+    // jamais partie de l'autre machine (trop grosse, éteinte trop tôt) : sa fiche le dit ; une nouvelle seulement si c'est choisi
+    const never = await other('pc-tard-2', { talk: ids[1] }); assert.match((await again(never)).error, /introuvable/); assert.match((await again(never, {})).error, /introuvable/); assert.equal((await again(never, { fresh: true })).alive, true);
+    // jamais utilisée là-bas : elle démarre
+    assert.equal((await again(await other('pc-neuve'))).alive, true);
+    // serveur injoignable au premier « Reprendre » : on ne sait pas, donc on ne repart pas à vide ; revenu, elle démarre
+    const doubt = await other('pc-doute'); fake.device.answer = [503, { error: 'panne' }]; assert.match((await again(doubt)).error, /introuvable/); fake.device.answer = null; assert.equal((await again(doubt)).alive, true);
+    // d'ici : la fiche dit qu'elle a une conversation tant que celle-ci n'est pas partie
+    fake.device.answer = q => (q.method === 'PUT' && q.url.startsWith('/transcripts/') ? [507, { error: 'plein' }] : null); const mine = await api('POST', '/api/sessions', { cwd: WORK, name: 'a-moi' }); made.push(mine.id); await idle(mine.id); c.input(mine.id, 'bonjour-d-ici\r'); await waitFor(() => (c.out[mine.id] || '').includes('echo: bonjour-d-ici'), 15000, 'réponse'); const cid = (await session(mine.id)).claudeSessionId;
+    const mineUid = await waitFor(async () => { await now(); const u = (await session(mine.id)).syncId; return u && fake.plain(KEY, u)?.talk === cid && u; }, 20000, 'fiche : conversation pas partie'); fake.device.answer = null; await idle(mine.id); await api('POST', `/api/sessions/${mine.id}/kill`);
+    await waitFor(async () => { await api('POST', `/api/sessions/${mine.id}/sync`); await now(); return fake.tx(KEY).meta.get(mineUid) && fake.plain(KEY, mineUid).talk === undefined; }, 20000, 'partie : la fiche ne le dit plus');
+    // fichier vidé (disque plein, arrêt brutal), puis disparu : la bonne copie du serveur n'est pas écrasée, « Reprendre » la ramène
+    const file = fs.readdirSync(path.join(HOME, '.claude', 'projects')).map(d => path.join(HOME, '.claude', 'projects', d, `${cid}.jsonl`)).find(f => fs.existsSync(f));
+    // une autre machine y a mis une conversation plus ancienne, celle d'ici l'emporte : celle-là n'est plus attendue nulle part
+    const lost = talk(ids[2], 'remplacée'), lv = txVersion(KEY, lost), lm = { cid: ids[2], ver: lv, chunks: 1, updatedAt: Date.now() - 3600e3, origin: 'pc-bureau' }, lb = seal(KEY, lost, aad(mineUid, lm)); await waitFor(async () => !(await session(mine.id)).alive, 10000, 'arrêtée');
+    fs.appendFileSync(file, talk(cid, 'plus récente ici')); fake.tx(KEY).chunks.set(`${mineUid}/${lv}/0`, lb); fake.tx(KEY).meta.set(mineUid, { ...lm, size: lb.length }); await waitFor(async () => { await now(); return fake.tx(KEY).meta.get(mineUid).cid === cid; }, 15000, 'celle d’ici l’emporte');
+    await waitFor(() => { const x = JSON.parse(fs.readFileSync(path.join(DATA, 'sessions.json'), 'utf8')), s = (x.sessions || x).find(y => y.id === mine.id); return s && s.farTalk === undefined; }, 5000, 'plus rien d’attendu'); const good = plain(mineUid);
+    for (const harm of [() => fs.truncateSync(file), () => fs.rmSync(file)]) {
+      await waitFor(async () => !(await session(mine.id)).alive, 10000, 'arrêtée'); harm(); await now(); await now(); assert.ok(plain(mineUid).startsWith(good), 'copie du serveur intacte');
+      assert.equal((await again(mine)).alive, true); assert.ok(fs.readFileSync(file, 'utf8').startsWith(good), 'ramenée'); await idle(mine.id); await api('POST', `/api/sessions/${mine.id}/kill`);
+    }
+  } finally { fake.device.answer = null; c.ws.close(); for (const id of made) await api('DELETE', `/api/sessions/${id}`).catch(() => { }); await api('PUT', '/api/settings', { syncCode: '' }); fake.srv.close(); }
+});
+
 test('synchro : une relance ici n’écrase jamais le travail d’une autre machine (reprise au démarrage après la synchro)', async () => {
   const { encodeCode, seal, unseal, txVersion } = require('../lib/sync');
   const KEY = 'd'.repeat(32);

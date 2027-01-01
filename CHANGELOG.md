@@ -6,6 +6,8 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; ve
 ### Corrigé
 - Administration, « À approuver » : une proposition verte dit maintenant qu'elle attend la fin des essais du code officiel, ou que tout est à l'arrêt, au lieu de promettre 15 minutes.
 - Une session dont la conversation a disparu de la machine ne redémarre plus à vide sans le dire : elle s'arrête, l'explique, et garde tes messages en attente. « Reprendre » laisse choisir : réessayer, ou nouvelle conversation.
+- Une session venue d'un autre ordinateur ne démarre plus à vide quand sa conversation n'est pas encore arrivée : elle l'attend, garde tes messages, et repart toute seule dès qu'elle est là. Même chose si l'autre ordinateur n'a jamais pu l'envoyer : Kalyxo le dit et te laisse choisir.
+- Synchro : une conversation vidée par un disque plein ou un arrêt brutal n'écrase plus la bonne copie du serveur. « Reprendre » la ramène, comme celle dont le fichier a disparu de la machine.
 - Synchro : une session fermée sur un ordinateur au moment où un autre envoyait sa conversation ne la laisse plus sur le serveur. Elle y restait jusqu'à 90 jours, chiffrée.
 
 ### Modifié
