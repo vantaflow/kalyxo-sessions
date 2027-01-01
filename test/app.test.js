@@ -1797,6 +1797,14 @@ test('chantiers : icône de la barre latérale et Ctrl+Alt+C ouvrent puis fermen
   } finally { await win.evaluate(() => window.csmFeatures.chantierHide()); }
 });
 
+test('menu d’une session : serveur muet au démarrage, « Continuer sur le serveur… » arrive tout seul en quelques secondes', async () => {
+  let asked = 0; await win.route('**/api/serverlink', r => { asked++; return r.fulfill({ contentType: 'application/json', body: JSON.stringify(asked < 2 ? { app: '', login: '' } : { app: 'https://app.exemple.test', login: '' }) }); });
+  const has = () => win.evaluate(() => { sessions.set('essaimenu', { id: 'essaimenu', name: 'x', cwd: '/x', status: 'idle' }); try { return window.csmFeatures.serverItems('essaimenu').some(x => Array.isArray(x) && /^(Continuer sur le serveur|Continue on the server)/.test(x[0])); } finally { sessions.delete('essaimenu'); } });
+  try {
+    await win.evaluate(() => window.dispatchEvent(new Event('csm:online'))); for (let i = 0; i < 40 && !asked; i++) await new Promise(r => setTimeout(r, 50)); await new Promise(r => setTimeout(r, 300)); assert.equal(await has(), false);
+    for (let i = 0; i < 40 && !await has(); i++) await new Promise(r => setTimeout(r, 200)); assert.equal(await has(), true); assert.equal(asked, 2, 'trouvé : plus redemandé');
+  } finally { await win.unroute('**/api/serverlink'); await win.evaluate(() => window.dispatchEvent(new Event('csm:online'))); }
+});
 test('piloter une autre machine : le serveur du compte est dans la liste, et rien n’apparaît sans lui', async () => {
   let app = 'https://app.exemple.test';
   await win.route('**/api/serverlink', r => r.fulfill({ contentType: 'application/json', body: JSON.stringify({ app, login: 'https://sync.exemple.test/serveur' }) }));

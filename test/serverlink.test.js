@@ -88,7 +88,7 @@ test('envoi : projet sans historique ni secrets, session d’ici en pause ; reto
   const s = await here(); assert.ok(s.onServer.id && s.paused && !s.alive);
   // dans la liste des machines : allumé, sa version, et cette session partagée ; le serveur lui-même ne se liste pas
   const m = (await mac.api('GET', '/api/serverlink/machine')).body;
-  assert.deepEqual([m.on, m.shared, m.version], [true, 1, require('../package.json').version]); assert.match(m.login, /\/serveur$/);
+  assert.deepEqual([m.on, m.shared, m.version], [true, 1, require('../package.json').version]); assert.equal(m.login, `${(await mac.api('GET', '/api/serverlink')).body.app}/`, 'ses sessions, pas la page du compte');
   assert.equal((await srv.api('GET', '/api/serverlink/machine')).status, 404);
   assert.equal((await mac.api('POST', `/api/serverlink/${id}/send`, { repos: [] })).status, 409, 'déjà là-bas');
   const far = await until(async () => (await srv.list()).find(x => x.id === s.onServer.id && x.status === 'idle'), 'session du serveur prête');

@@ -6,7 +6,13 @@
   const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
   const fail = e => toast(t(e.message), true);
   let link = { app: '', login: '' };
-  const refresh = () => api('GET', '/api/serverlink').then(l => { link = l; }).catch(() => { });
+  // pas de réponse au démarrage (réseau pas encore là) : redemandé vite, puis de moins en moins souvent ; sinon l'option manquait au menu dix minutes
+  let soon = 0, tries = 0;
+  const ask = () => api('GET', '/api/serverlink').then(l => { link = l; }).catch(() => { }).then(() => {
+    clearTimeout(soon); soon = 0;
+    if (!link.app && tries < 7) { soon = setTimeout(ask, 3000 * 2 ** tries); tries++; }
+  });
+  const refresh = () => { tries = 0; return ask(); };
   window.addEventListener('csm:ready', refresh);
   window.addEventListener('csm:online', refresh);
   setInterval(refresh, 10 * 60e3);
