@@ -61,10 +61,24 @@ async function pass(o) {
   for (const d of due.filter(x => SHA.test(x.sha) && Object.hasOwn(o.ai, x.who)).slice(0, 12)) await one(d); // un à la fois : mémoire du serveur et quotas gratuits
   return done;
 }
-module.exports = { trimDiff, readAnswer, pass, run };
+// Mistral et Gemini, d'après les réglages du service (deploy/relecture.env.exemple)
+function readers(e, key, ms = 7 * 60e3) {
+  // chaque demande dans un dossier neuf, effacé ensuite ; HOME : celui du compte, avec sa connexion
+  const inside = async (home, uid, gid, text, go) => {
+    const dir = fs.mkdtempSync(path.join(home, 'relecture-')), file = path.join(dir, 'demande.txt');
+    try { fs.writeFileSync(file, text, { mode: 0o600 }); fs.chownSync(file, uid, gid); fs.chownSync(dir, uid, gid); return await go(dir, file); } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  };
+  const M = { uid: Number(e.MISTRAL_UID), gid: Number(e.MISTRAL_GID) }, G = { uid: Number(e.GEMINI_UID), gid: Number(e.GEMINI_GID) }, base = { PATH: '/usr/bin:/bin', LANG: 'C.UTF-8' };
+  if (![M.uid, M.gid, G.uid, G.gid].every(n => n > 0)) throw new Error('comptes des relecteurs : jamais root');
+  return {
+    mistral: text => inside(e.MISTRAL_HOME, M.uid, M.gid, text, (cwd, file) => run([e.VIBE, '--prompt-file', file, '--workdir', cwd, '--max-price', '0', '--max-turns', '8', '--time-limit', '400', '--enabled-tools', 'aucun', '--output', 'text'], { ...M, cwd, ms, env: { ...base, HOME: e.MISTRAL_HOME, MISTRAL_API_KEY: key } })),
+    gemini: text => inside(e.GEMINI_HOME, G.uid, G.gid, text, (cwd, file) => run([e.AGY, '--mode', 'plan', '--model', e.GEMINI_MODEL, '--print-timeout', '400s', '-p', `Lis en entier, jusqu’à la dernière ligne, le fichier ${path.basename(file)} de ce dossier, puis réponds exactement comme il le demande. Ne lis rien d’autre.`], { ...G, cwd, ms, env: { ...base, HOME: e.GEMINI_HOME } })),
+  };
+}
+module.exports = { trimDiff, readAnswer, review, readers, pass };
 
 if (require.main === module) {
-  const e = process.env, token = fs.readFileSync(path.join(e.CREDENTIALS_DIRECTORY, 'jeton'), 'utf8').trim(), key = fs.readFileSync(path.join(e.CREDENTIALS_DIRECTORY, 'mistral'), 'utf8').trim(), ms = 7 * 60e3, log = (...a) => console.log('[relecture]', ...a);
+  const e = process.env, token = fs.readFileSync(path.join(e.CREDENTIALS_DIRECTORY, 'jeton'), 'utf8').trim(), key = fs.readFileSync(path.join(e.CREDENTIALS_DIRECTORY, 'mistral'), 'utf8').trim(), log = (...a) => console.log('[relecture]', ...a);
   const ask = async b => {
     const r = await fetch(`${e.SYNC}/porte/relecture`, { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: JSON.stringify(b), signal: AbortSignal.timeout(60e3), redirect: 'error' });
     const j = await r.json().catch(() => ({}));
@@ -76,16 +90,6 @@ if (require.main === module) {
     if (!r.ok) throw new Error(`GitHub ${r.status}`);
     return r.text();
   };
-  // chaque demande dans un dossier neuf, effacé ensuite ; HOME : celui du compte, avec sa connexion
-  const inside = async (home, uid, gid, text, go) => {
-    const dir = fs.mkdtempSync(path.join(home, 'relecture-')), file = path.join(dir, 'demande.txt');
-    try { fs.writeFileSync(file, text, { mode: 0o600 }); fs.chownSync(file, uid, gid); fs.chownSync(dir, uid, gid); return await go(dir, file); } finally { fs.rmSync(dir, { recursive: true, force: true }); }
-  };
-  const M = { uid: Number(e.MISTRAL_UID), gid: Number(e.MISTRAL_GID) }, G = { uid: Number(e.GEMINI_UID), gid: Number(e.GEMINI_GID) }, base = { PATH: '/usr/bin:/bin', LANG: 'C.UTF-8' };
-  if (![M.uid, M.gid, G.uid, G.gid].every(n => n > 0)) { console.error('comptes des relecteurs : jamais root'); process.exit(1); }
-  const ai = {
-    mistral: text => inside(e.MISTRAL_HOME, M.uid, M.gid, text, (cwd, file) => run([e.VIBE, '--prompt-file', file, '--workdir', cwd, '--max-price', '0', '--max-turns', '8', '--time-limit', '400', '--enabled-tools', 'aucun', '--output', 'text'], { ...M, cwd, ms, env: { ...base, HOME: e.MISTRAL_HOME, MISTRAL_API_KEY: key } })),
-    gemini: text => inside(e.GEMINI_HOME, G.uid, G.gid, text, (cwd, file) => run([e.AGY, '--mode', 'plan', '--model', e.GEMINI_MODEL, '--print-timeout', '400s', '-p', `Lis en entier, jusqu’à la dernière ligne, le fichier ${path.basename(file)} de ce dossier, puis réponds exactement comme il le demande. Ne lis rien d’autre.`], { ...G, cwd, ms, env: { ...base, HOME: e.GEMINI_HOME } })),
-  };
+  const ai = readers(e, key);
   pass({ ask, diff, ai, log }).catch(error => { console.error('[relecture]', error.message); process.exitCode = 1; });
 }
