@@ -24,7 +24,7 @@ function commandsOf(buf) {
   for (;;) {
     const n = Number.parseInt(buf.toString('latin1', at, at + 4), 16);
     if (n === 0) return { list: out, caps };
-    if (!(n > 4) || at + n > buf.length || out.length >= REFS_MAX) throw refuse(400, 'envoi illisible, ou trop de branches à la fois');
+    if (Number.isNaN(n) || n <= 4 || at + n > buf.length || out.length >= REFS_MAX) throw refuse(400, 'envoi illisible, ou trop de branches à la fois');
     const [line, more] = buf.toString('utf8', at + 4, at + n).replace(/\n$/, '').split('\0'), [old, now, ref, ...rest] = line.split(' ');
     if (!SHA.test(old) || !SHA.test(now) || !ref || rest.length) throw refuse(400, 'envoi illisible'); // « push-cert », « shallow » : refusés aussi
     if (more) caps = more;
@@ -95,30 +95,36 @@ function createDepots(o) {
       res.writeHead(200, { 'Content-Type': 'application/x-git-receive-pack-result', 'Cache-Control': 'no-cache' }); res.end(answer);
     } finally { fs.rmSync(tmp, { force: true }); }
   }
-  async function judge(repo, right, list, caps, file) {
-    const why = {}, all = reason => { for (const c of list) why[c.ref] ||= reason; return report(list, caps, why); };
-    if (!list.length) return report(list, caps, why);
-    const url = `${upstream}/${repo}.git`, token = await o.access(repo, true), dir = path.join(o.state, repo.toLowerCase().replace('/', '__') + '.git'), at = { token, url };
+  // copie d'ici remise à l'état de GitHub ; rend la branche principale, '' si inconnue
+  async function refresh(dir, url, at) {
     if (!fs.existsSync(dir)) await git(['init', '-q', '--bare', dir]);
-    let main; try {
-      await git(['-C', dir, 'fetch', '-q', '--prune', '--no-tags', '--force', url, '+refs/heads/*:refs/heads/*'], at);
-      main = /^ref: refs\/heads\/(\S+)\tHEAD/m.exec((await git(['-C', dir, 'ls-remote', '--symref', url, 'HEAD'], at)).toString())?.[1];
-    } catch (e) { log('lecture', repo, e.err || e.message); return all('GitHub ne répond pas : réessaie'); }
-    if (!main && list.some(c => !PROPOSE.test(c.ref))) return all('branche principale inconnue : rien n’est envoyé');
-    for (const c of list) { const no = verdict(c, right, main); if (no) why[c.ref] = no; }
-    if (Object.keys(why).length) return all('refusé avec le reste de l’envoi'); // tout ou rien
-    // git lui-même refuse ici un historique réécrit, une suppression ou un objet abîmé
-    try {
-      await git(['-C', dir, '-c', `receive.denyNonFastForwards=${!right.force}`, '-c', `receive.denyDeletes=${!right.del}`, '-c', 'receive.denyDeleteCurrent=ignore', '-c', 'receive.fsckObjects=true', '-c', 'receive.autogc=false', '-c', 'core.hooksPath=/dev/null', 'receive-pack', '--stateless-rpc', dir], { input: file });
-    } catch (e) { log('réception', repo, e.err || e.message); return all('envoi abîmé'); }
+    await git(['-C', dir, 'fetch', '-q', '--prune', '--no-tags', '--force', url, '+refs/heads/*:refs/heads/*'], at);
+    const head = await git(['-C', dir, 'ls-remote', '--symref', url, 'HEAD'], at);
+    return /^ref: refs\/heads\/(\S+)\tHEAD/m.exec(head.toString())?.[1] || '';
+  }
+  // reçu dans la copie d'ici : git lui-même refuse un historique réécrit, une suppression ou un objet abîmé. → { branche: raison } de ce qui n'est pas passé
+  async function take(dir, right, list, file) {
+    await git(['-C', dir, '-c', `receive.denyNonFastForwards=${!right.force}`, '-c', `receive.denyDeletes=${!right.del}`, '-c', 'receive.denyDeleteCurrent=ignore', '-c', 'receive.fsckObjects=true', '-c', 'receive.autogc=false', '-c', 'core.hooksPath=/dev/null', 'receive-pack', '--stateless-rpc', dir], { input: file });
+    const late = right.force ? 'la branche a changé entre-temps : récupère-la d’abord' : 'historique réécrit, ou branche changée entre-temps : récupère-la d’abord';
     const here = async ref => (await git(['-C', dir, 'rev-parse', '-q', '--verify', ref]).catch(() => '')).toString().trim() || ZERO;
-    for (const c of list) if (await here(c.ref) !== c.now) why[c.ref] = right.force ? 'la branche a changé entre-temps : récupère-la d’abord' : 'historique réécrit, ou branche changée entre-temps : récupère-la d’abord'; // eslint-disable-line no-await-in-loop -- dans l'ordre
-    if (Object.keys(why).length) return all('refusé avec le reste de l’envoi');
-    try {
-      await git(['-C', dir, 'push', '-q', '--atomic', ...list.map(c => `--force-with-lease=${c.ref}:${c.old === ZERO ? '' : c.old}`), url, ...list.map(c => `${c.now === ZERO ? '' : c.now}:${c.ref}`)], at);
-    } catch (e) { log('envoi', repo, e.err || e.message); return all('refusé par GitHub'); }
+    const now = await Promise.all(list.map(c => here(c.ref)));
+    return Object.fromEntries(list.filter((c, i) => now[i] !== c.now).map(c => [c.ref, late]));
+  }
+  const refusals = (list, right, main) => Object.fromEntries(list.map(c => [c.ref, verdict(c, right, main)]).filter(x => x[1]));
+  async function judge(repo, right, list, caps, file) {
+    const all = (reason, why = {}) => report(list, caps, Object.fromEntries(list.map(c => [c.ref, why[c.ref] || reason]))); // tout ou rien
+    if (!list.length) return report(list, caps, {});
+    const url = `${upstream}/${repo}.git`, token = await o.access(repo, true), dir = path.join(o.state, repo.toLowerCase().replace('/', '__') + '.git'), at = { token, url }, fail = (what, e) => log(what, repo, e.err || e.message);
+    let main; try { main = await refresh(dir, url, at); } catch (e) { fail('lecture', e); return all('GitHub ne répond pas : réessaie'); }
+    if (!main && list.some(c => !PROPOSE.test(c.ref))) return all('branche principale inconnue : rien n’est envoyé');
+    let why = refusals(list, right, main);
+    if (Object.keys(why).length) return all('refusé avec le reste de l’envoi', why);
+    try { why = await take(dir, right, list, file); } catch (e) { fail('réception', e); return all('envoi abîmé'); }
+    if (Object.keys(why).length) return all('refusé avec le reste de l’envoi', why);
+    const side = c => (c.now === ZERO ? '' : c.now), lease = c => `--force-with-lease=${c.ref}:${c.old === ZERO ? '' : c.old}`;
+    try { await git(['-C', dir, 'push', '-q', '--atomic', ...list.map(lease), url, ...list.map(c => `${side(c)}:${c.ref}`)], at); } catch (e) { fail('envoi', e); return all('refusé par GitHub'); }
     log('envoyé', repo, list.map(c => c.ref).join(' '));
-    return report(list, caps, why);
+    return report(list, caps, {});
   }
   async function handle(req, res) {
     const u = new URL(req.url, 'http://x'), m = ROUTE.exec(u.pathname);
