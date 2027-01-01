@@ -6,6 +6,7 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; ve
 ### Corrigé
 - Administration, « À approuver » : une proposition verte dit maintenant qu'elle attend la fin des essais du code officiel, ou que tout est à l'arrêt, au lieu de promettre 15 minutes.
 - Une session dont la conversation a disparu de la machine ne redémarre plus à vide sans le dire : elle s'arrête, l'explique, et garde tes messages en attente. « Reprendre » laisse choisir : réessayer, ou nouvelle conversation.
+- Synchro : une session fermée sur un ordinateur au moment où un autre envoyait sa conversation ne la laisse plus sur le serveur. Elle y restait jusqu'à 90 jours, chiffrée.
 
 ### Modifié
 - Rien n'est supprimé sur ton ordinateur sans que tu le demandes : Claude n'efface plus les conversations restées 30 jours sans servir, et les historiques de sous-agents sont gardés (Réglages, « Espace disque », pour les nettoyer). Une durée que tu as choisie toi-même est respectée.
