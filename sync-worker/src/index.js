@@ -50,8 +50,9 @@ import { store, storeKind, blobHandler } from './store.js';
 import { ipOf, jsonBody, burst, count, room, NO_ROOM, spaceMax, totalMax, spaceLimit, EXTRA, TOTAL, ROW_COST, NEW_IP, rowsStmt } from './limits.js';
 import { readBody } from './read-body.js';
 import { salonRoutes, dropOldMessages } from './salon.js';
-import { approveReady, news, autoConf, autoRun, alertReady } from './approve.js';
+import { approveReady, news, autoConf, autoRun, alertReady, toReview } from './approve.js';
 import { depotsReady, depotsGate } from './depots.js';
+import { relectureReady, relectureGate } from './relecture.js';
 import { hasPlace, serverKnown, serverReport } from './places.js';
 import { actionRoutes, dropOpens, isOwnerSpace, takeOpens } from './owner-entry.js';
 import { gate, wipeRoutes, wipeDone, wipeAnswer, wipeReport, adminRoutes, accountRoutes, audit, sureAlert, alert, placeMails, tellSpaceLeft, forgetSpaceStmts, blockedStop, eachSalon, ownerAlone, OWNER_KEEPS } from './security.js';
@@ -788,6 +789,11 @@ export default {
     if (url.pathname === '/porte/depots' && depotsReady(env)) { // guichet des dépôts (session-server/depots.js)
       if (req.method !== 'POST') return json({ error: 'method not allowed' }, 405);
       const { b } = await jsonBody(req, 1024); let r; try { r = await depotsGate(req, env, b); } catch (e) { console.error('dépôts :', e.message); r = { status: 502, error: 'GitHub ne répond pas' }; }
+      return json(r, r.ok ? 200 : r.status);
+    }
+    if (url.pathname === '/porte/relecture' && relectureReady(env) && approveReady(env)) { // avis des autres IA (session-server/relecture.js)
+      if (req.method !== 'POST') return json({ error: 'method not allowed' }, 405);
+      const { b } = await jsonBody(req, 32768); let r; try { r = await relectureGate(req, env, b, () => toReview(env)); } catch (e) { console.error('relecture :', e.message); r = { status: 502, error: 'GitHub ne répond pas' }; }
       return json(r, r.ok ? 200 : r.status);
     }
     if (url.pathname === '/porte/compte') return req.method === 'POST' ? gateAccount(req, env) : json({ error: 'method not allowed' }, 405);
