@@ -710,6 +710,9 @@ const EN = {
   'Ramener': 'Bring', 'Renouveler tout seul une connexion expirée': 'Renew an expired login automatically', 'Le navigateur s’ouvre sur la page de Claude : il ne reste qu’à autoriser': 'The browser opens Claude’s page: you just need to authorize', 'Tout en bas (dernier message)': 'To the bottom (latest message)', 'Rechercher dans la session': 'Search in this session', 'Précédente (Maj+Entrée)': 'Previous (Shift+Enter)', 'Suivante (Entrée)': 'Next (Enter)', 'Fermer (Échap)': 'Close (Esc)', 'sessions dans Kalyxo': 'sessions into csm', 'sessions travaillent': 'sessions are working', 'Cette session travaille': 'This session is working',
   'en ce moment : « Déplacer » l’arrête dans le terminal, puis la tâche reprend toute seule dans Kalyxo. « Copier » ne l’interrompt pas.': 'right now: “Move” stops it in the terminal, then the task resumes on its own in csm. “Copy” doesn’t interrupt it.',
   'Cliquer pour la ramener dans Kalyxo': 'Click to bring it into csm', 'prête': 'ready',
+  'Le fichier joint n’est pas parti : ton message est resté ici. Joins-le de nouveau, ou envoie sans lui.': 'The attached file was not sent: your message is still here. Attach it again, or send without it.',
+  'Claude propose un nouveau texte ; le tien est gardé.': 'Claude suggests a new text; yours is kept.', 'Voir le nouveau': 'See the new one',
+  'l’affichage vient de changer : relis-le, puis recommence': 'the view has just changed: read it again, then retry',
   'Envoi de': 'Sending', 'fichiers': 'files', 'fichiers ajoutés': 'files added', 'Échec': 'Failed', 'Sélecteur indisponible': 'Picker unavailable', 'Renommage impossible': 'Rename failed',
   
   'Enregistré': 'Saved', 'Échec de l’enregistrement': 'Save failed',

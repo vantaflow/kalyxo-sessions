@@ -307,6 +307,12 @@
     const sel = getSelection();
     return !!sel && !sel.isCollapsed && c.list.contains(sel.anchorNode);
   }
+  // seulement ce qui change : un bloc de code que tu as fait défiler, resté en place, ne revient pas à son début
+  function arrange(list, out) {
+    const keep = new Set(out);
+    for (const n of [...list.childNodes]) if (!keep.has(n)) n.remove();
+    out.forEach((n, i) => { if (list.childNodes[i] !== n) list.insertBefore(n, list.childNodes[i] || null); });
+  }
   function draw(c) {
     c.late = selecting(c);
     if (c.late) return;
@@ -360,7 +366,7 @@
     if (c.more) out.unshift(button(t('Messages plus anciens'), 'cMore', () => { void older(c); }));
     if (!out.length) out.push(el('p', 'cNote', t('La conversation s’affichera ici dès ton premier message.')));
     const was = c.list.scrollTop;
-    c.list.replaceChildren(...out);
+    arrange(c.list, out);
     for (const d of c.list.querySelectorAll('.cMem')) if (open.has(d.dataset.key)) d.open = true;
     if (c.list.scrollTop !== was) c.list.scrollTop = was; // l'élément cliqué, retiré le temps du dessin, faisait remonter la liste
   }
@@ -489,12 +495,13 @@
   }
   const paths = c => c.files.map(f => (/\s/.test(f.path) ? '"' + f.path + '"' : f.path));
   function drawFiles(c) {
-    c.tray.hidden = !c.files.length;
+    c.tray.hidden = !c.files.length && !c.going;
+    const going = c.going ? [el('span', 'cFile cGoing', `⏳ ${t('Envoi de')} ${c.going} ${t(c.going > 1 ? 'fichiers' : 'fichier')}…`)] : [];
     c.tray.replaceChildren(...c.files.map(f => {
       const box = el('span', 'cJoined'), off = button('×', 'cOff', () => { c.files.splice(c.files.indexOf(f), 1); drawFiles(c); });
       off.title = t('Retirer'); off.setAttribute('aria-label', `${t('Retirer')} ${f.name}`);
       box.append(f.url ? thumb(f.url, f.name) : el('span', 'cFile', '📄 ' + f.name), off); return box;
-    }));
+    }), ...going);
   }
   const joined = (c, p, url) => ({ path: p, name: p.split(/[\\/]/).pop().replace(/^\d{14}-[0-9a-f]{6}-/, ''), url: url || (isPicture(p) ? picture(fileUrl(c.id, p)) : '') });
   // téléphone : le terminal a sa propre zone de saisie (public/mobile.js)
@@ -534,9 +541,12 @@
     if (c.sending) return;
     c.sending = true; c.go.disabled = true;
     try {
-      await c.joining; // photo encore en envoi : le message part avec elle
+      const lost = c.lost; await c.joining; // photo encore en envoi : le message part avec elle
+      if (c.lost !== lost) { toast(t('Le fichier joint n’est pas parti : ton message est resté ici. Joins-le de nouveau, ou envoie sans lui.'), true); return; }
       const own = c.ta.value.trim(), files = [...c.files], full = [own, ...paths(c)].filter(Boolean).join(' '); if (!full) return;
-      await api('POST', `/api/sessions/${c.id}/chat`, { text: full });
+      if (c.msg?.text !== full) c.msg = { text: full, id: crypto.randomUUID?.() || `${Date.now()}-${Math.random()}` }; // réponse perdue puis renvoi : même identifiant, donné une seule fois à Claude
+      await api('POST', `/api/sessions/${c.id}/chat`, c.msg);
+      c.msg = null;
       sentNow(c, own, full, files);
     } catch (e) { await refused(c, e); } finally { c.sending = false; c.go.disabled = false; }
   }
@@ -555,11 +565,13 @@
     c.files = c.files.filter(f => !files.includes(f)); trays.set(c.id, c.files); drawFiles(c); draw(c); toEnd(c);
   }
   async function upload(c, files) {
+    c.going += files.length; drawFiles(c);
     for (const f of files) {
       try { // l'un après l'autre : dans l'ordre choisi
         const p = await uploadFile(f);
-        c.files.push(joined(c, p, isImage(f) ? URL.createObjectURL(f) : '')); drawFiles(c);
-      } catch (e) { toast(t(e.message), true); }
+        c.files.push(joined(c, p, isImage(f) ? URL.createObjectURL(f) : ''));
+      } catch (e) { c.lost++; toast(t(e.message), true); }
+      c.going--; drawFiles(c);
     }
     c.ta.focus();
   }
@@ -578,7 +590,7 @@
     ta.rows = 1; ta.placeholder = t('Écrire à Claude…'); ta.setAttribute('aria-label', t('Écrire à Claude…')); ta.value = drafts.get(id) || ''; go.type = 'submit';
     const stop = button('■', 'cStop', () => sendKey(id, '\x1b')); stop.hidden = true; stop.title = t('Arrêter Claude'); stop.setAttribute('aria-label', stop.title);
     form.append(stop, ta, go); topic.hidden = true; call.hidden = true; call.setAttribute('role', 'status'); box.append(topic, list, foot, call, tray, form, left); host.append(box);
-    const c = { id, box, topic, left, list, foot, call, rang: new Map(), unfolded: new Set(), tray, ta, go, stop, files: trays.get(id) || [], conv: '', from: 0, to: 0, more: false, items: [], sent: [], busy: false, state: '', seen: new Set(), opened: new Map(), pin: true, top: 0, touched: 0, tails: new Map() };
+    const c = { id, box, topic, left, list, foot, call, rang: new Map(), unfolded: new Set(), tray, ta, go, stop, files: trays.get(id) || [], going: 0, lost: 0, msg: null, conv: '', from: 0, to: 0, more: false, items: [], sent: [], busy: false, state: '', seen: new Set(), opened: new Map(), pin: true, top: 0, touched: 0, tails: new Map() };
     followScroll(c);
     form.onsubmit = e => { e.preventDefault(); void submit(c); };
     ta.addEventListener('input', () => { drafts.set(id, ta.value); grow(ta); });

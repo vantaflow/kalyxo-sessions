@@ -1427,12 +1427,12 @@ $('#fileInput').onchange = () => { const f = [...$('#fileInput').files]; if (f.l
 $('#btnAttach').onclick = () => active && pickFiles(active);
 
 async function uploadFile(file) {
-  const r = await fetch('/api/upload', {
+  const r = await reach('/api/upload', {
     method: 'POST', body: file,
     headers: { 'X-CSM-Token': TOKEN, 'X-CSM-Master': window.csmMaster?.ticket || '', 'X-Filename': encodeURIComponent(file.name || 'image.png'), 'Content-Type': 'application/octet-stream' },
   });
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(j.error || r.statusText);
+  if (!r.ok) throw new Error(tErr(j.error || r.statusText));
   return j.path;
 }
 
@@ -1491,6 +1491,14 @@ async function attachFiles(id, files) {
     toast(files.length > 1 ? `${files.length} ${t('fichiers ajoutés')}` : t('Ajouté — il sera envoyé avec ton message'));
   } catch (e) { toast(`${t('Échec')} : ${e.message}`, true); }
   tt.term.focus();
+}
+
+// même geste répété (double appui au doigt, réponse lente) : un seul envoi. Rend undefined pour celui qui est de trop
+const underWay = new Set();
+async function onlyOnce(key, fn) {
+  if (underWay.has(key)) return undefined;
+  underWay.add(key);
+  try { return await fn(); } finally { setTimeout(() => underWay.delete(key), 1200); }
 }
 
 let toastTimer = null;
