@@ -1,4 +1,10 @@
 {
+  "3.164.0": [
+    "Your computers keep a copy of the conversations from your online Kalyxo, checked byte by byte.",
+    "My account: your online Kalyxo appears in “My machines”, above your computers, with “Open”.",
+    "Per-project rights for your online Kalyxo, in the same place: none, read, propose or write, for each GitHub repository.",
+    "Nothing is deleted on your computer unless you ask: Claude no longer erases conversations left unused for 30 days, and subagent histories are kept (Settings, “Disk space”, to clean them up)."
+  ],
   "3.163.0": [
     "Kalyxo’s skills and agents: Claude uses them on its own when your request calls for it. No names to remember.",
     "One session, several computers: after sleep, what was written elsewhere is received before anything new is sent.",

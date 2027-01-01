@@ -69,6 +69,8 @@ A finished file waits for you in **Mes fichiers** (My files). To download it, op
 
 A session created on the server comes back the same way: choose the folder to put it in. To only read a conversation from the server, open **History**: it is labelled **on your Kalyxo online**. Sessions created online are also at the top of the list, under **Kalyxo online**.
 
+Your computer keeps a copy of these conversations. If the server stops answering, they stay in **History**, labelled **from the online Kalyxo**: you can read them, and resume them in a folder of your choice. A conversation locked online is not copied. To stop these copies: **Settings**, then **Disk space**.
+
 ## Stay safe
 
 The person in control has the same rights as you on the computer. Choose a long password that you use nowhere else.

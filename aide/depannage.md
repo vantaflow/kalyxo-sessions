@@ -24,6 +24,7 @@ Cherche ton problème dans les tableaux. Un message entre guillemets est celui a
 |---|---|
 | Une session n'est plus dans la liste | Clique sur le filtre allumé, au-dessus de la liste, pour tout afficher |
 | J'ai fermé une session par erreur | Clique sur **Historique**, puis sur la conversation |
+| « conversation introuvable sur cette machine » | Elle arrive peut-être d'un autre ordinateur : allume-le, et attends la synchro. Tes messages sont gardés. **Reprendre** te laisse réessayer, ou ouvrir une nouvelle conversation |
 | « Dossier de travail introuvable » | Remets le dossier à sa place, puis clique sur **Relancer** |
 | « en veille » | Clique sur la session : elle se réveille |
 | « ouverte sur… » | Elle tourne sur un autre ordinateur. Mets-la en pause là-bas d'abord |

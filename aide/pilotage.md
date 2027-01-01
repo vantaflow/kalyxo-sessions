@@ -69,6 +69,8 @@ Un fichier fini t'attend dans **Mes fichiers**. Pour le télécharger, ouvre [Mo
 
 Une session créée sur le serveur se reprend de la même façon : choisis le dossier où la ranger. Pour lire seulement une conversation du serveur, ouvre **Historique** : elle y est étiquetée **sur le Kalyxo en ligne**. Les sessions créées en ligne sont aussi en haut de la liste, sous **Kalyxo en ligne**.
 
+Ton ordinateur garde une copie de ces conversations. Si le serveur ne répond plus, elles restent dans l'**Historique**, avec l'étiquette **venue du Kalyxo en ligne** : tu peux les lire, et les reprendre dans un dossier de ton choix. Une conversation verrouillée en ligne n'est pas copiée. Pour arrêter ces copies : **Réglages**, puis **Espace disque**.
+
 ## Rester en sécurité
 
 Celui qui pilote a les mêmes droits que toi sur l'ordinateur. Choisis un mot de passe long, que tu n'utilises nulle part ailleurs.
