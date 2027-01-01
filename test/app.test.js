@@ -2357,10 +2357,12 @@ test('chat : photo en envoi annoncée, message retenu si elle n’est pas partie
     await win.fill(ta, 'avec la photo'); await win.press(ta, 'Enter'); release(); await win.waitForFunction(() => /pas parti/.test(document.querySelector('#toast').textContent), null, { timeout: 8000 });
     assert.equal(sent.length, 0, 'jamais parti sans elle'); assert.equal(await win.inputValue(ta), 'avec la photo'); assert.equal(await win.isVisible('.term.show .cTray'), false);
     // réponse perdue, puis renvoi : le même message pour le serveur
-    await win.press(ta, 'Enter'); await win.waitForFunction(() => /ne répond pas/.test(document.querySelector('#toast').textContent), null, { timeout: 8000 }); assert.equal(await win.inputValue(ta), 'avec la photo');
+    // l'échec dit, puis l'envoi vraiment fini : le message d'avant, encore affiché, ne compte pas
+    const failed = async () => { await win.waitForFunction(() => /ne répond pas/.test(document.querySelector('#toast').textContent) && !document.querySelector('.term.show .cForm button.primary').disabled, null, { timeout: 8000 }); await win.evaluate(() => { document.querySelector('#toast').textContent = ''; }); };
+    await win.press(ta, 'Enter'); await failed(); assert.equal(await win.inputValue(ta), 'avec la photo');
     await win.press(ta, 'Enter'); await win.waitForFunction(s => document.querySelector(s).value === '', ta); assert.equal(sent.length, 2); assert.ok(sent[0].id); assert.equal(sent[0].id, sent[1].id);
     // doute, puis le même texte retapé exprès : un autre message
-    lose = true; await win.fill(ta, 'continue'); await win.press(ta, 'Enter'); await win.waitForFunction(() => /ne répond pas/.test(document.querySelector('#toast').textContent), null, { timeout: 8000 }); await win.fill(ta, ''); await win.fill(ta, 'continue'); await win.press(ta, 'Enter'); await win.waitForFunction(s => document.querySelector(s).value === '', ta); assert.equal(sent.length, 4); assert.notEqual(sent[2].id, sent[3].id);
+    lose = true; await win.fill(ta, 'continue'); await win.press(ta, 'Enter'); await failed(); await win.fill(ta, ''); await win.fill(ta, 'continue'); await win.press(ta, 'Enter'); await win.waitForFunction(s => document.querySelector(s).value === '', ta); assert.equal(sent.length, 4); assert.notEqual(sent[2].id, sent[3].id);
     // double appui : un seul envoi ; raté : réessayable aussitôt
     assert.equal(await win.evaluate(async () => { let n = 0; for (let i = 0; i < 2; i++) await onlyOnce('raté', async () => { n++; return false; }); return n; }), 2);
     assert.equal(await win.evaluate(async () => { let n = 0; const go = () => onlyOnce('essai', async () => { n++; }); await Promise.all([go(), go()]); await go(); return n; }), 1);
