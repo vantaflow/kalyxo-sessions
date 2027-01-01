@@ -2056,6 +2056,7 @@ server.on('upgrade', (req, sock, head) => {
     ws.on('message', raw => {
       let m; try { m = JSON.parse(raw); } catch { return; }
       if (!m || typeof m !== 'object' || Array.isArray(m)) return; // « null », « 5 »… : ignorés
+      if (m.t === 'ping') { ws.send('{"t":"pong"}'); return; } // la page vérifie que la liaison vit (téléphone, réveil)
       if (m.t === 'sub' && Array.isArray(m.ids)) {
         // terminaux demandés par la fenêtre : relecture de ceux qui s'ajoutent, puis leur sortie en direct
         // from[id] : position jusqu'où la fenêtre a déjà ce terminal (copie gardée) → seulement la suite (delta) ;

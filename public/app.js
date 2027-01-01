@@ -553,6 +553,26 @@ function send(m) {
   if (ws?.readyState === 1) { ws.send(JSON.stringify(m)); return; }
   if (m.t === 'input') heldType(held, m.id, m.d, Date.now(), sessions.get(m.id));
 }
+// touche qui répond à Claude ou l'interrompt : elle ne vaut que tout de suite. Liaison coupée : dit, et rien n'est gardé pour plus tard
+function sendKey(id, d) {
+  if (ws?.readyState === 1) { send({ t: 'input', id, d }); return true; }
+  toast(t('Pas encore reconnecté : réessaie dans un instant'), true);
+  return false;
+}
+// retour sur la page (téléphone, veille) : une liaison morte paraît encore ouverte. Un signe de vie est demandé ; sans réponse, une autre est ouverte
+let heardAt = 0, pongs = false, linkTimer = null; // pongs : ce serveur répond (une machine pilotée peut avoir une version d'avant)
+function checkLink() {
+  if (ws?.readyState !== 1 || linkTimer) return;
+  const old = ws, at = Date.now();
+  send({ t: 'ping' });
+  if (pongs) linkTimer = setTimeout(() => {
+    linkTimer = null;
+    if (ws !== old || heardAt >= at) return;
+    const closed = old.onclose; old.onclose = old.onmessage = null; old.close();
+    closed({ code: 0 });
+  }, 4000);
+}
+for (const [on, what] of [[document, 'visibilitychange'], [window, 'pageshow'], [window, 'online']]) on.addEventListener(what, () => { if (!document.hidden) checkLink(); });
 // texte tapé pendant une coupure : gardé, puis remis dans la session au retour, sans l'envoyer (l'utilisateur relit et valide). Jamais une
 // touche de commande ni « Entrée » : la session a pu changer entre-temps, une question a pu apparaître
 const held = new Map(), HELD_MAX = 10000, HELD_MS = 5 * 60e3; // session → { text, at }
@@ -627,13 +647,14 @@ async function renewToken() {
 function connect() {
   ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws?token=${TOKEN}&lazy=1&master=${encodeURIComponent(window.csmMaster?.ticket || '')}`);
   let fresh = true; // 1re liste de cette connexion : suivie d'un replay, les terminaux peuvent être remis à zéro
-  ws.onopen = () => { lastShown = ''; lastSub = ''; $('#conn').classList.remove('off'); serverDown(false); checkServerVersion().catch(() => { }); window.dispatchEvent(new Event('csm:online')); };
+  ws.onopen = () => { lastShown = ''; lastSub = ''; $('#conn').classList.remove('off'); serverDown(false); checkServerVersion().catch(() => { }); window.dispatchEvent(new Event('csm:online')); send({ t: 'ping' }); };
   ws.onclose = ev => {
     // accès de la porte terminé (12 h ou 30 jours) : retour à la page du code, au lieu d'un essai sans fin
     if (HOSTED) fetch('/api/version', { headers: { 'X-CSM-Token': TOKEN } }).then(async r => { if (r.status === 401 && (await r.json().catch(() => ({}))).error === 'porte') location.replace('/'); }).catch(() => { });
     if (ev.code === 4001 && window.csmMaster) { window.csmMaster.show(); window.csmMaster.wait().then(connect); return; } $('#conn').classList.add('off'); serverDown(true); setTimeout(async () => { if (await renewToken()) connect(); }, 1500); };
   ws.onmessage = ev => {
-    const m = JSON.parse(ev.data);
+    const m = JSON.parse(ev.data); heardAt = Date.now();
+    if (m.t === 'pong') { pongs = true; return; }
     window.dispatchEvent(new CustomEvent('csm:ws', { detail: m })); // modules (verrouillage…)
     if (m.t === 'sessions') {
       const ids = new Set(m.list.map(s => s.id));

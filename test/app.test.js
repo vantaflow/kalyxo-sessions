@@ -2112,6 +2112,35 @@ test('centre d’attention : demande d’autorisation affichée et acceptée dep
   await win.evaluate(() => document.querySelector('#dlgAttention').close());
 });
 
+test('réponse à Claude pendant une coupure : dite, rien de figé ; au retour elle part ; « À traiter » : les boutons restent sous le doigt', async () => {
+  const two = await win.evaluate(async cwd => { const out = []; for (const name of ['attente-un', 'attente-deux']) { const s = await api('POST', '/api/sessions', { cwd, name }); adopt(s); out.push(s.id); } return out; }, WORK), [one, other] = two;
+  try {
+    await win.waitForFunction(ids => ids.every(id => sessions.get(id)?.status === 'idle'), two, { timeout: 60000 });
+    await win.evaluate(id => { select(id); if (!window.csmFeatures.chatOn(id)) window.csmFeatures.toggleChat(); send({ t: 'input', id, d: 'demande\r' }); }, one);
+    const card = '.chatView:not([hidden]) .cAsk';
+    await win.waitForSelector(`${card} button:has-text("Autoriser")`, { timeout: 30000 });
+    // liaison coupée, pas encore revenue : l'appui est refusé avec un mot, la carte reste utilisable
+    await win.evaluate(() => { window.__ws = ws; ws = { readyState: 3, close() { } }; });
+    await win.click(`${card} button:has-text("Autoriser")`);
+    assert.deepEqual(await win.evaluate(s => { const b = document.querySelector(s); return [b.classList.contains('done'), [...b.querySelectorAll('button')].some(x => x.disabled)]; }, card), [false, false]);
+    assert.match(await win.textContent('#toast, .toast'), /Pas encore reconnecté/);
+    // liaison qui paraît ouverte mais morte : la carte redevient utilisable seule
+    await win.evaluate(() => { ws = { readyState: 1, send() { }, close() { } }; });
+    await win.click(`${card} button:has-text("Autoriser")`); assert.equal(await win.evaluate(s => document.querySelector(s).classList.contains('done'), card), true);
+    await win.waitForFunction(s => { const b = document.querySelector(s); return b && !b.classList.contains('done') && [...b.querySelectorAll('button')].every(x => !x.disabled); }, card, { timeout: 12000 });
+    await win.evaluate(() => { ws = window.__ws; });
+    // « À traiter » : une autre demande arrive ; les cartes déjà là restent à leur place, et ce sont les mêmes
+    await win.evaluate(() => window.csmFeatures.openAttention()); await win.waitForSelector(`#dlgAttention .atCard[data-sid="${one}"]`);
+    await win.evaluate(id => { window.__card = document.querySelector(`#dlgAttention .atCard[data-sid="${id}"]`); window.__card.querySelector('button').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); }, one);
+    await win.evaluate(id => send({ t: 'input', id, d: 'demande\r' }), other); await win.waitForFunction(id => sessions.get(id)?.status === 'attention', other, { timeout: 30000 });
+    assert.equal(await win.evaluate(id => !!document.querySelector(`#dlgAttention .atCard[data-sid="${id}"]`), other), false, 'rien ne bouge pendant l’appui');
+    await win.evaluate(() => window.dispatchEvent(new PointerEvent('pointerup'))); await win.waitForSelector(`#dlgAttention .atCard[data-sid="${other}"]`, { timeout: 8000 });
+    assert.deepEqual(await win.evaluate(id => [document.querySelector(`#dlgAttention .atCard[data-sid="${id}"]`) === window.__card, [...document.querySelectorAll('#atList .atCard')].findIndex(x => x.dataset.sid === id)], one), [true, 0]);
+    await win.click(`#dlgAttention .atCard[data-sid="${one}"] button:has-text("Autoriser")`);
+    await win.waitForFunction(id => sessions.get(id)?.status === 'idle', one, { timeout: 20000 }); assert.equal(await win.evaluate(id => sessions.get(id).status, other), 'attention', 'l’autre attend toujours');
+  } finally { await win.evaluate(async ids => { if (window.__ws) ws = window.__ws; document.querySelector('#dlgAttention').close(); for (const id of ids) await api('DELETE', `/api/sessions/${id}`).catch(() => { }); }, two); }
+});
+
 test('usage de Claude : indicateurs, quota, sessions (Ctrl+Alt+U)', async () => {
   await win.evaluate(() => window.csmFeatures.openUsage()); // (raccourci Ctrl+Alt+U, palette, quotas de la barre latérale)
   await win.waitForSelector('#dlgUsage[open] #dbKpis .dbKpi', { timeout: 15000 });

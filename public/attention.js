@@ -61,10 +61,10 @@
     return out.sort((a, b) => rank(a) - rank(b) || a.s.statusSince - b.s.statusSince);
   }
 
-  const keys = (id, d) => send({ t: 'input', id, d });
+  const keys = sendKey; // faux : liaison coupée, dit à l'écran (public/app.js)
   // réponse uniquement si la session attend toujours (la demande a pu être réglée dans le terminal entre-temps)
   const stillAsks = id => sessions.get(id)?.status === 'attention';
-  const answer = (id, d) => { if (!stillAsks(id)) { render(true); return false; } keys(id, d); return true; };
+  const answer = (id, d) => { if (!stillAsks(id)) { render(true); return false; } return keys(id, d); };
   // texte libre : ni échappement (sortie du collage encadré) ni caractère de contrôle
   const clean = v => v.replace(/[\x00-\x1f\x7f-\x9f]/g, '');
   const drafts = new Map(); // réponse en cours de saisie, par session (survit aux reconstructions)
@@ -110,7 +110,7 @@
         const v = clean(inp.value).trim(); if (!v) return;
         if (review) {
           if (sessions.get(s.id)?.status !== 'idle' && !sessions.get(s.id)?.note) { render(true); return; } // la session a repris entre-temps
-          keys(s.id, `\x1b[200~${v}\x1b[201~`);
+          if (!keys(s.id, `\x1b[200~${v}\x1b[201~`)) return;
           unread.delete(s.id); api('POST', `/api/sessions/${s.id}/seen`).catch(() => { });
         } else if (!answer(s.id, `\x1b[200~${v}\x1b[201~`)) return;
         setTimeout(() => keys(s.id, '\r'), 120); inp.value = ''; drafts.delete(s.id); done();
@@ -132,6 +132,26 @@
     const x = items(true).find(i => i.s.id === id && i.kind !== 'review');
     return x ? { kind: x.kind, risk: x.risk, message: x.s.message, ...(x.kind === 'perm' ? splitPerm(context(id, 30)) : { ask: '', tool: '', cmd: '' }) } : null;
   };
+  // fenêtre ouverte : rien ne bouge sous le doigt. Une carte n'est refaite que si sa demande a changé, garde sa place, et une nouvelle demande se
+  // met à la suite ; l'ordre (risques d'abord) est refait à l'ouverture
+  const cards = new Map(); // session → { key, art }
+  let order = [], pressing = false;
+  function cardOf(x) {
+    const key = JSON.stringify([x.kind, !!x.risk, !!x.readOnly, x.ctx, x.s.name, x.s.status, x.s.message]), old = cards.get(x.s.id);
+    if (old?.key === key) { old.art.querySelector('.atWhen').textContent = ago(x.s.statusSince); return old.art; }
+    const art = card(x); cards.set(x.s.id, { key, art });
+    return art;
+  }
+  function inPlace(list) {
+    const at = x => { const i = order.indexOf(x.s.id); return i < 0 ? order.length : i; }, out = [...list].sort((a, b) => at(a) - at(b));
+    order = out.map(x => x.s.id);
+    return out;
+  }
+  $('#atList').addEventListener('pointerdown', () => {
+    pressing = true;
+    const free = () => { for (const e of ['pointerup', 'pointercancel', 'blur']) removeEventListener(e, free, true); setTimeout(() => { pressing = false; render(); }, 60); }; // après le clic lui-même
+    for (const e of ['pointerup', 'pointercancel', 'blur']) addEventListener(e, free, true);
+  });
   function render(force) {
     const list = items();
     // compteur dans la barre du haut
@@ -146,15 +166,17 @@
     // reconstruction demandée (après une réponse) : la saisie et le focus sont rétablis
     const box = $('#atList'), f = document.activeElement;
     const typing = !!f && f.tagName === 'INPUT' && box.contains(f);
-    if (!force && typing) return;
+    if (!force && (typing || pressing)) return;
     const sid = typing ? f.closest('[data-sid]')?.dataset.sid : null;
     const sel = typing ? [f.selectionStart, f.selectionEnd] : null;
-    box.replaceChildren(...(list.length ? list.map(card) : [el('p', 'atEmpty', t('Rien à traiter. Tes sessions travaillent.'))]));
+    const next = list.length ? inPlace(list).map(cardOf) : [el('p', 'atEmpty', t('Rien à traiter. Tes sessions travaillent.'))];
+    if (next.length !== box.children.length || next.some((n, i) => n !== box.children[i])) box.replaceChildren(...next);
+    for (const id of cards.keys()) if (!list.some(x => x.s.id === id)) cards.delete(id);
     for (const id of drafts.keys()) if (!list.some(x => x.s.id === id && x.kind !== 'perm')) drafts.delete(id);
     if (sid && typing) { const i = box.querySelector(`[data-sid="${CSS.escape(sid)}"] input`); if (i) { i.focus(); try { i.setSelectionRange(...sel); } catch { } } }
   }
   $('#atReadOnly').onclick = () => { for (const x of items().filter(y => y.readOnly)) if (stillAsks(x.s.id)) keys(x.s.id, '1'); setTimeout(() => render(true), 400); };
-  F.openAttention = () => { const d = $('#dlgAttention'); if (!d.open) d.showModal(); render(true); };
+  F.openAttention = () => { const d = $('#dlgAttention'); if (!d.open) { order = []; d.showModal(); } render(true); };
   $('#btnAttention').onclick = F.openAttention;
   window.addEventListener('csm:session', () => render());
   setInterval(render, 5000); // « il y a N min »
