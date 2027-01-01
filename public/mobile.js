@@ -30,8 +30,9 @@
   function submit() {
     const v = ta.value;
     if (!active) return;
-    const id = active, s = sessions.get(id), asks = s?.status === 'attention' && !(s.note && s.note === s.message);
-    if (v.trim() && asks && !/^\s*\d{1,2}\s*$/.test(v)) { toast(t('Claude attend une réponse : réponds-lui d’abord'), true); return; } // le texte répondrait à sa place ; un numéro de choix passe
+    const id = active, s = sessions.get(id), asks = !!s?.asking, pick = asks && /^\s*\d{1,2}\s*$/.test(v); // asking : dit par le serveur ; après une erreur de Claude, rien n'attend de réponse
+    if (pick) { input(v.trim()); ta.value = ''; note(id, ''); grow(); return; } // le chiffre choisit seul : une Entrée validerait la demande suivante
+    if (v.trim() && asks) { toast(t('Claude attend une réponse : réponds-lui d’abord'), true); return; } // le texte répondrait à sa place ; un numéro de choix passe
     if (!s?.alive) { void wakeWith(id, v); return; }
     if (v) { const tt = terms.get(id); if (tt) tt.term.paste(v); else input(v); }
     setTimeout(() => input('\r'), v ? 60 : 0); // après le collage : Entrée envoie
@@ -39,13 +40,16 @@
   }
   // session arrêtée, en veille ou ouverte ailleurs : le terminal n'écoute pas. Comme dans le chat : gardé en file et réveillée, ou refusé avec la raison ;
   // le texte ne quitte l'écran qu'une fois reçu
+  let waking = false, last = { key: '', mid: '' }; // last : le même texte renvoyé après une réponse perdue garde son identifiant, le serveur ne le donne qu'une fois
   async function wakeWith(id, v) {
-    if (!v.trim()) return;
-    try { await api('POST', `/api/sessions/${id}/chat`, { text: v }); } catch (e) { toast(t(e.message), true); return; }
+    if (!v.trim() || waking) return;
+    const key = `${id} ${v}`; if (last.key !== key) last = { key, mid: [...crypto.getRandomValues(new Uint32Array(4))].map(n => n.toString(16)).join('-') };
+    waking = true;
+    try { await api('POST', `/api/sessions/${id}/chat`, { text: v, id: last.mid }); last = { key: '', mid: '' }; } catch (e) { toast(t(e.message), true); return; } finally { waking = false; }
     note(id, ''); if (active === id && ta.value === v) { ta.value = ''; grow(); }
   }
   // un texte commencé par session : il ne part pas à une autre, et il est encore là au retour
-  const held = new Map(); let writing = active; // held : session à mot de passe, en mémoire seulement
+  const held = new Map(); let writing = null; // held : session à mot de passe, en mémoire seulement
   function note(id, v) { const lock = !!sessions.get(id)?.locked; if (lock && v) held.set(id, v); else held.delete(id); keepText.set('mob:' + id, lock ? '' : v); }
   const noted = id => held.get(id) || keepText.get('mob:' + id);
   ta.addEventListener('input', () => {
@@ -53,12 +57,15 @@
     grow();
   });
   // session à mot de passe, verrouillée : son texte commencé n'est plus à l'écran ; il revient avec le mot de passe (comme dans le mode chat)
-  const putBack = () => { ta.value = window.csmFeatures.isLockedHere?.(active) ? '' : noted(active); grow(); };
+  const putBack = () => { ta.value = window.csmFeatures?.isLockedHere?.(active) ? '' : noted(active); grow(); };
   window.addEventListener('csm:active', () => {
     if (active === writing) return;
     writing = active; putBack();
   });
-  for (const ev of ['csm:locked', 'csm:unlocked']) window.addEventListener(ev, putBack);
+  if (active) { writing = active; putBack(); } // page rechargée : déjà choisie
+  // mot de passe posé après la frappe : le texte quitte le stockage du navigateur
+  const hideAway = () => { for (const s of sessions.values()) if (s.locked && keepText.get('mob:' + s.id)) note(s.id, keepText.get('mob:' + s.id)); };
+  for (const ev of ['csm:locked', 'csm:unlocked']) window.addEventListener(ev, () => { hideAway(); putBack(); });
   ta.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); submit(); } });
   bar.querySelector('[data-a=send]').onclick = () => { submit(); ta.focus(); };
   // pointerdown sans perte du focus : le clavier du téléphone reste ouvert entre deux touches

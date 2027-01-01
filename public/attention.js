@@ -7,7 +7,7 @@
   const $ = s => document.querySelector(s);
   const F = window.csmFeatures;
   const RISK = /\b(git\s+push|push\s+--force|rm\s+-rf?|rmdir|del\s+\/|drop\s+(table|database)|delete\s+from|truncate|deploy|publish|npm\s+publish|wrangler\s+deploy|kubectl|terraform\s+apply|format\s+[a-z]:|shutdown|curl[^|]*\|\s*(ba)?sh)\b/i;
-  const READ_ONLY = /(?:^\s*(?:Read|Glob|Grep|LS|WebFetch|WebSearch|NotebookRead)\b)|(?:\b(?:Read|Glob|Grep|LS)\()/;
+  const READ_ONLY = /^(?:Read|Glob|Grep|LS|WebFetch|WebSearch|NotebookRead)\b/, WRITES = /\b(?:command|Bash|PowerShell|Edit|Write|Update|MultiEdit|NotebookEdit)\b/i;
 
   // dernières lignes utiles du terminal d'une session (contexte de la demande)
   function context(id, n = 12) {
@@ -37,6 +37,11 @@
       rest: [...L.slice(0, h), ...L.slice(q + 1)].join(NL),
     };
   }
+  // lecture seule : jugé sur la demande elle-même, pas sur ce qui est affiché au-dessus (« Read(a.js) », puis « npm install »)
+  function readsOnly(ctx) {
+    const p = splitPerm(ctx), L = ctx.split(NL), q = L.findLastIndex(l => ASK.test(l)), h = L.findLastIndex((l, i) => i < q && TOOL.test(l));
+    return READ_ONLY.test(p.tool) && h >= 0 && !L.slice(h + 1, q).some(l => WRITES.test(l));
+  }
   const ago = ts => {
     const m = Math.max(0, Math.round((Date.now() - ts) / 60000)), since = m < 60 ? `${m} min` : `${Math.round(m / 60)} h`;
     if (m < 1) return t('à l’instant');
@@ -55,7 +60,7 @@
       else if (s.status === 'attention') {
         const ctx = context(s.id);
         const perm = isPerm(s, ctx);
-        out.push({ s, kind: perm ? 'perm' : 'question', ctx, risk: perm && RISK.test(ctx), readOnly: perm && READ_ONLY.test(ctx) && !RISK.test(ctx) });
+        out.push({ s, kind: perm ? 'perm' : 'question', ctx, risk: perm && RISK.test(ctx), readOnly: perm && readsOnly(ctx) && !RISK.test(ctx) });
       } else if (s.status === 'idle' && s.message === 'terminé' && unread.has(s.id)) {
         out.push({ s, kind: 'review', ctx: context(s.id, 6) });
       }
@@ -101,7 +106,8 @@
       if (p.rest.trim()) art.append(el('pre', 'atCtx', p.rest));
     } else if (x.ctx) art.append(el('pre', 'atCtx', x.ctx));
     const acts = el('div', 'atActs'), seen = { since: s.statusSince, ctx: x.ctx };
-    const done = () => setTimeout(() => render(true), 400);
+    // un seul appui : le second irait à la demande suivante. La carte est refaite ensuite
+    const done = () => { acts.querySelectorAll('button').forEach(b => { b.disabled = true; }); cards.delete(s.id); setTimeout(() => render(true), 400); };
     if (x.kind === 'perm') {
       acts.append(
         btn(t('Autoriser'), 'primary', () => { if (answer(s.id, '1', seen)) done(); }),
@@ -118,7 +124,8 @@
       const go = () => {
         const v = clean(inp.value).trim(); if (!v) return;
         if (review) {
-          if (sessions.get(s.id)?.status !== 'idle' && !sessions.get(s.id)?.note) { render(true); return; } // la session a repris entre-temps
+          const cur = sessions.get(s.id), info = cur?.status === 'attention' && cur.note && cur.note === cur.message;
+          if (cur?.status !== 'idle' && !info) { render(true); return; } // la session a repris, ou attend maintenant une autorisation
           if (!keys(s.id, `\x1b[200~${v}\x1b[201~`)) return;
           unread.delete(s.id); api('POST', `/api/sessions/${s.id}/seen`).catch(() => { });
         } else if (!answer(s.id, `\x1b[200~${v}\x1b[201~`, seen)) return;

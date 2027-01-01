@@ -744,7 +744,10 @@
     box.append(el('b', '', q.kind === 'perm' ? t('Claude demande ton accord') : t('Claude attend ta réponse')));
     box.append(...about(c, q));
     // déjà traitée entre-temps (autre fenêtre, terminal) : rien n'est tapé, un « 1 » irait dans le message suivant
+    const shown = shownAbove(c.id);
     const say = d => {
+      const now = sessions.get(c.id);
+      if (now?.status === 'attention' && shownAbove(c.id) !== shown) { c.state = ''; state(c, now); toast(t('La demande vient de changer : relis-la, puis réponds'), true); return; }
       const late = q.kind === 'perm' && over(c);
       if (!late && !sendKey(c.id, d)) return; // liaison coupée : dit, et la carte reste utilisable
       box.classList.add('done'); row.querySelectorAll('button').forEach(b => { b.disabled = true; });
@@ -805,7 +808,7 @@
     const what = s.status === 'attention' ? askedTool(c, shownAbove(c.id))?.id || '' : ''; // l'action demandée arrive parfois après la question
     const past = s.status === 'attention' && !c.ask && c.told === s.statusSince && (!onScreen(c) || Date.now() - c.toldAt < TOLD_MS); // ta réponse est partie : l'action tourne, ou Claude a repris. Aucun signal ne le dit, la question n'est plus là
     // choix lus dans le terminal : ils y paraissent parfois après l'annonce de la demande, la carte est alors refaite avec ses boutons
-    const choices = s.status === 'attention' && !c.ask ? `${onScreen(c)} ${over(c)} ${menuOf(c.id).join('|')}` : '';
+    const choices = s.status === 'attention' && !c.ask ? `${onScreen(c)} ${over(c)} ${menuOf(c.id).join('|')} ${shownAbove(c.id)}` : '';
     const far = s.far, key = `${far ? far.status + far.on + far.message : ''} ${what} ${choices} ${menu} ${slow} ${past} ${c.ask?.at || ''} ${s.status} ${s.statusSince} ${s.message} ${!!s.alive} ${!!s.sleeping} ${s.liveOn || ''} ${s.home ? homeText(s.home) : ''}`;
     if (c.state === key) return;
     c.state = key;

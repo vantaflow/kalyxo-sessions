@@ -2376,6 +2376,16 @@ test('version mobile : tiroir des sessions, saisie et touches, une session à la
     await win.click('#mobileInput [data-a=send]');
     await win.waitForFunction(() => { const b = terms.get(active).term.buffer.active; for (let y = 0; y < b.length; y++) if (b.getLine(y).translateToString().includes('echo: depuis le mobile')) return true; return false; }, null, { timeout: 15000 });
     if (process.env.CSM_SHOT) await win.screenshot({ path: process.env.CSM_SHOT.replace(/(\.png)?$/, '-mobile.png') });
+    // erreur de Claude : « continue » part ; question en cours : un texte est retenu, un numéro part seul, sans Entrée
+    const typed = await win.evaluate(async () => {
+      const real = send, s = sessions.get(active), was = { ...s }, out = [], ta = document.querySelector('#mobileInput textarea'), term = terms.get(active).term, paste = term.paste, go = async v => { ta.value = v; document.querySelector('#mobileInput [data-a=send]').click(); await new Promise(r => { setTimeout(r, 120); }); };
+      send = m => { if (m.t === 'input') out.push(m.d); else real(m); }; term.paste = v => out.push(v);
+      try {
+        Object.assign(s, { status: 'attention', message: 'arrêtée par une erreur de Claude', asking: undefined }); await go('continue'); const after = out.splice(0);
+        Object.assign(s, { message: 'Claude needs your permission', asking: true }); await go('fais autre chose'); const kept = ta.value, none = out.splice(0); await go('2'); return { after, kept, none, pick: out };
+      } finally { send = real; term.paste = paste; Object.assign(s, was); ta.value = ''; }
+    });
+    assert.deepEqual(typed, { after: ['continue', '\r'], kept: 'fais autre chose', none: [], pick: ['2'] });
   } finally { await win.setViewportSize({ width: 1280, height: 800 }); }
   await win.waitForFunction(() => !document.body.classList.contains('mobile'));
 });

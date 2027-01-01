@@ -676,7 +676,7 @@ function publicView(s) {
   return {
     id: s.id, name: s.name, cwd: s.cwd, args: s.args, status: s.status, message: s.message,
     typedBy: s.typedBy || '', claudeSessionId: s.lock ? null : s.claudeSessionId, createdAt: s.createdAt, lastActivity: s.lastActivity,
-    statusSince: s.statusSince, alive: !!s.pty, bgShells: s.pty && s.bgShells || undefined, order: s.order, ...extra(s), keptDraft: undefined, tellNext: undefined, askedHand: undefined, modelWait: undefined, // texte pas envoyé : reste ici, jamais montré (session verrouillée comprise)
+    statusSince: s.statusSince, alive: !!s.pty, bgShells: s.pty && s.bgShells || undefined, order: s.order, ...extra(s), keptDraft: undefined, tellNext: undefined, askedHand: undefined, modelWait: undefined, asking: asking(s) || undefined, // texte pas envoyé : reste ici, jamais montré (session verrouillée comprise)
     // copie d'une session ouverte ou partagée sur une autre machine (lib/sync.js) : affichée comme telle ici
     liveOn: !s.pty && s.liveOn && ctx.machineFresh?.(s.liveOn) ? s.liveOn : undefined, sharedOn: s.sharedOn || undefined, awayOn: !s.onServer && s.awayOn || undefined,
     far: ctx.farView?.(s), // vue en direct : tourne sur un autre ordinateur (lib/watch.js)
@@ -2349,7 +2349,9 @@ ctx.relaunchForArgs = s => {
     clearTimeout(s.relaunchLater); s.relaunchLater = setTimeout(() => { if (sessions.has(s.id)) ctx.relaunchForArgs(s); }, left + 100); s.relaunchLater.unref?.();
     return;
   }
-  if (s.queue?.length || s.status === 'working' || s.status === 'attention' || s.status === 'starting') { s.argsChanged = true; return; }
+  // retenue par la limite de son ancien modèle : sa file n'attend plus rien, elle repart avec la session
+  const freed = s.status === 'idle' && !!s.modelWait; if (freed) { delete s.modelWait; delete s.quotaWait; }
+  if ((s.queue?.length && !freed) || s.status === 'working' || s.status === 'attention' || s.status === 'starting') { s.argsChanged = true; return; }
   restartSession(s).catch(e => console.error('relance (modèle changé ailleurs)', s.name, e.message));
 };
 // session lancée avec d'autres réglages que ceux qu'elle doit avoir maintenant (ex. garde-fous de collaboration, lib/salons.js)
