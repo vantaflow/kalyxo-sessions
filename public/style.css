@@ -178,7 +178,8 @@ ul.files li:hover, ul.files li.sel { background: var(--panel2); }
 ul.files .fp { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 ul.files .fp small { color: var(--dim); margin-left: 6px; font-size: 11px; }
 ul.files li button { padding: 0 6px; opacity: 0; }
-ul.files li:hover button { opacity: 1; }
+ul.files li:hover button, ul.files li button:focus-visible { opacity: 1; }
+@media (hover: none) { ul.files li button { opacity: 1; min-width: 40px; min-height: 36px; } } /* au doigt : jamais un bouton invisible qui réagit */
 .fst { font: 600 11px Consolas, Menlo, monospace; text-align: center; border-radius: 4px; }
 .st-mod { color: var(--work); } .st-new { color: var(--ok); } .st-del { color: var(--warn); }
 .commit { display: flex; flex-direction: column; gap: 6px; margin-bottom: 10px; }

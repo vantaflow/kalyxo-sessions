@@ -72,6 +72,10 @@ test('Word, Excel, PowerPoint, LibreOffice : texte, titres, tableaux et caractè
   const x = { 'xl/workbook.xml': '<workbook><sheets><sheet name="Budget 2027" sheetId="1"/></sheets></workbook>', 'xl/sharedStrings.xml': '<sst><si><t>Loyer</t></si><si><r><t>Eau </t></r><r><t>chaude</t></r></si></sst>',
     'xl/worksheets/sheet1.xml': '<worksheet><sheetData><row><c t="s"><v>0</v></c><c><f>1+1</f><v>1200</v></c></row><row><c t="s"><v>1</v></c><c t="inlineStr"><is><t>offerte</t></is></c></row></sheetData></worksheet>' };
   for (const method of [0, 8]) assert.equal(await officeText(zip(x, { method }), 'xlsx'), '## Budget 2027\nLoyer | 1200\nEau chaude | offerte\n');
+  // feuilles déplacées, une supprimée : chaque nom reste avec ses chiffres
+  const sheet = v => `<worksheet><sheetData><row><c><v>${v}</v></c></row></sheetData></worksheet>`, rel = (id, f) => `<Relationship Id="${id}" Target="worksheets/${f}"/>`;
+  assert.equal(await officeText(zip({ 'xl/workbook.xml': '<workbook><sheets><sheet name="Dépenses" sheetId="4" r:id="rId9"/><sheet name="Recettes" sheetId="1" r:id="rId1"/></sheets></workbook>',
+    'xl/_rels/workbook.xml.rels': `<Relationships>${rel('rId1', 'sheet1.xml')}${rel('rId9', 'sheet4.xml')}</Relationships>`, 'xl/worksheets/sheet1.xml': sheet(500), 'xl/worksheets/sheet4.xml': sheet(80) }), 'xlsx'), '## Recettes\n500\n## Dépenses\n80\n');
   assert.equal(await officeText(zip({ 'ppt/slides/slide10.xml': '<a:p><a:r><a:t>Dix</a:t></a:r></a:p>', 'ppt/slides/slide2.xml': '<a:p><a:r><a:t>Deux</a:t></a:r></a:p>' }), 'pptx'), '## Diapositive 1\nDeux\n## Diapositive 2\nDix\n');
   assert.match(await officeText(zip({ 'content.xml': '<text:h text:outline-level="2">Un</text:h><text:p>deux</text:p>' }), 'odt'), /^\n## Un\ndeux\n$/);
 });
