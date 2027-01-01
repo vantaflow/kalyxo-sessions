@@ -19,7 +19,13 @@ async function until(what, ms, fn) {
   const end = Date.now() + ms;
   let last = '';
   while (Date.now() < end) {
-    try { const got = await fn(); if (got) return got; } catch (e) { if (e.fatal) throw e; last = ` (${e.message.slice(0, 200)})`; }
+    try {
+      const got = await fn();
+      if (got) return got;
+    } catch (e) {
+      if (e.fatal) throw e;
+      last = ` (${e.message.slice(0, 200)})`;
+    }
     await nap(300);
   }
   throw new Error(`${what} : rien après ${Math.round(ms / 1000)} s${last}`);
@@ -32,7 +38,8 @@ async function open(exe, args = []) {
   for (const k of ['ELECTRON_RUN_AS_NODE', 'CSM_SERVER', 'CSM_ID', 'CSM_TOKEN']) delete env[k];
   let said = '', ended = null, browser = null;
   const app = spawn(exe, [...args, `--remote-debugging-port=${cdp}`], { env, stdio: ['ignore', 'pipe', 'pipe'] });
-  for (const s of [app.stdout, app.stderr]) s.on('data', c => { said = (said + c).slice(-4000); }); app.on('error', e => { ended = e.message; }); app.on('exit', c => { ended ??= `arrêtée (code ${c})`; });
+  for (const s of [app.stdout, app.stderr]) s.on('data', c => { said = (said + c).slice(-4000); });
+  app.on('error', e => { ended = e.message; }); app.on('exit', c => { ended ??= `arrêtée (code ${c})`; });
   const alive = () => { if (ended) throw Object.assign(new Error(`l'application s'est arrêtée toute seule : ${ended}`), { fatal: true }); };
   const pid = () => { try { return Number(fs.readFileSync(path.join(data, 'server.pid'), 'utf8')); } catch { return 0; } };
   try {
