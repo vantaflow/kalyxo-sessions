@@ -6658,6 +6658,19 @@ test('synchro : code saisi de nouveau, rien n’est retéléchargé ni copié en
   } finally { c.ws.close(); await sync0(); if (x) await api('DELETE', `/api/sessions/${x.S.id}`).catch(() => { }); await B.stop(); fake.srv.close(); }
 });
 
+test('synchro : session fermée ailleurs au moment même où sa conversation part d’ici : elle ne reste pas sur le serveur', { timeout: 90000 }, async () => {
+  const { encodeCode } = require('../lib/sync'), KEY = 'p3'.repeat(16), fake = await fakeSyncServer([KEY]), code = encodeCode(fake.url, KEY), c = await wsClient(), B = await secondServer(), M = fake.tx(KEY).meta; let x, held = null;
+  const listed = async () => (await B.call('GET', '/api/sessions')).body.find(s => s.syncId === x.uid), both = async () => { await api('POST', '/api/sync/now'); await B.call('POST', '/api/sync/now'); };
+  // la liste des conversations n'est rendue à cet ordinateur qu'une fois l'effacement fait : il la croit disparue par accident, et la renvoie
+  intercept(fake, async q => { if (held && q.method === 'GET' && q.url.split('?')[0] === '/transcripts' && /mac-croise/.test(q.headers['x-csm-machine'])) { const { asked, done } = held; held = null; asked(); await done; } return false; });
+  try {
+    await api('PUT', '/api/settings', { syncCode: code, syncMachine: 'mac-croise' }); x = await syncedConversation(fake, KEY, c, 'croisee'); await B.call('PUT', '/api/settings', { syncCode: code, syncMachine: 'pc-croise' }); const b = await waitFor(async () => { await B.call('POST', '/api/sync/now'); return listed(); }, 20000, 'reçue sur B');
+    let asked, done; const seen = new Promise(r => { asked = r; }); held = { asked, done: new Promise(r => { done = r; }) }; fs.appendFileSync(x.file, convLine(x.cid, 'user', 'ecrit juste avant')); const turn = api('POST', '/api/sync/now');
+    await seen; await B.call('DELETE', `/api/sessions/${b.id}`); await waitFor(async () => { await B.call('POST', '/api/sync/now'); return !M.has(x.uid); }, 10000, 'effacée par B'); done(); await turn;
+    await waitFor(async () => { await both(); return !M.has(x.uid) && !(await api('GET', '/api/sessions')).some(s => s.id === x.S.id); }, 15000, 'effacée pour de bon'); for (let i = 0; i < 3; i++) await both(); assert.ok(!M.has(x.uid), 'pas revenue'); assert.equal(await listed(), undefined);
+  } finally { held?.asked(); c.ws.close(); await sync0(); if (x) await api('DELETE', `/api/sessions/${x.S.id}`).catch(() => { }); await B.stop(); fake.srv.close(); }
+});
+
 test('synchro : horloge de cet ordinateur en avance de plusieurs heures : la conversation part quand même, à l’heure du serveur', { timeout: 60000 }, async () => {
   const { encodeCode } = require('../lib/sync'), KEY = 'p4'.repeat(16), fake = await fakeSyncServer([KEY]), c = await wsClient(), late = 5 * 3600e3; let x;
   // serveur en retard de 5 h sur cet ordinateur : il refuse, comme le Worker, une date à plus d'une heure de la sienne
