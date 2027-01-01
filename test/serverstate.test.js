@@ -8,6 +8,7 @@ const state = require('../lib/serverstate');
 test('ce qui retient la mise à jour, dans l’ordre : tests, puis sessions au travail', () => {
   assert.equal(state.holdOf(null, ['a']), 'none'); assert.equal(state.holdOf({ state: 'fix' }, []), 'tests-bad'); assert.equal(state.holdOf({ state: 'testing' }, []), 'tests-run');
   assert.equal(state.holdOf({ state: 'approve' }, ['a']), 'busy'); assert.equal(state.holdOf({ state: 'approve' }, []), 'soon');
+  assert.equal(state.holdOf({ state: 'approve' }, [], 1), 'moving'); assert.equal(state.holdOf({ state: 'approve' }, ['a'], 1), 'busy');
 });
 
 test('route : sur le serveur seulement ; GitHub muet n’empêche pas la réponse', async () => {

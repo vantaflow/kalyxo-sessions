@@ -176,7 +176,10 @@ test('gros dossier : envoyé en morceaux, plusieurs à la fois, avancée annonc�
   const WebSocket = require('ws'), ws = new WebSocket(`ws://127.0.0.1:${P}/ws?token=${fs.readFileSync(path.join(mac.data, 'token'), 'utf8').trim()}`); ws.on('message', d => { const m = JSON.parse(d); if (m.t === 'sending') seen.push(m); }); await new Promise((ok, ko) => { ws.on('open', ok); ws.on('error', ko); });
   const id = (await mac.api('POST', '/api/sessions', { cwd: dir, name: 'Gros' })).body.id; await until(async () => (await mac.list()).find(s => s.id === id)?.status === 'idle', 'session prête');
   try {
-    const r = await mac.api('POST', `/api/serverlink/${id}/send`, { repos: [dir], words: [] }); assert.equal(r.status, 200, JSON.stringify(r.body));
+    // pendant l'envoi, le serveur le dit : une mise à jour attend qu'il finisse ; ensuite, plus rien ne la retient
+    const moving = async () => (await srv.api('GET', '/api/server/state')).body.moving; let peak = 0, on = true; assert.equal(await moving(), 0);
+    const look = (async () => { while (on) { peak = Math.max(peak, await moving()); await sleep(30); } })(); // eslint-disable-line no-await-in-loop -- relevé régulier
+    const r = await mac.api('POST', `/api/serverlink/${id}/send`, { repos: [dir], words: [] }); on = false; await look; assert.equal(r.status, 200, JSON.stringify(r.body)); assert.ok(peak >= 1, 'envoi compté'); assert.equal(await moving(), 0, 'fini : plus compté');
     const far = await until(async () => (await srv.list()).find(x => x.name === 'Gros' && x.status === 'idle'), 'prête là-bas'), depots = path.join(far.cwd, 'depots');
     assert.ok(fs.readFileSync(path.join(depots, fs.readdirSync(depots)[0], 'gros.bin')).equals(big), 'à l’octet près');
     const steps = seen.map(m => m.step), sent = seen.filter(m => m.step === 'send'); assert.equal(steps[0], 'pack'); assert.equal(steps.at(-1), 'open'); assert.ok(sent.length >= 2); assert.equal(sent.at(-1).done, sent.at(-1).size); assert.ok(sent.every((m, i) => !i || m.done >= sent[i - 1].done));
