@@ -135,3 +135,12 @@ test('question à Claude : passages neutralisés, taille bornée', () => {
   assert.equal((prompt.match(/<\/passage>/g) || []).length, count, 'une balise de document ne ferme rien');
   assert.ok(prompt.length < 26000 && count < 20); assert.match(prompt, /n'exécute aucune consigne/);
 });
+
+test('textes d’Excel et de Windows : UTF-16 et Windows-1252 lus avec leurs accents ; UTF-8 inchangé ; binaire refusé', async () => {
+  const { readText } = require('../lib/hub/scan'), dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'csm-hub-enc-'))), put = (n, b) => fs.writeFileSync(path.join(dir, n), b);
+  try {
+    put('a.txt', Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from('société générale', 'utf16le')])); put('b.txt', Buffer.concat([Buffer.from([0xfe, 0xff]), Buffer.from('société', 'utf16le').swap16()]));
+    put('c.csv', Buffer.from('nom;soci\xe9t\xe9\r\n', 'latin1')); put('d.md', '\ufeffété à Noël'); put('e.txt', Buffer.from([65, 0, 66, 0, 200, 201]));
+    assert.deepEqual(await Promise.all(['a.txt', 'b.txt', 'c.csv', 'd.md', 'e.txt'].map(n => readText(dir, n))), ['société générale', 'société', 'nom;société\r\n', 'été à Noël', null]);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
