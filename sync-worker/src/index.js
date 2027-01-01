@@ -50,7 +50,7 @@ import { store, storeKind, blobHandler } from './store.js';
 import { ipOf, jsonBody, burst, count, room, NO_ROOM, spaceMax, totalMax, spaceLimit, EXTRA, TOTAL, ROW_COST, NEW_IP, rowsStmt } from './limits.js';
 import { readBody } from './read-body.js';
 import { salonRoutes, dropOldMessages } from './salon.js';
-import { approveReady, news, autoConf, autoRun } from './approve.js';
+import { approveReady, news, autoConf, autoRun, alertReady } from './approve.js';
 import { hasPlace, serverKnown, serverReport } from './places.js';
 import { actionRoutes, dropOpens, isOwnerSpace, takeOpens } from './owner-entry.js';
 import { gate, wipeRoutes, wipeDone, wipeAnswer, wipeReport, adminRoutes, accountRoutes, audit, sureAlert, alert, placeMails, tellSpaceLeft, forgetSpaceStmts, blockedStop, eachSalon, ownerAlone, OWNER_KEEPS } from './security.js';
@@ -746,18 +746,20 @@ async function currentRev(env, space) {
 async function endAccess(env) { try { for (const sp of await accessSweep(env)) await cutSockets(env, sp); } catch (e) { console.error('fin d’accès :', e.message); } }
 
 // téléphone du propriétaire : propositions prêtes et tests en échec (src/approve.js), une fois chacun ; mémoire : le journal
-const NEWS = 'annonce de proposition';
+const NEWS = 'annonce de proposition', GOT = 'annonce partie'; // GOT : notification acceptée, seule à compter pour « Approuver tout seul »
 async function announce(env, ctx) {
   if (!approveReady(env)) return;
-  const when = async key => Number((await env.DB.prepare('SELECT MAX(at) AS at FROM csm_audit WHERE action = ? AND detail = ?').bind(NEWS, key).first())?.at) || 0, known = async key => (await when(key)) > 0;
+  const at = async (action, key) => Number((await env.DB.prepare('SELECT MAX(at) AS at FROM csm_audit WHERE action = ? AND detail = ?').bind(action, key).first())?.at) || 0, known = async key => (await at(NEWS, key)) > 0;
   const { on } = await autoConf(env);
   for (const { key, text } of await news(env, known, on)) {
     if (await known(key)) continue;
     await audit(env, null, null, 'serveur', NEWS, { detail: key });
     // pas partie : redite au passage suivant
-    if (!(await sureAlert(env, 'annonce:' + key, text))) await env.DB.prepare('DELETE FROM csm_audit WHERE action = ? AND detail = ?').bind(NEWS, key).run();
+    const sent = await sureAlert(env, 'annonce:' + key, text);
+    if (sent === 'partie' && alertReady(env)) await audit(env, null, null, 'serveur', GOT, { detail: key });
+    if (!sent) await env.DB.prepare('DELETE FROM csm_audit WHERE action = ? AND detail = ?').bind(NEWS, key).run();
   }
-  const r = on ? await autoRun(env, when) : null;
+  const r = on ? await autoRun(env, async key => (key.startsWith('bloquée ') ? at(NEWS, key) : at(GOT, key))) : null;
   if (r) { await audit(env, null, null, 'serveur', NEWS, { detail: r.key }); await sureAlert(env, 'annonce:' + r.key, r.text); }
 }
 // porte des sessions du serveur (session-server/porte.js), qui ne garde que l'empreinte du compte : ce code vaut-il encore, est-ce celui du
