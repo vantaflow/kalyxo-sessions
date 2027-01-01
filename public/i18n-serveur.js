@@ -3,6 +3,7 @@
 // fournis avec Kalyxo (SKILL_EN). Clé : le texte français exact ; test/anglais.test.js refuse un oubli.
 Object.assign(EN, {
   "hooks d'une session partagée : jeton de hook exigé": 'hooks of a shared session: hook token required',
+  'analyses suspendues après plusieurs échecs : relance-les dans Réglages › Mémoire ; les fiches actuelles sont gardées': 'analyses suspended after several failures: restart them in Settings › Memory; the current cards are kept',
   'indisponible dans une session partagée avec un contact': 'not available in a session shared with a contact',
   'réservé à cet ordinateur': 'reserved to this computer', 'projet inconnu': 'unknown project', 'ce projet est déjà sur le serveur': 'this project is already on the server', 'effacement en cours': 'erasure in progress', 'effacement déjà en cours': 'erasure already in progress',
   'requête à distance non signée par le relais': 'remote request not signed by the relay',

@@ -2213,6 +2213,13 @@ test('synchro : règles, skills, agents et mémoire de Claude partagés entre ma
     assert.equal(fs.readFileSync(path.join(C, memRel), 'utf8'), '- [Mac](mac.md) — du Mac\n- [Ici](ici.md) — locale\n', 'index fusionné');
     await waitFor(async () => { await api('POST', '/api/sync/now'); return /ici\.md/.test(Buffer.from(get('projects/~-proj/memory/MEMORY.md').e.d, 'base64').toString()); }, 15000, 'index fusionné renvoyé');
     assert.equal(get('skills/synced/compte/manifest.json'), null, 'skills du compte non synchronisées');
+    // dossier relié par un lien : jamais réécrit ici, et sa vieille version ne repart pas par-dessus la récente ; changé ici ensuite : envoyé
+    const source = path.join(HOME, 'skill-lien'), link = path.join(C, 'skills', 'lien'), at = (f, ms) => fs.utimesSync(f, new Date(ms), new Date(ms)), text = () => Buffer.from(get('skills/lien/SKILL.md').e.d, 'base64').toString();
+    fs.mkdirSync(source); fs.writeFileSync(path.join(source, 'SKILL.md'), 'première'); at(path.join(source, 'SKILL.md'), Date.now() - 3600e3); fs.mkdirSync(path.join(C, 'skills'), { recursive: true }); fs.symlinkSync(source, link, process.platform === 'win32' ? 'junction' : 'dir');
+    put({ p: 'skills/lien/SKILL.md', d: b64('récente'), x: 0 }, soon + 1000); for (let i = 0; i < 3; i++) await api('POST', '/api/sync/now');
+    assert.equal(fs.readFileSync(path.join(source, 'SKILL.md'), 'utf8'), 'première'); assert.equal(text(), 'récente', 'la version récente reste');
+    fs.writeFileSync(path.join(source, 'SKILL.md'), 'corrigée ici'); at(path.join(source, 'SKILL.md'), soon + 60e3); await waitFor(async () => { await api('POST', '/api/sync/now'); return text() === 'corrigée ici'; }, 15000, 'changée ici : envoyée');
+    fs.unlinkSync(link);
     // reçu avant la 3.41 et resté en attente : retiré de la liste, même avec la validation
     await api('PUT', '/api/settings', { claudeSyncReview: true });
     fs.writeFileSync(path.join(DATA, 'claude-sync-pending.json'), JSON.stringify({ 'cf-ancien': { p: 'skills/synced/compte/manifest.json', d: b64('{}'), from: 'mac', ver: 'x', updatedAt: 1 } }));
@@ -6118,9 +6125,9 @@ test('revenir avant une demande : dossier devenu un lien, et lien devenu un doss
   const S = await api('POST', '/api/sessions', { cwd: repo, name: 'retour-liens' });
   try {
     await idle(S.id); await api('POST', '/api/hook', { csm: S.id, event: 'working', data: { prompt: 'déplace data' } }); const [first] = await api('GET', `/api/sessions/${S.id}/checkpoints`); await api('POST', '/api/hook', { csm: S.id, event: 'idle', data: {} });
-    fs.cpSync(at('data'), path.join(away, 'data'), { recursive: true }); fs.rmSync(at('data'), { recursive: true }); fs.symlinkSync(path.join(away, 'data'), at('data')); fs.rmSync(at('lien')); fs.mkdirSync(at('lien')); fs.writeFileSync(at('lien/x.txt'), 'nouveau\n');
+    fs.cpSync(at('data'), path.join(away, 'data'), { recursive: true }); fs.rmSync(at('data'), { recursive: true }); fs.symlinkSync(path.join(away, 'data'), at('data')); fs.unlinkSync(at('lien')); fs.symlinkSync(away, at('lien-neuf')); fs.mkdirSync(at('lien')); fs.writeFileSync(at('lien/x.txt'), 'nouveau\n');
     await api('POST', `/api/sessions/${S.id}/checkpoints/${first.at}/restore`);
-    assert.ok(fs.lstatSync(at('data')).isDirectory(), 'vrai dossier'); assert.equal(fs.readFileSync(at('data/un.txt'), 'utf8'), 'un\n'); assert.ok(fs.lstatSync(at('lien')).isSymbolicLink()); assert.equal(fs.readFileSync(path.join(away, 'x.txt'), 'utf8'), 'précieux\n', 'hors du projet : jamais touché');
+    assert.ok(fs.lstatSync(at('data')).isDirectory(), 'vrai dossier'); assert.equal(fs.readFileSync(at('data/un.txt'), 'utf8'), 'un\n'); assert.ok(fs.lstatSync(at('lien')).isSymbolicLink()); assert.equal(fs.lstatSync(at('lien-neuf'), { throwIfNoEntry: false }), undefined, 'lien créé depuis : retiré, pas son dossier'); assert.equal(fs.readFileSync(path.join(away, 'x.txt'), 'utf8'), 'précieux\n', 'hors du projet : jamais touché');
   } finally { await api('DELETE', `/api/sessions/${S.id}`); }
 });
 

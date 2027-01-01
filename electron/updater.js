@@ -53,6 +53,17 @@ function attemptFile() { try { return path.join(app.getPath('userData'), 'update
 function readAttempt() { try { return JSON.parse(fs.readFileSync(attemptFile(), 'utf8')); } catch { return null; } }
 function writeAttempt(a) { try { fs.writeFileSync(attemptFile(), JSON.stringify(a)); } catch { } }
 
+// macOS : téléchargement qui échoue pour de bon (empreinte, .dmg illisible, macOS trop ancien) : pas repris à chaque contrôle (200 Mo toutes les 30 min),
+// mais après 1 h, 2 h, 4 h… un jour au plus. Noté sur le disque ; une version plus récente repart de zéro
+const HOUR = 3600e3;
+function heldFile() { try { return path.join(app.getPath('userData'), 'update-held.json'); } catch { return null; } }
+function readHeld(version) { try { const h = JSON.parse(fs.readFileSync(heldFile(), 'utf8')); return h.version === version ? h : null; } catch { return null; } }
+function hold(version, error) {
+  const n = (readHeld(version)?.n || 0) + 1;
+  try { fs.writeFileSync(heldFile(), JSON.stringify({ version, n, error, until: Date.now() + Math.min(24 * HOUR, HOUR * 2 ** (n - 1)) })); } catch { /* repris au contrôle suivant */ }
+}
+const olderOs = (have, need) => !!need && /^\d+(?:\.\d+)*$/.test(have || '') && newer(need, have);
+
 // installation précédente : résultat journalisé ; renvoie { version, tries } si elle n'a pas pris
 function lastFailure(log) {
   const a = readAttempt(), cur = app.getVersion();
@@ -166,18 +177,21 @@ module.exports = function setupUpdater({ enabled, canRestart = async () => false
     const r = await fetchT(url, {}, 10 * 60e3); // .dmg : téléchargement long
     if (!r.ok) throw new Error(`téléchargement : HTTP ${r.status}`);
     const hash = crypto.createHash('sha512'), out = fs.createWriteStream(file);
-    let got = 0, shown = -1;
+    let got = 0, shown = -1, broken = null;
+    out.on('error', e => { broken = e; }); // disque plein : dit, et l'attente ci-dessous s'arrête
     const reader = r.body.getReader();
     try {
       for (;;) {
         const { done, value } = await reader.read();
         if (done) break;
         hash.update(value); got += value.length;
-        if (!out.write(Buffer.from(value))) await new Promise(res => out.once('drain', res));
+        if (!out.write(Buffer.from(value)) && !broken) await new Promise(res => { out.once('drain', res); out.once('error', res); });
+        if (broken) throw broken;
         const p = total ? Math.floor(got * 100 / total) : 0;
         if (p !== shown && p % 5 === 0) { shown = p; set({ progress: p }); }
       }
-    } finally { await new Promise(res => out.end(res)); }
+    } finally { if (!broken) await new Promise(res => { out.once('error', res); out.end(res); }); }
+    if (broken) throw broken;
     return hash.digest('base64');
   }
 
@@ -201,6 +215,8 @@ module.exports = function setupUpdater({ enabled, canRestart = async () => false
       if (!name) throw new Error('aucune application dans le .dmg');
       fs.mkdirSync(dest);
       await sh('ditto', [path.join(mnt, name), path.join(dest, name)]);
+      const need = (await sh('plutil', ['-extract', 'LSMinimumSystemVersion', 'raw', '-o', '-', path.join(dest, name, 'Contents', 'Info.plist')]).catch(() => '')).trim();
+      if (olderOs(process.getSystemVersion?.(), need)) throw new Error(`cette version demande macOS ${need} ou plus récent`);
       staged = { version, app: path.join(dest, name) };
     } finally { await sh('hdiutil', ['detach', mnt, '-force']).catch(() => { }); }
     fs.rmSync(file, { force: true });
@@ -208,7 +224,42 @@ module.exports = function setupUpdater({ enabled, canRestart = async () => false
   }
 
   let busyAt = 0;
-  async function checkMac() {
+  // réseau qui change (Wi-Fi, VPN), connexion coupée : nouvel essai dans la foulée plutôt qu'au contrôle
+  // suivant, 30 min plus tard (3.72.1 : trois coupures, jamais téléchargée, installée à la main)
+  async function stageRetry(rel, version) {
+    for (let i = 0; ; i++) {
+      try { await stage(rel, version); return; } catch (e) {
+        const cut = /net::|HTTP 5\d\d|timeout|aborted/i.test(e.message);
+        if (!cut) hold(version, e.message);
+        if (i >= 3 || !cut) throw e;
+        log(`[maj] ${e.message} : nouvel essai (${i + 1}/3)`);
+        await new Promise(r => setTimeout(r, NET_RETRY * (i + 1)));
+      }
+    }
+  }
+  // dernière version téléchargée et prête ; rien si l'app est à jour, ou si cette version vient d'échouer pour de bon
+  async function prepareMac(rel, byHand) {
+    const version = validVersion(rel.tag_name);
+    if (!version || !newer(version, app.getVersion())) { set({ status: 'uptodate' }); return; }
+    set({ url: rel.html_url, version });
+    if (!(staged?.version === version && fs.existsSync(staged.app))) {
+      if (!bundle()) throw new Error('emplacement de l’application inconnu');
+      const held = byHand ? null : readHeld(version);
+      if (held?.until > Date.now()) { set({ status: 'available', error: held.error, progress: null }); return; }
+      await stageRetry(rel, version);
+    }
+    set({ status: 'ready', version, progress: null });
+    if (Date.now() - BOOT > 3 * 60e3 && Notification.isSupported()) new Notification({ title: 'Kalyxo Sessions', body: `Version ${version} prête : elle s'installera toute seule dès que la fenêtre sera en arrière-plan, ou en quittant l'application.` }).show();
+  }
+  // repli : lien vers la release ; une version déjà prête reste celle affichée
+  function macFailed(rel, e) {
+    log(`[maj] ${e.message}`);
+    const v = validVersion(rel?.tag_name);
+    if (hasReady()) set({ version: staged.version, progress: null });
+    if (v && newer(v, app.getVersion()) && !hasReady()) set({ status: 'available', version: v, url: rel.html_url, error: e.message, progress: null });
+    else set({ status: 'error', error: e.message });
+  }
+  async function checkMac(byHand) {
     // filet : une vérification en cours depuis plus de 20 min est considérée comme perdue
     if (busy && Date.now() - busyAt < 20 * 60e3) return;
     if (inFlight) return; // installation en cours : le dossier d'attente (source de la copie) ne doit pas être vidé
@@ -218,31 +269,8 @@ module.exports = function setupUpdater({ enabled, canRestart = async () => false
     try {
       const r = await fetchT(`https://api.github.com/repos/${REPO}/releases/latest`, { headers: { Accept: 'application/vnd.github+json' } });
       rel = await r.json();
-      const version = validVersion(rel.tag_name);
-      if (!version || !newer(version, app.getVersion())) { set({ status: 'uptodate' }); return; }
-      set({ url: rel.html_url, version });
-      if (!(staged && staged.version === version && fs.existsSync(staged.app))) {
-        if (!bundle()) throw new Error('emplacement de l’application inconnu');
-        // réseau qui change (Wi-Fi, VPN), connexion coupée : nouvel essai dans la foulée plutôt qu'au contrôle
-        // suivant, 30 min plus tard (3.72.1 : trois coupures, jamais téléchargée, installée à la main)
-        for (let i = 0; ; i++) {
-          try { await stage(rel, version); break; } catch (e) {
-            if (i >= 3 || !/net::|HTTP 5\d\d|timeout|aborted/i.test(e.message)) throw e;
-            log(`[maj] ${e.message} : nouvel essai (${i + 1}/3)`);
-            await new Promise(r => setTimeout(r, NET_RETRY * (i + 1)));
-          }
-        }
-      }
-      set({ status: 'ready', version, progress: null });
-      if (Date.now() - BOOT > 3 * 60e3 && Notification.isSupported()) new Notification({ title: 'Kalyxo Sessions', body: `Version ${version} prête : elle s'installera toute seule dès que la fenêtre sera en arrière-plan, ou en quittant l'application.` }).show();
-    } catch (e) {
-      log(`[maj] ${e.message}`);
-      // repli : lien vers la release
-      const v = validVersion(rel?.tag_name);
-      if (hasReady()) set({ version: staged.version, progress: null }); // la version prête reste celle affichée
-      if (v && newer(v, app.getVersion()) && !hasReady()) set({ status: 'available', version: v, url: rel.html_url, error: e.message, progress: null });
-      else set({ status: 'error', error: e.message });
-    } finally { busy = false; }
+      await prepareMac(rel, byHand);
+    } catch (e) { macFailed(rel, e); } finally { busy = false; }
   }
 
   // Remplace l'app une fois celle-ci fermée, puis la relance.
@@ -273,16 +301,17 @@ module.exports = function setupUpdater({ enabled, canRestart = async () => false
       env: { ...process.env, CSM_PID: String(process.pid), CSM_SRC: staged.app, CSM_DEST: dest, CSM_TO: to, CSM_STAGE: STAGE, CSM_NO_OPEN: relaunch ? '' : '1' },
     }).unref();
     fs.closeSync(fd); // le script garde sa propre copie
+    writeAttempt({ version: staged.version, from: app.getVersion(), at: Date.now(), tries: failedHere() ? failed.tries + 1 : 1 }); // pas prise : reconnue au lancement suivant
     app.quit();
   }
 
-  async function check() {
+  async function check(byHand = false) {
     if (!(await enabled())) { set({ status: 'disabled' }); return; }
     if (updater) { // Windows : même délai (sans réponse, l'état restait « recherche… »)
       try { await Promise.race([updater.checkForUpdates(), new Promise((_, rej) => setTimeout(() => rej(new Error('pas de réponse de GitHub (réessai dans 30 min)')), 60e3))]); }
       catch (e) { set({ status: 'error', error: e.message }); }
     }
-    else await checkMac();
+    else await checkMac(byHand);
   }
 
   // Une seule installation à la fois, quel que soit le déclencheur (au lancement, automatique, bouton, en quittant) :
@@ -312,7 +341,7 @@ module.exports = function setupUpdater({ enabled, canRestart = async () => false
 
   // au lancement, toutes les 30 min, et au retour sur la fenêtre si la dernière vérification date de plus d'une heure
   let last = 0;
-  const run = () => { last = Date.now(); return check(); };
+  const run = byHand => { last = Date.now(); return check(byHand === true); };
   setTimeout(run, 3e3); // tôt : une version déjà téléchargée s'installe dès le lancement
   setInterval(run, EVERY);
   // Installation automatique : vérifiée chaque minute tant qu'une version est prête.
@@ -363,3 +392,4 @@ module.exports = function setupUpdater({ enabled, canRestart = async () => false
   const postpone = () => { if (state.version) { log(`[maj] version ${state.version} reportée (Plus tard)`); set({ later: state.version }); } };
   return { state, check: run, install, onFocus, postpone, installOnQuit, readyOnQuit: silentOk };
 };
+module.exports.olderOs = olderOs;

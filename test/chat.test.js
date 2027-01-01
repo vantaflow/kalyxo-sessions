@@ -121,6 +121,10 @@ test('envoi et lecture d’une vraie session ; demande en attente, brouillon et 
   const first = await until(async () => { const r = (await get()).body; return r.items.some(x => x.k === 'claude') && r; }, 'réponse');
   assert.equal(first.items.find(x => x.k === 'me').text, 'Bonjour\nà toi'); await until(async () => (await S()).status === 'idle', 'tour fini');
   const now = (await get()).body; assert.deepEqual((await get(`?conv=${now.conv}&after=${now.to}`)).body.items, []); assert.ok((await get(`?conv=autre&after=${now.to}`)).body.items.length, 'autre conversation : relue');
+  // réponse perdue en route, même message renvoyé : donné une seule fois ; un autre identifiant, même texte : voulu
+  const twice = mid => api('POST', `/api/sessions/${id}/chat`, { text: 'une seule fois', id: mid }), times = async () => (await get()).body.items.filter(x => x.k === 'me' && x.text === 'une seule fois').length;
+  assert.deepEqual((await twice('m1')).body, { ok: true }); assert.deepEqual((await twice('m1')).body, { ok: true, again: true });
+  await until(async () => await times() === 1 && (await S()).status === 'idle', 'arrivé'); assert.deepEqual((await twice('m2')).body, { ok: true }); await until(async () => await times() === 2 && (await S()).status === 'idle', 'redit exprès');
   // texte commencé : du terminal au chat, et retour ; pendant ce temps, rien ne part collé à lui
   const draft = b => api('POST', `/api/sessions/${id}/chat/draft`, b);
   assert.equal((await draft({ put: 'commencé' })).status, 200); assert.equal((await say('autre')).status, 409);

@@ -1297,6 +1297,23 @@ test('extensions : modèle dans Nouvelle session, affichage dédié rempli par C
   assert.deepEqual(await pager(), ['‹ Élément précédent']);
   await win.click('.term.show .typeView .tvLotPager button');
   await win.waitForFunction(() => /A1/.test(document.querySelector('.term.show .typeView .tvLotHead h3')?.textContent || ''));
+  // brouillon en cours de correction : une mise à jour n'y touche pas, ni le curseur ; un nouveau texte est proposé à côté
+  const put = text => fs.writeFileSync(path.join(DATA, 'views', `${id}.json`), JSON.stringify({ title: 'Relecture', sections: [{ kind: 'draft', title: 'Note', text, actions: [{ label: 'Publier', send: 'publie {draft}' }] }] })), zone = '.term.show .typeView textarea';
+  put('texte un'); await win.waitForFunction(s => document.querySelector(s)?.value === 'texte un', zone); await win.fill(zone, 'ma version'); await win.evaluate(s => { const x = document.querySelector(s); x.focus(); x.setSelectionRange(2, 2); window.__zone = x; }, zone);
+  const reread = win.waitForResponse(r => r.url().endsWith(`/api/sessions/${id}/view`), { timeout: 15000 }); put('texte deux'); await reread; await win.waitForTimeout(200); assert.deepEqual(await win.evaluate(() => [window.__zone.isConnected, document.activeElement === window.__zone, window.__zone.selectionStart]), [true, true, 2], 'pas redessiné pendant la frappe');
+  await win.evaluate(() => window.__zone.blur()); await win.waitForSelector('.term.show .typeView button:has-text("Voir le nouveau")'); assert.equal(await win.inputValue(zone), 'ma version');
+  await win.click('.term.show .typeView button:has-text("Voir le nouveau")'); await win.waitForFunction(s => document.querySelector(s)?.value === 'texte deux', zone);
+  assert.match(await win.evaluate(i => api('POST', `/api/sessions/${i}/view-action`, { section: 0, index: 0, label: 'Supprimer', draft: 'x' }).then(() => '', e => e.message), id), /vient de changer/, 'bouton d’une ancienne version : refusé');
+  // lot : le texte corrigé d'un élément ne passe pas à celui qui prend sa place, ni à l'écran ni à l'envoi
+  const lot = ids => fs.writeFileSync(path.join(DATA, 'views', `${id}.json`), JSON.stringify({ title: 'Réponses', items: ids.map(x => ({ id: x, title: 'Ticket ' + x, sections: [{ kind: 'draft', title: 'Réponse', text: 'réponse ' + x, actions: [{ label: 'Publier', send: 'publie {draft}' }] }] })) })), shows = v => win.waitForFunction(([s, x]) => document.querySelector(s)?.value === x, [zone, v], { timeout: 15000 });
+  lot(['A1', 'A2']); await shows('réponse A1'); await win.fill(zone, 'corrigée pour A1'); await win.evaluate(s => document.querySelector(s).blur(), zone); lot(['A2']); await shows('réponse A2');
+  assert.match(await win.evaluate(i => api('POST', `/api/sessions/${i}/view-action`, { item: 0, of: 'A1', section: 0, title: 'Réponse', index: 0, label: 'Publier', draft: 'x' }).then(() => '', e => e.message), id), /vient de changer/);
+  // double appui : un seul envoi
+  let acts = 0; await win.route('**/view-action', r => { acts++; return r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true}' }); });
+  await win.evaluate(() => { const b = [...document.querySelectorAll('.term.show .typeView button')].find(x => x.textContent === 'Publier'); b.click(); b.click(); }); await win.waitForTimeout(400); assert.equal(acts, 1);
+  // champ du type envoyé par Entrée, resté actif : l'affichage suit quand même Claude
+  await win.fill('.term.show .typeView .tvInput input', '123'); await win.press('.term.show .typeView .tvInput input', 'Enter'); await win.waitForFunction(() => document.querySelector('.term.show .typeView .tvInput input').value === ''); await win.unroute('**/view-action');
+  lot(['A3']); await shows('réponse A3'); assert.equal(await win.evaluate(() => !!document.activeElement.closest('.tvInput')), true, 'le champ garde la main');
   await win.evaluate(id => send({ t: 'input', id, d: 'ecris-vue\r' }), id); // vue d'origine pour la suite
   await win.waitForSelector('.term.show .typeView .tvHead button:has-text("Corriger")');
   const seen = txt => win.waitForFunction(([id, txt]) => { const b = terms.get(id).term.buffer.active; for (let y = 0; y < b.length; y++) if (b.getLine(y).translateToString().includes(txt)) return true; return false; }, [id, txt], { timeout: 20000 });
@@ -2356,6 +2373,68 @@ test('téléphone : le menu se ferme sur ce qu’on ouvre ; un champ touché ne 
     await win.evaluate(() => document.body.classList.add('phone'));
     const small = await win.evaluate(() => [...document.querySelectorAll('input:not([type=checkbox], [type=radio], [type=range], [type=color]), select, textarea')].filter(e => Number.parseFloat(getComputedStyle(e).fontSize) < 16).map(e => e.id || e.name || e.className)); assert.deepEqual(small, []);
   } finally { await win.evaluate(() => { document.body.classList.remove('phone', 'sideOpen'); }); await win.setViewportSize({ width: 1280, height: 800 }); }
+});
+
+test('chat : photo en envoi annoncée, message retenu si elle n’est pas partie, renvoi avec le même identifiant, bloc défilé qui reste en place', async () => {
+  const id = await win.evaluate(async cwd => { const s = await api('POST', '/api/sessions', { cwd, name: 'photo-chat' }); adopt(s); select(s.id); return s.id; }, WORK), ta = '.term.show .chatView textarea', sent = [];
+  let release, lose = true; const held = new Promise(r => { release = r; });
+  try {
+    await win.waitForFunction(i => sessions.get(i)?.status === 'idle', id, { timeout: 30000 }); await win.evaluate(() => { if (!window.csmFeatures.chatOn(active)) window.csmFeatures.toggleChat(); }); await win.waitForSelector(ta);
+    await win.route('**/api/upload', async r => { await held; return r.abort(); });
+    await win.route('**/chat', r => { if (r.request().method() !== 'POST') return r.continue(); sent.push(r.request().postDataJSON()); if (lose) { lose = false; return r.abort(); } return r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true}' }); });
+    await win.evaluate(i => { window.csmFeatures.chatFiles(i, [new File(['x'], 'photo.png', { type: 'image/png' })]); }, id); await win.waitForSelector('.term.show .cTray .cGoing');
+    await win.evaluate(() => { window.csmFeatures.toggleChat(); window.csmFeatures.toggleChat(); }); await win.waitForSelector('.term.show .cTray .cGoing'); // refermé puis rouvert : toujours annoncée
+    await win.fill(ta, 'avec la photo'); await win.press(ta, 'Enter'); release(); await win.waitForFunction(() => /pas parti/.test(document.querySelector('#toast').textContent), null, { timeout: 8000 });
+    assert.equal(sent.length, 0, 'jamais parti sans elle'); assert.equal(await win.inputValue(ta), 'avec la photo'); assert.equal(await win.isVisible('.term.show .cTray'), false);
+    // réponse perdue, puis renvoi : le même message pour le serveur
+    // l'échec dit, puis l'envoi vraiment fini : le message d'avant, encore affiché, ne compte pas
+    const failed = async () => { await win.waitForFunction(() => /ne répond pas/.test(document.querySelector('#toast').textContent) && !document.querySelector('.term.show .cForm button.primary').disabled, null, { timeout: 8000 }); await win.evaluate(() => { document.querySelector('#toast').textContent = ''; }); };
+    await win.press(ta, 'Enter'); await failed(); assert.equal(await win.inputValue(ta), 'avec la photo');
+    await win.press(ta, 'Enter'); await win.waitForFunction(s => document.querySelector(s).value === '', ta); assert.equal(sent.length, 2); assert.ok(sent[0].id); assert.equal(sent[0].id, sent[1].id);
+    // doute, puis le même texte retapé exprès : un autre message
+    lose = true; await win.fill(ta, 'continue'); await win.press(ta, 'Enter'); await failed(); await win.fill(ta, ''); await win.fill(ta, 'continue'); await win.press(ta, 'Enter'); await win.waitForFunction(s => document.querySelector(s).value === '', ta); assert.equal(sent.length, 4); assert.notEqual(sent[2].id, sent[3].id);
+    // double appui : un seul envoi ; raté : réessayable aussitôt
+    assert.equal(await win.evaluate(async () => { let n = 0; for (let i = 0; i < 2; i++) await onlyOnce('raté', async () => { n++; return false; }); return n; }), 2);
+    assert.equal(await win.evaluate(async () => { let n = 0; const go = () => onlyOnce('essai', async () => { n++; }); await Promise.all([go(), go()]); await go(); return n; }), 1);
+    // bloc défilé : gardé où il est quand la discussion est redessinée
+    await win.unroute('**/chat'); await win.evaluate(i => api('POST', `/api/sessions/${i}/chat`, { text: 'bloc' }), id); await win.waitForSelector('.term.show .cList .cMsg.claude', { timeout: 20000 });
+    const kept = await win.evaluate(async i => {
+      const list = document.querySelector('.term.show .cList'), first = list.querySelector('.cMsg.claude'), pre = document.createElement('pre'); pre.style.cssText = 'height:40px;overflow:auto'; pre.textContent = 'ligne\n'.repeat(60); first.append(pre); pre.scrollTop = 120;
+      await api('POST', `/api/sessions/${i}/chat`, { text: 'encore' }); await new Promise(r => { const t0 = Date.now(), h = setInterval(() => { if (/echo: encore/.test(list.textContent) || Date.now() - t0 > 15000) { clearInterval(h); r(); } }, 100); });
+      return { there: pre.isConnected, top: pre.scrollTop, seen: /encore/.test(list.textContent) };
+    }, id); assert.deepEqual(kept, { there: true, top: 120, seen: true });
+  } finally { release(); await win.unroute('**/api/upload').catch(() => { }); await win.unroute('**/chat').catch(() => { }); await win.evaluate(i => api('DELETE', `/api/sessions/${i}`).catch(() => { }), id); }
+});
+
+test('geste lent : un filet le dit, puis disparaît ; une lecture de fond n’affiche rien', async () => {
+  let release; const held = new Promise(r => { release = r; }), on = () => win.evaluate(() => document.documentElement.hasAttribute('data-waiting'));
+  await win.route('**/api/quota-stop/default', async r => { await held; await r.continue(); });
+  try {
+    await win.waitForTimeout(400); await win.evaluate(() => { void api('GET', '/api/quota-stop/default'); }); await win.waitForTimeout(700); assert.equal(await on(), false, 'pas demandé par un geste');
+    await win.evaluate(() => { const b = document.createElement('button'); b.onclick = () => { void api('GET', '/api/quota-stop/default'); }; document.body.append(b); b.click(); b.remove(); });
+    await win.waitForFunction(() => document.documentElement.hasAttribute('data-waiting'), null, { timeout: 4000 }); release(); await win.waitForFunction(() => !document.documentElement.hasAttribute('data-waiting'), null, { timeout: 4000 });
+    const labels = await win.evaluate(() => { const s = [...sessions.values()][0]; return hostedItems(s.id, s).filter(x => x !== '-').map(x => x[0]); }); assert.ok(labels.includes('Déplacer vers le groupe…'), labels.join(', '));
+  } finally { release(); await win.unroute('**/api/quota-stop/default'); }
+});
+
+test('rien ne se perd en silence : texte d’une session gardé pour elle, premier message gardé, échec d’un enregistrement et d’une liste dits', async () => {
+  const two = await win.evaluate(async cwd => { const out = []; for (const name of ['texte-un', 'texte-deux']) { const s = await api('POST', '/api/sessions', { cwd, name }); adopt(s); out.push(s.id); } return out; }, WORK), box = '#mobileInput textarea';
+  const go = id => win.evaluate(x => select(x), id), said = () => win.textContent('#toast');
+  await win.setViewportSize({ width: 390, height: 800 });
+  try {
+    await win.waitForFunction(ids => document.body.classList.contains('mobile') && ids.every(id => sessions.has(id)), two); await go(two[0]); await win.evaluate(() => { if (window.csmFeatures.chatOn(active)) window.csmFeatures.toggleChat(); });
+    await win.fill(box, 'pour la première'); await go(two[1]); await win.waitForFunction(s => document.querySelector(s).value === '', box); await go(two[0]); await win.waitForFunction(s => document.querySelector(s).value === 'pour la première', box); await win.fill(box, '');
+    await win.setViewportSize({ width: 1280, height: 800 });
+    // nouvelle session refermée, puis rouverte
+    await win.evaluate(() => openNew()); await win.fill('#formNew [name=prompt]', 'un long premier message'); await win.evaluate(() => document.querySelector('#dlgNew').close()); await win.evaluate(() => openNew()); assert.equal(await win.inputValue('#formNew [name=prompt]'), 'un long premier message');
+    await win.fill('#formNew [name=prompt]', ''); await win.evaluate(() => document.querySelector('#dlgNew').close());
+    // enregistrement refusé : dit, même si le bouton n'y a pas pensé
+    await win.route('**/api/templates', r => (r.request().method() === 'PUT' ? r.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"disque plein"}' }) : r.continue()));
+    await win.evaluate(() => { void api('PUT', '/api/templates', []); }); await win.waitForFunction(() => /disque plein|disk full/i.test(document.querySelector('#toast').textContent), null, { timeout: 5000 }); assert.match(await said(), /./); await win.unroute('**/api/templates');
+    // historique illisible : l'erreur et de quoi réessayer, pas une fenêtre vide
+    await win.route('**/api/history', r => r.abort()); await win.evaluate(() => openHistory()); await win.waitForSelector('#histList .histErr button', { timeout: 8000 }); assert.match(await win.textContent('#histList .histErr'), /ne répond pas/);
+    await win.unroute('**/api/history'); await win.click('#histList .histErr button'); await win.waitForFunction(() => !document.querySelector('#histList .histErr button'), null, { timeout: 8000 }); await win.evaluate(() => document.querySelector('#dlgHistory').close());
+  } finally { await win.setViewportSize({ width: 1280, height: 800 }); await win.evaluate(async ids => { for (const d of document.querySelectorAll('dialog[open]')) d.close(); for (const id of ids) await api('DELETE', `/api/sessions/${id}`).catch(() => { }); }, two); }
 });
 
 test('téléphone : rien ne dépasse de l’écran, dans chaque fenêtre et chaque page de Réglages', async () => {
