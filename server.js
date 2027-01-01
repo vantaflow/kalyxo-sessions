@@ -1109,6 +1109,11 @@ function soloLaunch(s, { resume, fork }) {
 }
 // lancement du claude de la session dans son terminal
 // waitClaude : nouvel essai si l'exécutable est verrouillé par sa mise à jour (voir spawnSession)
+function whyStopped(s, code) {
+  if (s.paused) return 'en pause';
+  if (s.sleeping) return 'en veille';
+  return ctx.talkLost?.(s) ? GONE : `code ${code}`;
+}
 function ptySpawn(s, args, env, { waitClaude, restored }) {
   // dossier approuvé d'avance pour Claude Code (réglage trustFolders) : pas de question « trust this folder »
   if (ctx.getSettings?.().trustFolders !== false && !s.askTrust) require('./lib/trust').trustFolder(s.cwd);
@@ -1150,7 +1155,7 @@ function ptySpawn(s, args, env, { waitClaude, restored }) {
     }, 8000);
     appendOut(s, `\r\n\x1b[90m[Kalyxo] session terminée (code ${exitCode})\x1b[0m\r\n`);
     if (sandboxFailed(s, exitCode)) appendOut(s, "\x1b[31m[Kalyxo] Le bac à sable n'a pas pu démarrer : session arrêtée, sans repli hors du bac à sable (Linux : installer bubblewrap et socat).\x1b[0m\r\n");
-    setStatus(s, 'exited', s.paused ? 'en pause' : s.sleeping ? 'en veille' : ctx.talkLost?.(s) ? GONE : `code ${exitCode}`);
+    setStatus(s, 'exited', whyStopped(s, exitCode));
     emit('exit', s);
   });
 }
