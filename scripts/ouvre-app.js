@@ -16,12 +16,17 @@ function built(dir = path.join(__dirname, '..', 'dist'), platform = process.plat
   return (arch === 'arm64' ? ['mac-arm64', 'mac'] : ['mac']).flatMap(d => inside(path.join(dir, d), '.app')).flatMap(app => inside(path.join(app, 'Contents', 'MacOS')))[0] || '';
 }
 async function until(what, ms, fn) {
-  const end = Date.now() + ms; let last;
-  while (Date.now() < end) { try { last = await fn(); if (last) return last; } catch (e) { if (e.fatal) throw e; last = e.message; } await nap(300); } // l'une après l'autre : on attend
-  throw new Error(`${what} : rien après ${Math.round(ms / 1000)} s${typeof last === 'string' ? ` (${last.slice(0, 200)})` : ''}`);
+  const end = Date.now() + ms;
+  let last = '';
+  while (Date.now() < end) {
+    try { const got = await fn(); if (got) return got; } catch (e) { if (e.fatal) throw e; last = ` (${e.message.slice(0, 200)})`; }
+    await nap(300);
+  }
+  throw new Error(`${what} : rien après ${Math.round(ms / 1000)} s${last}`);
 }
 async function open(exe, args = []) {
-  const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'kalyxo-ouvre-'))), home = path.join(root, 'home'), data = path.join(root, 'data'); for (const d of [home, data]) fs.mkdirSync(d);
+  const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'kalyxo-ouvre-'))), home = path.join(root, 'home'), data = path.join(root, 'data');
+  fs.mkdirSync(home); fs.mkdirSync(data);
   fs.writeFileSync(path.join(data, 'settings.json'), JSON.stringify({ onboarded: true, autoUpdate: false }));
   const port = await freePort(), cdp = await freePort(), env = { ...process.env, HOME: home, USERPROFILE: home, APPDATA: path.join(home, 'AppData', 'Roaming'), LOCALAPPDATA: path.join(home, 'AppData', 'Local'), CSM_PORT: String(port), CSM_DATA: data, CSM_SECRETS_FILE_ONLY: '1', CSM_NO_RTK: '1', CSM_NO_PLUGIN_INSTALL: '1' };
   for (const k of ['ELECTRON_RUN_AS_NODE', 'CSM_SERVER', 'CSM_ID', 'CSM_TOKEN']) delete env[k];
