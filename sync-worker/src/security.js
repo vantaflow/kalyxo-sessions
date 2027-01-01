@@ -31,6 +31,7 @@ import { listBilling, billingCode, offerInfo, attachCode, billingOn, overUntil }
 import { ownerEntry, takeTicket, entryReady, entryOnly, entryUsable, linkSession, sessionStands, forgetBrowsers, isOwnerSpace, trustedBrowser } from './owner-entry.js';
 import { askMail, askPlace, cancelPlace, confirmMail, decidePlace, forgetPlace, hostFree, mailPlaces, placeSeen, placesList, placesMax, setNames, setPlaces, spaceLeft } from './places.js';
 import { approveReady, list as pullList, merge as pullMerge, publish as pullPublish, autoConf, setAuto } from './approve.js';
+import { depotsReady, depotsList, setDepot } from './depots.js';
 import { policy, overStop, isOwner as signupOwner, ownerSet as signupOwnerSet, ownerOf, OWNERS, signupState, accountsState, listInvitations, goneAccounts, adminSignup, modeOf, planOf, SLOT_USED, contactOf } from './signup.js';
 
 const json = (body, status = 200, headers = {}) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', ...headers } });
@@ -444,7 +445,7 @@ export async function accountRoutes(req, env, url, space, ctx, { spaceLimit, usa
       const browsers = (await env.DB.prepare('SELECT COUNT(*) AS n FROM csm_browser_sessions WHERE space = ? AND exp > ?').bind(space, Date.now()).first()).n;
       const mirror = await mirrorStatus(env, space); // undefined si Drive n'est pas configuré
       return json({
-        ...(signupOwner(env, space, await env.DB.prepare('SELECT owner, replaced FROM csm_accounts WHERE space = ?').bind(space).first()) ? { owner: true, entry: entryReady(env), approve: entryReady(env) && approveReady(env), dns: env.DNS_PAGE === '1' } : {}), // raccourcis de l'administration montrés ; n'ouvre aucun droit
+        ...(signupOwner(env, space, await env.DB.prepare('SELECT owner, replaced FROM csm_accounts WHERE space = ?').bind(space).first()) ? { owner: true, entry: entryReady(env), approve: entryReady(env) && approveReady(env), dns: env.DNS_PAGE === '1', depots: depotsReady(env) && entryReady(env) } : {}), // raccourcis de l'administration montrés ; n'ouvre aucun droit
         user: i.user || '', bytes: i.bytes || 0, max: spaceLimit ? await spaceLimit(env, space) : null, sessions: i.sessions || 0,
         parts: usageParts ? await usageParts(env, space) : {},
         blocked: i.blockedBy ? { by: i.blockedBy, at: i.blockedAt } : null,
@@ -477,6 +478,17 @@ export async function accountRoutes(req, env, url, space, ctx, { spaceLimit, usa
   if (body.big) return json({ error: 'requête trop grosse' }, 413, sec);
   const b = body.b && typeof body.b === 'object' ? body.b : {};
   const who = plain(await spaceName(env, space));
+  // droits du Kalyxo en ligne sur les dépôts du propriétaire (src/depots.js) : { } liste ; { repo, level, main, force, del } règle
+  if (url.pathname === '/account/depots') {
+    if (!depotsReady(env) || !entryReady(env) || !await isOwnerSpace(env, space)) return json({ error: 'not found' }, 404, sec);
+    let r; try { const trusted = await trustedBrowser(req, env, space); r = b.repo === undefined ? await depotsList(env, trusted) : await setDepot(env, b, trusted); } catch (e) { console.error('dépôts :', e.message); r = { status: 502, error: 'GitHub ne répond pas : réessaie dans un instant' }; }
+    if (!r.ok) return json({ error: r.error, need: r.need }, r.status, sec);
+    if (b.repo !== undefined) {
+      const what = `${r.repo} : ${['aucun', 'lire', 'proposer', 'écrire'][r.level]}${r.main ? ', branche principale' : ''}${r.force ? ', envoi forcé' : ''}${r.del ? ', suppression' : ''}`;
+      void audit(env, ctx, req, 'compte', 'droit d’un dépôt', { space, detail: what }); if (r.up) void alert(env, ctx, `Kalyxo en ligne, droit augmenté sur ${what}`); // jamais tue par la limite d'alertes d'un espace
+    }
+    return json(r, 200, sec);
+  }
   if (/^\/account\/place(\/|$)/.test(url.pathname)) {
     if (!placesMax(env) || await isOwnerSpace(env, space)) return json({ error: 'not found' }, 404, sec);
     if (url.pathname === '/account/place/libre') { // nom libre ou pris, pendant la saisie

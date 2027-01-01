@@ -51,6 +51,7 @@ import { ipOf, jsonBody, burst, count, room, NO_ROOM, spaceMax, totalMax, spaceL
 import { readBody } from './read-body.js';
 import { salonRoutes, dropOldMessages } from './salon.js';
 import { approveReady, news, autoConf, autoRun, alertReady } from './approve.js';
+import { depotsReady, depotsGate } from './depots.js';
 import { hasPlace, serverKnown, serverReport } from './places.js';
 import { actionRoutes, dropOpens, isOwnerSpace, takeOpens } from './owner-entry.js';
 import { gate, wipeRoutes, wipeDone, wipeAnswer, wipeReport, adminRoutes, accountRoutes, audit, sureAlert, alert, placeMails, tellSpaceLeft, forgetSpaceStmts, blockedStop, eachSalon, ownerAlone, OWNER_KEEPS } from './security.js';
@@ -776,7 +777,7 @@ async function gateAccount(req, env) {
   return json({ on, owner, cut: on ? r.cut : 0, place: on && !owner && await hasPlace(env, space) }); // place : espace en ligne accordé à une autre personne (src/places.js)
 }
 // adresses de la page Mon compte (src/security.js, accountRoutes)
-const ACCOUNT_PATHS = new Set(['', '/block', '/device', '/device-approve', '/browsers-close', '/plan-code', '/wipe', '/wipe-card', '/web', '/device-name', '/forget', '/place', '/place/libre', '/place/mail', '/place/mail-code', '/salons', '/salon-close', '/log', '/delete-space', '/gdrive/connect', '/gdrive/disconnect'].map(p => '/account' + p));
+const ACCOUNT_PATHS = new Set(['', '/block', '/device', '/device-approve', '/browsers-close', '/plan-code', '/wipe', '/wipe-card', '/web', '/device-name', '/forget', '/place', '/place/libre', '/place/mail', '/place/mail-code', '/depots', '/salons', '/salon-close', '/log', '/delete-space', '/gdrive/connect', '/gdrive/disconnect'].map(p => '/account' + p));
 export default {
   async fetch(req, env, ctx) {
     const url = new URL(req.url);
@@ -784,6 +785,11 @@ export default {
     // adresses de test en local seulement, SEC-3)
     env = { ...withDb(env), _url: url };
     if (url.pathname === '/health') return json({ ok: true });
+    if (url.pathname === '/porte/depots' && depotsReady(env)) { // guichet des dépôts (session-server/depots.js)
+      if (req.method !== 'POST') return json({ error: 'method not allowed' }, 405);
+      const { b } = await jsonBody(req, 1024); let r; try { r = await depotsGate(req, env, b); } catch (e) { console.error('dépôts :', e.message); r = { status: 502, error: 'GitHub ne répond pas' }; }
+      return json(r, r.ok ? 200 : r.status);
+    }
     if (url.pathname === '/porte/compte') return req.method === 'POST' ? gateAccount(req, env) : json({ error: 'method not allowed' }, 405);
     if (url.pathname === '/porte/espaces') {
       if (req.method !== 'POST' || !await serverKnown(env, req)) return json({ error: 'not found' }, 404);

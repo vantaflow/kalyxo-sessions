@@ -1,0 +1,49 @@
+# Guichet des dépôts (session-server/depots.js) : droits du Kalyxo en ligne sur GitHub, projet par projet. Compte à part ; la clé GitHub n'est pas ici
+[Unit]
+Description=Kalyxo - guichet des dépôts
+Requires=kalyxo-reseau.service
+After=kalyxo-reseau.service network-online.target
+
+[Service]
+User=kalyxo-depots
+# groupe des sessions : pour leurs réglages git seulement (RuntimeDirectory) ; elles ne sont dans aucun groupe d'ici
+Group=kalyxo
+# code privé des copies : lisible par ce compte seul
+StateDirectory=kalyxo-depots
+StateDirectoryMode=0700
+RuntimeDirectory=kalyxo-depots
+RuntimeDirectoryMode=0750
+UMask=0077
+LoadCredential=jeton:/etc/kalyxo-depots/jeton
+EnvironmentFile=/etc/kalyxo-depots/env
+Environment=HOME=/var/lib/kalyxo-depots
+ExecStart=/usr/bin/node --disable-sigusr1 --max-old-space-size=192 /opt/kalyxo-depots/depots.js
+Restart=always
+RestartSec=5
+LimitCORE=0
+MemoryMax=768M
+# un git trop gourmand est arrêté seul, pas le guichet
+OOMPolicy=continue
+TasksMax=128
+CPUWeight=30
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectProc=invisible
+InaccessiblePaths=-/srv/csm -/srv/kalyxo -/srv/kalyxo-espaces -/etc/csm-sync -/etc/csm-memoire -/etc/kalyxo-porte -/etc/kalyxo-brouillons -/run/dbus
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+RemoveIPC=yes
+
+[Install]
+WantedBy=multi-user.target
