@@ -624,8 +624,10 @@
         </div>
         <div class="setCard">
           <h3>Espace disque</h3>
+          <label class="check"><input type="checkbox" data-set="keepTalks"> <span>Garder mes conversations sans limite (sinon, Claude efface celles restées 30 jours sans servir)</span></label>
+          <p class="hint">Décocher n'enlève pas le réglage déjà posé dans Claude (« cleanupPeriodDays », dans son fichier settings.json) : une durée que tu y choisis toi-même est toujours respectée.</p>
           <label>Effacer les historiques de sous-agents de Claude plus vieux que <select data-set="claudeCleanDays"><option value="0">Jamais</option><option value="7">7 jours</option><option value="30">30 jours</option><option value="90">90 jours</option></select></label>
-          <p class="hint">Claude garde sans limite l'historique de chaque sous-agent et les grosses sorties de ses outils (plusieurs Go à la longue). Aucune reprise de session ne s'en sert. Nettoyés une fois par jour ; tes conversations, elles, ne sont jamais effacées.</p>
+          <p class="hint">Rien n'est supprimé sur cet ordinateur sans que tu le demandes. L'historique de chaque sous-agent et les grosses sorties des outils de Claude peuvent prendre plusieurs Go à la longue, et aucune reprise de session ne s'en sert : choisis une durée pour les nettoyer une fois par jour. Tes conversations, elles, ne sont jamais effacées.</p>
         </div>
         <div class="setCard">
           <h3>Claude Code</h3>

@@ -4,6 +4,7 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; ve
 
 ## [Non publié]
 ### Modifié
+- Rien n'est supprimé sur ton ordinateur sans que tu le demandes : Claude n'efface plus les conversations restées 30 jours sans servir, et les historiques de sous-agents sont gardés (Réglages, « Espace disque », pour les nettoyer). Une durée que tu as choisie toi-même est respectée.
 - Kalyxo en ligne : anciennes copies de conversations effacées après 30 jours, seulement si tous leurs messages sont encore dans la conversation. Un fichier « .garder » protège un dossier. Rien ne change sur les ordinateurs.
 
 ### Ajouté

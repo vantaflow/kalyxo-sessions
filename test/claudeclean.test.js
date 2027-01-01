@@ -17,6 +17,8 @@ test('nettoyage : seuls subagents/ et tool-results/ anciens sont effacés, jamai
   const newAgent = mk('abc/subagents/agent-2.jsonl', false);
   const oldTool = mk('abc/tool-results/t1.txt', true);
   const other = mk('abc/autre/f.txt', true);          // autre dossier : jamais touché
+  const shield = path.join(root, '-Users-moi-projet', '.garder'); fs.writeFileSync(shield, '');
+  assert.deepStrictEqual(await clean(root, 30), { files: 0, bytes: 0 }, 'dossier protégé'); assert.ok(fs.existsSync(oldAgent)); fs.rmSync(shield);
   const r = await clean(root, 30);
   assert.deepStrictEqual(r.files, 2);
   assert.ok(fs.existsSync(transcript) && fs.existsSync(newAgent) && fs.existsSync(other));
