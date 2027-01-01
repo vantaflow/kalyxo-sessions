@@ -271,6 +271,8 @@ test('services : rien du propriétaire, dossier et projets à elle seule, limite
   for (const d of ['/etc', '/run', '/var', '/srv', '/opt', '/usr/local']) assert.match(u, new RegExp(`^TemporaryFileSystem=.*${d}:ro`, 'm'), d); assert.doesNotMatch(u, /PrivateTmp/); assert.match(u, /\/dev\/shm:.*size=64M/); for (const k of ['SystemCallFilter=@system-service', 'SystemCallArchitectures=native', 'RestrictAddressFamilies=', 'OOMScoreAdjust=500', 'LogRateLimitBurst=', 'ExecCondition=']) assert.ok(u.includes('\n' + k), k);
   const net6 = unitOf('reseau-espace.sh'); assert.match(net6, /disable_ipv6=1/); assert.match(net6, /ip6tables -I/); for (const n of ['100.64.0.0/10', '172.16.0.0/12', '192.168.0.0/16', '169.254.0.0/16']) assert.ok(net6.includes(n), n);
   for (const f of ['reseau.sh', 'reseau-espace.sh']) assert.doesNotMatch(unitOf(f), /ip_forward=0/);
+  const net = unitOf('reseau.sh'), gate = '-i vkalyxo -d 10.77.0.1/32 -p tcp --dport 7896 -j ACCEPT'; // guichet des dépôts : les sessions du propriétaire seulement
+  assert.ok(net.indexOf(`    rule filter INPUT ${gate}`) > net.indexOf('    rule filter INPUT -i vkalyxo -j REJECT'), 'insérée après le refus, donc lue avant'); assert.ok(net.includes(`unrule filter INPUT ${gate}`)); assert.doesNotMatch(unitOf('reseau-espace.sh'), /7896/);
 });
 test('NOUV-1 : aucun dossier relié en root ne peut être remplacé par la personne ; racine de son disque à root', async t => {
   // chemins de la personne dans les réglages que systemd suit en root : exactement un niveau sous la racine de son disque, et un dossier créé par root

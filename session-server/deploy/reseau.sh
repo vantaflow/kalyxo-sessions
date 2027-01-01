@@ -21,6 +21,8 @@ case "${1:-}" in
     for n in 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 169.254.0.0/16; do rule filter FORWARD -i vkalyxo -d "$n" -j REJECT; done
     # depuis les sessions, le serveur lui-même n'est joignable que comme depuis Internet (sites en HTTPS)
     rule filter INPUT -i vkalyxo -j REJECT
+    # et le guichet des dépôts (depots.js), pour ces sessions seulement : ni les espaces d'autres personnes, ni le VPN, ni Internet
+    rule filter INPUT -i vkalyxo -d 10.77.0.1/32 -p tcp --dport 7896 -j ACCEPT
     rule filter INPUT -i vkalyxo -p tcp -m multiport --dports 80,443 -j ACCEPT
     rule filter INPUT -i vkalyxo -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
     rule nat POSTROUTING -s 10.77.0.2/32 -o "$OUT" -j MASQUERADE
@@ -33,6 +35,7 @@ case "${1:-}" in
     unrule filter FORWARD -i vkalyxo -o "$OUT" -j ACCEPT
     for n in 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 169.254.0.0/16; do unrule filter FORWARD -i vkalyxo -d "$n" -j REJECT; done
     unrule filter INPUT -i vkalyxo -j REJECT
+    unrule filter INPUT -i vkalyxo -d 10.77.0.1/32 -p tcp --dport 7896 -j ACCEPT
     unrule filter INPUT -i vkalyxo -p tcp -m multiport --dports 80,443 -j ACCEPT
     unrule filter INPUT -i vkalyxo -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
     ip link del vkalyxo 2>/dev/null || true
