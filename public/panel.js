@@ -640,7 +640,12 @@ ${c.h.slice(0, 10)}">
   };
   window.addEventListener('csm:active', () => { mockBtn.hidden = true; void seeMockups(); });
   window.addEventListener('csm:session', e => { const { prev, s } = e.detail; if (s.id === active && prev?.status !== s.status && s.status === 'idle') void seeMockups(); });
-  window.addEventListener('csm:mockup', e => { if (e.detail.id === active) void seeMockups(); fresh.set(e.detail.id, e.detail.file); showMockup(e.detail.id); });
+  window.addEventListener('csm:mockup', e => {
+    const { id, file } = e.detail;
+    if (id === active) void seeMockups();
+    fresh.set(id, file);
+    showMockup(id);
+  });
   window.addEventListener('csm:active', e => showMockup(e.detail?.id));
   function pickPreview(list) {
     const mine = awaited?.id === active && previewPages.find(x => x.file === awaited.file && x.at > awaited.from - 2000);
