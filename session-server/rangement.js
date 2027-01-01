@@ -148,7 +148,7 @@ function createRangement(o) {
   async function recover() {
     fs.mkdirSync(TMP, { recursive: true, mode: 0o700 });
     for (const f of fs.readdirSync(TMP)) fs.rmSync(path.join(TMP, f), { force: true });
-    for (const n of fs.readdirSync(o.projects).filter(x => /^\.retour-/.test(x))) await mine('rm', ['-rf', '--', at(n)]).catch(e => console.error('[rangement] reste', oneLine(e)));
+    for (const n of fs.readdirSync(o.projects).filter(x => x.startsWith('.retour-'))) await mine('rm', ['-rf', '--', at(n)]).catch(e => console.error('[rangement] reste', oneLine(e)));
     for (const [n, p] of Object.entries(log.projects)) try {
       if (p.etat === 'retour') log.projects[n] = { ...p, etat: 'range' };
       else if (p.etat === 'range' && p.aside) await finish(n);
