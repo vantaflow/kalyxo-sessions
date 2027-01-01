@@ -2382,12 +2382,14 @@ test('version mobile : tiroir des sessions, saisie et touches, une session à la
     if (process.env.CSM_SHOT) await win.screenshot({ path: process.env.CSM_SHOT.replace(/(\.png)?$/, '-mobile.png') });
     // erreur de Claude : « continue » part ; question en cours : un texte est retenu, un numéro part seul, sans Entrée
     const typed = await win.evaluate(async () => {
-      const real = send, s = sessions.get(active), was = { ...s }, out = [], ta = document.querySelector('#mobileInput textarea'), term = terms.get(active).term, paste = term.paste, go = async v => { ta.value = v; document.querySelector('#mobileInput [data-a=send]').click(); await new Promise(r => { setTimeout(r, 120); }); };
+      const real = send, out = [], ta = document.querySelector('#mobileInput textarea'), term = terms.get(active).term, paste = term.paste, go = async (v, o) => { const s = sessions.get(active); sessions.set(active, { ...s, ...o }); ta.value = v; document.querySelector('#mobileInput [data-a=send]').click(); sessions.set(active, s); // remise aussitôt : le serveur la met à jour en même temps
+        await new Promise(r => { setTimeout(r, 120); }); };
       send = m => { if (m.t === 'input') out.push(m.d); else real(m); }; term.paste = v => out.push(v);
       try {
-        Object.assign(s, { status: 'attention', message: 'arrêtée par une erreur de Claude', asking: undefined }); await go('continue'); const after = out.splice(0);
-        Object.assign(s, { message: 'Claude needs your permission', asking: true }); await go('fais autre chose'); const kept = ta.value, none = out.splice(0); await go('2'); return { after, kept, none, pick: out };
-      } finally { send = real; term.paste = paste; Object.assign(s, was); ta.value = ''; }
+        const q = { status: 'attention', message: 'Claude needs your permission', asking: true };
+        await go('continue', { ...q, message: 'arrêtée par une erreur de Claude', asking: undefined }); const after = out.splice(0);
+        await go('fais autre chose', q); const kept = ta.value, none = out.splice(0); await go('2', q); return { after, kept, none, pick: out };
+      } finally { send = real; term.paste = paste; ta.value = ''; }
     });
     assert.deepEqual(typed, { after: ['continue', '\r'], kept: 'fais autre chose', none: [], pick: ['2'] });
   } finally { await win.setViewportSize({ width: 1280, height: 800 }); }
