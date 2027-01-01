@@ -1,7 +1,7 @@
 'use strict';
 // Guichet des dépôts (session-server/depots.js) : vrai git des deux côtés, faux GitHub local (git http-backend). Chaque droit refuse ce qui le dépasse.
 const { test, before, after } = require('node:test'), assert = require('node:assert/strict'), http = require('node:http'), fs = require('node:fs'), os = require('node:os'), path = require('node:path');
-const { spawn, spawnSync, execFileSync } = require('node:child_process'), { createDepots, rightOf, commandsOf, verdict } = require('../session-server/depots');
+const { spawn, spawnSync, execFileSync } = require('node:child_process'), { createDepots, rightOf, commandsOf, verdict, gitconfig } = require('../session-server/depots');
 const skip = process.platform === 'win32' ? 'serveur Linux seulement' : false, GIT = execFileSync('which', ['git'], { encoding: 'utf8' }).trim();
 const TMP = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'csm-depots-'))), ENV = { PATH: process.env.PATH, HOME: TMP, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null', GIT_TERMINAL_PROMPT: '0', GIT_AUTHOR_NAME: 'x', GIT_AUTHOR_EMAIL: 'x@x', GIT_COMMITTER_NAME: 'x', GIT_COMMITTER_EMAIL: 'x@x' };
 const sh = (dir, ...a) => { const r = spawnSync(GIT, a, { cwd: dir, env: ENV, encoding: 'utf8' }); return { ok: r.status === 0, out: r.stdout.trim(), err: r.stderr }; }, far = path.join(TMP, 'far', 'moi', 'site.git');
@@ -53,4 +53,8 @@ test('règles sans réseau : cases lues strictement, envois trafiqués refusés'
   assert.deepEqual(commandsOf(Buffer.from(line(`${o} ${n} refs/heads/x\0report-status`) + '0000PACK')), { list: [{ old: o, now: n, ref: 'refs/heads/x' }], caps: 'report-status' });
   for (const bad of ['', 'zzzz', line(`push-cert\0x`) + '0000', line(`${o} ${n} refs/heads/a b`) + '0000', line(`${o} ${n}`) + '0000', 'ffff']) assert.throws(() => commandsOf(Buffer.from(bad)), /illisible/);
   for (const ref of ['refs/heads/main', 'refs/heads/a..b', 'refs/heads/-x', 'refs/heads/x.lock', 'refs/pull/1/head', 'refs/heads/a//b', 'HEAD']) assert.ok(verdict({ old: o, now: n, ref }, r3, 'main'), ref); assert.equal(verdict({ old: o, now: n, ref: 'refs/heads/ok' }, r3, 'main'), '');
+});
+test('réglages git des sessions : seulement les dépôts réglés ; rien d’injecté par un nom', { skip }, () => {
+  const f = path.join(TMP, 'gc'); fs.writeFileSync(f, gitconfig([{ repo: 'moi/site', level: 1 }, { repo: 'x/y"]\n[alias]', level: 3 }], 'http://10.0.0.1:7')); const say = u => spawnSync(GIT, ['ls-remote', '--get-url', u], { env: { ...ENV, GIT_CONFIG_GLOBAL: f }, encoding: 'utf8' }).stdout.trim();
+  for (const u of ['https://github.com/moi/site.git', 'git@github.com:moi/site.git']) assert.equal(say(u), 'http://10.0.0.1:7/github.com/moi/site.git'); assert.equal(say('https://github.com/autre/public'), 'https://github.com/autre/public'); assert.equal(fs.readFileSync(f, 'utf8').includes('alias'), false);
 });

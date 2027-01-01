@@ -156,7 +156,7 @@ dialog{width:calc(100vw - 24px)}
     <div class="view" data-view="machines" hidden>
       <p class="lead">Tous tes Kalyxo, en ligne et sur tes ordinateurs. « Ouvrir » affiche leurs sessions et leurs terminaux.</p>
       <p id="places" class="muted small" hidden></p>
-      <section class="box" id="onlineBox" hidden><h2><span class="grow">En ligne</span></h2><div class="dev"><div class="grow"><b>Kalyxo en ligne</b><div class="muted small">Tes sessions sur le serveur, même ordinateurs éteints</div></div><button type="button" class="btn pri sm" id="onlineOpen">Ouvrir</button></div></section>
+      <section class="box" id="onlineBox" hidden><h2><span class="grow">En ligne</span></h2><div class="dev"><div class="grow"><b>Kalyxo en ligne</b><div class="muted small">Tes sessions sur le serveur, même ordinateurs éteints</div></div><button type="button" class="btn pri sm" id="onlineOpen">Ouvrir</button><button type="button" class="btn sm" id="depotsGo" aria-expanded="false" aria-controls="depots" hidden>Projets et droits</button></div><div class="pad stack" id="depots" style="border-top:1px solid var(--line)" aria-live="polite" hidden></div></section>
       <section class="box"><h2><span class="grow">Ordinateurs</span></h2><div id="devs"></div></section>
       <details class="help"><summary>Une machine ne s’ouvre pas ?</summary><p>Elle doit être allumée, avec Kalyxo ouvert et « Autoriser le contrôle à distance » coché (Réglages › Synchronisation › Avancé). « Créer l’accès web » choisit ici son mot de passe : il ne quitte pas ce navigateur, et le serveur ne peut pas le lire.</p></details>
     </div>
@@ -587,6 +587,35 @@ window.addEventListener('message', function (e) {
 });
 document.addEventListener('securitypolicyviolation', function (e) { if (files.frame && e.effectiveDirective === 'frame-src') filesAlone(); });
 /* ---- fin Mes fichiers ---- */
+/* ---- droits du Kalyxo en ligne, dépôt par dépôt (src/depots.js) ---- */
+var depots = null, LEVELS = ['Aucun', 'Lire', 'Proposer', 'Écrire'], MORE = [['main', 'Envoyer sur la branche principale'], ['force', 'Envoi forcé (remplace l’historique)'], ['del', 'Supprimer des branches']];
+// Fonction pure (testée hors navigateur) : l = [{ repo, closed, level, main, force, del }]
+function depotsHtml(l) {
+  if (!l.length) return '<p class="muted" style="margin:0">Aucun dépôt ouvert à Kalyxo sur GitHub pour l’instant. Ajoute-les dans l’application GitHub de Kalyxo, puis actualise.</p>';
+  return '<div><b>Ce que ton Kalyxo en ligne peut faire dans chaque projet</b><p class="muted small" style="margin:4px 0 0"><b>Lire</b> : récupérer le code. <b>Proposer</b> : préparer un changement à part, que tu acceptes sur GitHub. <b>Écrire</b> : envoyer directement dans les branches de travail.</p></div>'
+    + l.map(function (r, i) {
+      return '<div class="row" style="padding:12px 0"><div class="grow"><b style="overflow-wrap:anywhere">' + esc(r.repo) + '</b><div class="muted small">GitHub' + (r.closed ? ' · privé' : ' · public, lisible par tous') + '</div></div><div role="group" aria-label="Droits de ' + esc(r.repo) + '" style="display:flex;flex-wrap:wrap;gap:6px">'
+        + LEVELS.map(function (n, k) { return '<button type="button" class="btn sm' + (r.level === k ? ' pri' : '') + '" aria-pressed="' + (r.level === k) + '" data-depot="' + i + '" data-level="' + k + '">' + n + '</button>'; }).join('') + '</div>'
+        + (r.level === 3 ? '<div style="flex-basis:100%;display:grid;gap:6px">' + MORE.map(function (m) { return '<label class="check"><input type="checkbox" data-depot="' + i + '" data-more="' + m[0] + '"' + (r[m[0]] ? ' checked' : '') + '><span>' + m[1] + '</span></label>'; }).join('') + '</div>' : '') + '</div>';
+    }).join('');
+}
+/* ---- fin droits ---- */
+async function depotsLoad() {
+  if (!depots) $('#depots').innerHTML = '<div class="muted">Chargement…</div>';
+  try { depots = (await api('/depots', {})).repos; $('#depots').innerHTML = depotsHtml(depots); } catch (x) { depots = null; $('#depots').innerHTML = '<div class="muted">' + esc(x.message) + '</div>'; }
+}
+async function depotsSet(r, change) {
+  var want = Object.assign({ repo: r.repo, level: r.level, main: !!r.main, force: !!r.force, del: !!r.del }, change);
+  if (want.level === 3 && r.level !== 3 && !(await ask({ title: 'Écrire dans « ' + esc(r.repo) + ' » ?', text: 'Ton Kalyxo en ligne pourra envoyer du code dans ce projet sans te demander. La branche principale, l’envoi forcé et la suppression restent refusés, sauf si tu les coches ensuite.', ok: 'Autoriser l’écriture' }))) return;
+  try {
+    try { await api('/depots', want); } catch (x) { if (!x.body || x.body.need !== 'navigateur') throw x; if (!(await adminKnown())) return; await api('/depots', want); } // droit augmenté : navigateur confirmé par mail, une fois
+    toast(r.repo + ' : ' + LEVELS[want.level].toLowerCase());
+  } catch (x) { toast(x.message, 'bad'); }
+  await depotsLoad();
+}
+$('#depotsGo').onclick = function () { var b = $('#depots'); b.hidden = !b.hidden; this.setAttribute('aria-expanded', String(!b.hidden)); if (!b.hidden) depotsLoad(); };
+$('#depots').addEventListener('click', function (e) { var b = e.target.closest('[data-level]'), r = b && depots && depots[Number(b.dataset.depot)]; if (r && r.level !== Number(b.dataset.level)) depotsSet(r, Number(b.dataset.level) === 3 ? { level: 3 } : { level: Number(b.dataset.level), main: false, force: false, del: false }); });
+$('#depots').addEventListener('change', function (e) { var b = e.target.closest('[data-more]'), r = b && depots && depots[Number(b.dataset.depot)], c = {}; if (r) { c[b.dataset.more] = b.checked; depotsSet(r, c); } });
 /* ---- carte Mémoire IA ---- */
 // Fonction pure (testée hors navigateur, test/account-page.test.js) : m = memory de GET /account ({ on, since, items, bytes,
 // tokens, max, mcpUrl }), o = { host : serveur nommé, token : { label, token } juste créé, montré une seule fois }.
@@ -825,7 +854,7 @@ function render() {
   }).join('') : '<div class="empty">Aucune machine vue récemment.</div>';
   var pl = d.plan || {}; $('#places').hidden = !pl.max;
   $('#places').textContent = pl.max ? pl.used + ' ordinateur(s) sur ' + pl.max + ' dans ton offre.' + (pl.used >= pl.max ? ' Pour en ajouter un autre, retire celui qui ne sert plus (Gérer › Retirer de la liste)' + (pl.contact ? ', ou écris à ' + pl.contact : '') + '.' : '') : '';
-  filesLink(d);
+  filesLink(d); $('#depotsGo').hidden = !d.depots;
   $('.nv[data-v=offre]').hidden = !!pl.replaced || !(pl.max || pl.sub || pl.attach); $('#offer').innerHTML = offerHtml(pl); $('#attachBox').hidden = !pl.attach;
   // machines qui attendent un accord, machines effacées gardées à l'écart, navigateurs restés connectés
   var here = d.devices.map(function (x) { return x.dev; });

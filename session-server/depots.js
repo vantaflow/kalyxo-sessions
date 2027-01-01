@@ -50,7 +50,7 @@ function report(list, caps, why) {
   return Buffer.concat([...parts, Buffer.from('0000')]);
 }
 
-// o : { state (copies), rights() → { 'proprio/depot': { level, main, force, del } }, access(dépôt, écrire) → accès d'une heure à ce seul dépôt, upstream, log }
+// o : { state (copies), rights(dépôt) → { 'proprio/depot': { level, main, force, del } }, access(dépôt, écrire) → accès d'une heure à ce seul dépôt, upstream, log }
 function createDepots(o) {
   const upstream = (o.upstream || 'https://github.com').replace(/\/$/, ''), log = o.log || (() => { }), queue = new Map(); // une écriture à la fois par dépôt
   const auth = token => (token ? `Basic ${Buffer.from('x-access-token:' + token).toString('base64')}` : '');
@@ -67,7 +67,7 @@ function createDepots(o) {
   }
   const serial = (key, run) => { const next = (queue.get(key) || Promise.resolve()).catch(() => { }).then(run); queue.set(key, next); const clear = () => { if (queue.get(key) === next) queue.delete(key); }; next.then(clear, clear); return next; };
   const allowed = async (repo, need) => {
-    let all; try { all = await o.rights(); } catch { throw refuse(503, 'droits illisibles pour l’instant : rien ne passe'); }
+    let all; try { all = await o.rights(repo); } catch { throw refuse(503, 'droits illisibles pour l’instant : rien ne passe'); }
     const r = rightOf(all, repo);
     if (r.level < need) throw refuse(403, need === 1 ? `Kalyxo : aucun droit sur ${repo}. Il se règle dans Mon compte › Mes machines.` : `Kalyxo : ${repo} est en lecture seule ici. Le droit se change dans Mon compte › Mes machines.`);
     return r;
@@ -150,4 +150,32 @@ function createDepots(o) {
   server.requestTimeout = 30 * 60e3;
   return server;
 }
-module.exports = { createDepots, rightOf, commandsOf, verdict };
+// droits et accès demandés au serveur de synchro (sync-worker/src/depots.js), qui tient la clé GitHub
+function asker({ url, token }) {
+  const ask = async b => {
+    const r = await fetch(new URL('/porte/depots', url), { method: 'POST', redirect: 'error', signal: AbortSignal.timeout(15000), headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' }, body: JSON.stringify(b) });
+    if (!r.ok) throw new Error(`synchro ${r.status}`);
+    return r.json();
+  };
+  return { rights: async repo => ({ [repo]: await ask({ repo }) }), list: async () => (await ask({ list: true })).repos,
+    access: async (repo, write) => { const { token: t } = await ask({ repo, write, token: true }); if (!t) throw new Error('accès refusé'); return t; } };
+}
+// réglages git des sessions : les dépôts réglés passent par le guichet, les autres (publics) vont droit à GitHub
+function gitconfig(list, base) {
+  const line = v => `\tinsteadOf = ${v}\n`;
+  return '# écrit par le guichet des dépôts de Kalyxo\n' + list.filter(x => /^[\w.-]+\/[\w.-]+$/.test(x?.repo || '')).map(({ repo }) => `[url "${base}/github.com/${repo}"]\n` + ['https://github.com/', 'git@github.com:', 'ssh://git@github.com/'].map(h => line(h + repo)).join('')).join('');
+}
+module.exports = { createDepots, rightOf, commandsOf, verdict, asker, gitconfig };
+
+if (require.main === module) {
+  const e = process.env;
+  for (const k of ['STATE_DIRECTORY', 'CREDENTIALS_DIRECTORY', 'LISTEN_HOST', 'LISTEN_PORT', 'SYNC']) if (!e[k]) { console.error(`variable manquante : ${k}`); process.exit(1); }
+  if (!e.SYNC.startsWith('https://')) { console.error('SYNC : https exigé'); process.exit(1); }
+  const a = asker({ url: e.SYNC, token: fs.readFileSync(path.join(e.CREDENTIALS_DIRECTORY, 'jeton'), 'utf8').trim() }), file = path.join(e.STATE_DIRECTORY, 'gitconfig'), log = (...x) => console.log(...x.map(v => String(v).replace(/\s+/g, ' ').slice(0, 300)));
+  for (const f of fs.readdirSync(e.STATE_DIRECTORY)) if (f.startsWith('recu-')) fs.rmSync(path.join(e.STATE_DIRECTORY, f), { force: true }); // envois coupés par un arrêt
+  const refresh = async () => {
+    try { const text = gitconfig(await a.list(), `http://${e.LISTEN_HOST}:${e.LISTEN_PORT}`); fs.writeFileSync(file + '.tmp', text, { mode: 0o644 }); fs.renameSync(file + '.tmp', file); } catch (x) { console.error('dépôts permis :', x.message); } // l'ancien reste : chaque demande est jugée à part
+  };
+  void refresh(); setInterval(refresh, 60e3).unref();
+  createDepots({ state: e.STATE_DIRECTORY, ...a, log }).listen(Number(e.LISTEN_PORT), e.LISTEN_HOST, () => log('guichet des dépôts prêt'));
+}
