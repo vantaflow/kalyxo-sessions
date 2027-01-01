@@ -466,8 +466,11 @@ function autoHtml(p) {
 }
 function holdHtml(p, x) {
   if (!p.auto || !p.auto.on || x.inside) return '';
-  var held = p.auto.held.indexOf(x.sha) >= 0;
-  return '<p class="muted" style="margin:0">' + (held ? '<b>Bloquée par toi.</b>' : 'Partira toute seule 15 minutes après sa notification, tests verts.') + ' <button class="linkbtn" data-hold="' + esc(x.sha) + '" data-on="' + (held ? '' : '1') + '">' + (held ? 'Débloquer' : 'Bloquer') + '</button></p>';
+  var held = p.auto.held.indexOf(x.sha) >= 0, WAIT = {
+    'en cours': '<b>Attend le code officiel :</b> la proposition d’avant y passe encore ses essais, environ une demi-heure. Elle partira ensuite toute seule.',
+    rouge: '<b>À l’arrêt :</b> les essais du code officiel ont échoué. Rien ne part tout seul avant sa correction, à approuver d’un clic.'
+  }, main = Object.hasOwn(WAIT, p.auto.main) ? p.auto.main : '', soon = WAIT[main] || 'Partira toute seule 15 minutes après sa notification, tests verts.';
+  return '<p class="muted" style="margin:0">' + (held ? '<b>Bloquée par toi.</b>' : soon) + ' <button class="linkbtn" data-hold="' + esc(x.sha) + '" data-on="' + (held ? '' : '1') + '">' + (held ? 'Débloquer' : 'Bloquer') + '</button></p>';
 }
 function pullsHtml(p) {
   var STATE = { vert: ['ok', 'Tests verts'], rouge: ['bad', 'Tests rouges'], 'en cours': ['warn', 'Tests en cours'] }, tag = function (s) { var t = STATE[s] || STATE['en cours']; return '<span class="tag ' + t[0] + '">' + t[1] + '</span>'; };

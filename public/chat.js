@@ -792,7 +792,7 @@
     if (s.onServer && not) box.append(el('b', '', t('Elle n’a pas pu revenir ici')), el('p', '', `${t(not[1])} ${t('Ton message attend : « Reprendre ici » réessaie.')}`), row);
     else if (s.onServer) box.append(el('b', '', t('Elle continue sur ton Kalyxo en ligne')), el('p', '', farWait(s).slice(3) || t('Ton message la ramène ici dès que Claude a fini.')), row);
     else if (s.liveOn) box.append(el('b', '', `${t('Session ouverte sur')} « ${s.liveOn} »`), el('p', '', t('S’il est éteint, ton message la relance ici.')), row);
-    else box.append(el('b', '', t('Session arrêtée.') + why), el('p', '', t('Ton message la relance tout seul.')), row);
+    else box.append(el('b', '', t('Session arrêtée.') + why), el('p', '', t(s.gone ? 'Tes messages attendent ici : rien n’est relancé sans ton choix.' : 'Ton message la relance tout seul.')), row);
     return box;
   }
 

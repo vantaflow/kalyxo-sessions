@@ -1687,6 +1687,7 @@ for (const d of document.querySelectorAll('dialog')) d.addEventListener('close',
 const resume = id => {
   const s = sessions.get(id);
   if (s?.home) return window.csmFeatures.homeTake(id);
+  if (s?.gone) return window.csmFeatures.lostTalk(id); // conversation introuvable : réessayer, ou en commencer une nouvelle
   return s?.onServer ? window.csmFeatures.serverBring(id) : api('POST', `/api/sessions/${id}/restart`);
 };
 // échec d'un geste : toujours dit

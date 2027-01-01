@@ -161,6 +161,17 @@ export async function setAuto(env, { on, hold, sha }) {
   await keep(env, c);
   return { ok: true, ...c };
 }
+// code officiel : 'vert' (essais et travail « publication » réussis), 'rouge', ou 'en cours'
+async function mainState(token, repo) {
+  const sha = (await gh(token, 'GET', `/repos/${repo}/git/ref/heads/main`)).object?.sha, runs = SHA.test(sha || '') ? await runsOf(token, repo, sha) : [];
+  if (runs.some(broken)) return 'rouge';
+  return runs.every(r => r.conclusion) && runs.some(r => r.name === 'publication' && r.conclusion === 'success') ? 'vert' : 'en cours';
+}
+// pour l'écran : réglage, et ce que le code officiel fait attendre (lu seulement si c'est allumé ; '' : pas su)
+export async function autoView(env) {
+  const c = await autoConf(env); if (!c.on) return c;
+  return { ...c, main: await access(env).then(t => mainState(t, env.APPROVE_REPO)).catch(e => { console.error('code officiel :', e.message); return ''; }) };
+}
 // since(clé) : heure de l'annonce vraiment partie vers le propriétaire, ou 0 ; jamais annoncée, jamais mise en ligne. Une seule à la fois : la suivante est
 // relue sur le nouveau code. → ce qui a été fait, ou ce qui n'a pas pu l'être : { key, text } (key : dit une fois), ou null
 export async function autoRun(env, since, now = Date.now()) {
@@ -168,9 +179,7 @@ export async function autoRun(env, since, now = Date.now()) {
   const due = async key => { const at = await since(key); return at > 0 && now - Math.max(at, c.since) >= AUTO_MS; };
   // code officiel entièrement vert, sinon on attend : en essais, la proposition suivante s'ajouterait à un code pas encore vérifié ; rouge (essais ou
   // publication ratés), tout s'arrête de soi-même jusqu'à sa correction, acceptée d'un clic
-  const repo = env.APPROVE_REPO, token = await access(env), main = (await gh(token, 'GET', `/repos/${repo}/git/ref/heads/main`)).object?.sha;
-  const runs = SHA.test(main || '') ? await runsOf(token, repo, main) : [];
-  if (runs.some(r => broken(r) || !r.conclusion) || !runs.some(r => r.name === 'publication' && r.conclusion === 'success')) return null;
+  if (await mainState(await access(env), env.APPROVE_REPO) !== 'vert') return null;
   const { pulls, release: next } = await list(env), ready = pulls.filter(p => p.state === 'vert' && !p.inside && p.files && !c.held.includes(p.sha)).sort((a, b) => a.n - b.n);
   for (const p of ready) {
     if (!await due(`verte ${p.n} ${p.sha}`)) continue;
