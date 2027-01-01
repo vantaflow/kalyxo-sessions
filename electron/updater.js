@@ -177,20 +177,21 @@ module.exports = function setupUpdater({ enabled, canRestart = async () => false
     const r = await fetchT(url, {}, 10 * 60e3); // .dmg : téléchargement long
     if (!r.ok) throw new Error(`téléchargement : HTTP ${r.status}`);
     const hash = crypto.createHash('sha512'), out = fs.createWriteStream(file);
-    let got = 0, shown = -1, broken = null;
-    out.on('error', e => { broken = e; }); // disque plein : dit, et l'attente ci-dessous s'arrête
+    let got = 0, shown = -1, broken = null, wake = () => { };
+    out.on('error', e => { broken = e; wake(); }); // disque plein : dit, et l'attente ci-dessous s'arrête
+    out.on('drain', () => wake());
     const reader = r.body.getReader();
     try {
       for (;;) {
         const { done, value } = await reader.read();
         if (done) break;
         hash.update(value); got += value.length;
-        if (!out.write(Buffer.from(value)) && !broken) await new Promise(res => { out.once('drain', res); out.once('error', res); });
+        if (!out.write(Buffer.from(value)) && !broken) await new Promise(res => { wake = res; });
         if (broken) throw broken;
         const p = total ? Math.floor(got * 100 / total) : 0;
         if (p !== shown && p % 5 === 0) { shown = p; set({ progress: p }); }
       }
-    } finally { if (!broken) await new Promise(res => { out.once('error', res); out.end(res); }); }
+    } finally { if (!broken) await new Promise(res => { wake = res; out.end(res); }); }
     if (broken) throw broken;
     return hash.digest('base64');
   }
