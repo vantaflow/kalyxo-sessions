@@ -1,4 +1,10 @@
 {
+  "3.162.1": [
+    "One session, several computers: after sleep, what was written elsewhere is received before anything new is sent.",
+    "Permissions: a message or button can no longer answer a request from Claude that appeared in the meantime.",
+    "Drafts are kept after a restart, and a file that cannot be read is never mistaken for an empty one.",
+    "Online Kalyxo: cutting off a computer also closes the access it had already opened."
+  ],
   "3.162.0": [
     "A session open on one of your machines has the same status everywhere: ready, working or waiting, never “asleep” on the others.",
     "Mockups: no more “Design” button. When your request needs a screen, a page or a presentation, Claude draws a mockup first and it opens by itself in the preview.",
