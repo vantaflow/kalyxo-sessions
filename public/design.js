@@ -20,6 +20,7 @@
   }
   // file : maquette à reprendre ; rien : une nouvelle
   function ask(id, what, file = '') {
+    if (/[\p{Cc}«»]/u.test(file)) { toast(t('Renomme d’abord ce fichier : son nom contient des caractères spéciaux'), true); return; } // il est cité dans le message
     const TITLE = { make: 'Dessiner un écran', edit: 'Modifier la maquette', code: 'En faire du code' }, HINT = { make: 'Décris ce que tu veux : à quoi ça sert, ce qu’on y voit, l’ambiance.', edit: 'Dis ce qu’il faut changer.', code: 'Quelque chose à préciser ? (facultatif)' };
     const text = el('textarea', { rows: 5, maxLength: 8000, placeholder: t(HINT[what]) }), kind = pick('Quoi', KINDS), size = pick('Pour', SIZES);
     const no = el('button', { type: 'button', textContent: t('Annuler') }), ok = el('button', { type: 'button', className: 'primary', textContent: t(what === 'make' ? 'Dessiner' : 'Envoyer') });

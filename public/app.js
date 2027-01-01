@@ -1142,12 +1142,18 @@ function farText(f) {
   const what = { working: 'travaille', attention: 'attend une réponse' }[f.status];
   return `${t('en direct de')} ${t(f.on)}${what ? ' · ' + t(what) : ''}`;
 }
+// main demandée, ou refusée : dit aussi pendant le direct
+function farWait(s) {
+  if (s.home?.want || s.home?.why) return ` · ${homeText(s.home)}`;
+  const m = /^(?:ton message attend|pas revenue d|la dernière réponse faite ici)/.test(s.message || '') ? t(s.message) : '';
+  return m && ` · ${m}`;
+}
 function stateText(s, sep) {
-  if (s.far) return farText(s.far); // tourne sur un autre ordinateur, vue ici en direct (lib/watch.js)
+  if (s.far) return farText(s.far) + farWait(s); // tourne sur un autre ordinateur, vue ici en direct (lib/watch.js)
   if (!s.alive && s.liveOn) return `${t('ouverte sur')} ${s.liveOn}`; // copie d'une session qui tourne sur une autre machine
   if (s.leaving) return t('part sur le serveur…');
   if (s.home) return homeText(s.home); // ouverte sur un ordinateur, endormie ici (public/serverhome.js)
-  if (!s.alive && (s.onServer || s.awayOn)) return serverText(s.onServer || {});
+  if (!s.alive && (s.onServer || s.awayOn)) return serverText(s.onServer || {}) + farWait(s);
   if (!s.alive && s.sleeping) return t('en veille');
   if (!s.alive && s.paused) return /^en pause sur /.test(s.message || '') ? t('en pause sur') + ' ' + s.message.slice(13) : t('en pause');
   const sh = s.alive && s.bgShells > 0 && s.status !== 'working' ? `${sep}${s.bgShells} ${t(s.bgShells > 1 ? 'shells en cours' : 'shell en cours')}` : '';

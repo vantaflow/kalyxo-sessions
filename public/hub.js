@@ -175,8 +175,9 @@
   // nombre de documents tenu à jour, sans toucher à la recherche en cours
   async function tick() {
     if (!shown() || document.hidden || !$('#hubFolderList')) return;
+    const old = JSON.stringify([state.folders, state.online]);
     await load();
-    showFolders();
+    if (JSON.stringify([state.folders, state.online]) !== old) showFolders(); // rien de neuf : pas redessiné, un clic en cours n'est pas perdu
   }
   // outils donnés à l'assistant de création (public/hubstart.js)
   const tools = { body, el, button, failed, pick, preview, answerNodes, neverBox, setOnline, warn: WARN, home: () => render(), load, state: () => state };

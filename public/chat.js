@@ -752,7 +752,9 @@
       box.append(el('b', '', homeText(s.home)), el('p', '', t('La discussion suit ici. « Reprendre ici » : elle s’endort sur l’ordinateur et continue ici.')), row);
       return box;
     }
-    if (s.onServer) box.append(el('b', '', t('Elle continue sur ton Kalyxo en ligne')), el('p', '', t('Ton message la ramène ici dès que Claude a fini.')), row);
+    const not = /^pas revenue du Kalyxo en ligne : (.*)$/.exec(s.message || '');
+    if (s.onServer && not) box.append(el('b', '', t('Elle n’a pas pu revenir ici')), el('p', '', `${t(not[1])} ${t('Ton message attend : « Reprendre ici » réessaie.')}`), row);
+    else if (s.onServer) box.append(el('b', '', t('Elle continue sur ton Kalyxo en ligne')), el('p', '', farWait(s).slice(3) || t('Ton message la ramène ici dès que Claude a fini.')), row);
     else if (s.liveOn) box.append(el('b', '', `${t('Session ouverte sur')} « ${s.liveOn} »`), el('p', '', t('S’il est éteint, ton message la relance ici.')), row);
     else box.append(el('b', '', t('Session arrêtée.') + why), el('p', '', t('Ton message la relance tout seul.')), row);
     return box;
@@ -776,7 +778,7 @@
     c.state = key;
     const end = atEnd(c), kids = [];
     const info = s.status === 'attention' && s.note && s.note === s.message;
-    if (far) kids.push(...farState(far));
+    if (far) kids.push(...farState(far), ...(farWait(s) ? [el('small', 'cWait', farWait(s).slice(3))] : []));
     else if (c.ask) kids.push(askForm(c));
     else if (info) kids.push(el('span', 'cInfo', 'ℹ ' + t(s.message)));
     else if (s.status === 'attention' && !past) kids.push(wantsYou(c));

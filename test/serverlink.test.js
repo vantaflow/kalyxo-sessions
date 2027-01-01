@@ -32,7 +32,7 @@ function start(name, port, more = {}) {
 async function until(fn, what, ms = 25000) { const end = Date.now() + ms; let last; while (Date.now() < end) { try { last = await fn(); if (last) return last; } catch (e) { last = e; } await sleep(150); } throw new Error(`délai dépassé : ${what} (${last instanceof Error ? last.message : JSON.stringify(last)})`); }
 const git = (cwd, ...a) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', '-c', 'core.autocrlf=false', ...a], { cwd, encoding: 'utf8' }).trim();
 let mac, srv, repo;
-const MAC = { CSM_SERVER_PULL_MS: '400', CSM_KEEP_MS: '400', CSM_REMOVED_SWEEP: '1000', CSM_MAIL_EVERY_MS: '500' };
+const MAC = { CSM_TAKE_MS: '1000', CSM_SERVER_PULL_MS: '400', CSM_KEEP_MS: '400', CSM_REMOVED_SWEEP: '1000', CSM_MAIL_EVERY_MS: '500' };
 const KNOWN = '11111111-2222-4333-8444-555555555555', LONG = '11111111-2222-4333-8444-666666666666'; // conversations de l'essai de la mémoire
 
 before(async () => {
@@ -212,6 +212,8 @@ test('une session, deux endroits : reprise sur l’ordinateur, elle dort sur le 
   const back = await post('bring'); assert.equal(back.status, 200, JSON.stringify(back.body)); await rest(M, 'de retour ici');
   // elle n'a pas quitté la liste du serveur : elle y dort, et ne peut pas y démarrer en double
   let v = await V(); assert.ok(v, 'toujours dans la liste du serveur'); assert.equal(v.id, far.id); assert.equal(v.alive, false); assert.equal(v.home.on, true); assert.equal((await srv.api('POST', `/api/sessions/${v.id}/restart`)).status, 409); // y écrire prend la main au lieu d’être refusé : essai « en direct des deux côtés »
+  // un autre ordinateur, pas encore au courant : ni retour, ni « gardée » à sa place
+  for (const [p, b] of [['return', { files: true }], ['done', { proof: { id: 'x', size: 0, tail: '' }, keep: true, name: 'autre-ordinateur' }]]) { const r = await srv.api('POST', `/api/server/work/${v.id}/${p}`, b); assert.equal(r.status, 409, p); assert.match(r.body.error, /déjà ouverte sur/); } assert.equal((await V()).home.on, true);
   await sleep(1800); const said = await mac.api('POST', `/api/sessions/${id}/chat`, { text: 'suite ecrite ici' }); assert.equal(said.status, 200, JSON.stringify(said.body)); await until(async () => (await talk(srv, v.id)).includes('echo: suite ecrite ici'), 'la discussion suit sur le serveur'); await until(async () => (await M()).status === 'idle', 'au repos');
   // relancée depuis le serveur : l'ordinateur s'endort, le fichier changé ici arrive là-bas, l'ancienne version y est gardée
   fs.writeFileSync(path.join(dir, 'page.txt'), 'v2 faite ici\n'); const asked = await srv.api('POST', `/api/server/home/${v.id}`, {}); assert.equal(asked.body.waiting, true); assert.match(asked.body.busy, /^(works)?$/, 'au repos, ou vue au travail une fraction de seconde plus tôt');
@@ -244,6 +246,60 @@ test('en direct des deux côtés : l’écran suit, écrire prend la main, une s
   await idle(M, 'finie ici'); const w = await say(srv, v.id, 'direct-cinq'); assert.equal(w.body.queued, true, JSON.stringify(w.body)); await until(async () => times(await talk(srv, v.id), 'direct-cinq') === 1, 'écrit là-bas', 40000); await until(async () => { const m = await M(); return !m.alive && m.onServer; }, 'endormie ici');
   await until(async () => times(await talk(mac, id), 'direct-cinq') === 1, 'la suite revient'); for (const x of ['direct-un', 'direct-deux', 'direct-trois', 'direct-quatre', 'direct-cinq']) assert.equal(times(await talk(mac, id), x), 1, x);
   here.ws.close(); there.ws.close(); await mac.api('DELETE', `/api/sessions/${id}`);
+});
+test('écran envoyé en ligne : un mot à garder est reconnu même coupé par le curseur, un retour à la ligne ou un cadre', () => {
+  const { screenHas } = require('../lib/serverpc');
+  for (const v of ['chez Nom Client hier', 'chez Nom\x1b[1CClient', 'Nom\r\n\x1b[2KClient', '│ nom │\r\n│ CLIENT │', '\x1b[1mNom\x1b[0m \x1b[3mClïent\x1b[0m']) assert.equal(screenHas(v, ['Nom Client']), true, JSON.stringify(v));
+  const { companyOn } = require('../lib/serverpc');
+  for (const v of ['https://dev.azure.com/org/x', 'Cloning from dev.azure.com', 'voir dev.azure.com ensuite', 'https://dev.azure.com\r\nensuite', 'projet sur visualstudio.com ce soir', 'dev.azure\x1b[1C.com', 'srv/_git/depot']) assert.equal(companyOn(v), true, JSON.stringify(v));
+  assert.equal(companyOn('azure et visual studio'), false);
+  assert.equal(screenHas('nom du clients', ['Nom Client']), false); assert.equal(screenHas('texte', ['', '  ']), false);
+});
+test('panne passagère ou vrai refus : un délai dépassé ou un serveur muet se réessaient', async () => {
+  const { isRefusal } = require('../lib/serverlink'), slow = http.createServer(() => { }); await new Promise(r => slow.listen(0, '127.0.0.1', r));
+  const late = await fetch(`http://127.0.0.1:${slow.address().port}/`, { signal: AbortSignal.timeout(50) }).catch(e => e), none = await fetch('http://127.0.0.1:1/').catch(e => e); slow.closeAllConnections(); slow.close();
+  for (const e of [late, none, { code: 502, http: 502 }, { code: 502, http: 503 }, { code: 503 }, { code: 502, http: 429 }]) assert.equal(isRefusal(e), false, String(e.code)); for (const e of [{ code: 409 }, { code: 502, http: 409 }, { code: 404, http: 404 }, { code: 502, refused: true }, { code: 413 }]) assert.equal(isRefusal(e), true);
+});
+test('message tapé pendant l’envoi : sa réponse finit ici, puis un seul Claude, celui en ligne, et l’écart est dit ; envoi juste après un message : refusé', { timeout: 120000 }, async () => {
+  const dir = path.join(mac.home, 'Documents', 'pendant'); fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, 'a.txt'), 'v1\n');
+  const id = (await mac.api('POST', '/api/sessions', { cwd: dir, name: 'Pendant' })).body.id, M = async () => (await mac.list()).find(s => s.id === id), V = async () => (await srv.list()).find(s => s.name === 'Pendant'), say = text => mac.api('POST', `/api/sessions/${id}/chat`, { text }), leave = () => mac.api('POST', `/api/serverlink/${id}/send`, { repos: [dir], words: [], full: true });
+  const all = async () => (await mac.api('GET', `/api/sessions/${id}/chat`)).body.items.map(x => x.text || '').join('|');
+  await until(async () => (await M()).status === 'idle', 'prête'); await say('pen-un'); const soon = await leave(); assert.equal(soon.status, 409, JSON.stringify(soon.body)); await until(async () => /pen-un/.test(await all()), 'premier tour'); await sleep(1000); await until(async () => (await M()).status === 'idle', 'au repos');
+  // le serveur répond à l'envoi seulement une fois Claude au travail ici
+  let held = false; const wait = porte.listeners('request'); porte.removeAllListeners('request'); porte.on('request', async (q, r) => { if (q.method === 'POST' && q.url === '/api/server/work' && !held) { held = true; await say('travail-long pendant'); await until(async () => (await M()).status === 'working', 'au travail ici'); } for (const f of wait) f(q, r); });
+  let sent; try { sent = await leave(); } finally { porte.removeAllListeners('request'); for (const f of wait) porte.on('request', f); }
+  assert.equal(held, true); assert.equal(sent.status, 200, JSON.stringify(sent.body)); assert.equal(sent.body.late, true); const no = await say('pen-trop-tard'); assert.equal(no.status, 409); assert.match(no.body.error, /continue en ligne/); assert.equal((await mac.api('POST', `/api/sessions/${id}/prompt`, { text: 'pen-trop-tard' })).status, 409);
+  const s = await until(async () => { const x = await M(); return !x.alive && /n’est pas en ligne/.test(x.message || '') && x; }, 'arrêtée ici à la fin de sa réponse, et dit'); assert.equal(s.onServer.split, true); // le faux claude n'écrit la fin d'un long tour que dans le terminal
+  const seen = await new Promise((ok, no) => { const ws = new (require('ws'))(`ws://127.0.0.1:${P}/ws?token=${fs.readFileSync(path.join(mac.data, 'token'), 'utf8').trim()}`, { headers: { Host: `127.0.0.1:${P}` } }); ws.on('error', no); ws.on('message', d => { const m = JSON.parse(d); if (m.t === 'replay' && m.id === id) { ws.close(); ok(m.d); } }); setTimeout(() => no(new Error('terminal non reçu')), 5000).unref(); });
+  assert.match(seen, /echo: travail-long pendant/, 'réponse finie, pas coupée'); await until(async () => (await V())?.alive, 'vivante en ligne'); await sleep(2500); assert.equal((await M()).alive, false); assert.doesNotMatch(await all(), /pen-trop-tard/);
+  await mac.api('DELETE', `/api/sessions/${id}`);
+});
+test('Kalyxo relancé pendant l’attente, serveur muet au réveil : le message part quand même, une fois', { timeout: 120000 }, async () => {
+  const dir = path.join(mac.home, 'Documents', 'reveil'); fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, 'a.txt'), 'v1\n');
+  const id = (await mac.api('POST', '/api/sessions', { cwd: dir, name: 'Reveil' })).body.id, M = async () => (await mac.list()).find(s => s.id === id), V = async () => (await srv.list()).find(s => s.name === 'Reveil'), say = (box, sid, text) => box.api('POST', `/api/sessions/${sid}/chat`, { text }), mine = async () => (await mac.api('GET', `/api/sessions/${id}/chat`)).body.items.filter(x => x.k === 'me' && x.text === 'rev-deux').length;
+  await until(async () => (await M()).status === 'idle', 'prête'); await say(mac, id, 'rev-un'); await until(async () => (await M()).status === 'idle' && (await mac.api('GET', `/api/sessions/${id}/chat`)).body.items.some(x => x.text === 'rev-un'), 'premier tour'); await sleep(1000); await until(async () => (await M()).status === 'idle', 'au repos');
+  const sent = await mac.api('POST', `/api/serverlink/${id}/send`, { repos: [dir], words: [], full: true }); assert.equal(sent.status, 200, JSON.stringify(sent.body)); const far = await until(async () => { const s = await V(); return s?.alive && s.status === 'idle' && s; }, 'là-bas'); await sleep(2500); await until(async () => (await V()).status === 'idle', 'au repos');
+  await say(srv, far.id, 'travail-long en ligne'); await until(async () => (await V()).status === 'working', 'au travail'); assert.equal((await say(mac, id, 'rev-deux')).body.queued, true);
+  let muted = 0; const mute = (q, r) => { if (q.url.startsWith('/serveur/info') && muted < 2) { muted++; q.socket.destroy(); } }; porte.prependListener('request', mute);
+  try { mac.proc.kill('SIGKILL'); await sleep(300); mac = start('mac', P, MAC); await until(async () => mac.list(), 'relancé'); await until(async () => await mine() === 1, 'message parti seul', 90000); assert.ok(muted > 0, 'serveur muet au réveil'); } finally { porte.removeListener('request', mute); }
+  await sleep(1500); assert.equal(await mine(), 1); await mac.api('DELETE', `/api/sessions/${id}`);
+});
+test('message écrit ici pendant qu’une question attend en ligne, puis réseau coupé : rien n’est interrompu, il arrive seul ; le code changé là-bas est dit ensuite, à part', { timeout: 120000 }, async () => {
+  const dir = path.join(mac.home, 'Documents', 'attente'); fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, 'a.txt'), 'v1\n'); git(dir, 'init', '-q', '-b', 'main'); git(dir, 'add', '-A'); git(dir, 'commit', '-qm', 'un');
+  const id = (await mac.api('POST', '/api/sessions', { cwd: dir, name: 'Attente' })).body.id, M = async () => (await mac.list()).find(s => s.id === id), V = async () => (await srv.list()).find(s => s.name === 'Attente'), say = (box, sid, text) => box.api('POST', `/api/sessions/${sid}/chat`, { text });
+  const mine = async () => (await mac.api('GET', `/api/sessions/${id}/chat`)).body.items.filter(x => x.k === 'me').map(x => x.text);
+  await until(async () => (await M()).status === 'idle', 'prête'); await say(mac, id, 'att-un'); await until(async () => (await mine()).includes('att-un') && (await M()).status === 'idle', 'premier tour'); await sleep(1000); await until(async () => (await M()).status === 'idle', 'au repos');
+  assert.equal((await mac.api('POST', `/api/serverlink/${id}/send`, { repos: [dir], words: [], full: true })).status, 200); const far = await until(async () => { const s = await V(); return s?.alive && s.status === 'idle' && s; }, 'là-bas');
+  const copy = path.join(far.cwd, 'depots', fs.readdirSync(path.join(far.cwd, 'depots'))[0]); fs.writeFileSync(path.join(copy, 'a.txt'), 'v2 en ligne\n');
+  await sleep(2500); await until(async () => (await V()).status === 'idle', 'consigne de départ lue'); const asked = await say(srv, far.id, 'demande quelque chose'); assert.equal(asked.status, 200, JSON.stringify(asked.body)); await until(async () => (await V()).status === 'attention', 'question en ligne');
+  const q = await say(mac, id, 'att-deux'); assert.equal(q.body.queued, true); await until(async () => /Claude y attend ta réponse/.test((await M()).message || ''), 'attente dite ici'); await sleep(3500); assert.equal((await V()).status, 'attention', 'la question n’est pas coupée'); assert.equal((await M()).alive, false);
+  // réponse donnée en ligne ; puis le serveur ne répond plus un moment : on réessaie, sans rien perdre
+  let cut = 2; const stop = r => { if (cut > 0 && r.url.endsWith('/return')) { cut--; r.socket.destroy(); } }; porte.prependListener('request', stop);
+  try { const ws = new (require('ws'))(`ws://127.0.0.1:${P + 1}/ws?token=${fs.readFileSync(path.join(srv.data, 'token'), 'utf8').trim()}`, { headers: { Host: `127.0.0.1:${P + 1}` } }); await new Promise(r => ws.on('open', r)); ws.send(JSON.stringify({ t: 'input', id: far.id, d: '\r' })); await until(async () => (await V()).status === 'idle', 'réponse donnée'); ws.close();
+    await until(async () => (await mine()).includes('att-deux'), 'message arrivé seul', 50000); assert.equal(cut, 0, 'deux coupures traversées');
+  } finally { porte.removeListener('request', stop); }
+  const all = await mine(); assert.equal(all.filter(t => t.includes('att-deux')).length, 1); assert.equal(all.find(t => t.includes('att-deux')), 'att-deux', 'seul, sans la consigne de retour'); assert.match(git(dir, 'branch', '-a'), /kalyxo|serveur/i, 'code revenu dans une branche à part'); assert.equal(fs.readFileSync(path.join(dir, 'a.txt'), 'utf8'), 'v1\n');
+  await mac.api('DELETE', `/api/sessions/${id}`);
 });
 test('deux endroits : mot à garder ici, fichier à confirmer, ordinateur éteint puis rallumé ; jamais deux Claude, rien de perdu', { timeout: 150000 }, async () => {
   const dir = path.join(mac.home, 'Documents', 'duo2'); fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, 'a.txt'), 'v1\n');
