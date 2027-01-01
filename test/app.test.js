@@ -982,7 +982,7 @@ test('thème clair : le code coloré pour un fond sombre reste lisible (contrast
 });
 
 test('port pris par un autre programme pendant un arrêt : rien ne lui est envoyé, ni la clé, ni une demande, ni une connexion ; la page reprend ensuite sans se recharger', async () => {
-  const http = require('http'), port = Number(process.env.CSM_PORT || new URL(await win.evaluate(() => location.href)).port), key = fs.readFileSync(path.join(DATA, 'token'), 'utf8').trim(), got = [];
+  const http = require('http'), port = Number(new URL(await win.evaluate(() => location.href)).port) /* jamais CSM_PORT : lancé depuis une session de Kalyxo, ce serait le sien */, key = fs.readFileSync(path.join(DATA, 'token'), 'utf8').trim(), got = [];
   await win.evaluate(() => { window.temoin = 'gardé'; localStorage.setItem('temoin', 'gardé'); }); process.kill(Number(fs.readFileSync(path.join(DATA, 'server.pid'), 'utf8')), 'SIGKILL');
   // il répond à tout, mot de passe maître demandé compris ; seules questions permises, sans clé : « réponds-tu ? » et « prouve que tu es le nôtre »
   const fake = http.createServer((q, r) => { if (!q.url.startsWith('/ici?') && `${q.method} ${q.url}` !== 'GET /') got.push(`${q.method} ${q.url}`); if (JSON.stringify([q.url, q.headers]).includes(key)) got.push('CLÉ'); r.writeHead(q.url.startsWith('/ici?') ? 404 : 200, { 'content-type': 'text/html' }); r.end('<title>faux</title>'); });

@@ -786,7 +786,7 @@ body.compact #list { overflow-x: hidden; padding-inline: 2px; scrollbar-width: t
 
 /* mémoire IA : message d'accueil, une seule fois (public/settings.js aiWelcome) ; en haut à droite, sous la barre
    de la session (en bas, il couvrait le bouton « Envoyer » de la vue partagée) */
-.memAiBanner { flex: none; display: flex; align-items: center; gap: 8px 16px; flex-wrap: wrap; margin: 8px 12px; background: var(--panel); border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 8px; padding: 10px 14px; font-size: 13px; line-height: 1.45; }
+.memAiBanner { position: relative; z-index: 6; /* au-dessus de l'accueil sans session (#empty) */ flex: none; display: flex; align-items: center; gap: 8px 16px; flex-wrap: wrap; margin: 8px 12px; background: var(--panel); border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 8px; padding: 10px 14px; font-size: 13px; line-height: 1.45; }
 .memAiBanner p { margin: 0; flex: 1 1 320px; }
 .memAiBanner b { display: block; margin-bottom: 4px; }
 .memAiBanner .acts { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
