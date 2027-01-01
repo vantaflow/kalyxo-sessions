@@ -12,7 +12,7 @@ const SAY = ['--test-reporter=spec', '--test-reporter-destination=stdout', '--te
 }
 {
   // entrée du propriétaire, propositions à approuver, espaces en ligne demandés, et fichier du plugin « mémoire » (fait avec esbuild, installé seulement ici)
-  const r = spawnSync(process.execPath, ['--test', ...SAY, '--test-force-exit', 'test/owner-entry.test.js', 'test/approve.test.js', 'test/depots.test.js', 'test/places.test.js', 'test/salon-catchup.test.js', '../test/memoireplugin.test.js'], { stdio: 'inherit' });
+  const r = spawnSync(process.execPath, ['--test', ...SAY, '--test-force-exit', 'test/owner-entry.test.js', 'test/approve.test.js', 'test/depots.test.js', 'test/relecture.test.js', 'test/places.test.js', 'test/salon-catchup.test.js', '../test/memoireplugin.test.js'], { stdio: 'inherit' });
   if (r.status) process.exit(r.status);
 }
 {

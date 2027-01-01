@@ -13,6 +13,7 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; ve
 - Kalyxo en ligne : anciennes copies de conversations effacées après 30 jours, seulement si tous leurs messages sont encore dans la conversation. Un fichier « .garder » protège un dossier. Rien ne change sur les ordinateurs.
 
 ### Ajouté
+- Approbation automatique : chaque proposition est relue par Mistral et Gemini, sur le serveur, même si tes ordinateurs sont éteints. Un problème grave l'arrête, avec l'explication à l'écran.
 - Mon compte : ton Kalyxo en ligne apparaît dans « Mes machines », au-dessus de tes ordinateurs, avec « Ouvrir ».
 - Droits par projet pour ton Kalyxo en ligne, au même endroit : aucun, lire, proposer ou écrire, pour chaque dépôt GitHub. Augmenter un droit demande une confirmation par mail, une fois par navigateur. Pas encore en service.
 
