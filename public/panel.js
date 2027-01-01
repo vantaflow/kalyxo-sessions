@@ -960,7 +960,7 @@ ${c.h.slice(0, 10)}">
   // ---------------------------------------------------------------- rafraîchissements
   // annoncé aussi quand seul le nom ou l'état de la session change : relu pour une autre session, ou verrouillée / déverrouillée
   let readFor = '';
-  window.addEventListener('csm:active', debounce(() => { const k = `${active} ${!!F.isLockedHere?.(active)}`; if (k !== readFor) { readFor = k; refresh(); } }, 150));
+  window.addEventListener('csm:active', debounce(() => { const k = `${active} ${!!F.isLockedHere?.(active)}`; if (k !== readFor) { readFor = k; refresh(); } else if (open && tab === 'preview') loadPreview().catch(() => { }); }, 150)); // aperçu : une page dessinée par Claude s'affiche dès qu'elle existe
   // autre session : les fichiers et les boutons de la précédente s'effacent tout de suite, sinon ils agissaient sur la nouvelle
   window.addEventListener('csm:active', () => { if (renderedFor && renderedFor !== active) { renderedFor = ''; readFor = ''; drawn = ''; selFile = null; $('#tab-changes').innerHTML = `<p class="hint">${t('Chargement…')}</p>`; } });
   window.addEventListener('csm:online', () => { refresh(); }); // liaison revenue : l'erreur affichée n'est plus vraie
