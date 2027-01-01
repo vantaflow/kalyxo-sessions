@@ -1797,6 +1797,15 @@ test('chantiers : icône de la barre latérale et Ctrl+Alt+C ouvrent puis fermen
   } finally { await win.evaluate(() => window.csmFeatures.chantierHide()); }
 });
 
+test('ouverte sur une autre machine : même état partout (pastille, compteurs, texte), jamais « en veille » ; éteinte : en veille', async () => {
+  const r = await win.evaluate(() => {
+    const one = x => ({ id: 'x', name: 'x', cwd: '/x', status: 'exited', sleeping: true, ...x }), at = x => { const s = one(x); return [statusOf(s), ...['running', 'sleeping', 'working', 'attention'].map(f => !!ST_FILTERS[f](s))]; }, home = h => ({ home: { name: 'Mac', on: true, busy: '', ...h } });
+    return { ready: at(home({})), works: at(home({ busy: 'works' })), asks: at(home({ busy: 'asks' })), off: at(home({ on: false })), line: at({ onServer: { id: 'z', status: 'working' } }), asleepThere: at({ onServer: { id: 'z', status: 'exited' } }), pc: at({ liveOn: 'PC' }), far: at({ liveOn: 'PC', far: { on: 'PC', status: 'working' } }), here: at({}), alive: at({ alive: true, status: 'idle' }), text: homeText({ name: 'Mac', on: true, busy: 'works' }) };
+  });
+  const open = [true, false, false, false], works = [true, false, true, false], off = ['exited', false, true, false, false];
+  assert.deepEqual([r.ready, r.works, r.asks, r.line, r.pc, r.far, r.alive], [['idle', ...open], ['working', ...works], ['attention', true, false, false, true], ['working', ...works], ['idle', ...open], ['working', ...works], ['idle', ...open]]);
+  assert.deepEqual([r.off, r.asleepThere, r.here], [off, off, off]); assert.doesNotMatch(r.text, /veille|asleep/);
+});
 test('conversation du serveur : montrée comme le chat (Markdown, bulles), les plus anciens messages à la demande, rien d’exécuté', async () => {
   const many = Array.from({ length: 70 }, (_, i) => `## ${i % 2 ? 'Réponse' : 'Demande'}\n\nmessage ${i}\n`).join('\n');
   const text = `${many}\n## Demande\n\n**brut** <img src=x onerror=window.pris=1>\n\n## Réponse\n\n## Mon titre\n\n**Contrôles**\n- un\n- deux \`code\` <img src=x onerror=window.pris=1>\n`;
@@ -2133,6 +2142,42 @@ test('centre d’attention : demande d’autorisation affichée et acceptée dep
   await win.evaluate(() => document.querySelector('#dlgAttention').close());
 });
 
+test('réponse à Claude pendant une coupure : dite, rien de figé ; au retour elle part ; « À traiter » : les boutons restent sous le doigt', async () => {
+  const two = await win.evaluate(async cwd => { const out = []; for (const name of ['attente-un', 'attente-deux']) { const s = await api('POST', '/api/sessions', { cwd, name }); adopt(s); out.push(s.id); } return out; }, WORK), [one, other] = two;
+  try {
+    await win.waitForFunction(ids => ids.every(id => sessions.get(id)?.status === 'idle'), two, { timeout: 60000 });
+    await win.evaluate(id => { select(id); if (!window.csmFeatures.chatOn(id)) window.csmFeatures.toggleChat(); send({ t: 'input', id, d: 'demande\r' }); }, one);
+    const card = '.chatView:not([hidden]) .cAsk';
+    await win.waitForSelector(`${card} button:has-text("Autoriser")`, { timeout: 30000 });
+    // liaison coupée, pas encore revenue : l'appui est refusé avec un mot, la carte reste utilisable
+    await win.evaluate(() => { window.__ws = ws; ws = { readyState: 3, close() { } }; });
+    await win.click(`${card} button:has-text("Autoriser")`);
+    assert.deepEqual(await win.evaluate(s => { const b = document.querySelector(s); return [b.classList.contains('done'), [...b.querySelectorAll('button')].some(x => x.disabled)]; }, card), [false, false]);
+    assert.match(await win.textContent('#toast, .toast'), /Pas encore reconnecté/);
+    // liaison qui paraît ouverte mais morte : la carte redevient utilisable seule
+    await win.evaluate(() => { ws = { readyState: 1, send() { }, close() { } }; });
+    await win.click(`${card} button:has-text("Autoriser")`); assert.equal(await win.evaluate(s => document.querySelector(s).classList.contains('done'), card), true);
+    await win.waitForFunction(s => { const b = document.querySelector(s); return b && !b.classList.contains('done') && [...b.querySelectorAll('button')].every(x => !x.disabled); }, card, { timeout: 12000 });
+    await win.evaluate(() => { ws = window.__ws; });
+    // action autorisée, longue, sans aucun signal de Claude : la carte ne revient pas (« Refuser » l'interromprait, « 1 » irait dans l'invite)
+    await win.evaluate(id => { select(id); if (!window.csmFeatures.chatOn(id)) window.csmFeatures.toggleChat(); send({ t: 'input', id, d: 'accord-brouillon\r' }); }, other);
+    const live = (word = '') => win.evaluate(w => [...document.querySelectorAll('.cAsk:not(.done)')].filter(x => x.offsetParent && x.textContent.includes(w)).length, word);
+    await win.waitForFunction(() => [...document.querySelectorAll('.cAsk:not(.done)')].some(x => x.offsetParent && x.textContent.includes('outlook_create_draft')), null, { timeout: 30000 });
+    await win.evaluate(() => { [...document.querySelectorAll('.cAsk:not(.done)')].find(x => x.offsetParent && x.textContent.includes('outlook_create_draft')).querySelector('button').click(); });
+    for (let k = 0; k < 12; k++) { assert.equal(await live(), 0, `carte revenue après ${k * 0.5} s`); await win.waitForTimeout(500); }
+    await win.waitForFunction(id => sessions.get(id)?.status === 'idle', other, { timeout: 30000 });
+    // « À traiter » : une autre demande arrive ; les cartes déjà là restent à leur place, et ce sont les mêmes
+    await win.evaluate(() => window.csmFeatures.openAttention()); await win.waitForSelector(`#dlgAttention .atCard[data-sid="${one}"]`);
+    await win.evaluate(id => { window.__card = document.querySelector(`#dlgAttention .atCard[data-sid="${id}"]`); window.__card.querySelector('button').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); }, one);
+    await win.evaluate(id => send({ t: 'input', id, d: 'demande\r' }), other); await win.waitForFunction(id => sessions.get(id)?.status === 'attention', other, { timeout: 30000 });
+    assert.equal(await win.evaluate(id => !!document.querySelector(`#dlgAttention .atCard[data-sid="${id}"]`), other), false, 'rien ne bouge pendant l’appui');
+    await win.evaluate(() => window.dispatchEvent(new PointerEvent('pointerup'))); await win.waitForSelector(`#dlgAttention .atCard[data-sid="${other}"]`, { timeout: 8000 });
+    assert.deepEqual(await win.evaluate(id => [document.querySelector(`#dlgAttention .atCard[data-sid="${id}"]`) === window.__card, [...document.querySelectorAll('#atList .atCard')].findIndex(x => x.dataset.sid === id)], one), [true, 0]);
+    await win.click(`#dlgAttention .atCard[data-sid="${one}"] button:has-text("Autoriser")`);
+    await win.waitForFunction(id => sessions.get(id)?.status === 'idle', one, { timeout: 20000 }); assert.equal(await win.evaluate(id => sessions.get(id).status, other), 'attention', 'l’autre attend toujours');
+  } finally { await win.evaluate(async ids => { if (window.__ws) ws = window.__ws; document.querySelector('#dlgAttention').close(); for (const id of ids) await api('DELETE', `/api/sessions/${id}`).catch(() => { }); }, two); }
+});
+
 test('usage de Claude : indicateurs, quota, sessions (Ctrl+Alt+U)', async () => {
   await win.evaluate(() => window.csmFeatures.openUsage()); // (raccourci Ctrl+Alt+U, palette, quotas de la barre latérale)
   await win.waitForSelector('#dlgUsage[open] #dbKpis .dbKpi', { timeout: 15000 });
@@ -2299,6 +2344,20 @@ test('version mobile : tiroir des sessions, saisie et touches, une session à la
   } finally { await win.setViewportSize({ width: 1280, height: 800 }); }
   await win.waitForFunction(() => !document.body.classList.contains('mobile'));
 });
+test('téléphone : le menu se ferme sur ce qu’on ouvre ; un champ touché ne fait pas zoomer la page ; le tableau reste ouvert à la reconnexion', async () => {
+  const id = await win.evaluate(() => { const s = [...sessions.values()].find(x => x.status !== 'starting'); select(s.id); return s.id; });
+  await win.setViewportSize({ width: 390, height: 800 });
+  try {
+    await win.waitForFunction(() => document.body.classList.contains('mobile')); const open = () => win.evaluate(() => { document.body.classList.add('sideOpen'); }), side = () => win.evaluate(() => document.body.classList.contains('sideOpen'));
+    await open(); await win.evaluate(() => window.csmFeatures.toggleBoard()); await win.waitForFunction(() => document.body.classList.contains('boardOn') && !document.body.classList.contains('sideOpen'), null, { timeout: 5000 });
+    // liste renvoyée par le serveur après une coupure : la sélection est automatique, le tableau reste ; une session choisie : retour au terminal
+    await win.evaluate(x => select(x, { keepParty: true }), id); assert.equal(await win.evaluate(() => document.body.classList.contains('boardOn')), true);
+    await open(); await win.evaluate(() => { document.querySelector('#list li.active, #list li.shown').click(); }); assert.equal(await side(), false, 'ligne déjà affichée'); assert.equal(await win.evaluate(() => document.body.classList.contains('boardOn')), false);
+    await win.evaluate(() => document.body.classList.add('phone'));
+    const small = await win.evaluate(() => [...document.querySelectorAll('input:not([type=checkbox], [type=radio], [type=range], [type=color]), select, textarea')].filter(e => Number.parseFloat(getComputedStyle(e).fontSize) < 16).map(e => e.id || e.name || e.className)); assert.deepEqual(small, []);
+  } finally { await win.evaluate(() => { document.body.classList.remove('phone', 'sideOpen'); }); await win.setViewportSize({ width: 1280, height: 800 }); }
+});
+
 test('téléphone : rien ne dépasse de l’écran, dans chaque fenêtre et chaque page de Réglages', async () => {
   await win.setViewportSize({ width: 390, height: 800 });
   const bad = [], wait = ms => new Promise(r => setTimeout(r, ms));
@@ -3101,20 +3160,22 @@ test('Historique : une seule liste par date, conversations en ligne étiquetées
   });
   assert.deepEqual(r, { titles: ['Ici, récente', 'En lignesur le Kalyxo en ligne', 'Ici, ancienne'], ren: [true, false, true], left: 1, box: true, seen: ['b'], open: true });
 });
-test('Design : décrit dans la discussion, demandé à Claude, affiché dès que la page existe ; puis modifier, et en faire du code', async () => {
-  const was = await win.evaluate(() => active), id = await win.evaluate(async w => { const s = await api('POST', '/api/sessions', { cwd: w, name: 'dessin' }); adopt(s); ensureTerm(s.id); select(s.id); return s.id; }, WORK), file = path.join(WORK, 'maquettes', 'ecran-de-connexion-tres-simple.html');
-  const said = text => win.waitForFunction(async ([i, v]) => (await api('GET', `/api/sessions/${i}/chat`)).items.some(x => x.k === 'me' && x.text.includes(v)), [id, text], { timeout: 30000, polling: 500 }), write = body => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, `<!doctype html><title>x</title><h1>${body}</h1>`); };
+test('maquette : créée par Claude, elle s’ouvre seule dans l’aperçu, une fois ; celles d’avant et les autres sessions n’ouvrent rien ; aucun bouton', async () => {
+  const was = await win.evaluate(() => active), dir = path.join(WORK, 'essai-maquettes'), put = (n, v) => { fs.mkdirSync(path.join(dir, 'maquettes'), { recursive: true }); fs.writeFileSync(path.join(dir, 'maquettes', n), `<!doctype html><title>x</title><h1>${v}</h1>`); }; put('ancienne.html', 'avant');
+  const make = n => win.evaluate(async ([w, name]) => { const s = await api('POST', '/api/sessions', { cwd: w, name }); adopt(s); ensureTerm(s.id); select(s.id); return s.id; }, [dir, n]), id = await make('dessin'), idle = i => win.waitForFunction(x => sessions.get(x)?.status === 'idle', i, { timeout: 60000 });
+  const say = async (i, text) => { await win.evaluate(([x, v]) => api('POST', `/api/sessions/${x}/chat`, { text: v }), [i, text]); await win.waitForFunction(async ([x, v]) => (await api('GET', `/api/sessions/${x}/chat`)).items.some(y => y.k === 'me' && y.text.includes(v)), [i, text], { timeout: 30000, polling: 300 }); await new Promise(r => setTimeout(r, 600)); await idle(i); };
+  const shown = () => win.evaluate(() => (document.querySelector('#panel').hidden ? '' : document.querySelector('#tab-preview iframe.pvFrame')?.dataset.url || '')), close = () => win.evaluate(() => { if (!document.querySelector('#panel').hidden) { window.csmFeatures.showPanel('preview'); window.csmFeatures.togglePanel('preview'); } });
+  let other = '';
   try {
-    await win.waitForFunction(i => sessions.get(i)?.status === 'idle', id, { timeout: 60000 }); await win.evaluate(i => { if (!window.csmFeatures.chatOn(i)) window.csmFeatures.toggleChat(); }, id);
-    await win.waitForFunction(i => [...terms.get(i)?.el.querySelectorAll('.cChip') || []].some(b => b.textContent === 'Design'), id, { timeout: 20000 });
-    await win.evaluate(i => [...terms.get(i).el.querySelectorAll('.cChip')].find(b => b.textContent === 'Design').click(), id); await win.waitForSelector('.designDlg[open]');
-    await win.click('.designDlg .primary'); assert.ok(await win.evaluate(() => !!document.querySelector('.designDlg[open]')), 'rien à dessiner : la fenêtre reste');
-    await win.fill('.designDlg textarea', 'Écran de connexion très simple'); await win.click('.designDlg .primary'); await win.waitForSelector('.designDlg', { state: 'detached' }); await said('maquettes/ecran-de-connexion-tres-simple.html');
-    write('Première'); await win.waitForFunction(() => document.querySelector('#tab-preview iframe.pvFrame')?.dataset.url === 'page:maquettes/ecran-de-connexion-tres-simple.html', null, { timeout: 20000 });
-    await win.waitForSelector('#tab-preview [data-design=edit]:not([hidden])'); await win.click('#tab-preview [data-design=edit]'); await win.fill('.designDlg textarea', 'Bouton plus grand'); await win.click('.designDlg .primary'); await said('Bouton plus grand');
-    await win.waitForSelector('.designDlg', { state: 'detached' }); await win.click('#tab-preview [data-design=code]'); await win.click('.designDlg .primary'); await said('fais-en du vrai code');
-    assert.ok(await win.evaluate(() => document.querySelector('#pvSel').getBoundingClientRect().width > 120), 'liste des pages lisible');
-  } finally { fs.rmSync(path.dirname(file), { recursive: true, force: true }); await win.evaluate(async ([i, back]) => { document.querySelector('.designDlg')?.close(); window.csmFeatures.togglePanel?.('preview'); localStorage.removeItem('csm.chat.' + i); await api('DELETE', `/api/sessions/${i}`); if (back && sessions.has(back)) select(back); }, [id, was]); }
+    await idle(id); await close(); await say(id, 'rien a dessiner'); assert.equal(await shown(), '', 'une maquette d’avant n’ouvre rien');
+    put('accueil.html', 'Première'); await say(id, 'dessine la page'); await win.waitForFunction(() => document.querySelector('#tab-preview iframe.pvFrame')?.dataset.url === 'page:maquettes/accueil.html' && !document.querySelector('#panel').hidden, null, { timeout: 20000 });
+    await close(); put('accueil.html', 'Retouchée'); await say(id, 'plus grand'); assert.equal(await shown(), '', 'fermé par l’utilisateur : une retouche ne le rouvre pas');
+    await win.waitForSelector('#btnMockups:not([hidden])'); if (process.env.CSM_SHOT) await win.screenshot({ path: process.env.CSM_SHOT }); await win.click('#btnMockups'); await win.waitForFunction(() => !document.querySelector('#panel').hidden && document.querySelector('#tab-preview iframe.pvFrame')?.dataset.url === 'page:maquettes/accueil.html'); await win.click('#btnMockups'); await win.waitForFunction(() => document.querySelector('#panel').hidden);
+    await win.evaluate(() => { window.blinks = 0; window.blinkObs = new MutationObserver(() => { if (document.querySelector('#btnMockups').hidden) window.blinks++; }); window.blinkObs.observe(document.querySelector('#btnMockups'), { attributes: true, attributeFilter: ['hidden'] }); }); await say(id, 'un'); await say(id, 'deux'); assert.equal(await win.evaluate(() => { window.blinkObs.disconnect(); return window.blinks; }), 0, 'le raccourci ne clignote pas');
+    other = await make('autre'); await idle(other); await close(); put('fiche.html', 'Fiche'); await say(id, 'et la fiche'); assert.equal(await shown(), '', 'pas par-dessus une autre session');
+    await win.evaluate(i => select(i), id); await win.waitForFunction(() => document.querySelector('#tab-preview iframe.pvFrame')?.dataset.url === 'page:maquettes/fiche.html', null, { timeout: 20000 });
+    assert.equal(await win.evaluate(() => [...document.querySelectorAll('button')].some(b => /^(Design|Dessiner)/.test(b.textContent))), false);
+  } finally { await close(); await win.evaluate(async ([a, b, back]) => { for (const i of [a, b]) if (i) await api('DELETE', `/api/sessions/${i}`).catch(() => { }); if (back && sessions.has(back)) select(back); }, [id, other, was]); fs.rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 }); } // sessions fermées d'abord : sous Windows, leur dossier est tenu
 });
 
 // presque en dernier : force l'affichage des parties cachées

@@ -320,15 +320,15 @@ const EN = {
   'Sur cette machine': 'On this machine', 'Toutes les machines': 'All machines', 'Cette machine': 'This machine', 'Machine': 'Machine', 'Machines': 'Machines', 'Période': 'Period',
   'Jour': 'Day', '30 jours': '30 days', 'Travail': 'Work', 'Par session': 'Per session', 'Pas encore de consommation sur cette période.': 'No usage over this period yet.',
   'Pause de la file à': 'Queue pauses at', 'Pause de la file désactivée': 'Queue pause is off', 'Seuil de la pause': 'Pause threshold', 'seuil de pause': 'pause threshold', 'mesuré': 'measured', 'prévision': 'forecast',
-  'modèle supprimé': 'template deleted', 'session supprimée': 'session deleted',
+  'ton message attend le Kalyxo en ligne : son projet revient de Google Drive': 'your message is waiting for your Kalyxo online: its project is coming back from Google Drive', 'son projet revient de Google Drive : réessaie dans quelques minutes': 'its project is coming back from Google Drive: try again in a few minutes',
+  'son projet n’est pas revenu de Google Drive': 'its project did not come back from Google Drive', 'un projet de ce nom est rangé sur Google Drive : reprends-le dans Réglages › Maintenance, ou choisis un autre nom': 'a project with this name is stored on Google Drive: bring it back in Settings › Maintenance, or choose another name',
+  'Laissés tels quels, git les ignore': 'Left as they are, git ignores them', 'Variable pas encore à jour sur cette machine : nouvel essai automatique': 'Variable not up to date on this machine yet: trying again by itself', 'modifient le même fichier': 'are editing the same file', 'bloquant': 'blocking', 'mineur': 'minor', 'Kalyxo ne peut plus enregistrer tes sessions': 'Kalyxo can no longer save your sessions', 'Pas encore reconnecté : réessaie dans un instant': 'Not reconnected yet: try again in a moment', 'modèle supprimé': 'template deleted', 'session supprimée': 'session deleted',
   'ton message attend le Kalyxo en ligne : il finit sa réponse': 'your message is waiting for your Kalyxo online: it is finishing its answer', 'ton message attend le Kalyxo en ligne : Claude y attend ta réponse': 'your message is waiting for your Kalyxo online: Claude is waiting for your answer there', 'ton message attend le Kalyxo en ligne : un texte y est commencé': 'your message is waiting for your Kalyxo online: a text is being written there',
   'ton message attend le Kalyxo en ligne : une commande y tourne encore': 'your message is waiting for your Kalyxo online: a command is still running there', 'ton message attend le Kalyxo en ligne : il ne répond pas': 'your message is waiting for your Kalyxo online: it is not answering',
   'la dernière réponse faite ici n’est pas en ligne': 'the last answer given here is not online', 'cette session continue en ligne : elle s’arrête ici dès que Claude a fini sa réponse': 'this session continues online: it stops here as soon as Claude has finished its answer',
   'Elle n’a pas pu revenir ici': 'It could not come back here', 'Ton message attend : « Reprendre ici » réessaie.': 'Your message is waiting: “Take over here” tries again.',
   'Elle continue sur ton Kalyxo en ligne': 'It continues on your Kalyxo online', 'Ton message la ramène ici dès que Claude a fini.': 'Your message brings it back here once Claude is done.',
   'démarre': 'starting', 'Sessions créées sur ton Kalyxo en ligne : ouvre-les pour les ramener ici': 'Sessions created on your Kalyxo online: open them to bring them here',
-  'Design': 'Design', 'Renomme d’abord ce fichier : son nom contient des caractères spéciaux': 'Rename this file first: its name contains special characters', 'Décrire un écran : Claude le dessine et l’aperçu l’affiche': 'Describe a screen: Claude draws it and the preview shows it', 'Écran d’application': 'App screen', 'Page de site': 'Website page', 'Présentation': 'Presentation', 'Affiche ou visuel': 'Poster or visual', 'Téléphone et ordinateur': 'Phone and computer',
-  'Dessiner un écran': 'Draw a screen', 'Modifier la maquette': 'Edit the mockup', 'En faire du code': 'Turn it into code', 'En faire du code…': 'Turn it into code…', 'Modifier…': 'Edit…', 'Décris ce que tu veux : à quoi ça sert, ce qu’on y voit, l’ambiance.': 'Describe what you want: what it is for, what is on it, the mood.', 'Dis ce qu’il faut changer.': 'Say what to change.', 'Quelque chose à préciser ? (facultatif)': 'Anything to add? (optional)', 'Dessiner': 'Draw', 'Pour': 'For',
   'sur le Kalyxo en ligne': 'on your Kalyxo online', 'Lire ou ramener ici…': 'Read or bring here…',
   'en direct de': 'live from', 'Écris ici pour prendre la main.': 'Write here to take over.', 'Claude travaille sur': 'Claude is working on', 'Claude attend une réponse sur': 'Claude is waiting for an answer on', 'En lecture, en direct de': 'Read only, live from',
   'allumée': 'on', 'éteinte': 'off', 'en service': 'running', 'Kalyxo en ligne': 'Kalyxo online', 'ton serveur': 'your server', 'session partagée': 'shared session', 'sessions partagées': 'shared sessions', 'aucune session partagée': 'no shared session',
@@ -387,8 +387,9 @@ const EN = {
   'Claude relit le diff avant le commit : bugs, cas oubliés, sécurité (rien n’est modifié)': 'Claude reviews the diff before the commit: bugs, missed cases, security (nothing is changed)', 'Claude relit le diff…': 'Claude is reviewing the diff…', 'Relecture': 'Review', 'remarques': 'findings', 'remarque': 'finding', 'rien à signaler': 'nothing to report', 'diff tronqué': 'diff truncated', 'Envoie les remarques à la session pour qu’elle les corrige': 'Sends the findings to the session so it fixes them', 'Correction': 'Fix', 'Relecture avant commit : corrige ces points (ou explique pourquoi ce n’en est pas un), sans rien changer d’autre.': 'Pre-commit review: fix these points (or explain why one is not an issue), changing nothing else.', 'correction proposée': 'suggested fix', 'Remarques mises dans la file de la session': 'Findings queued for the session', 'Remarques envoyées à la session': 'Findings sent to the session',
   'Corriger': 'Fix it',
   'Tests': 'Tests', 'Réussis': 'Passed', 'Arrêtés (30 min)': 'Stopped (30 min)', 'Commande de test (ex. npm test)': 'Test command (e.g. npm test)', 'Commande choisie pour ce dossier.': 'Command chosen for this folder.', 'Revenir à la commande reconnue': 'Back to the detected command', 'Reconnue': 'Detected', 'Aucune commande reconnue : écris la tienne.': 'No command detected: write yours.', 'Envoie l’échec à la session pour qu’elle le corrige': 'Sends the failure to the session so it fixes it', 'Les tests du projet échouent': 'The project tests fail', 'Corrige la cause (pas les tests eux-mêmes, sauf s’ils sont faux) puis relance-les.': 'Fix the cause (not the tests themselves, unless they are wrong), then run them again.', 'Échec envoyé à la session': 'Failure sent to the session', 'tests réussis': 'tests passed', 'tests en échec': 'tests failed',
+  'Rien à montrer pour l’instant. Quand tu demandes un écran, une page ou une présentation, Claude en dessine d’abord une maquette : elle s’ouvre ici toute seule. Ton application aussi, dès que Claude la lance sur cette machine.': 'Nothing to show yet. When you ask for a screen, a page or a presentation, Claude first draws a mockup: it opens here by itself. So does your app, as soon as Claude starts it on this machine.', 'Maquette prête : onglet Aperçu': 'Mockup ready: Preview tab',
+  'Maquettes': 'Mockups',
   'Maquettes et pages du dossier': 'Mockups and pages in this folder', 'Ouvrir Claude Design': 'Open Claude Design', 'Choisir une page…': 'Choose a page…', 'page introuvable dans le dossier de la session': 'page not found in this session’s folder',
-  'Une maquette ou une page dessinée par Claude dans ce dossier s’affiche ici aussi : demande-lui « dessine une maquette de… en HTML ».': 'A mockup or a page designed by Claude in this folder shows up here too: ask it to “design a mockup of… in HTML”.',
   'Lancés tout seuls par la méthode Chantier, rien à faire': 'Run on their own by the Chantier method, nothing to do',
   'Claude cherche sur le web': 'Claude is searching the web', 'Claude cherche dans tes mails et messages': 'Claude is searching your mail and messages', 'Claude cherche dans tes documents': 'Claude is searching your documents', 'Claude cherche dans sa mémoire': 'Claude is searching its memory', 'Claude cherche dans les fichiers du projet': 'Claude is searching the project files',
   'le web': 'the web', 'tes mails': 'your mail', 'tes documents': 'your documents', 'sa mémoire': 'its memory', 'les fichiers du projet': 'the project files', 'recherche': 'search', 'recherches': 'searches', 'une fiche ouverte en entier': 'one note opened in full',
@@ -1682,6 +1683,19 @@ function tErr(s) {
   return head ? `${head}: ${tErr(s.slice(i + 3))}` : s;
 }
 function t(s) { return LANG === 'en' ? (EN[s] ?? EN[String(s).trim()] ?? s) : s; }
+// nombres comme on les écrit dans la langue choisie (20,3 Go ou 20.3 GB), jamais coupés de leur unité en fin de ligne
+/* eslint-disable no-unused-vars -- servent aux autres fichiers de la page */
+function numText(n, max = 1, min = 0) { return (Number(n) || 0).toLocaleString(LANG === 'en' ? 'en-US' : 'fr-FR', { maximumFractionDigits: max, minimumFractionDigits: min }); }
+function sizeText(bytes) {
+  const b = Number(bytes) || 0;
+  if (b >= 1e9) return `${numText(b / 1e9)}\u00a0${t('Go')}`;
+  return b >= 1e6 ? `${numText(b / 1e6)}\u00a0${t('Mo')}` : `${Math.max(1, Math.round(b / 1e3))}\u00a0${t('Ko')}`;
+}
+function moneyText(v) {
+  const n = Number(v) || 0, tiny = n > 0 && n < 0.01, s = numText(tiny ? 0.01 : n, 2, 2);
+  return (tiny ? '<\u00a0' : '') + (LANG === 'en' ? `$${s}` : `${s}\u00a0$`);
+}
+/* eslint-enable no-unused-vars */
 
 // Traduction des textes statiques (une fois, au chargement ; les boîtes de dialogue sont dans la page).
 function translateDom(root = document.body) {

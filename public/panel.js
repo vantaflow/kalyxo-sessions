@@ -26,10 +26,10 @@
   // toujours un nombre à l'arrivée : ces textes vont dans du HTML
   const fmtN = v => {
     const n = Number(v) || 0;
-    if (n >= 1e6) return (n / 1e6).toFixed(1) + ' M';
-    return n >= 1e3 ? (n / 1e3).toFixed(1) + ' k' : String(n);
+    if (n >= 1e6) return numText(n / 1e6) + ' M';
+    return n >= 1e3 ? numText(n / 1e3) + ' k' : String(n);
   };
-  const fmt$ = v => { const n = Number(v) || 0; return n < 0.01 ? '< 0,01 $' : n.toFixed(2).replace('.', ',') + ' $'; };
+  const fmt$ = v => esc(moneyText(v)); // va dans du HTML
 
   function setOpen(v, which) {
     open = v; if (which) tab = which;
@@ -391,7 +391,7 @@ ${c.h.slice(0, 10)}">
 
   // ---------------------------------------------------------------- tests du projet (lib/tests.js, 3.113)
   let testsTimer = null;
-  const secs = ms => (ms / 1000).toFixed(ms < 10000 ? 1 : 0) + ' s';
+  const secs = ms => numText(ms / 1000, ms < 10000 ? 1 : 0) + ' s';
   function testsVerdict(l) {
     if (!l.done) return '<span class="tsRun">⏳ ' + t('En cours') + ' · ' + secs(l.ms) + '</span>';
     if (l.code === 0) return '<span class="tsOk">✓ ' + t('Réussis') + ' · ' + secs(l.ms) + '</span>';
@@ -482,7 +482,7 @@ ${c.h.slice(0, 10)}">
     if (l.startsWith('+')) return 'dadd';
     return l.startsWith('-') ? 'ddel' : '';
   }
-  const noteHtml = n => '\n<span class="dnote ' + n.severity + '">▲ ' + esc(n.severity) + ' : ' + esc(n.message) + '</span>';
+  const noteHtml = n => '\n<span class="dnote ' + n.severity + '">▲ ' + esc(t(n.severity)) + ' : ' + esc(n.message) + '</span>';
   const notesFor = p => (review && review.id === active ? review.findings.filter(f => f.file === p && f.line) : []);
   const diffHtml = (p, diff) => {
     const notes = notesFor(p);
@@ -616,9 +616,43 @@ ${c.h.slice(0, 10)}">
   const DESIGN = 'https://claude.ai/design', RECENT = 6 * 3600e3, isPage = u => String(u || '').startsWith('page:');
   let previewUrl = null, previewFor = null, previewPages = [], previewWide = false; // previewWide : vue ordinateur (1280 px), réduite à la largeur du panneau
   const fitWide = new ResizeObserver(l => { for (const x of l) x.target.style.setProperty('--k', String(Math.min(1, x.contentRect.width / 1280) || 1)); });
-  // maquette demandée à l'instant (public/design.js) : montrée dès qu'elle existe
-  let awaited = null;
-  F.previewPage = (id, file) => { awaited = { id, file, from: Date.now() }; };
+  // maquette que Claude vient de créer (lib/preview.js) : ouverte d'elle-même, une fois ; dans une autre session, à son ouverture. Téléphone : le panneau
+  // cacherait la discussion, c'est dit seulement
+  let awaited = null; const fresh = new Map();
+  function showMockup(id) {
+    const file = fresh.get(id); if (!file || id !== active) return;
+    fresh.delete(id);
+    if (document.body.classList.contains('mobile')) { toast(t('Maquette prête : onglet Aperçu')); return; }
+    awaited = { id, file, from: 0 }; F.showPanel('preview');
+  }
+  // raccourci de la barre : là seulement si la session a des maquettes ; ouvre la dernière retouchée, les autres sont dans la liste de l'aperçu
+  const mockBtn = $('#btnMockups');
+  async function seeMockups() {
+    const id = active, l = id && !sessions.get(id)?.locked ? await api('GET', `/api/sessions/${id}/mockups`).catch(() => []) : [];
+    if (id !== active) return [];
+    mockBtn.hidden = !l.length; mockBtn.title = `${t('Maquettes')} (${l.length})`;
+    return l;
+  }
+  mockBtn.onclick = async () => {
+    if (open && tab === 'preview' && isPage(previewUrl)) { setOpen(false); return; }
+    const id = active, [last] = await seeMockups(); if (!last || id !== active) return;
+    awaited = { id, file: last.file, from: 0 }; setOpen(true, 'preview');
+  };
+  // csm:active revient à chaque nouvelle de la session affichée : relu seulement quand elle change, ou se déverrouille
+  let mockFor = '';
+  window.addEventListener('csm:active', () => {
+    const k = `${active} ${!!sessions.get(active)?.locked}`;
+    if (k === mockFor) return;
+    mockFor = k; mockBtn.hidden = true; void seeMockups();
+  });
+  window.addEventListener('csm:session', e => { const { prev, s } = e.detail; if (s.id === active && prev?.status !== s.status && s.status === 'idle') void seeMockups(); });
+  window.addEventListener('csm:mockup', e => {
+    const { id, file } = e.detail;
+    if (id === active) void seeMockups();
+    fresh.set(id, file);
+    showMockup(id);
+  });
+  window.addEventListener('csm:active', e => showMockup(e.detail?.id));
   function pickPreview(list) {
     const mine = awaited?.id === active && previewPages.find(x => x.file === awaited.file && x.at > awaited.from - 2000);
     if (mine) { awaited = null; return 'page:' + mine.file; }
@@ -652,13 +686,12 @@ ${c.h.slice(0, 10)}">
     const frame = el.querySelector('iframe.pvFrame'), typed = force ? null : typing(el, id);
     if (frame && !force && frame.dataset.url === previewUrl && (frame.dataset.at || '') === at) { renderPreviewBar(el, list, typed); return; } // pas de rechargement inutile
     const frameHtml = '<iframe class="pvFrame" sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-modals" referrerpolicy="no-referrer" data-url="' + esc(previewUrl) + '" src="' + esc(previewUrl) + '"></iframe>';
-    const none = '<p class="hint">' + t('Aucun serveur local vu dans cette session. Quand Claude lance l’application (npm run dev, dotnet run…), son adresse (http://localhost:…) apparaît ici. Tu peux aussi en saisir une.') + '</p><p class="hint">' + t('Une maquette ou une page dessinée par Claude dans ce dossier s’affiche ici aussi : demande-lui « dessine une maquette de… en HTML ».') + '</p><button data-pv="design">' + t('Ouvrir Claude Design') + ' ↗</button>';
+    const none = '<p class="hint">' + t('Rien à montrer pour l’instant. Quand tu demandes un écran, une page ou une présentation, Claude en dessine d’abord une maquette : elle s’ouvre ici toute seule. Ton application aussi, dès que Claude la lance sur cette machine.') + '</p>';
     // Kalyxo hébergé : « localhost » serait celui de cet appareil, pas du serveur ; des images à la place
     const far = document.documentElement.dataset.serveur !== undefined, images = '<p class="hint">' + t('La page tourne sur ton serveur. Appuie sur Images pour la voir.') + '</p>';
     let page = far ? images : frameHtml; if (isPage(previewUrl)) page = '<div class="pvPage' + (previewWide ? ' wide' : '') + '"></div>';
     el.innerHTML = '<div class="pvBar"></div><div class="pvShots"></div>' + (previewUrl ? page : none);
     renderPreviewBar(el, list, typed); if (isPage(previewUrl)) void showPage(el, id);
-    const design = el.querySelector(':scope > [data-pv=design]'); if (design) design.onclick = () => window.open(DESIGN, '_blank', 'noopener');
   }
   // adresse en cours de saisie : gardée quand la liste des serveurs se met à jour
   function typing(el, id) {
@@ -689,7 +722,7 @@ ${c.h.slice(0, 10)}">
     const pages = previewPages.length ? '<optgroup label="' + t('Maquettes et pages du dossier') + '">' + previewPages.map(pageOpt).join('') + '</optgroup>' : '';
     bar.innerHTML = '<select id="pvSel" title="' + t('Serveurs locaux vus dans la session') + '">' + (previewUrl ? '' : '<option value="-" selected>' + t('Choisir une page…') + '</option>') + list.map(opt).join('') + pages + '<option value="design">' + t('Ouvrir Claude Design') + ' ↗</option><option value="">' + t('Autre adresse…') + '</option></select>'
       + '<input id="pvUrl" placeholder="' + t('Adresse locale à afficher (ex. http://localhost:5173)') + '" spellcheck="false" hidden>'
-      + '<button data-pv="shots" title="' + t('Voir la page en téléphone et en ordinateur') + '">' + t(shotsLabel(onPage)) + '</button><button data-design="edit">' + t('Modifier…') + '</button><button data-design="code">' + t('En faire du code…') + '</button><button class="icon" data-pv="reload" title="' + t('Recharger') + '">⟳</button><button class="icon" data-pv="open" title="' + t('Ouvrir dans le navigateur') + '">↗</button>';
+      + '<button data-pv="shots" title="' + t('Voir la page en téléphone et en ordinateur') + '">' + t(shotsLabel(onPage)) + '</button><button class="icon" data-pv="reload" title="' + t('Recharger') + '">⟳</button><button class="icon" data-pv="open" title="' + t('Ouvrir dans le navigateur') + '">↗</button>';
     const sel = bar.querySelector('#pvSel'), inp = bar.querySelector('#pvUrl');
     const go = v => {
       if (isPage(v)) { previewUrl = v; loadPreview(true).catch(() => { }); return; }
@@ -714,7 +747,6 @@ ${c.h.slice(0, 10)}">
       previewWide = !previewWide; el.querySelector('.pvPage')?.classList.toggle('wide', previewWide); e.currentTarget.textContent = t(shotsLabel(true));
     };
     bar.querySelector('[data-pv=open]').hidden = onPage;
-    for (const b of bar.querySelectorAll('[data-design]')) { b.hidden = !onPage; b.onclick = () => F.designAsk(active, b.dataset.design, previewUrl.slice(5)); }
     bar.querySelector('[data-pv=open]').onclick = () => { if (previewUrl) window.open(previewUrl, '_blank'); };
   }
   window.addEventListener('csm:preview', e => { if (e.detail?.id === active && open && tab === 'preview') loadPreview().catch(() => { }); });
@@ -778,7 +810,8 @@ ${c.h.slice(0, 10)}">
     if (!d.files.length) { toast(t('Rien à remettre : les fichiers sont déjà comme avant cette demande.')); return; }
     const ST = { A: t('retiré (créé depuis)'), M: t('remis'), D: t('remis (supprimé depuis)') };
     const lines = d.files.slice(0, 15).map(f => `• ${f.path} — ${ST[f.st] || f.st}`).join('\n') + (d.files.length > 15 ? `\n… ${t('et')} ${d.files.length - 15} ${t('autres')}` : '');
-    if (!confirm(`${t('Remettre les fichiers comme juste avant cette demande ?')}\n\n${lines}\n\n${t('L’état actuel est copié avant : « Annuler le dernier retour » le remet. Git (index, branches, commits) n’est pas touché.')}`)) return;
+    const left = d.ignored?.length ? `\n\n${t('Laissés tels quels, git les ignore')} : ${d.ignored.slice(0, 5).join(', ')}` : '';
+    if (!confirm(`${t('Remettre les fichiers comme juste avant cette demande ?')}\n\n${lines}${left}\n\n${t('L’état actuel est copié avant : « Annuler le dernier retour » le remet. Git (index, branches, commits) n’est pas touché.')}`)) return;
     const r = await api('POST', `/api/sessions/${id}/checkpoints/${cp.at}/restore`);
     toast(`${t('Fichiers remis comme avant la demande')} (${r.files})`);
     loadChanges().catch(() => { }); if (tab === 'prompts') loadPrompts().catch(() => { });

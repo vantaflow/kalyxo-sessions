@@ -18,7 +18,6 @@
     return e;
   }
   const button = (text, onclick, props = {}) => el('button', { type: 'button', text, onclick, ...props });
-  const size = n => (n < 1e6 ? `${Math.max(1, Math.round(n / 1e3))} ${t('Ko')}` : `${(n / 1e6).toFixed(1)} ${t('Mo')}`);
   const LOCALE = LANG === 'en' ? 'en-GB' : 'fr-FR';
   const day = ms => (ms ? new Date(ms).toLocaleDateString(LOCALE) : '');
   const failed = e => toast(t(e.message), true);
@@ -36,7 +35,7 @@
     let r; try { r = await api('POST', '/api/hub/folders/check', { path: dir }); } catch (e) { failed(e); return; }
     const box = el('section', { class: 'chCard', id: 'hubPreview' }, [
       el('h3', { text: `${t('Ajouter')} « ${r.name} » ?` }),
-      el('p', { text: r.files ? `${r.files} ${t('documents seront lus')} (${size(r.size)}).` : t('Aucun document lisible dans ce dossier.') }),
+      el('p', { text: r.files ? `${r.files} ${t('documents seront lus')} (${sizeText(r.size)}).` : t('Aucun document lisible dans ce dossier.') }),
       r.samples.length ? el('ul', { class: 'hubSamples' }, r.samples.map(s => el('li', { text: s }))) : null,
       skippedText(r.skipped) ? el('p', { class: 'hint', text: `${t('Pas lus')} : ${skippedText(r.skipped)}.` }) : null,
       el('p', { class: 'hint', text: t('Tout reste sur cet ordinateur. Des extraits partent chez Claude seulement quand tu lui poses une question, ou quand une session cherche dans ton Savoir.') }),

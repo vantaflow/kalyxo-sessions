@@ -482,7 +482,7 @@ function renderPaneFrames() {
   paneEls().forEach((p, i) => {
     p.classList.toggle('focused', i === focusedPane && (LAYOUTS[layout] || 1) > 1);
     const s = sessions.get(panes[i]);
-    p.querySelector('.phead .dot').className = `dot ${s ? s.status : ''}`;
+    p.querySelector('.phead .dot').className = `dot ${s ? statusOf(s) : ''}`;
     p.querySelector('.phead .pn').textContent = s ? s.name : t('(vide — glisser une session ici)');
     p.querySelector('.phead .pb').textContent = s?.worktree ? `⎇ ${s.worktree.branch}` : '';
     p.querySelector('.phead .pnum').textContent = s ? order.indexOf(s.id) + 1 : '';
@@ -553,6 +553,26 @@ function send(m) {
   if (ws?.readyState === 1) { ws.send(JSON.stringify(m)); return; }
   if (m.t === 'input') heldType(held, m.id, m.d, Date.now(), sessions.get(m.id));
 }
+// touche qui répond à Claude ou l'interrompt : elle ne vaut que tout de suite. Liaison coupée : dit, et rien n'est gardé pour plus tard
+function sendKey(id, d) {
+  if (ws?.readyState === 1) { send({ t: 'input', id, d }); return true; }
+  toast(t('Pas encore reconnecté : réessaie dans un instant'), true);
+  return false;
+}
+// retour sur la page (téléphone, veille) : une liaison morte paraît encore ouverte. Un signe de vie est demandé ; sans réponse, une autre est ouverte
+let heardAt = 0, pongs = false, linkTimer = null; // pongs : ce serveur répond (une machine pilotée peut avoir une version d'avant)
+function checkLink() {
+  if (ws?.readyState !== 1 || linkTimer) return;
+  const old = ws, at = Date.now();
+  send({ t: 'ping' });
+  if (pongs) linkTimer = setTimeout(() => {
+    linkTimer = null;
+    if (ws !== old || old.readyState !== 1 || heardAt >= at) return; // fermée entre-temps : elle se rouvre déjà seule
+    const closed = old.onclose; old.onclose = old.onmessage = null; old.close();
+    closed({ code: 0 });
+  }, 6000);
+}
+for (const [on, what] of [[document, 'visibilitychange'], [window, 'pageshow'], [window, 'online']]) on.addEventListener(what, () => { if (!document.hidden) checkLink(); });
 // texte tapé pendant une coupure : gardé, puis remis dans la session au retour, sans l'envoyer (l'utilisateur relit et valide). Jamais une
 // touche de commande ni « Entrée » : la session a pu changer entre-temps, une question a pu apparaître
 const held = new Map(), HELD_MAX = 10000, HELD_MS = 5 * 60e3; // session → { text, at }
@@ -627,13 +647,14 @@ async function renewToken() {
 function connect() {
   ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws?token=${TOKEN}&lazy=1&master=${encodeURIComponent(window.csmMaster?.ticket || '')}`);
   let fresh = true; // 1re liste de cette connexion : suivie d'un replay, les terminaux peuvent être remis à zéro
-  ws.onopen = () => { lastShown = ''; lastSub = ''; $('#conn').classList.remove('off'); serverDown(false); checkServerVersion().catch(() => { }); window.dispatchEvent(new Event('csm:online')); };
+  ws.onopen = () => { lastShown = ''; lastSub = ''; $('#conn').classList.remove('off'); serverDown(false); checkServerVersion().catch(() => { }); window.dispatchEvent(new Event('csm:online')); send({ t: 'ping' }); };
   ws.onclose = ev => {
     // accès de la porte terminé (12 h ou 30 jours) : retour à la page du code, au lieu d'un essai sans fin
     if (HOSTED) fetch('/api/version', { headers: { 'X-CSM-Token': TOKEN } }).then(async r => { if (r.status === 401 && (await r.json().catch(() => ({}))).error === 'porte') location.replace('/'); }).catch(() => { });
     if (ev.code === 4001 && window.csmMaster) { window.csmMaster.show(); window.csmMaster.wait().then(connect); return; } $('#conn').classList.add('off'); serverDown(true); setTimeout(async () => { if (await renewToken()) connect(); }, 1500); };
   ws.onmessage = ev => {
-    const m = JSON.parse(ev.data);
+    const m = JSON.parse(ev.data); heardAt = Date.now();
+    if (m.t === 'pong') { pongs = true; return; }
     window.dispatchEvent(new CustomEvent('csm:ws', { detail: m })); // modules (verrouillage…)
     if (m.t === 'sessions') {
       const ids = new Set(m.list.map(s => s.id));
@@ -705,6 +726,8 @@ function connect() {
       window.csmFeatures?.serverMoved?.(m); // a changé de côté (public/serverlink.js)
     } else if (m.t === 'sending') {
       window.dispatchEvent(new CustomEvent('csm:sending', { detail: m }));
+    } else if (m.t === 'mockup') {
+      window.dispatchEvent(new CustomEvent('csm:mockup', { detail: m })); // maquette créée par Claude (public/panel.js)
     } else if (m.t === 'preview') {
       window.dispatchEvent(new CustomEvent('csm:preview', { detail: m })); // nouvelle adresse locale vue (public/panel.js)
     } else if (m.t === 'tests') {
@@ -716,11 +739,12 @@ function connect() {
       if (m.text) sayServer(`${t('Session ouverte par ton serveur')} : ${m.name}`, m.text, m.id);
     } else if (m.t === 'work') { toast(`${t('Code reçu de')} ${m.machine} : ${m.repo} (${[...new Set(m.branches)].slice(0, 3).join(', ')})`); // lib/worksync.js
     } else if (m.t === 'openFail') { toast(`« ${m.by} » ${t('n’a pas pu ouvrir de session')} : ${t(m.error)}`, true); sayServer(t('Ouverture refusée'), t(m.error), '');
+    } else if (m.t === 'notSaved') { toast(`⚠ ${t('Kalyxo ne peut plus enregistrer tes sessions')} : ${m.why}`, true); // server.js, persist
     } else if (m.t === 'budget') { // lib/budget.js : palier d'un budget de projet franchi (suivi seulement)
       toast(`${m.step >= 100 ? t('Budget dépassé') : t('Budget bientôt atteint')} : ${m.name} · ${t('environ')} ${m.week} % ${t('de la limite de 7 jours')} (${t('budget')} ${m.limit} %)`, m.step >= 100);
     } else if (m.t === 'conflict') {
       // deux sessions sur le même fichier (lib/conflicts.js) : Claude Code demande avant d'écrire, l'interface prévient
-      toast(`⚠ « ${m.names?.[0] || ''} » et « ${m.names?.[1] || ''} » modifient le même fichier : ${m.file}`, true);
+      toast(`⚠ « ${m.names?.[0] || ''} » ${t('et')} « ${m.names?.[1] || ''} » ${t('modifient le même fichier')} : ${m.file}`, true);
     } else if (m.t === 'sonar') {
     window.csmFeatures.renderSonar?.(m.status);
   } else if (m.t === 'removed') {
@@ -1005,7 +1029,16 @@ function ago(ts) {
 // actif = toutes les sessions ; un clic sur le filtre actif le retire.
 // « En cours » : sessions lancées (Claude tourne), quel que soit leur état ; ni arrêtées, ni en pause, ni en veille
 // « En veille » : toute session qui ne tourne pas (arrêtée, en pause ou endormie) ; En cours + En veille = total
-const ST_FILTERS = { all: () => true, running: s => !!s.alive, sleeping: s => !s.alive, working: s => s.status === 'working' || (s.alive && s.bgShells > 0), attention: s => s.status === 'attention' };
+// ouverte sur une autre de tes machines (ordinateur ou Kalyxo en ligne) : comptée et montrée comme ouverte ici aussi
+function awayState(s) {
+  if (s.alive) return '';
+  if (s.far) return ['working', 'attention'].includes(s.far.status) ? s.far.status : 'idle';
+  if (s.home) return s.home.on || s.home.moving ? { works: 'working', asks: 'attention' }[s.home.busy] || 'idle' : '';
+  if (s.liveOn) return 'idle';
+  return ['idle', 'working', 'attention', 'starting'].includes(s.onServer?.status) ? s.onServer.status : '';
+}
+const openSomewhere = s => !!s.alive || !!awayState(s), statusOf = s => awayState(s) || s.status;
+const ST_FILTERS = { all: () => true, running: openSomewhere, sleeping: s => !openSomewhere(s), working: s => statusOf(s) === 'working' || (s.alive && s.bgShells > 0), attention: s => statusOf(s) === 'attention' };
 // débats du party mode (spec 8.1) : En cours = en cours ou en pause, En veille = terminés, Travaillent = appel en cours,
 // Attendent = en pause
 // un débat terminé reste « En cours » le même temps qu'une session au repos avant sa veille (Réglages › veille ; 0 = toujours)
@@ -1089,12 +1122,12 @@ function render() {
   function renderItem(s, i, depth) {
     const li = document.createElement('li');
     if (depth) li.style.setProperty('--gd', depth);
-    li.className = `${s.id === active && !window.csmFeatures.partyActiveId?.() ? 'active' : ''} ${visibleIds().includes(s.id) ? 'shown' : ''} ${s.status}`;
+    li.className = `${s.id === active && !window.csmFeatures.partyActiveId?.() ? 'active' : ''} ${visibleIds().includes(s.id) ? 'shown' : ''} ${statusOf(s)}`;
     if (s.color) li.style.setProperty('--sc', s.color);
     li.draggable = true;
     li.dataset.id = s.id;
     li.title = `${s.name}\n${s.cwd}${s.worktree ? `\n⎇ ${s.worktree.branch}` : ''}\n${stateText(s, ' — ')}`;
-    li.innerHTML = `<span class="dot ${s.status}"></span><span class="n"></span><span class="acts"><button class="ren" title="Renommer" aria-label="Renommer"><svg class="ic" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></button><span class="k">${i < 9 ? i + 1 : ''}${unread.has(s.id) && s.id !== active ? ' •' : ''}</span></span><span class="sub"></span>`;
+    li.innerHTML = `<span class="dot ${statusOf(s)}"></span><span class="n"></span><span class="acts"><button class="ren" title="Renommer" aria-label="Renommer"><svg class="ic" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></button><span class="k">${i < 9 ? i + 1 : ''}${unread.has(s.id) && s.id !== active ? ' •' : ''}</span></span><span class="sub"></span>`;
     li.querySelector('.n').textContent = (s.locked ? (window.csmFeatures.isLockedHere?.(s.id) ? '🔒 ' : '🔓 ') : '') + s.name;
     const co = window.csmFeatures.collabOf?.(s.id) || []; // partagée avec des contacts (public/salons.js)
     if (co.length) { const c = document.createElement('span'); c.className = 'collabIc'; c.textContent = '🤝'; c.title = `${t('Partagée avec')} ${co.join(', ')}`; li.querySelector('.n').after(c); }
@@ -1180,7 +1213,7 @@ const ST_ICONS = {
 };
 function renderStateIcon(s) {
   const el = $('#curMsg'), label = stateText(s, ' — ');
-  const k = !s.alive && s.sleeping ? 'sleeping' : !s.alive && s.paused ? 'paused' : s.status;
+  const asleep = s.sleeping ? 'sleeping' : 'paused', k = awayState(s) || (!s.alive && (s.sleeping || s.paused) ? asleep : s.status);
   el.className = `stIc ${k}`;
   el.innerHTML = `<svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ST_ICONS[k] || ST_ICONS.idle}</svg><span class="srOnly"></span>`;
   el.querySelector('.srOnly').textContent = label;
@@ -1243,7 +1276,7 @@ $('#curSonar').onclick = e => {
 function renderBar() {
   const s = sessions.get(active);
   if (!s) return;
-  $('#curDot').className = `dot ${s.status}`;
+  $('#curDot').className = `dot ${statusOf(s)}`;
   if ($('#curName').textContent !== s.name) { $('#curName').textContent = s.name; setTimeout(fitBar, 0); } // autre nom : la barre se réajuste
   $('#curName').title = `${s.name} — ${t('Double-clic pour renommer')}`;
   $('#curCwd bdi').textContent = s.cwd; // <bdi> : le chemin garde son sens de lecture, l'ellipse reste au début
@@ -1270,8 +1303,8 @@ function renderBar() {
 // saisie : dans le chat s'il est affiché (public/chat.js), sinon dans le terminal
 function focusOn(id) { if (!window.csmFeatures?.chatFocus?.(id)) terms.get(id)?.term.focus(); }
 function select(id, { keepParty = false } = {}) {
-  window.csmFeatures?.boardHide?.(); // ouvrir une session depuis la liste : retour au terminal
-  if (!keepParty) { window.csmFeatures.partyHide?.(); window.csmFeatures.chantierHide?.(); window.csmFeatures.hubHide?.(); }
+  // ouvrir une session depuis la liste : retour au terminal. Sélection automatique (reconnexion, session fermée ailleurs) : l'écran affiché reste
+  if (!keepParty) { window.csmFeatures?.boardHide?.(); window.csmFeatures.partyHide?.(); window.csmFeatures.chantierHide?.(); window.csmFeatures.hubHide?.(); }
   if (!id || !sessions.has(id)) { active = null; LS.set('csm.active', null); render(); return; }
   active = id; LS.set('csm.active', id);
   // en veille : réveillée à l'ouverture, même si elle était déjà affichée (le message « shown » ne part que si la liste change)

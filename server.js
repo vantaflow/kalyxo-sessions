@@ -2,6 +2,7 @@
 require('./lib/tz').alignTimezone(); // avant tout usage de Date : suivre le fuseau du système
 const { answered } = require('./lib/answered');
 const { type } = require('./lib/typing');
+const { write: writeData } = require('./lib/store');
 const { localeLang, replyLanguage } = require('./lib/locale');
 // Kalyxo Sessions — serveur local : héberge N sessions Claude Code (PTY) et les expose à une UI web.
 require('./lib/testenv').dropTestEnv(__dirname); // application livrée : variables de test ignorées
@@ -623,12 +624,12 @@ function dropSharedSettings(id) {
 sessions.delete = function (id) { sessionTokens.drop(id); dropSharedSettings(id); return Map.prototype.delete.call(this, id); };
 
 // Champs ajoutés par les modules (lib/*) : mémorisés et envoyés à l'interface tels quels.
-const EXTRA_FIELDS = ['group', 'pinned', 'color', 'worktree', 'queue', 'quotaWait', 'limitHit', 'yielded', 'keptDraft', 'alerts', 'remote', 'syncId', 'origin', 'syncCwd', 'type', 'paused', 'quotaStop', 'sleeping', 'homeOn', 'serverCopy', 'noSleep', 'sonar', 'sonarState', 'usedAt', 'onServer', 'sendKey', 'returned', 'awayOn', 'wasShared', 'autoName', 'note', 'askTrust', 'bringOk'];
+const EXTRA_FIELDS = ['group', 'pinned', 'color', 'worktree', 'queue', 'quotaWait', 'limitHit', 'yielded', 'keptDraft', 'alerts', 'remote', 'syncId', 'origin', 'syncCwd', 'type', 'paused', 'quotaStop', 'sleeping', 'homeOn', 'serverCopy', 'noSleep', 'sonar', 'sonarState', 'usedAt', 'onServer', 'sendKey', 'tellNext', 'awayOn', 'wasShared', 'autoName', 'note', 'askTrust', 'bringOk'];
 const extra = s => Object.fromEntries(EXTRA_FIELDS.filter(k => s[k] !== undefined).map(k => [k, s[k]]));
 
 // Appelés après chaque écriture de sessions.json (lib/sync : repère les changements à envoyer).
 const persistHooks = [];
-let storeSig = '';
+let storeSig = '', notSavedAt = 0;
 function persist() {
   if (ctx.isWiping?.()) return; // autodestruction en cours (lib/wipe.js) : plus rien n'est écrit
   const list = [...sessions.values()].map(s => ({
@@ -636,11 +637,13 @@ function persist() {
     createdAt: s.createdAt, order: s.order, wantRun: s.wantRun !== false, named: !!s.named, titleFor: s.titleFor || null,
     ...extra(s), ...(s.lock ? { lock: s.lock } : {}),
   }));
-  // fichier temporaire puis renommage : une extinction pendant l'écriture ne laisse pas un sessions.json tronqué
-  // (renommage refusé, ex. antivirus sous Windows : écriture directe)
-  const body = JSON.stringify(list, null, 2), tmp = STORE + '.tmp';
-  try { fs.writeFileSync(tmp, body, { mode: 0o600, flush: true }); fs.renameSync(tmp, STORE); } // flush : écrit pour de bon avant de remplacer l'ancien (coupure de courant)
-  catch { fs.writeFileSync(STORE, body, { mode: 0o600 }); try { fs.rmSync(tmp, { force: true }); } catch { } }
+  // flush : écrit pour de bon avant de remplacer l'ancien (coupure de courant). Disque plein : l'ancien reste entier, et l'arrêt de Kalyxo va au bout
+  const body = JSON.stringify(list, null, 2);
+  try { writeData(STORE, body, { flush: true }); } catch (e) {
+    console.error('[Kalyxo] liste des sessions non enregistrée :', e.message);
+    if (Date.now() - notSavedAt > 60e3) { notSavedAt = Date.now(); broadcast({ t: 'notSaved', why: e.code === 'ENOSPC' ? 'disque plein' : e.message }); } // dit à l'écran : une pause ou un mot de passe serait perdu au redémarrage
+    return;
+  }
   // copie de secours (readStore) refaite dès qu'une session est ouverte, fermée, verrouillée ou déverrouillée : reprise, elle ne rend
   // ni une session fermée, ni une session sans son mot de passe
   const sig = list.map(s => s.id + (s.bringOk ? '+' : '') + (s.lock ? ':' + (s.lock.hash || s.lock.salt || 1) : '')).join();
@@ -673,7 +676,7 @@ function publicView(s) {
   return {
     id: s.id, name: s.name, cwd: s.cwd, args: s.args, status: s.status, message: s.message,
     typedBy: s.typedBy || '', claudeSessionId: s.lock ? null : s.claudeSessionId, createdAt: s.createdAt, lastActivity: s.lastActivity,
-    statusSince: s.statusSince, alive: !!s.pty, bgShells: s.pty && s.bgShells || undefined, order: s.order, ...extra(s), keptDraft: undefined, // texte pas envoyé : reste ici, jamais montré (session verrouillée comprise)
+    statusSince: s.statusSince, alive: !!s.pty, bgShells: s.pty && s.bgShells || undefined, order: s.order, ...extra(s), keptDraft: undefined, tellNext: undefined, // texte pas envoyé : reste ici, jamais montré (session verrouillée comprise)
     // copie d'une session ouverte ou partagée sur une autre machine (lib/sync.js) : affichée comme telle ici
     liveOn: !s.pty && s.liveOn && ctx.machineFresh?.(s.liveOn) ? s.liveOn : undefined, sharedOn: s.sharedOn || undefined, awayOn: !s.onServer && s.awayOn || undefined,
     far: ctx.farView?.(s), // vue en direct : tourne sur un autre ordinateur (lib/watch.js)
@@ -984,7 +987,7 @@ function spawnSession(s, { resume, fork, restored, prepared } = {}, waitedSince 
   // attendre la fin de la mise à jour de Claude Code : nouvel essai toutes les 3 s, au plus CLAUDE_WAIT_MS
   const waitClaude = () => {
     const since = waitedSince || Date.now();
-    if (Date.now() - since >= CLAUDE_WAIT_MS) return false;
+    if (Date.now() - since >= CLAUDE_WAIT_MS) { claudeBest = launchedVersion(claudeBin()) || claudeBest; return false; } // pas une mise à jour : version plus ancienne voulue, elle devient la référence
     if (!waitedSince) appendOut(s, '\r\n\x1b[90m[Kalyxo] Mise à jour de Claude Code en cours : la session démarre dès qu\'elle est finie…\x1b[0m\r\n');
     setStatus(s, 'starting', 'mise à jour de Claude Code…');
     clearTimeout(s.claudeWait);
@@ -1206,7 +1209,9 @@ function createSession({ name, cwd, args, resume, fork, ...more }) {
 // Une seule demande d'arrêt par processus : sous Windows, arrêter deux fois le même terminal (conpty) corrompt la
 // mémoire du module natif et fait tomber tout le serveur (code 0xC0000374).
 // Claude attend-il vraiment une réponse ? (bilan de fin de tour : non)
-const asking = s => s.status === 'attention' && !(s.note && s.note === s.message);
+// « arrêtée… » : erreur de Claude, rien n'attend de réponse ; l'utilisateur écrit « continue » (lib/queue.js, turnFailed)
+const stoppedByError = s => s.status === 'attention' && /^arrêtée(?: :| par) /.test(s.message || '');
+const asking = s => s.status === 'attention' && !(s.note && s.note === s.message) && !stoppedByError(s);
 // accord donné (ou refusé) et action finie : Claude a repris, sans l'annoncer (lib/answered.js)
 setInterval(() => {
   for (const s of sessions.values()) {
@@ -1293,6 +1298,7 @@ function readStore() {
 for (const x of readStore()) {
   const asleep = x.sleeping ? 'en veille' : 'arrêtée';
   const s = { ...x, status: 'exited', message: x.paused ? 'en pause' : asleep, statusSince: Date.now(), lastActivity: x.createdAt, buf: '', pty: null };
+  if (s.returned) { s.tellNext ||= require('./lib/servertext').backNote(s.returned); delete s.returned; } // retour en attente d'avant la 3.162
   sessions.set(x.id, s);
   const before = x.lock ? '' : savedScrollback(x.id);
   s.buf = before + (before ? restoredMark('avant le redémarrage de l\'app') : ''); // affiché dès l'ouverture de la fenêtre
@@ -1886,7 +1892,7 @@ const server = http.createServer(async (req, res) => {
       // « Claude is waiting for your input » : simple rappel de Claude Code après ~1 min d'inactivité (idle_prompt),
       // pas une question. La session reste prête ; seules les vraies demandes (autorisation…) la font attendre.
       else if (event === 'attention' && (data?.notification_type === 'idle_prompt' || /waiting for your input/i.test(data?.message || ''))) {
-        if (s.status === 'attention' || s.status === 'working') setStatus(s, 'idle', 'terminé');
+        if ((s.status === 'attention' || s.status === 'working') && !stoppedByError(s)) setStatus(s, 'idle', 'terminé'); // l'erreur reste affichée
         ctx.bgTurnEnd?.(s);
       }
       else if (event === 'attention') setStatus(s, 'attention', (data && data.message) || 'attend une réponse');
@@ -1910,6 +1916,8 @@ const server = http.createServer(async (req, res) => {
           s.titleFor = s.claudeSessionId; persist();
         }
       }
+      // jamais avec le message d'une autre session ou d'un contact : il serait pris pour celui de l'utilisateur
+      if (event === 'working' && typeof data?.prompt === 'string' && s.tellNext && !data.prompt.startsWith('Message de ')) { hookOut = { context: s.tellNext }; delete s.tellNext; persist(); } // session arrivée d'une autre machine (lib/servertext.js)
       broadcast({ t: 'session', s: publicView(s) });
       return json(res, 200, hookOut);
     }
@@ -2056,6 +2064,7 @@ server.on('upgrade', (req, sock, head) => {
     ws.on('message', raw => {
       let m; try { m = JSON.parse(raw); } catch { return; }
       if (!m || typeof m !== 'object' || Array.isArray(m)) return; // « null », « 5 »… : ignorés
+      if (m.t === 'ping') { ws.send('{"t":"pong"}'); return; } // la page vérifie que la liaison vit (téléphone, réveil)
       if (m.t === 'sub' && Array.isArray(m.ids)) {
         // terminaux demandés par la fenêtre : relecture de ceux qui s'ajoutent, puis leur sortie en direct
         // from[id] : position jusqu'où la fenêtre a déjà ce terminal (copie gardée) → seulement la suite (delta) ;
@@ -2129,6 +2138,9 @@ function restartSession(s) {
       catch (e) { console.error('relance : préparation', e); }
     }
     clearTimeout(s.relaunchLater); delete s.applyOnIdle; delete s.argsChanged;
+    // texte commencé, pas envoyé : remis dans l'invite après la relance (lib/turn.js). Session verrouillée : rien n'est gardé
+    const typed = s.pty && !s.lock && (s.draftLen || 0) > 0 ? String(s.draft?.text || '').trim() : '';
+    if (typed) s.keptDraft = typed.slice(0, 20000);
     killSession(s);
     s.buf += '\x1b[2J\x1b[H';
     broadcast({ t: 'clear', id: s.id });

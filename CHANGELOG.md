@@ -9,6 +9,19 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; ve
 
 ### Corrigé
 - Savoir : la liste des dossiers se redessinait toutes les trois secondes, et un clic pouvait s'y perdre.
+- Nombres et tailles : virgule en français (20,3 Go), point en anglais (20.3 GB), partout pareil.
+- Téléphone : répondre à Claude juste au retour sur Kalyxo ne fige plus la carte, et ses boutons sont toujours là. Le menu se ferme sur ce que tu ouvres, et toucher un champ ne fait plus zoomer la page.
+- « À traiter » : les boutons restent sous ton doigt quand une autre demande arrive.
+- Limites de Claude : le travail reprend au bon moment, même si Kalyxo était fermé, et jamais par-dessus un texte que tu écris. Si tu as continué toi-même entre-temps, rien n'est envoyé à ta place.
+- Après une erreur de Claude, le chat accepte le « continue » qu'il te demande. Changer de modèle garde le texte commencé dans le terminal.
+- Revenir avant une demande : un fichier que git ignore depuis, comme `.env`, n'est plus touché, et un fichier changé à l'instant n'est plus oublié. Même correction pour le code en cours envoyé à tes autres ordinateurs.
+- Réglages, sessions, coffre et contacts : une lecture ou une écriture ratée ne remet plus rien à zéro.
+- Coffre : un secret remplacé sur un ordinateur est aussi remplacé sur les autres, et l'ancienne valeur ne revient plus.
+- Kalyxo en ligne : un projet suivi sur un ordinateur n'est plus rangé, et une session dont le projet est rangé attend son retour.
+- Une session ouverte sur une de tes machines a le même état partout : prête, au travail ou en attente, jamais « en veille » à côté.
+- Une session qui passe de l'ordinateur au Kalyxo en ligne, ou qui en revient, n'écrit plus rien dans ta zone de saisie et n'ouvre plus de tour toute seule : Claude reçoit l'information avec ton prochain message.
+- Une conversation du serveur s'affiche comme le chat. « Ouvrir » mène à tes sessions en ligne, et « Continuer sur le serveur… » revient en quelques secondes quand le réseau manquait au démarrage.
+- Maquettes : plus de bouton « Design ». Quand ta demande a besoin d'un écran, d'une page ou d'une présentation, Claude en dessine d'abord une maquette de lui-même, et elle s'ouvre toute seule dans l'aperçu. Un bouton dans la barre de la session rouvre ses maquettes ; il n'apparaît que s'il y en a.
 
 ## [3.161.0] — 2027-01-01
 ### Ajouté

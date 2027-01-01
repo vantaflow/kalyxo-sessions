@@ -1578,5 +1578,3 @@ body.compact :is(#frequent, #onlineList) { display: none; }
 .rgBar { height: 6px; margin: 6px 0 4px; border-radius: 3px; background: var(--line); overflow: hidden; } .rgBar i { display: block; height: 100%; background: var(--accent); } .rgBar.high i { background: var(--warn); }
 .rgRow { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line); } .rgRow > div { flex: 1; min-width: 0; overflow-wrap: anywhere; } .rgRow small { display: block; color: var(--dim); } .rgRow button { flex: none; min-height: 36px; }
 
-/* Design (public/design.js) */
-.designDlg textarea { width: 100%; resize: vertical; font: inherit; margin: 10px 0; } .designRow { display: flex; flex-wrap: wrap; gap: 8px 16px; } .designRow label { display: inline-flex; align-items: center; gap: 6px; }

@@ -36,3 +36,16 @@ test('skills et agents fournis : description anglaise pour chacun ; erreur « d�
   const { speaksEnglish } = require('../lib/settings'); assert.deepEqual([['en', 'fr'], ['fr', 'en-US'], ['auto', 'en-US,en'], ['', 'fr-FR,fr'], ['auto', '*'], ['auto', undefined]].map(a => speaksEnglish(...a)), [true, false, true, false, false, false], 'prompts de départ');
   assert.match(box.skillText({ plugin: 'kalyxo', name: 'commit', description: 'Écrit' }), /^Writes/); assert.equal(box.skillText({ plugin: 'autre', name: 'commit', description: 'Écrit' }), 'Écrit');
 });
+
+test('nombres et tailles : virgule en français, point en anglais, unités traduites, jamais un nombre brut à l’écran', () => {
+  const page = lang => { const b = { document: { addEventListener() { } }, localStorage: { getItem: () => lang }, navigator: { language: lang }, location: {} }; vm.runInNewContext(read('public', 'i18n.js') + '\nthis.out = { numText, sizeText, moneyText };', b); return b.out; };
+  const fr = page('fr'), en = page('en'), plain = s => s.replace(/[\u00a0\u202f]/g, ' ');
+  assert.deepEqual([20.3e9, 76e9, 1.25e6, 4200, 0].map(b => plain(fr.sizeText(b))), ['20,3 Go', '76 Go', '1,3 Mo', '4 Ko', '1 Ko']);
+  assert.deepEqual([20.3e9, 1.25e6, 4200].map(b => plain(en.sizeText(b))), ['20.3 GB', '1.3 MB', '4 KB']);
+  assert.deepEqual([fr.moneyText(3.5), en.moneyText(3.5), fr.moneyText(0.001), en.moneyText(0.001), fr.moneyText(0)].map(plain), ['3,50 $', '$3.50', '< 0,01 $', '< $0.01', '0,00 $']);
+  assert.equal(plain(fr.numText(1234.56)), '1 234,6'); assert.equal(plain(en.numText(1234.56)), '1,234.6');
+  // un nombre à virgule montré tel quel garderait le point dans les deux langues (les largeurs en % ne sont pas du texte)
+  const raw = [];
+  for (const f of fs.readdirSync(path.join(ROOT, 'public')).filter(x => x.endsWith('.js'))) read('public', f).split('\n').forEach((l, i) => { if (/\.toFixed\([12]\)(?! \+ '%')/.test(l)) raw.push(`${f}:${i + 1}`); });
+  assert.deepEqual(raw, []);
+});
