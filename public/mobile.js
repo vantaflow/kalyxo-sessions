@@ -30,7 +30,7 @@
   function submit() {
     const v = ta.value;
     if (!active) return;
-    const id = active, s = sessions.get(id), asks = !!s?.asking, pick = asks && /^\s*\d{1,2}\s*$/.test(v); // asking : dit par le serveur ; après une erreur de Claude, rien n'attend de réponse
+    const id = active, s = sessions.get(id), asks = !!s?.asking, pick = asks && /^\s*\d\s*$/.test(v); // asking : dit par le serveur ; après une erreur de Claude, rien n'attend de réponse
     if (pick) { input(v.trim()); ta.value = ''; note(id, ''); grow(); return; } // le chiffre choisit seul : une Entrée validerait la demande suivante
     if (v.trim() && asks) { toast(t('Claude attend une réponse : réponds-lui d’abord'), true); return; } // le texte répondrait à sa place ; un numéro de choix passe
     if (!s?.alive) { void wakeWith(id, v); return; }
@@ -62,7 +62,9 @@
     if (active === writing) return;
     writing = active; putBack();
   });
-  if (active) { writing = active; putBack(); } // page rechargée : déjà choisie
+  // page rechargée : session déjà choisie ; attend la liste, qui dit si elle a un mot de passe
+  const first = () => { if (active && writing === null && sessions.get(active)) { writing = active; putBack(); } };
+  first(); window.addEventListener('csm:ready', first);
   // mot de passe posé après la frappe : le texte quitte le stockage du navigateur
   const hideAway = () => { for (const s of sessions.values()) if (s.locked && keepText.get('mob:' + s.id)) note(s.id, keepText.get('mob:' + s.id)); };
   for (const ev of ['csm:locked', 'csm:unlocked']) window.addEventListener(ev, () => { hideAway(); putBack(); });

@@ -19,6 +19,10 @@ test('conversations verrouillées : liste abîmée, sa copie sert ; ses ancienne
   const d = fresh(), s = { id: 's', name: 'S', claudeSessionId: 'neuve', lock: makeLock('secret') }, load = () => { const ctx = { DATA: d, sessions: new Map([['s', s]]), route: none, json: none, readBody: none, on: none, persistHooks: [], broadcast: none, publicView: x => x }; require('../lib/lock')(ctx); return ctx; };
   const f = path.join(d, 'conversations-verrouillees.json'); fs.writeFileSync(f, JSON.stringify({ hist: { s: ['vieille'] }, locked: { autre: 'fermee' }, locks: {} })); let c = load(); assert.equal(c.conversationLocked('vieille'), true); assert.equal(c.conversationLocked('autre'), true);
   fs.writeFileSync(f, '{"hi'); c = load(); assert.equal(c.conversationLocked('vieille'), true); assert.equal(c.conversationLocked('autre'), true); assert.equal(c.conversationHidden('inconnue'), false);
+  c = load(); assert.equal(c.conversationLocked('vieille'), true, 'démarrage suivant'); assert.equal(c.conversationLocked('autre'), true); fs.rmSync(f); c = load(); assert.equal(c.conversationLocked('autre'), true, 'disparu');
+  // tenu par un autre programme (ici un dossier à sa place) : tout est caché, rien n'est dit verrouillé, et la synchro de la mémoire n'efface rien
+  fs.rmSync(f); fs.mkdirSync(f); c = load(); assert.equal(c.locksUnread(), true); assert.equal(c.conversationHidden('inconnue'), true); assert.equal(c.conversationLocked('inconnue'), false);
+  const { plan } = require('../lib/memai/central'); assert.deepEqual(plan({ local: [], remote: [{ id: 'inconnue', updated: 1, forgotten: false }], hidden: c.conversationLocked }).tombs, []);
 });
 test('mot de passe maître : absent, rien n’est demandé ; abîmé ou illisible, tout reste fermé, puis rouvre une fois relu', () => {
   assert.equal(master(fresh()).masterOn(), false);

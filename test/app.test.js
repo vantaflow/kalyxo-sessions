@@ -1824,6 +1824,10 @@ test('« À traiter » : la demande a changé depuis l’affichage de la carte, 
   });
   assert.deepEqual(r, { none: 0, redone: true, then: ['1'] });
 });
+test('« Autoriser les lectures seules » : jugé sur la demande, jamais sur ce qui l’entoure', async () => {
+  const r = await win.evaluate(() => [['Read file', '  /x/a.js', 'Do you want to proceed?'], ['⏺ Read(a.js)', 'Bash command', '  npm install paquet', 'Do you want to proceed?'], ['Bash command', '  node outil.js --ecrire', '  Read log file', 'Do you want to proceed?'], ['  Read(a.js)', 'Bash command (sans bac à sable)', '  npm install', 'Do you want to proceed?']].map(l => window.csmFeatures.readsOnly(l.join('\n'))));
+  assert.deepEqual(r, [true, false, false, false]);
+});
 test('textes commencés : gardés sur l’appareil après un redémarrage, jamais ceux d’une session à mot de passe, effacés avec la session ; modèle sans message : le tien reste', async () => {
   const r = await win.evaluate(() => {
     const raw = k => localStorage.getItem('csm.txt.' + k), out = {};

@@ -30,6 +30,8 @@
     if (q < 0) return { ask: '', tool: '', cmd: '', rest: ctx };
     let h = -1; for (let i = q - 1; i >= Math.max(0, q - 8); i--) if (TOOL.test(L[i])) { h = i; break; }
     if (h < 0) return { ask: L[q].trim(), tool: '', cmd: '', rest: L.filter((_, i) => i !== q).join(NL) };
+    // la description d'une commande (« Read log file ») n'est pas l'outil : l'en-tête « Bash command », plus haut, l'emporte
+    for (let i = h - 1; i >= Math.max(0, q - 12); i--) if (/^\s*[A-Z][\w ]*command\s*$/.test(L[i])) { h = i; break; }
     const call = /^\s*(\w+)\((.*)\)\s*$/.exec(L[h]);
     const body = L.slice(h + 1, q).map(x => x.replace(/^ {1,4}/, '')).join(NL).trim();
     return {
@@ -40,7 +42,7 @@
   // lecture seule : jugé sur la demande elle-même, pas sur ce qui est affiché au-dessus (« Read(a.js) », puis « npm install »)
   function readsOnly(ctx) {
     const p = splitPerm(ctx), L = ctx.split(NL), q = L.findLastIndex(l => ASK.test(l)), h = L.findLastIndex((l, i) => i < q && TOOL.test(l));
-    return READ_ONLY.test(p.tool) && h >= 0 && !L.slice(h + 1, q).some(l => WRITES.test(l));
+    return READ_ONLY.test(p.tool) && h >= 0 && !L.slice(0, q).some((l, i) => WRITES.test(l) && (i > h || TOOL.test(l) || /^\s*[A-Z][\w ]*(?:command|file)\b/.test(l)));
   }
   const ago = ts => {
     const m = Math.max(0, Math.round((Date.now() - ts) / 60000)), since = m < 60 ? `${m} min` : `${Math.round(m / 60)} h`;
@@ -202,7 +204,7 @@
   window.addEventListener('csm:session', () => render());
   setInterval(render, 5000); // « il y a N min »
   window.addEventListener('csm:ready', render);
-  F.attentionItems = items;
+  F.attentionItems = items; F.readsOnly = readsOnly;
   // vue partagée : un panneau dont la session attend une autorisation affiche Oui / Toujours / Non
   F.paneAsk = id => { const s = sessions.get(id); return !!(s && !s.locked && s.status === 'attention' && isPerm(s, context(id))); };
   F.answerPerm = (id, choice) => { if (CHOICE[choice] && answer(id, CHOICE[choice])) setTimeout(() => render(true), 400); };
