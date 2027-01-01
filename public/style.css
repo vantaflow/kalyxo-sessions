@@ -1488,17 +1488,17 @@ dialog.chDoc { width: min(760px, 94vw); max-height: 88dvh; } dialog.chDoc[open] 
 dialog.openAsk { width: min(460px, 92vw); } .openAsk .mailMany { max-height: 52dvh; overflow: auto; margin: 6px 0 12px; } .openAsk .mailMany blockquote { max-height: none; margin-bottom: 18px; } .openAsk h3 { margin: 0 0 8px; } .openAsk p { margin: 6px 0; overflow-wrap: anywhere; } .openAsk blockquote { margin: 4px 0 12px; padding: 8px 10px; border-left: 3px solid var(--line2); max-height: 30dvh; overflow: auto; overflow-wrap: anywhere; white-space: pre-wrap; } .openAsk .row { display: flex; justify-content: flex-end; gap: 8px; }
 
 /* « À rouvrir » : sessions en veille les plus utilisées (public/frequent.js) */
-#frequent { margin: 0 12px 6px; padding: 4px; border: 1px solid var(--line); border-radius: 10px; flex: none; }
-#frequent button { font: inherit; background: none; border: 0; color: var(--fg); cursor: pointer; border-radius: 6px; }
-#frequent button:hover:not(:disabled), #frequent button:focus-visible { background: color-mix(in srgb, var(--fg) 8%, transparent); }
-#frequent .freqHead::before { content: '▸'; } #frequent .freqHead[aria-expanded=true]::before { content: '▾'; } #frequent .freqHead b { margin-left: auto; }
-#frequent .freqHead { display: flex; gap: 6px; width: 100%; padding: 6px 8px; font-size: 11px; font-weight: 600; color: var(--dim); }
-#frequent .freqRow { display: block; width: 100%; padding: 6px 8px; text-align: left; }
-#frequent .freqRow .n { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#frequent .freqRow small { color: var(--dim); font-size: 11px; }
-#frequent .freqFoot { display: flex; align-items: center; justify-content: space-between; min-height: 32px; } #frequent .freqPages { display: flex; align-items: center; gap: 2px; margin-left: auto; } #frequent .freqPages small { color: var(--dim); font-size: 11px; } #frequent .freqTurn { padding: 4px 10px; font-size: 16px; line-height: 1; } #frequent .freqTurn:disabled { opacity: .35; cursor: default; }
-#frequent .freqAll { padding: 6px 8px; font-size: 12px; color: var(--dim); }
-body.compact #frequent { display: none; }
+:is(#frequent, #onlineList) { margin: 0 12px 6px; padding: 4px; border: 1px solid var(--line); border-radius: 10px; flex: none; }
+:is(#frequent, #onlineList) button { font: inherit; background: none; border: 0; color: var(--fg); cursor: pointer; border-radius: 6px; }
+:is(#frequent, #onlineList) button:hover:not(:disabled), :is(#frequent, #onlineList) button:focus-visible { background: color-mix(in srgb, var(--fg) 8%, transparent); }
+:is(#frequent, #onlineList) .freqHead::before { content: '▸'; } :is(#frequent, #onlineList) .freqHead[aria-expanded=true]::before { content: '▾'; } :is(#frequent, #onlineList) .freqHead b { margin-left: auto; }
+:is(#frequent, #onlineList) .freqHead { display: flex; gap: 6px; width: 100%; padding: 6px 8px; font-size: 11px; font-weight: 600; color: var(--dim); }
+:is(#frequent, #onlineList) .freqRow { display: block; width: 100%; padding: 6px 8px; text-align: left; }
+:is(#frequent, #onlineList) .freqRow .n { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+:is(#frequent, #onlineList) .freqRow small { color: var(--dim); font-size: 11px; }
+:is(#frequent, #onlineList) .freqFoot { display: flex; align-items: center; justify-content: space-between; min-height: 32px; } :is(#frequent, #onlineList) .freqPages { display: flex; align-items: center; gap: 2px; margin-left: auto; } :is(#frequent, #onlineList) .freqPages small { color: var(--dim); font-size: 11px; } :is(#frequent, #onlineList) .freqTurn { padding: 4px 10px; font-size: 16px; line-height: 1; } :is(#frequent, #onlineList) .freqTurn:disabled { opacity: .35; cursor: default; }
+:is(#frequent, #onlineList) .freqAll { padding: 6px 8px; font-size: 12px; color: var(--dim); }
+body.compact :is(#frequent, #onlineList) { display: none; }
 .sfAll > .primary { margin-top: 12px; } /* « Choisir ce dossier » : pas collé au champ au-dessus */
 
 /* mode chat (public/chat.js) : par-dessus le terminal de la session */

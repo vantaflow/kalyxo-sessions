@@ -322,6 +322,7 @@ const EN = {
   'Pause de la file à': 'Queue pauses at', 'Pause de la file désactivée': 'Queue pause is off', 'Seuil de la pause': 'Pause threshold', 'seuil de pause': 'pause threshold', 'mesuré': 'measured', 'prévision': 'forecast',
   'modèle supprimé': 'template deleted', 'session supprimée': 'session deleted',
   'Elle continue sur ton Kalyxo en ligne': 'It continues on your Kalyxo online', 'Ton message la ramène ici dès que Claude a fini.': 'Your message brings it back here once Claude is done.',
+  'démarre': 'starting', 'Sessions créées sur ton Kalyxo en ligne : ouvre-les pour les ramener ici': 'Sessions created on your Kalyxo online: open them to bring them here',
   'en direct de': 'live from', 'Écris ici pour prendre la main.': 'Write here to take over.', 'Claude travaille sur': 'Claude is working on', 'Claude attend une réponse sur': 'Claude is waiting for an answer on', 'En lecture, en direct de': 'Read only, live from',
   'allumée': 'on', 'éteinte': 'off', 'en service': 'running', 'Kalyxo en ligne': 'Kalyxo online', 'ton serveur': 'your server', 'session partagée': 'shared session', 'sessions partagées': 'shared sessions', 'aucune session partagée': 'no shared session',
   'ce PC': 'this PC', 'ce Mac': 'this Mac', 'le PC': 'the PC', 'le Mac': 'the Mac', 'session sur': 'session on', 'sessions sur': 'sessions on', 'sur': 'on',

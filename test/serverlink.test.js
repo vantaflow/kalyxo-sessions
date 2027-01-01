@@ -316,6 +316,8 @@ test('reprendre ici une session née sur le serveur : son dossier n’y bouge pa
   const cid = (await until(async () => { const s = await one(); return s?.status === 'idle' && s.claudeSessionId && s; }, 'prête là-bas')).claudeSessionId;
   const conv = path.join(srv.home, '.claude', 'projects', 'ne-la-bas'); fs.mkdirSync(conv, { recursive: true });
   const talk = JSON.stringify({ type: 'user', message: { role: 'user', content: 'Travail du serveur' }, cwd: far, pad: 'x'.repeat(300) }) + '\n'; fs.writeFileSync(path.join(conv, `${cid}.jsonl`), talk);
+  // montrée dans la liste de l'ordinateur ; le Kalyxo en ligne lui-même n'a pas cette liste
+  const listed = async () => (await mac.api('GET', '/api/serverlink/born')).body.sessions.filter(s => s.conversation === cid), [seen] = await listed(); assert.equal(seen.name, 'Née là-bas'); assert.equal(seen.alive, true); assert.equal((await srv.api('GET', '/api/serverlink/born')).status, 404);
   const take = () => mac.api('POST', `/api/serverlink/talks/${cid}/take`, { dir }), here = async () => (await mac.list()).filter(s => s.claudeSessionId === cid);
   assert.equal((await mac.api('POST', `/api/serverlink/talks/${cid}/take`, { dir: mac.home })).status, 400, 'dossier personnel refusé');
   // un autre ordinateur est en train de la reprendre : refusé, rien n'est créé ici
@@ -336,7 +338,7 @@ test('reprendre ici une session née sur le serveur : son dossier n’y bouge pa
   assert.equal(git(dir, 'show', `${b}:a.txt`), 'deux'); assert.equal(git(dir, 'show', `${b}:neuf.txt`), 'n'); assert.equal(git(dir, 'show', `${b}:indexe.txt`), 'i'); assert.equal(git(dir, 'show', `${r.body.branches[1].branch}:p.txt`), 'p');
   assert.throws(() => execFileSync('git', ['show', `${b}:secret`], { cwd: dir, stdio: 'ignore' }), 'ignoré par git : resté là-bas'); assert.equal(fs.readFileSync(path.join(dir, 'a.txt'), 'utf8'), 'un\n', 'travail d’ici intact');
   assert.equal(state(), was, 'dépôt du serveur inchangé'); assert.ok(fs.existsSync(path.join(far, 'neuf.txt')));
-  await until(async () => { const [s] = await here(); return s.alive && !s.onServer && !s.paused; }, 'reprise ici'); assert.equal((await here()).length, 1);
+  await until(async () => { const [s] = await here(); return s.alive && !s.onServer && !s.paused; }, 'reprise ici'); assert.equal((await here()).length, 1); assert.deepEqual(await listed(), [], 'revenue : plus dans cette liste');
   const got = fs.readdirSync(path.join(mac.home, '.claude', 'projects'), { recursive: true }).map(f => path.join(mac.home, '.claude', 'projects', String(f))).find(f => f.endsWith(`${cid}.jsonl`)); assert.ok(fs.readFileSync(got, 'utf8').startsWith(talk), 'même historique');
   const v = await one(); assert.ok(v && !v.alive && v.home?.on, 'gardée là-bas, endormie'); assert.match((await srv.api('POST', `/api/server/talks/${cid}/take`, { by: 'autre-ordinateur' })).body.error, /ouverte sur/, 'un autre ordinateur ne la prend pas');
   await mac.api('DELETE', `/api/sessions/${r.body.id}`); await until(async () => { const x = await one(); return x && !x.home; }, 'fermée ici : libre là-bas'); await srv.api('DELETE', `/api/sessions/${born.id}`);

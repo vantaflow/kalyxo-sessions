@@ -115,7 +115,7 @@
         if (!dir) return;
         msg.textContent = t('Retour en cours…');
         const r = await post(`/api/serverlink/talks/${h.id}/take`, { dir });
-        dlg.close(); document.querySelector('#dlgHistory').close(); broughtBack(r); select(r.id);
+        dlg.close(); document.querySelector('#dlgHistory').close(); broughtBack(r); select(r.id); F.onlineList?.();
       } catch (e) { msg.textContent = t(e.message); } finally { take.disabled = false; }
     };
     dlg.addEventListener('close', () => dlg.remove());
@@ -138,7 +138,7 @@
     } catch (e) { if (turn === opened) { box.hidden = false; talks = []; say(`${t('Le serveur ne répond pas : ses conversations ne sont pas affichées.')} (${t(e.message)})`); } }
   };
   find.addEventListener('input', () => { if (talks.length) drawTalks(); });
-  F.serverBring = bring;
+  F.serverBring = bring; F.readTalk = h => { void readTalk(h); };
   // permise d'avance : « ramène-la ici », dit sur le Kalyxo en ligne, l'envoie sans question (lib/courrier.js). Se règle sur cet ordinateur seulement
   async function allowBring(id, ok, sure = false) {
     const warn = t('Quand tu le demanderas là-bas, tout son projet et toute sa conversation partiront seuls, y compris ce que Claude a lu. Un serveur piraté pourrait la demander aussi.');
