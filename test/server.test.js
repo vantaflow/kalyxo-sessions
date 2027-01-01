@@ -5471,7 +5471,11 @@ test('synchro : conversation d’une autre machine pas encore arrivée : jamais 
     const mineUid = await waitFor(async () => { await now(); const u = (await session(mine.id)).syncId; return u && fake.plain(KEY, u)?.talk === cid && u; }, 20000, 'fiche : conversation pas partie'); fake.device.answer = null; await idle(mine.id); await api('POST', `/api/sessions/${mine.id}/kill`);
     await waitFor(async () => { await api('POST', `/api/sessions/${mine.id}/sync`); await now(); return fake.tx(KEY).meta.get(mineUid) && fake.plain(KEY, mineUid).talk === undefined; }, 20000, 'partie : la fiche ne le dit plus');
     // fichier vidé (disque plein, arrêt brutal), puis disparu : la bonne copie du serveur n'est pas écrasée, « Reprendre » la ramène
-    const file = fs.readdirSync(path.join(HOME, '.claude', 'projects')).map(d => path.join(HOME, '.claude', 'projects', d, `${cid}.jsonl`)).find(f => fs.existsSync(f)), good = plain(mineUid);
+    const file = fs.readdirSync(path.join(HOME, '.claude', 'projects')).map(d => path.join(HOME, '.claude', 'projects', d, `${cid}.jsonl`)).find(f => fs.existsSync(f));
+    // une autre machine y a mis une conversation plus ancienne, celle d'ici l'emporte : celle-là n'est plus attendue nulle part
+    const lost = talk(ids[2], 'remplacée'), lv = txVersion(KEY, lost), lm = { cid: ids[2], ver: lv, chunks: 1, updatedAt: Date.now() - 3600e3, origin: 'pc-bureau' }, lb = seal(KEY, lost, aad(mineUid, lm)); await waitFor(async () => !(await session(mine.id)).alive, 10000, 'arrêtée');
+    fs.appendFileSync(file, talk(cid, 'plus récente ici')); fake.tx(KEY).chunks.set(`${mineUid}/${lv}/0`, lb); fake.tx(KEY).meta.set(mineUid, { ...lm, size: lb.length }); await waitFor(async () => { await now(); return fake.tx(KEY).meta.get(mineUid).cid === cid; }, 15000, 'celle d’ici l’emporte');
+    await waitFor(() => { const x = JSON.parse(fs.readFileSync(path.join(DATA, 'sessions.json'), 'utf8')), s = (x.sessions || x).find(y => y.id === mine.id); return s && s.farTalk === undefined; }, 5000, 'plus rien d’attendu'); const good = plain(mineUid);
     for (const harm of [() => fs.truncateSync(file), () => fs.rmSync(file)]) {
       await waitFor(async () => !(await session(mine.id)).alive, 10000, 'arrêtée'); harm(); await now(); await now(); assert.ok(plain(mineUid).startsWith(good), 'copie du serveur intacte');
       assert.equal((await again(mine)).alive, true); assert.ok(fs.readFileSync(file, 'utf8').startsWith(good), 'ramenée'); await idle(mine.id); await api('POST', `/api/sessions/${mine.id}/kill`);
