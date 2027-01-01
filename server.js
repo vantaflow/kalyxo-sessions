@@ -2121,6 +2121,7 @@ function emit(ev, ...a) { for (const fn of listeners[ev] || []) { try { fn(...a)
 // Pause (et Fermer d'une session synchronisée) : arrêt, puis mémoire et synchro complète avant de rendre la main
 // wait faux : elle part sur le serveur (ou en revient), sa discussion y est envoyée à part. La synchro complète, qui peut durer des minutes (gros
 // fichiers de Kalyxo Drive), se fait derrière : elle laissait la session arrêtée des deux côtés
+const ONE_MS = 10e3; // suite de cette discussion écrite ailleurs : attendue avant qu'elle parte, pas plus longtemps
 async function pauseAndSave(s, { wait = true } = {}) {
   s.wantRun = false; s.paused = true; persist();
   if (s.pty) {
@@ -2128,6 +2129,7 @@ async function pauseAndSave(s, { wait = true } = {}) {
     for (let i = 0; i < 50 && s.pty; i++) await new Promise(r => setTimeout(r, 100)); // fin du processus (≤ 5 s)
   } else { setStatus(s, 'exited', 'en pause'); broadcast({ t: 'session', s: publicView(s) }); }
   const memory = s.claudeSessionId && ctx.memory?.on() ? ctx.memory.captureNow(s.claudeSessionId) : null;
+  if (!wait && ctx.syncOne) await Promise.race([ctx.syncOne(s).catch(e => console.error('synchro', s.name, e.message)), new Promise(r => { setTimeout(r, ONE_MS).unref(); })]);
   const sync = ctx.syncNow ? ctx.syncNow().catch(e => { console.error('synchro', e.message); return false; }) : null, synced = wait ? await sync : null;
   return { memory, synced };
 }
