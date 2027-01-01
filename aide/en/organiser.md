@@ -54,6 +54,14 @@ Is Claude already running in a terminal? These sessions appear under **In a term
 1. Click one of them.
 2. Choose **Move** to continue it here, or **Copy** to open a duplicate.
 
+## Projects stored on Google Drive (online Kalyxo)
+
+A project you do not use for a week leaves the server: its copy is checked on your Google Drive, then it is removed.
+
+1. Open **Settings**, then **Maintenance**.
+2. **Keep on the server**: this project will never be stored.
+3. **Bring back**: it returns in a few minutes. Opening one of its sessions brings it back too, then the session restarts by itself.
+
 ## If it does not work
 
 - **A session is missing**: a filter may be on. Click the filter that is on to show everything.

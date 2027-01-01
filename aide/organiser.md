@@ -54,6 +54,14 @@ Claude tourne déjà dans un terminal ? Ces sessions s'affichent sous **Dans un 
 1. Clique sur l'une d'elles.
 2. Choisis **Déplacer** pour la continuer ici, ou **Copier** pour en ouvrir un double.
 
+## Projets rangés sur Google Drive (Kalyxo en ligne)
+
+Un projet que tu n'utilises pas pendant une semaine quitte le serveur : sa copie est vérifiée sur ton Google Drive, puis il est retiré.
+
+1. Ouvre **Réglages** puis **Maintenance**.
+2. **Garder sur le serveur** : ce projet ne sera jamais rangé.
+3. **Reprendre** : il revient en quelques minutes. Ouvrir une de ses sessions le fait revenir aussi, puis elle repart toute seule.
+
 ## Si ça ne marche pas
 
 - **Une session manque** : un filtre est peut-être actif. Clique sur le filtre allumé pour tout afficher.

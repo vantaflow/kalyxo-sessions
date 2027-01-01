@@ -1014,6 +1014,10 @@ function spawnSession(s, { resume, fork, restored, prepared } = {}, waitedSince 
   // dossier de travail disparu (supprimé, disque débranché) : pas de claude lancé ailleurs (dossier personnel),
   // la session reste à relancer telle quelle (wantRun inchangé)
   if (!fs.existsSync(s.cwd)) {
+    if (ctx.folderBack?.(s)) { // projet rangé sur Google Drive (lib/rangement.js) : redemandé, la session repart quand il est revenu
+      appendOut(s, '\r\n\x1b[33m[Kalyxo] Ce projet était rangé sur Google Drive : il revient sur le serveur. La session repart toute seule dès qu’il est là, en quelques minutes.\x1b[0m\r\n');
+      setStatus(s, 'exited', 'son projet revient de Google Drive, elle repart toute seule'); return;
+    }
     appendOut(s, `\r\n\x1b[31m[Kalyxo] Dossier de travail introuvable : ${s.cwd}\x1b[0m\r\n[Kalyxo] Rétablis-le puis clique « Relancer ».\r\n`);
     setStatus(s, 'exited', 'dossier introuvable');
     return;
@@ -2332,7 +2336,7 @@ Object.defineProperty(ctx, 'CLAUDE', { get: claudeBin, enumerable: true }); // c
 ctx.claudePath = () => claudeBin(); ctx.sysNode = () => stablePath(which(IS_WIN ? 'node.exe' : 'node')) || ''; // exclusions Defender (lib/windefender.js)
 // effacement interrompu (lib/wipemark.js) : connu avant tout module, rien n'est synchronisé, relancé ni écrit
 if (require('./lib/wipemark').read(DATA)) ctx.isWiping = () => true;
-for (const mod of ['csmcontext', 'lock', 'master', 'git', 'checkpoints', 'settings', 'auth', 'extensions', 'secrets', 'usage', 'tools', 'skills', 'queue', 'turn', 'watch', 'quotastop', 'remote', 'memory', 'memai', 'vault', 'githost', 'azurebugs', 'topics', 'serverstate', 'morning', 'frequent', 'sync', 'remote/host', 'remote/pilot', 'schedule', 'bgwork', 'transfer', 'rtk', 'devtools', 'conflicts', 'projectcard', 'tests', 'preview', 'shots', 'board', 'tokenopt-remove', 'sleep', 'startwatch', 'sonar', 'mailcode', 'peers', 'salons', 'wipe', 'windefender', 'party', 'netwait', 'claudeclean', 'engineering', 'handover', 'lastuse', 'chantiers', 'sessionfolder', 'hub/index', 'serverfolders', 'serverwork', 'serverlink', 'serversync', 'courrier', 'worksync', 'chat']) {
+for (const mod of ['csmcontext', 'lock', 'master', 'git', 'checkpoints', 'settings', 'auth', 'extensions', 'secrets', 'usage', 'tools', 'skills', 'queue', 'turn', 'watch', 'quotastop', 'remote', 'memory', 'memai', 'vault', 'githost', 'azurebugs', 'topics', 'serverstate', 'rangement', 'morning', 'frequent', 'sync', 'remote/host', 'remote/pilot', 'schedule', 'bgwork', 'transfer', 'rtk', 'devtools', 'conflicts', 'projectcard', 'tests', 'preview', 'shots', 'board', 'tokenopt-remove', 'sleep', 'startwatch', 'sonar', 'mailcode', 'peers', 'salons', 'wipe', 'windefender', 'party', 'netwait', 'claudeclean', 'engineering', 'handover', 'lastuse', 'chantiers', 'sessionfolder', 'hub/index', 'serverfolders', 'serverwork', 'serverlink', 'serversync', 'courrier', 'worksync', 'chat']) {
   const t = Date.now();
   try { require(`./lib/${mod}`)(ctx); } catch (e) { console.error(`module ${mod} :`, e); }
   // démarrage lent (Windows : serveur figé 16 s) : le module coupable est nommé dans server.log
