@@ -24,6 +24,7 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; ve
 - Maquettes : plus de bouton « Design ». Quand ta demande a besoin d'un écran, d'une page ou d'une présentation, Claude en dessine d'abord une maquette de lui-même, et elle s'ouvre toute seule dans l'aperçu. Un bouton dans la barre de la session rouvre ses maquettes ; il n'apparaît que s'il y en a.
 - Mac : une mise à jour qui échoue pour de bon n'est plus retéléchargée toutes les trente minutes, et une version trop récente pour ton macOS est refusée avec la raison. « Rechercher des mises à jour » réessaie tout de suite.
 - Chaque version est maintenant ouverte sur Windows et sur Mac avant d'être publiée, et elle n'est proposée qu'une fois tous ses fichiers en ligne.
+- Kalyxo en ligne : Claude sait qu'il a Internet et cherche sur le web, au lieu de dire sans essayer qu'il n'y a pas accès.
 - Kalyxo en ligne : une mise à jour attend la fin d'un envoi ou d'un retour de session, et une version qui ne répond plus n'empêche pas sa correction.
 
 ## [3.161.0] — 2027-01-01

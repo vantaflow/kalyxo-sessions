@@ -147,6 +147,9 @@ test('contexte des sessions : Chantier disponible à la demande, jamais proposé
   require('../lib/csmcontext')(ctx);
   const s = { id: 's1', name: 'libre', cwd: os.tmpdir() };
   const on = ctx.csmContext(s);
+  // en ligne seulement : la session sait qu'elle a Internet
+  assert.doesNotMatch(on, /- Internet :/); const was = process.env.CSM_SERVER;
+  try { process.env.CSM_SERVER = '1'; assert.match(ctx.csmContext(s), /- Internet : tu y as accès depuis ce serveur/); } finally { if (was === undefined) delete process.env.CSM_SERVER; else process.env.CSM_SERVER = was; }
   st = { chantier: false };
   const off = ctx.csmContext(s);
   assert.match(on, /`\/chantier <besoin>`/);
