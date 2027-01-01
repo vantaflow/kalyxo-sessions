@@ -1,6 +1,6 @@
 name: Tests
 
-# Tests complets sur Windows et Mac, appelés par la publication (release.yml, toujours les deux) et par les brouillons
+# Tests complets sur Windows et Mac, et du serveur sous Linux, appelés par la publication (release.yml, toujours les deux) et par les brouillons
 # (brouillon.yml, qui se passe parfois du Mac : GitHub en a peu et annule une série quand aucun n'est libre)
 on:
   workflow_call:
@@ -21,8 +21,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(inputs.mac && '["windows-latest", "macos-15-intel"]' || '["windows-latest"]') }}
+        os: ${{ fromJSON(inputs.mac && '["windows-latest", "ubuntu-latest", "macos-15-intel"]' || '["windows-latest", "ubuntu-latest"]') }}
         suite: [server, app]
+        # Linux : système du Kalyxo en ligne, sans fenêtre ; le serveur seulement
+        exclude:
+          - { os: ubuntu-latest, suite: app }
     name: test (${{ matrix.suite }}, ${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     steps:

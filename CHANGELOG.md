@@ -22,6 +22,9 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; ve
 - Une session qui passe de l'ordinateur au Kalyxo en ligne, ou qui en revient, n'écrit plus rien dans ta zone de saisie et n'ouvre plus de tour toute seule : Claude reçoit l'information avec ton prochain message.
 - Une conversation du serveur s'affiche comme le chat. « Ouvrir » mène à tes sessions en ligne, et « Continuer sur le serveur… » revient en quelques secondes quand le réseau manquait au démarrage.
 - Maquettes : plus de bouton « Design ». Quand ta demande a besoin d'un écran, d'une page ou d'une présentation, Claude en dessine d'abord une maquette de lui-même, et elle s'ouvre toute seule dans l'aperçu. Un bouton dans la barre de la session rouvre ses maquettes ; il n'apparaît que s'il y en a.
+- Mac : une mise à jour qui échoue pour de bon n'est plus retéléchargée toutes les trente minutes, et une version trop récente pour ton macOS est refusée avec la raison. « Rechercher des mises à jour » réessaie tout de suite.
+- Chaque version est maintenant ouverte sur Windows et sur Mac avant d'être publiée, et elle n'est proposée qu'une fois tous ses fichiers en ligne.
+- Kalyxo en ligne : une mise à jour attend la fin d'un envoi ou d'un retour de session, et une version qui ne répond plus n'empêche pas sa correction.
 
 ## [3.161.0] — 2027-01-01
 ### Ajouté
