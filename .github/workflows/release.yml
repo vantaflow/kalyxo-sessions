@@ -50,6 +50,9 @@ jobs:
           exit 1
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      # le programme livré, pas le code du dépôt : sa fenêtre, sa page et son serveur, avant toute publication
+      - name: Ouverture de l'application fabriquée
+        run: node scripts/ouvre-app.js
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: dist-${{ matrix.os }}
@@ -93,7 +96,19 @@ jobs:
       - uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
           files: dist/*
-          # version créée depuis le téléphone (pré-version sans fichier) : devient la dernière une fois les installateurs signés
+          # version créée depuis le téléphone (pré-version sans fichier) comprise. Pas encore « dernière » : les applications la verraient sans ses fichiers
           prerelease: false
-          make_latest: true
+          make_latest: false
           generate_release_notes: true
+      - name: Dernière version, une fois tous ses fichiers envoyés
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[] | select(.state == "uploaded") | .name' > envoyes.txt
+          for f in dist/*; do
+            grep -qxF "$(basename "$f")" envoyes.txt || { echo "::error::fichier pas envoyé : $(basename "$f")"; exit 1; }
+          done
+          for f in latest.yml latest.yml.sig latest-mac.yml latest-mac.yml.sig; do
+            grep -qxF "$f" envoyes.txt || { echo "::error::fichier attendu absent : $f"; exit 1; }
+          done
+          gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --latest

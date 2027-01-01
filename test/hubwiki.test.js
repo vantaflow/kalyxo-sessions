@@ -20,9 +20,9 @@ function box(cards, over = {}) {
 }
 
 test('sujets : un dossier de projet, ou le nom de la session quand le dossier sert à tout ; trois fiches au moins', () => {
-  const home = ['CCP', 'Vélo', 'Mails', 'Site'].flatMap(n => [0, 1, 2].map(i => card(`${n}-${i}-xx`, { project: '{home}', name: n })));
+  const home = ['Jardin', 'Vélo', 'Mails', 'Site'].flatMap(n => [0, 1, 2].map(i => card(`${n}-${i}-xx`, { project: '{home}', name: n })));
   const list = topics([...three(), ...home, card('seul-1', { project: '{home}/x' }), card('anonyme', { project: '{home}' })], e => e.sessionName);
-  assert.deepEqual(list.map(t => [t.title, t.entries.length]).sort(), [['CCP', 3], ['Mails', 3], ['Site', 3], ['Vélo', 3], ['velo', 3]]);
+  assert.deepEqual(list.map(t => [t.title, t.entries.length]).sort(), [['Jardin', 3], ['Mails', 3], ['Site', 3], ['Vélo', 3], ['velo', 3]]);
   assert.equal(new Set(list.map(t => t.slug)).size, 5); assert.ok(list.every(t => /^w[0-9a-f]{12}$/.test(t.slug)));
 });
 
@@ -93,6 +93,6 @@ test('la nuit : seulement si demandé, pages créées et changées, une fois ; a
 test('page et note gardées quand une quatrième session arrive dans le dossier, et quand la session qui leur donne son nom est renommée', async () => {
   const s = box(['A', 'B', 'C'].map((name, i) => card(`fiche-${name}`, { name, age: i }))), slug = s.slug(); await s.w.build(slug); s.w.note(slug, 'à ne pas oublier');
   s.cards.set('fiche-D', card('fiche-D', { name: 'D' })); assert.equal(s.w.list().topics.length, 1); assert.equal(s.w.page(slug)?.note, 'à ne pas oublier'); assert.equal(s.open().page(slug)?.title, 'velo', 'après un redémarrage aussi');
-  const home = ['CCP', 'Vélo', 'Mails', 'Site'].flatMap(n => [0, 1, 2].map(i => card(`${n}-${i}-xx`, { project: '{home}', name: n }))), h = box(home), old = h.w.list().topics.find(t => t.title === 'Mails').slug; await h.w.build(old);
+  const home = ['Jardin', 'Vélo', 'Mails', 'Site'].flatMap(n => [0, 1, 2].map(i => card(`${n}-${i}-xx`, { project: '{home}', name: n }))), h = box(home), old = h.w.list().topics.find(t => t.title === 'Mails').slug; await h.w.build(old);
   for (const c of h.cards.values()) if (c.sessionName === 'Mails') c.sessionName = 'Courrier'; assert.ok(h.w.page(old), 'page toujours accessible'); assert.ok(h.w.list().topics.some(t => t.slug === old));
 });

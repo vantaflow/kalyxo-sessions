@@ -9,6 +9,12 @@ chown -R root:root "$D"; chmod -R go-w,a+rX "$D"
 install -m 644 "$D/session-server/porte.js" "$D/session-server/page.js" /opt/kalyxo-porte/
 ln -sfn "versions/$2" /opt/kalyxo/courant
 systemctl restart kalyxo kalyxo-porte; sleep 4; systemctl is-active kalyxo kalyxo-porte
+# commit installé, noté pour la mise en ligne automatique : sans lui, elle repartirait de l'ancien et resterait bloquée. L'archive de git le contient.
+# page : la page « Mon compte » n'est pas changée ici, son commit d'origine reste connu
+E=/var/lib/kalyxo-enligne/etat.json; SHA=$(gzip -dc "$1" | git get-tar-commit-id 2>/dev/null || true)
+if [ -f "$E" ] && [ "${#SHA}" = 40 ]; then
+  node -e 'const fs=require("fs"),[f,sha]=process.argv.slice(1),s=JSON.parse(fs.readFileSync(f,"utf8"));fs.writeFileSync(f+".tmp",JSON.stringify({sha,at:new Date().toISOString(),page:s.page||s.sha}));fs.renameSync(f+".tmp",f)' "$E" "$SHA" && echo "commit noté : $SHA"
+else echo "commit non noté (archive faite sans git archive ?) : à écrire dans $E" >&2; fi
 # espaces d'autres personnes éveillés : même version, une fois le propriétaire reparti. Les endormis la prendront à leur réveil
 for u in $(systemctl list-units --state=active --plain --no-legend --no-pager 'kalyxo-espace@*.service' | awk '{print $1}'); do
   systemctl restart "$u" && echo "relancé : $u" || echo "pas relancé : $u" >&2
