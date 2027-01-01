@@ -713,6 +713,7 @@ const EN = {
   'Le fichier joint n’est pas parti : ton message est resté ici. Joins-le de nouveau, ou envoie sans lui.': 'The attached file was not sent: your message is still here. Attach it again, or send without it.',
   'Kalyxo en ligne ne répond pas': 'Kalyxo online is not responding', 'Liaison coupée : tout revient dès qu’elle est rétablie, rien n’est perdu.': 'Connection lost: everything comes back as soon as it is restored, nothing is lost.',
   'Une session arrive, repart, attend ta réponse ou a une commande en arrière-plan. La version s’installera juste après (six heures au plus).': 'A session is arriving, leaving, waiting for your answer or running a background command. The version will be installed right after (six hours at most).',
+  'Elle part sur ton Kalyxo en ligne…': 'It is moving to your online Kalyxo…', 'La discussion continue là-bas dans un instant.': 'The conversation continues there in a moment.',
   'illisible pour l’instant': 'unreadable for now',
   'Pas copiés': 'Not copied', 'plus de 100 Mo': 'over 100 MB', 'nom refusé par Windows': 'name not allowed by Windows', 'deux noms qui ne diffèrent que par une majuscule': 'two names that differ only by a capital letter',
   'analyse trop longue : arrêtée avant la fin': 'analysis took too long: stopped before the end', 'pas assez de place sur le disque': 'not enough disk space',

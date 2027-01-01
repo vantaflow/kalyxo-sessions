@@ -3,6 +3,8 @@
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; versions [SemVer](https://semver.org/lang/fr/).
 
 ## [Non publié]
+### Corrigé
+- Reprendre une session sur ton Kalyxo en ligne n'attend plus que l'ordinateur ait tout synchronisé : elle part dès que Claude s'est arrêté. L'ordinateur affiche qu'elle est en route, au lieu de « Session arrêtée ».
 
 ## [3.162.1] — 2027-01-01
 ### Corrigé

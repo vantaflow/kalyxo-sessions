@@ -2119,14 +2119,16 @@ const listeners = {};
 function on(ev, fn) { (listeners[ev] = listeners[ev] || []).push(fn); }
 function emit(ev, ...a) { for (const fn of listeners[ev] || []) { try { fn(...a); } catch (e) { console.error('module', ev, e); } } }
 // Pause (et Fermer d'une session synchronisée) : arrêt, puis mémoire et synchro complète avant de rendre la main
-async function pauseAndSave(s) {
+// wait faux : elle part sur le serveur (ou en revient), sa discussion y est envoyée à part. La synchro complète, qui peut durer des minutes (gros
+// fichiers de Kalyxo Drive), se fait derrière : elle laissait la session arrêtée des deux côtés
+async function pauseAndSave(s, { wait = true } = {}) {
   s.wantRun = false; s.paused = true; persist();
   if (s.pty) {
     killSession(s);
     for (let i = 0; i < 50 && s.pty; i++) await new Promise(r => setTimeout(r, 100)); // fin du processus (≤ 5 s)
   } else { setStatus(s, 'exited', 'en pause'); broadcast({ t: 'session', s: publicView(s) }); }
   const memory = s.claudeSessionId && ctx.memory?.on() ? ctx.memory.captureNow(s.claudeSessionId) : null;
-  const synced = ctx.syncNow ? await ctx.syncNow() : null;
+  const sync = ctx.syncNow ? ctx.syncNow().catch(e => { console.error('synchro', e.message); return false; }) : null, synced = wait ? await sync : null;
   return { memory, synced };
 }
 // Une relance à la fois par session : un second appel pendant la première (double clic, reprise automatique,

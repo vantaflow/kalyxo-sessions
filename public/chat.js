@@ -782,6 +782,7 @@
   function stopped(c, s) {
     const box = el('section', 'cAsk'), row = el('div', 'cRow'), why = s.message && !/^code 0$/.test(s.message) ? ` (${t(s.message)})` : '';
     row.append(button(t(s.claudeSessionId ? 'Reprendre' : 'Relancer'), 'primary', () => { Promise.resolve(resume(c.id)).catch(e => toast(t(e.message), true)); }), seeTerminal(c));
+    if (s.leaving) { box.append(el('b', '', t('Elle part sur ton Kalyxo en ligne…')), el('p', '', t('La discussion continue là-bas dans un instant.'))); return box; }
     if (s.home) {
       row.firstChild.textContent = t(s.home.want ? 'Annuler la demande' : 'Reprendre ici');
       box.append(el('b', '', homeText(s.home)), el('p', '', t('La discussion suit ici. « Reprendre ici » : elle s’endort sur l’ordinateur et continue ici.')), row);
@@ -810,7 +811,7 @@
     const past = s.status === 'attention' && !c.ask && c.told === s.statusSince && (!onScreen(c) || Date.now() - c.toldAt < TOLD_MS); // ta réponse est partie : l'action tourne, ou Claude a repris. Aucun signal ne le dit, la question n'est plus là
     // choix lus dans le terminal : ils y paraissent parfois après l'annonce de la demande, la carte est alors refaite avec ses boutons
     const choices = s.status === 'attention' && !c.ask ? `${onScreen(c)} ${over(c)} ${menuOf(c.id).join('|')} ${shownAbove(c.id)}` : '';
-    const far = s.far, key = `${far ? far.status + far.on + far.message : ''} ${what} ${choices} ${menu} ${slow} ${past} ${c.ask?.at || ''} ${s.status} ${s.statusSince} ${s.message} ${!!s.alive} ${!!s.sleeping} ${s.liveOn || ''} ${s.home ? homeText(s.home) : ''}`;
+    const far = s.far, key = `${far ? far.status + far.on + far.message : ''} ${what} ${choices} ${menu} ${slow} ${past} ${c.ask?.at || ''} ${s.status} ${s.statusSince} ${s.message} ${!!s.alive} ${!!s.leaving} ${!!s.sleeping} ${s.liveOn || ''} ${s.home ? homeText(s.home) : ''}`;
     if (c.state === key) return;
     c.state = key;
     const end = atEnd(c), kids = [];
