@@ -638,7 +638,13 @@ ${c.h.slice(0, 10)}">
     const id = active, [last] = await seeMockups(); if (!last || id !== active) return;
     awaited = { id, file: last.file, from: 0 }; setOpen(true, 'preview');
   };
-  window.addEventListener('csm:active', () => { mockBtn.hidden = true; void seeMockups(); });
+  // csm:active revient à chaque nouvelle de la session affichée : relu seulement quand elle change, ou se déverrouille
+  let mockFor = '';
+  window.addEventListener('csm:active', () => {
+    const k = `${active} ${!!sessions.get(active)?.locked}`;
+    if (k === mockFor) return;
+    mockFor = k; mockBtn.hidden = true; void seeMockups();
+  });
   window.addEventListener('csm:session', e => { const { prev, s } = e.detail; if (s.id === active && prev?.status !== s.status && s.status === 'idle') void seeMockups(); });
   window.addEventListener('csm:mockup', e => {
     const { id, file } = e.detail;
