@@ -226,6 +226,16 @@ if (require.main === module) {
   const old = path.join(e.PROJECTS, '.anciens'), plain = fs.lstatSync(old, { throwIfNoEntry: false })?.isDirectory();
   // anciennes copies de projets (lib/serverwork.js, lib/serverkeep.js) : même règle, suivi à part ; elles se reprennent à la main depuis le Drive
   const copies = () => createRangement({ ...common, projects: old, copies: true, caches: [], state: path.join(e.STATE_DIRECTORY, 'anciens'), say: async () => { } }).run();
-  createRangement({ ...common, projects: e.PROJECTS, state: e.STATE_DIRECTORY, caches: list(e.CACHES), keepCaches: list(e.KEEP_CACHES) }).run()
-    .then(() => plain && copies()).catch(error => { console.error('[rangement]', oneLine(error)); process.exit(1); });
+  // arrêté net (suivi abîmé, Drive refusé…) : dit une fois par jour, sinon les projets rangés ne reviendraient plus sans que personne le sache
+  const told = path.join(e.STATE_DIRECTORY, 'arret-dit'), lately = () => Date.now() - (fs.statSync(told, { throwIfNoEntry: false })?.mtimeMs || 0) < DAY;
+  const stopped = async error => {
+    console.error('[rangement]', oneLine(error)); process.exitCode = 1;
+    if (lately()) return;
+    await common.say('Kalyxo : rangement arrêté', oneLine(error)); fs.writeFileSync(told, '');
+  };
+  const main = async () => {
+    await createRangement({ ...common, projects: e.PROJECTS, state: e.STATE_DIRECTORY, caches: list(e.CACHES), keepCaches: list(e.KEEP_CACHES) }).run();
+    if (plain) await copies();
+  };
+  main().catch(stopped).catch(error => { console.error('[rangement]', oneLine(error)); process.exitCode = 1; });
 }

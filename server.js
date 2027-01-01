@@ -2189,7 +2189,7 @@ const convSearch = createConvSearch({ projectsDir: PROJECTS, dataDir: DATA });
 setTimeout(() => convSearch.update().catch(() => { }), 120000).unref();
 route('GET', /^\/api\/search-conv$/, async ({ res, url }) => {
   const { results, truncated } = await convSearch.search(url.searchParams.get('q') || '');
-  const out = results.filter(r => !ctx.conversationLocked?.(r.conv)).map(r => {
+  const out = results.filter(r => !ctx.conversationHidden?.(r.conv)).map(r => {
     const s = [...sessions.values()].find(x => x.claudeSessionId === r.conv);
     return { ...r, session: s && !s.lock ? s.id : null };
   });

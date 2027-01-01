@@ -135,7 +135,7 @@ function createPorte(o) {
     const keys = allowed(), list = spaces();
     // espace retiré, ou passé à une autre empreinte : fermé sans attendre la synchro. Accès sans empreinte (versions de 2026) : plus admis
     closeAll(v => !v.k || (v.h && !list.some(x => x.name === v.h && x.k === v.k)));
-    const used = [...new Set(Object.values(open).map(v => v.k))]; for (const k of heard.keys()) if (!used.includes(k)) heard.delete(k);
+    const used = [...new Set([...Object.values(open), ...tickets.values()].map(v => v.k))]; for (const k of heard.keys()) if (!used.includes(k)) heard.delete(k);
     await Promise.all(used.map(async k => {
       const a = await account(k);
       if (!a) { // pas de réponse sûre : une place retirée entre-temps ne se saurait pas
@@ -184,7 +184,7 @@ function createPorte(o) {
     const print = sha(String(b.key || '')), own = spaces().find(x => x.k === print), l = own && load(own.name);
     if (l && l.entries >= parts.entries) { t.n--; return reply(res, 429, { error: 'essais' }); }
     if (l) l.entries++;
-    const ok = await known(String(b.key || ''));
+    const at = now(), ok = await known(String(b.key || '')); // at : une machine coupée pendant ou après ceci ferme aussi ce billet et son accès
     // code juste, ou synchro muette : rien d'un essai raté, sinon une application qui réessaie fermait la porte à toute la maison
     if (ok === null || typeof ok === 'string') t.n--;
     if (ok === 'machine') return reply(res, 409, { error: 'machine' });
@@ -198,7 +198,7 @@ function createPorte(o) {
     }
     const waiting = [...tickets].filter(([, v]) => (v.h || '') === ok.name); if (waiting.length >= parts.tickets) tickets.delete(waiting[0][0]); // le plus ancien, de cet espace seulement
     const ticket = crypto.randomBytes(32).toString('hex');
-    tickets.set(sha(ticket), { until: now() + TICKET_MS, days: b.remember === true ? 30 : 0, k: sha(String(b.key)), ...(ok.name ? { h: ok.name } : {}) });
+    tickets.set(sha(ticket), { at, until: now() + TICKET_MS, days: b.remember === true ? 30 : 0, k: sha(String(b.key)), ...(ok.name ? { h: ok.name } : {}) });
     return reply(res, 200, { url: `${ok.origin}/__porte?t=${ticket}${NEXT.test(String(b.next || '')) ? '&vers=' + encodeURIComponent(b.next) : ''}` });
   }
   // accès ouvert pour cette adresse-là seulement : un cookie copié sur l'adresse d'un autre espace n'y vaut rien
@@ -218,7 +218,7 @@ function createPorte(o) {
     const old = Object.entries(open).filter(([, v]) => (v.h || '') === dest.name).sort((a, b) => a[1].at - b[1].at);
     while (old.length >= SESSIONS_MAX) { const [id] = old.shift(); delete open[id]; cut(id); }
     heard.set(t.k, now()); // la synchro vient de confirmer ce compte
-    open[sha(v)] = { at: now(), until: now() + ms, k: t.k, ...(t.h ? { h: t.h } : {}) }; save();
+    open[sha(v)] = { at: t.at, until: now() + ms, k: t.k, ...(t.h ? { h: t.h } : {}) }; save();
     const age = t.days ? `; Max-Age=${ms / 1000}` : '';
     const next = String(url.searchParams.get('vers') || '');
     res.writeHead(302, { Location: NEXT.test(next) ? next : '/', 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer', ...(dest.reused ? { 'Clear-Site-Data': '"cache", "storage"' } : {}), 'Set-Cookie': `${COOKIE}=${v}; Path=/; Secure; HttpOnly; SameSite=Lax${age}` });
@@ -227,8 +227,8 @@ function createPorte(o) {
   // en-têtes transmis à Kalyxo : ni le cookie de la porte, ni l'adresse publique, ni les marques réservées à son relais
   const forward = req => {
     const h = {};
-    for (const [k, v] of Object.entries(req.headers)) if (!HOP.has(k) && !['host', 'cookie', 'origin', 'referer', 'x-real-ip'].includes(k) && !/^x-(csm-remote|forwarded)/.test(k)) h[k] = v;
-    return { ...h, host: kalyxoHost };
+    for (const [k, v] of Object.entries(req.headers)) if (!HOP.has(k) && !['host', 'cookie', 'origin', 'referer', 'x-real-ip'].includes(k) && !/^x-(csm-remote|forwarded|kalyxo-)/.test(k)) h[k] = v;
+    return { ...h, host: kalyxoHost, 'x-kalyxo-porte': '1' }; // vient de dehors : mot de passe maître toujours demandé (lib/master.js)
   };
   const back = headers => Object.fromEntries(Object.entries(headers).filter(([k]) => !HOP.has(k) && !['set-cookie', 'service-worker-allowed', 'clear-site-data'].includes(k)));
   function proxy(req, res, dest) {

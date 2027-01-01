@@ -1002,6 +1002,7 @@ const EN = {
   "Demande à la session de continuer ce chantier": "Asks the session to continue this chantier",
   "session arrêtée : reprends-la d’abord": "session stopped: resume it first",
   "message trop long (100 000 caractères au plus) : enregistre-le dans un fichier et joins-le": "message too long (100,000 characters at most): save it to a file and attach it",
+  "Le fichier du mot de passe est abîmé : supprime « master.json » dans le dossier de données de Kalyxo, puis relance-le": "The password file is damaged: delete “master.json” in Kalyxo’s data folder, then restart it",
   "Le fichier du mot de passe est illisible pour l’instant : réessaie dans un instant": "The password file can’t be read right now: try again in a moment",
   "message du modèle trop long (8 000 caractères au plus)": "template message too long (8,000 characters at most)",
   "texte trop long (20 000 caractères au plus) : enregistre-le dans un fichier et joins-le": "text too long (20,000 characters at most): save it to a file and attach it",

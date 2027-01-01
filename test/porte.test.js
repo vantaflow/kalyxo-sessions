@@ -158,6 +158,8 @@ test('machine coupée : les accès ouverts avant sont fermés ; ce code n’ouvr
   const state = async c => (await ask(APP, 'GET', '/api/sessions', { headers: { cookie: c } })).status, wait = () => new Promise(r => { setTimeout(r, 200); });
   const old = (await enter({ remember: true })).cookie, ws = await socket(old), closed = new Promise(r => ws.once('close', r)); accounts[sha(KEY)] = { on: true, owner: true, cut: clock - 1000 }; await wait(); assert.equal(await state(old), 200, 'ouvert après');
   accounts[sha(KEY)].cut = clock + 1; await closed; assert.equal(await state(old), 401);
+  const r0 = await post('entrer', KEY, '192.0.2.61', { remember: true }), early = new URL(JSON.parse(r0.body).url); clock += 1000; accounts[sha(KEY)].cut = clock; clock += 1000; const late = await ask(APP, 'GET', early.pathname + early.search), c2 = String(late.headers['set-cookie']?.[0] || '').split(';')[0];
+  await wait(); assert.ok(!c2 || await state(c2) === 401, 'billet pris avant la coupure');
   syncStatus = 426; for (let i = 0; i < 12; i++) { const r = await post('entrer', KEY, '192.0.2.60'); assert.equal(r.status, 409); assert.equal(JSON.parse(r.body).error, 'machine'); }
   syncStatus = 500; for (let i = 0; i < 12; i++) assert.equal((await post('entrer', KEY, '192.0.2.60')).status, 503, 'synchro en panne : pas un essai raté');
   syncStatus = 200; delete accounts[sha(KEY)]; assert.equal((await post('entrer', KEY, '192.0.2.60')).status, 200);

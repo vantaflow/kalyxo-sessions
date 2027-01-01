@@ -11,6 +11,15 @@ test('mot de passe maître en ligne : la porte retire Origin, le temps réel le 
   const d = fresh(), old = process.env.CSM_SERVER; fs.writeFileSync(path.join(d, 'master.json'), JSON.stringify(makeLock('bon-mot'))); const m = master(d), no = { headers: {} }, url = new URL('http://x/ws?token=t');
   try { delete process.env.CSM_SERVER; assert.equal(m.masterWsBlocked(no, url), false); process.env.CSM_SERVER = '1'; assert.equal(m.masterWsBlocked(no, url), true); } finally { if (old === undefined) delete process.env.CSM_SERVER; else process.env.CSM_SERVER = old; }
 });
+test('mot de passe maître : demande passée par la porte, jamais prise pour un appel d’ici ; fichier abîmé, sa copie sert', () => {
+  const d = fresh(), f = path.join(d, 'master.json'); fs.writeFileSync(f, JSON.stringify(makeLock('bon-mot'))); let m = master(d); assert.equal(m.masterBlocked({ headers: {} }, '/api/sessions'), false); assert.equal(m.masterBlocked({ headers: { 'x-kalyxo-porte': '1' } }, '/api/sessions'), true);
+  fs.writeFileSync(f, '{"ha'); m = master(d); assert.equal(m.masterCheck('bon-mot').ok, true);
+});
+test('conversations verrouillées : liste abîmée, sa copie sert ; ses anciennes conversations restent cachées', () => {
+  const d = fresh(), s = { id: 's', name: 'S', claudeSessionId: 'neuve', lock: makeLock('secret') }, load = () => { const ctx = { DATA: d, sessions: new Map([['s', s]]), route: none, json: none, readBody: none, on: none, persistHooks: [], broadcast: none, publicView: x => x }; require('../lib/lock')(ctx); return ctx; };
+  const f = path.join(d, 'conversations-verrouillees.json'); fs.writeFileSync(f, JSON.stringify({ hist: { s: ['vieille'] }, locked: { autre: 'fermee' }, locks: {} })); let c = load(); assert.equal(c.conversationLocked('vieille'), true); assert.equal(c.conversationLocked('autre'), true);
+  fs.writeFileSync(f, '{"hi'); c = load(); assert.equal(c.conversationLocked('vieille'), true); assert.equal(c.conversationLocked('autre'), true); assert.equal(c.conversationHidden('inconnue'), false);
+});
 test('mot de passe maître : absent, rien n’est demandé ; abîmé ou illisible, tout reste fermé, puis rouvre une fois relu', () => {
   assert.equal(master(fresh()).masterOn(), false);
   const d = fresh(), f = path.join(d, 'master.json'); fs.writeFileSync(f, '{"ha'); const m = master(d);

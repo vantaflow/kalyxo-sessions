@@ -77,6 +77,8 @@ test('réveil, puis arrêt avant la comparaison : le tour n’est pas retenu, la
   const m = machine(); await m.ctx.onSyncLive(); await m.start(); await until(() => m.s.pty, 'lancée'); m.ctx.turnBehind = async () => { throw new Error('réseau'); };
   m.x.heard = () => 0; m.x.answer = () => no(undefined); await sleep(700); m.x.heard = () => Date.now(); m.x.answer = () => ({ ok: true, from: '' }); await m.ctx.turnPass(); assert.equal(await m.ctx.turnElsewhere(m.s), true, 'pas encore comparée');
   m.ctx.killSession(m.s); for (const f of m.x.on.exit) f(m.s); assert.equal(await m.ctx.turnElsewhere(m.s), false, 'sa conversation peut partir'); assert.equal(m.s.yielded, true);
+  m.x.ready = false; await m.start(); await until(() => /récupération/.test(m.s.message), 'suite demandée'); assert.equal(m.x.launched, 1, 'reprise aussitôt : pas sur la vieille copie'); m.x.ready = true; await m.ctx.turnPass(); await until(() => m.x.launched === 2, 'repart'); assert.equal(m.ctx.turnHeld(m.s), false);
+  delete m.s.yielded; m.x.heard = () => 0; m.x.answer = () => no(undefined); await sleep(700); m.x.heard = () => Date.now(); m.x.answer = () => ({ ok: true, from: '' }); await m.ctx.turnPass(); m.s.pty = null; await m.ctx.turnPass(); assert.equal(m.s.yielded, true, 'arrêt sans signal'); assert.equal(await m.ctx.turnElsewhere(m.s), false);
 });
 test('demandée par deux machines à la fois : la première garde sa place tant qu’elle la redemande', async () => {
   const m = machine(); await m.ctx.onSyncLive(); await m.start(); await until(() => m.s.pty, 'lancée'); m.s.status = 'working'; const C = 'c'.repeat(PC.length);

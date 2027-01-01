@@ -22,7 +22,7 @@ test('déjà revenue puis repartie : le serveur compare les deux copies, pas les
     await pass().catch(() => { /* réseau */ }); assert.match(asked[0], /conversation\?id=conv&from=\d+&tail=\w+/); return { s, said };
   };
   const ok = await run(() => ({ id: 'conv', data: '' })); assert.equal(ok.s.onServer.id, 'w'); assert.deepEqual(ok.said, ['away']);
-  const no = await run(() => { throw Object.assign(new Error('divergé'), { code: 409 }); }); assert.equal(no.s.onServer, undefined); assert.deepEqual(no.said, ['split']);
+  const no = await run(() => { throw Object.assign(new Error('divergé'), { code: 502, http: 409 }); }); assert.equal(no.s.onServer, undefined); assert.deepEqual(no.said, ['split']);
   const cut = await run(() => { throw new Error('réseau'); }); assert.equal(cut.s.onServer, undefined); assert.deepEqual(cut.said, [], 'pas de réponse : rien n’est conclu');
 });
 test('au travail ou texte commencé : jamais coupée ; revenue ailleurs : lien rendu', async () => {
