@@ -1463,7 +1463,7 @@ details.syncDanger .setRowBtn { display: flex; gap: 8px; padding: 0 14px 14px; m
 .showAsleep { margin-top: 8px; font-style: normal; }
 #histServer:not([hidden]) { display: block; } #histServer { margin: 0; padding: 8px 16px; border-top: 1px solid var(--line); }
 
-.talkDlg { width: min(900px, 96vw); max-height: 90vh; } .talkDlg pre { max-height: 65vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; }
+.talkDlg { width: min(900px, 96vw); max-height: 90vh; } .talkText { height: 65vh; margin-top: 12px; padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); font-size: 14px; } .talkText pre { overflow: auto; background: var(--panel2); border-radius: 8px; padding: 10px 12px; font-size: 12.5px; } .talkText pre code { background: none; padding: 0; } .talkText:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 /* résumé du matin (public/morning.js) */
 .moBody section { margin: 14px 0; } .moBody h3 { margin: 0 0 6px; font-size: 13px; } .moBody ul { list-style: none; margin: 0; padding: 0; }
 .moBody li { padding: 8px 12px; border-left: 3px solid var(--line2); margin-bottom: 8px; overflow-wrap: anywhere; } .moBody li p { margin: 3px 0 0; font-size: 12px; color: var(--dim); } .moBody a { color: var(--fg); font-weight: 600; }
@@ -1578,5 +1578,3 @@ body.compact :is(#frequent, #onlineList) { display: none; }
 .rgBar { height: 6px; margin: 6px 0 4px; border-radius: 3px; background: var(--line); overflow: hidden; } .rgBar i { display: block; height: 100%; background: var(--accent); } .rgBar.high i { background: var(--warn); }
 .rgRow { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line); } .rgRow > div { flex: 1; min-width: 0; overflow-wrap: anywhere; } .rgRow small { display: block; color: var(--dim); } .rgRow button { flex: none; min-height: 36px; }
 
-/* Design (public/design.js) */
-.designDlg textarea { width: 100%; resize: vertical; font: inherit; margin: 10px 0; } .designRow { display: flex; flex-wrap: wrap; gap: 8px 16px; } .designRow label { display: inline-flex; align-items: center; gap: 6px; }

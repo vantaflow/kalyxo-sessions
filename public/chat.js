@@ -247,8 +247,7 @@
       if (s.locked && k !== 'bg') x.disabled = true; // à mot de passe : modèle et mode se lisent, sans se changer
       return x;
     };
-    const draw = button(t('Design'), 'cChip', () => F.designAsk?.(c.id, 'make')); draw.title = t('Décrire un écran : Claude le dessine et l’aperçu l’affiche'); draw.disabled = !!s.locked;
-    c.left.replaceChildren(...info.map(chip), draw, ...limits.map(limitBox));
+    c.left.replaceChildren(...info.map(chip), ...limits.map(limitBox));
   }
   async function loadQuota() {
     if (!chats.size) return;
