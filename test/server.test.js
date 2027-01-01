@@ -5467,8 +5467,8 @@ test('synchro : conversation d’une autre machine pas encore arrivée : jamais 
     // serveur injoignable au premier « Reprendre » : on ne sait pas, donc on ne repart pas à vide ; revenu, elle démarre
     const doubt = await other('pc-doute'); fake.device.answer = [503, { error: 'panne' }]; assert.match((await again(doubt)).error, /introuvable/); fake.device.answer = null; assert.equal((await again(doubt)).alive, true);
     // d'ici : la fiche dit qu'elle a une conversation tant que celle-ci n'est pas partie
-    const mine = await api('POST', '/api/sessions', { cwd: WORK, name: 'a-moi' }); made.push(mine.id); await idle(mine.id); fake.device.full = true; c.input(mine.id, `${'long '.repeat(3000)}${require('crypto').randomBytes(3000).toString('hex')}\r`); const cid = (await session(mine.id)).claudeSessionId;
-    const mineUid = await waitFor(async () => { await now(); const u = (await session(mine.id)).syncId; return u && fake.plain(KEY, u)?.talk === cid && u; }, 20000, 'fiche : conversation pas partie'); fake.device.full = false; await idle(mine.id); await api('POST', `/api/sessions/${mine.id}/kill`);
+    fake.device.answer = q => (q.method === 'PUT' && q.url.startsWith('/transcripts/') ? [507, { error: 'plein' }] : null); const mine = await api('POST', '/api/sessions', { cwd: WORK, name: 'a-moi' }); made.push(mine.id); await idle(mine.id); c.input(mine.id, 'bonjour-d-ici\r'); await waitFor(() => (c.out[mine.id] || '').includes('echo: bonjour-d-ici'), 15000, 'réponse'); const cid = (await session(mine.id)).claudeSessionId;
+    const mineUid = await waitFor(async () => { await now(); const u = (await session(mine.id)).syncId; return u && fake.plain(KEY, u)?.talk === cid && u; }, 20000, 'fiche : conversation pas partie'); fake.device.answer = null; await idle(mine.id); await api('POST', `/api/sessions/${mine.id}/kill`);
     await waitFor(async () => { await api('POST', `/api/sessions/${mine.id}/sync`); await now(); return fake.tx(KEY).meta.get(mineUid) && fake.plain(KEY, mineUid).talk === undefined; }, 20000, 'partie : la fiche ne le dit plus');
     // fichier vidé (disque plein, arrêt brutal), puis disparu : la bonne copie du serveur n'est pas écrasée, « Reprendre » la ramène
     const file = fs.readdirSync(path.join(HOME, '.claude', 'projects')).map(d => path.join(HOME, '.claude', 'projects', d, `${cid}.jsonl`)).find(f => fs.existsSync(f)), good = plain(mineUid);
@@ -5476,7 +5476,7 @@ test('synchro : conversation d’une autre machine pas encore arrivée : jamais 
       await waitFor(async () => !(await session(mine.id)).alive, 10000, 'arrêtée'); harm(); await now(); await now(); assert.ok(plain(mineUid).startsWith(good), 'copie du serveur intacte');
       assert.equal((await again(mine)).alive, true); assert.ok(fs.readFileSync(file, 'utf8').startsWith(good), 'ramenée'); await idle(mine.id); await api('POST', `/api/sessions/${mine.id}/kill`);
     }
-  } finally { fake.device.answer = null; fake.device.full = false; c.ws.close(); for (const id of made) await api('DELETE', `/api/sessions/${id}`).catch(() => { }); await api('PUT', '/api/settings', { syncCode: '' }); fake.srv.close(); }
+  } finally { fake.device.answer = null; c.ws.close(); for (const id of made) await api('DELETE', `/api/sessions/${id}`).catch(() => { }); await api('PUT', '/api/settings', { syncCode: '' }); fake.srv.close(); }
 });
 
 test('synchro : une relance ici n’écrase jamais le travail d’une autre machine (reprise au démarrage après la synchro)', async () => {
