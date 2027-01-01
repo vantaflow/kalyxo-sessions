@@ -1107,13 +1107,14 @@ function soloLaunch(s, { resume, fork }) {
   Object.assign(env, ctx.typeEnv?.(s) || {}); // type de session : fichier de la vue (CSM_VIEW_FILE)
   return { args, env };
 }
-// lancement du claude de la session dans son terminal
-// waitClaude : nouvel essai si l'exécutable est verrouillé par sa mise à jour (voir spawnSession)
+// pourquoi une session est arrêtée, en clair
 function whyStopped(s, code) {
   if (s.paused) return 'en pause';
   if (s.sleeping) return 'en veille';
   return ctx.talkLost?.(s) ? GONE : `code ${code}`;
 }
+// lancement du claude de la session dans son terminal
+// waitClaude : nouvel essai si l'exécutable est verrouillé par sa mise à jour (voir spawnSession)
 function ptySpawn(s, args, env, { waitClaude, restored }) {
   // dossier approuvé d'avance pour Claude Code (réglage trustFolders) : pas de question « trust this folder »
   if (ctx.getSettings?.().trustFolders !== false && !s.askTrust) require('./lib/trust').trustFolder(s.cwd);
