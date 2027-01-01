@@ -4,7 +4,7 @@
 Object.assign(EN, {
   "hooks d'une session partagée : jeton de hook exigé": 'hooks of a shared session: hook token required',
   'indisponible dans une session partagée avec un contact': 'not available in a session shared with a contact',
-  'réservé à cet ordinateur': 'reserved to this computer', 'effacement en cours': 'erasure in progress', 'effacement déjà en cours': 'erasure already in progress',
+  'réservé à cet ordinateur': 'reserved to this computer', 'projet inconnu': 'unknown project', 'ce projet est déjà sur le serveur': 'this project is already on the server', 'effacement en cours': 'erasure in progress', 'effacement déjà en cours': 'erasure already in progress',
   'requête à distance non signée par le relais': 'remote request not signed by the relay',
   'Les contacts s’utilisent dans l’application d’ordinateur.': 'Contacts are used in the desktop app.',
   'nom vide': 'empty name', 'conversation introuvable': 'conversation not found', 'session inconnue': 'unknown session',
@@ -44,7 +44,7 @@ Object.assign(EN, {
   'préciser la session en ligne et le message': 'specify the online session and the message',
   'projet d’entreprise : une session ne l’envoie pas seule au Kalyxo en ligne': 'company project: a session does not send it to Kalyxo online by itself',
   'cette session n’est pas synchronisée : préciser la session à joindre (voir `sessions`)': 'this session is not synced: specify the session to reach (see `sessions`)',
-  'contenu invalide (256 Ko au plus)': 'invalid content (256 KB at most)', 'session arrêtée': 'session stopped', 'contact inconnu': 'unknown contact',
+  'contenu invalide (256 Ko au plus)': 'invalid content (256 KB at most)', 'session arrêtée': 'session stopped', 'conversations non synchronisées': 'conversations are not synced', 'trop de lecteurs': 'too many viewers', 'contact inconnu': 'unknown contact',
   'la session à qui ce message est destiné n’est plus partagée : partage-la de nouveau, ou refuse le message': 'the session this message is meant for is no longer shared: share it again, or refuse the message',
   'fichier déjà traité': 'file already handled', 'demande vide': 'empty request', "personne inconnue : elle doit d'abord rejoindre un de tes salons": 'unknown person: they must join one of your rooms first',
   'nom trop court': 'name too short', "c'est ton propre code : envoie-le à la personne que tu veux ajouter, c'est elle qui le saisit": 'this is your own code: send it to the person you want to add, they are the one who enters it',

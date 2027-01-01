@@ -367,6 +367,11 @@ function zoom(k) {
 function fitOne(id, redraw) {
   const t = id && terms.get(id);
   if (!t || !t.el.classList.contains('show')) return;
+  const far = sessions.get(id)?.far;
+  if (far?.cols && far.rows) { // écran d'un autre ordinateur : à sa taille, sinon les lignes se mélangent
+    if (t.term.cols !== far.cols || t.term.rows !== far.rows) t.term.resize(far.cols, far.rows);
+    t.sent = ''; return;
+  }
   try { t.fit.fit(); } catch { }
   // garde-fou : la dernière ligne doit rester visible (police chargée après la mesure, zoom, bandeau qui
   // apparaît…) ; si l'écran du terminal dépasse sa zone, on retire les lignes en trop
@@ -665,6 +670,7 @@ function connect() {
       window.csmFeatures.boardRender?.(); // tableau affiché : carte déplacée tout de suite
       const prev = sessions.get(m.s.id);
       sessions.set(m.s.id, m.s);
+      if (prev?.far?.cols !== m.s.far?.cols || prev?.far?.rows !== m.s.far?.rows) fitOne(m.s.id);
       if (!prev || (prev.status === 'attention') !== (m.s.status === 'attention')) syncTerms();
       notifyTransition(prev, m.s);
       window.dispatchEvent(new CustomEvent('csm:session', { detail: { prev, s: m.s } }));
@@ -1132,7 +1138,12 @@ function serverText(o) {
   if (o.split) return `${t('sur le serveur')} · ${t('historique non suivi')}`;
   return o.status === 'working' ? `${t('sur le serveur')} · ${t('travaille')}` : t('sur le serveur');
 }
+function farText(f) {
+  const what = { working: 'travaille', attention: 'attend une réponse' }[f.status];
+  return `${t('en direct de')} ${f.on}${what ? ' · ' + t(what) : ''}`;
+}
 function stateText(s, sep) {
+  if (s.far) return farText(s.far); // tourne sur un autre ordinateur, vue ici en direct (lib/watch.js)
   if (!s.alive && s.liveOn) return `${t('ouverte sur')} ${s.liveOn}`; // copie d'une session qui tourne sur une autre machine
   if (s.leaving) return t('part sur le serveur…');
   if (s.home) return homeText(s.home); // ouverte sur un ordinateur, endormie ici (public/serverhome.js)

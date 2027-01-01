@@ -623,7 +623,7 @@ function dropSharedSettings(id) {
 sessions.delete = function (id) { sessionTokens.drop(id); dropSharedSettings(id); return Map.prototype.delete.call(this, id); };
 
 // Champs ajoutés par les modules (lib/*) : mémorisés et envoyés à l'interface tels quels.
-const EXTRA_FIELDS = ['group', 'pinned', 'color', 'worktree', 'queue', 'quotaWait', 'limitHit', 'alerts', 'remote', 'syncId', 'origin', 'syncCwd', 'type', 'paused', 'quotaStop', 'sleeping', 'homeOn', 'serverCopy', 'noSleep', 'sonar', 'sonarState', 'usedAt', 'onServer', 'sendKey', 'returned', 'awayOn', 'wasShared', 'autoName', 'note', 'askTrust', 'bringOk'];
+const EXTRA_FIELDS = ['group', 'pinned', 'color', 'worktree', 'queue', 'quotaWait', 'limitHit', 'yielded', 'keptDraft', 'alerts', 'remote', 'syncId', 'origin', 'syncCwd', 'type', 'paused', 'quotaStop', 'sleeping', 'homeOn', 'serverCopy', 'noSleep', 'sonar', 'sonarState', 'usedAt', 'onServer', 'sendKey', 'returned', 'awayOn', 'wasShared', 'autoName', 'note', 'askTrust', 'bringOk'];
 const extra = s => Object.fromEntries(EXTRA_FIELDS.filter(k => s[k] !== undefined).map(k => [k, s[k]]));
 
 // Appelés après chaque écriture de sessions.json (lib/sync : repère les changements à envoyer).
@@ -673,9 +673,10 @@ function publicView(s) {
   return {
     id: s.id, name: s.name, cwd: s.cwd, args: s.args, status: s.status, message: s.message,
     typedBy: s.typedBy || '', claudeSessionId: s.lock ? null : s.claudeSessionId, createdAt: s.createdAt, lastActivity: s.lastActivity,
-    statusSince: s.statusSince, alive: !!s.pty, bgShells: s.pty && s.bgShells || undefined, order: s.order, ...extra(s),
+    statusSince: s.statusSince, alive: !!s.pty, bgShells: s.pty && s.bgShells || undefined, order: s.order, ...extra(s), keptDraft: undefined, // texte pas envoyé : reste ici, jamais montré (session verrouillée comprise)
     // copie d'une session ouverte ou partagée sur une autre machine (lib/sync.js) : affichée comme telle ici
     liveOn: !s.pty && s.liveOn && ctx.machineFresh?.(s.liveOn) ? s.liveOn : undefined, sharedOn: s.sharedOn || undefined, awayOn: !s.onServer && s.awayOn || undefined,
+    far: ctx.farView?.(s), // vue en direct : tourne sur un autre ordinateur (lib/watch.js)
     leaving: s.leaving ? true : undefined, // en train de partir sur le serveur (lib/serverpc.js)
     home: ctx.homeView?.(s), // ouverte sur un ordinateur, endormie ici (lib/serverkeep.js)
     chantier: ctx.chantierView?.(s), // chantier où elle travaille : onglet « Affichage » (lib/chantiers.js)
@@ -703,6 +704,7 @@ function setStatus(s, status, message) {
   s.message = message || '';
   s.statusSince = Date.now();
   broadcast({ t: 'session', s: publicView(s) });
+  ctx.turnStatus?.(s); ctx.watchPoke?.(s);
 }
 
 function splitArgs(str) {
@@ -978,6 +980,7 @@ function endShare(s) {
 function spawnSession(s, { resume, fork, restored, prepared } = {}, waitedSince = 0) {
   if (ctx.isWiping?.()) return; // effacement en cours (lib/wipe.js) : aucun claude n'est relancé
   if (s.homeOn || s.onServer || s.leaving) return; // jamais deux Claude : l'autre côté a la main, ou la prend (lib/serverkeep.js, lib/serverpc.js)
+  if (ctx.turnGate && !ctx.turnGate(s, () => spawnSession(s, { resume: s.claudeSessionId || resume, fork, restored, prepared }, waitedSince))) return; // une seule machine à la fois (lib/turn.js)
   // attendre la fin de la mise à jour de Claude Code : nouvel essai toutes les 3 s, au plus CLAUDE_WAIT_MS
   const waitClaude = () => {
     const since = waitedSince || Date.now();
@@ -1011,6 +1014,10 @@ function spawnSession(s, { resume, fork, restored, prepared } = {}, waitedSince 
   // dossier de travail disparu (supprimé, disque débranché) : pas de claude lancé ailleurs (dossier personnel),
   // la session reste à relancer telle quelle (wantRun inchangé)
   if (!fs.existsSync(s.cwd)) {
+    if (ctx.folderBack?.(s)) { // projet rangé sur Google Drive (lib/rangement.js) : redemandé, la session repart quand il est revenu
+      appendOut(s, '\r\n\x1b[33m[Kalyxo] Ce projet était rangé sur Google Drive : il revient sur le serveur. La session repart toute seule dès qu’il est là, en quelques minutes.\x1b[0m\r\n');
+      setStatus(s, 'exited', 'son projet revient de Google Drive, elle repart toute seule'); return;
+    }
     appendOut(s, `\r\n\x1b[31m[Kalyxo] Dossier de travail introuvable : ${s.cwd}\x1b[0m\r\n[Kalyxo] Rétablis-le puis clique « Relancer ».\r\n`);
     setStatus(s, 'exited', 'dossier introuvable');
     return;
@@ -1116,6 +1123,7 @@ function ptySpawn(s, args, env, { waitClaude, restored }) {
     return;
   }
   if (s.paused || s.sleeping) { delete s.paused; delete s.sleeping; persist(); } // reprise : plus en pause ni en veille (lib/sleep.js)
+  if (s.farBuf) { s.bufCut = (s.bufCut || 0) + s.buf.length; s.buf = ''; delete s.farBuf; } // écran de l'autre machine : pas gardé ici
   s.pty = p; s.live = null; s.draft = null; s.draftLen = 0; // invite neuve : rien de commencé dedans
   if (s.wantRun !== true) { s.wantRun = true; persist(); }
   if (!restored) ctx.touchSession?.(s); // lib/lastuse.js : relancée par le démarrage de l'app = pas une utilisation
@@ -1207,6 +1215,8 @@ setInterval(() => {
   }
 }, 1000).unref();
 function ptyInput(s, d) {
+  d = ctx.turnKeys?.(s, d) ?? d; // serveur de synchro coupé : l'envoi attend son retour (lib/turn.js)
+  if (d.endsWith('\r')) s.enterAt = Date.now();
   s.inputAt = Date.now(); // saisie récente : pas de relance pour réglages qui couperait le message (on('idle') plus bas)
   if (!asking(s)) s.draft = draftEdit(s.draft || emptyDraft(), d); // réponse à une question de Claude : pas un brouillon
   if (!asking(s)) s.draftLen = draftAfter(s.draftLen || 0, d); // texte tapé et pas encore envoyé : la file d'attente l'attend (lib/queue.js), la veille aussi
@@ -1233,7 +1243,7 @@ function saveScrollback(s, sync) {
   if (!s.bufDirty) return;
   s.bufDirty = false;
   const f = scrollFile(s.id);
-  if (s.lock || !s.buf) { fs.rm(f, { force: true }, () => { }); return; }
+  if (s.lock || !s.buf || s.farBuf) { fs.rm(f, { force: true }, () => { }); return; }
   let b = s.buf;
   if (b.length > SCROLL_KEEP) { const nl = b.indexOf('\n', b.length - SCROLL_KEEP); b = b.slice(nl > 0 ? nl + 1 : b.length - SCROLL_KEEP); }
   try { fs.mkdirSync(SCROLL_DIR, { recursive: true, mode: 0o700 }); } catch { }
@@ -1986,6 +1996,7 @@ const server = http.createServer(async (req, res) => {
       if (s.homeOn) return json(res, 409, { error: `cette session est ouverte sur « ${s.homeOn} » : « Reprendre ici » la demande` });
       if (s.leaving) return json(res, 409, { error: 'cette session est en train de partir sur le serveur' });
       if (s.awayOn && !s.pty) return json(res, 409, { error: `cette session continue sur le serveur : reprends-la depuis « ${s.awayOn} »` });
+      ctx.turnTake?.(s); // tourne sur une autre machine : la main passe ici (lib/turn.js)
       await restartSession(s);
       return json(res, 200, publicView(s));
     }
@@ -2115,7 +2126,7 @@ function restartSession(s) {
       try { await Promise.race([ctx.prepareResume(s), new Promise(r => { const t = setTimeout(r, PREPARE_MAX_MS); t.unref?.(); })]); }
       catch (e) { console.error('relance : préparation', e); }
     }
-    delete s.applyOnIdle; delete s.argsChanged;
+    clearTimeout(s.relaunchLater); delete s.applyOnIdle; delete s.argsChanged;
     killSession(s);
     s.buf += '\x1b[2J\x1b[H';
     broadcast({ t: 'clear', id: s.id });
@@ -2296,6 +2307,7 @@ const ctx = {
 };
 // réglages de lancement changés sans passer par l'interface (RTK installé) : chaque session ouverte est relancée
 // dans sa conversation à la fin de son prochain tour
+ctx.typeKeys = type; ctx.bufEnd = bufEnd; ctx.shown = id => [...clients].some(c => !c.csmRemote && c.sub?.has(id));
 ctx.appendNote = (s, text) => appendOut(s, `\r\n\x1b[90m${text}\x1b[0m\r\n`);
 ctx.windowsOpen = () => [...clients].some(c => wsReady(c) && !c.csmRemote); // une fenêtre d'ici reçoit-elle les messages ?
 ctx.applySettingsOnIdle = () => { for (const s of staleSessions()) s.applyOnIdle = true; };
@@ -2304,7 +2316,14 @@ ctx.applySettingsOnIdle = () => { for (const s of staleSessions()) s.applyOnIdle
 ctx.setModel = setModel;
 ctx.relaunchForArgs = s => {
   if (!s.pty || s.lock) return;
-  if (s.status === 'working' || s.status === 'attention' || s.status === 'starting') { s.argsChanged = true; return; }
+  // message envoyé à l'instant, ou sur le point de l'être : la relance le perdrait, elle attend la fin de son tour
+  // (enterAt : Entrée tapée ; pas inputAt, qui compte aussi les réponses automatiques du terminal)
+  const last = Math.max(s.promptAt || 0, s.enterAt || 0), left = last > (s.statusSince || 0) ? last + 10e3 - Date.now() : 0; // rien n'a bougé depuis : Claude ne l'a pas encore pris
+  if (left > 0 && s.status === 'idle') { // ou il n'en a rien fait (menu, commande) : relancée ensuite
+    clearTimeout(s.relaunchLater); s.relaunchLater = setTimeout(() => { if (sessions.has(s.id)) ctx.relaunchForArgs(s); }, left + 100); s.relaunchLater.unref?.();
+    return;
+  }
+  if (s.queue?.length || s.status === 'working' || s.status === 'attention' || s.status === 'starting') { s.argsChanged = true; return; }
   restartSession(s).catch(e => console.error('relance (modèle changé ailleurs)', s.name, e.message));
 };
 // session lancée avec d'autres réglages que ceux qu'elle doit avoir maintenant (ex. garde-fous de collaboration, lib/salons.js)
@@ -2317,7 +2336,7 @@ Object.defineProperty(ctx, 'CLAUDE', { get: claudeBin, enumerable: true }); // c
 ctx.claudePath = () => claudeBin(); ctx.sysNode = () => stablePath(which(IS_WIN ? 'node.exe' : 'node')) || ''; // exclusions Defender (lib/windefender.js)
 // effacement interrompu (lib/wipemark.js) : connu avant tout module, rien n'est synchronisé, relancé ni écrit
 if (require('./lib/wipemark').read(DATA)) ctx.isWiping = () => true;
-for (const mod of ['csmcontext', 'lock', 'master', 'git', 'checkpoints', 'settings', 'auth', 'extensions', 'secrets', 'usage', 'tools', 'skills', 'queue', 'quotastop', 'remote', 'memory', 'memai', 'vault', 'githost', 'azurebugs', 'topics', 'serverstate', 'morning', 'frequent', 'sync', 'remote/host', 'remote/pilot', 'schedule', 'bgwork', 'transfer', 'rtk', 'devtools', 'conflicts', 'projectcard', 'tests', 'preview', 'shots', 'board', 'tokenopt-remove', 'sleep', 'startwatch', 'sonar', 'mailcode', 'peers', 'salons', 'wipe', 'windefender', 'party', 'netwait', 'claudeclean', 'engineering', 'handover', 'lastuse', 'chantiers', 'sessionfolder', 'hub/index', 'serverfolders', 'serverwork', 'serverlink', 'serversync', 'courrier', 'worksync', 'chat']) {
+for (const mod of ['csmcontext', 'lock', 'master', 'git', 'checkpoints', 'settings', 'auth', 'extensions', 'secrets', 'usage', 'tools', 'skills', 'queue', 'turn', 'watch', 'quotastop', 'remote', 'memory', 'memai', 'vault', 'githost', 'azurebugs', 'topics', 'serverstate', 'rangement', 'morning', 'frequent', 'sync', 'remote/host', 'remote/pilot', 'schedule', 'bgwork', 'transfer', 'rtk', 'devtools', 'conflicts', 'projectcard', 'tests', 'preview', 'shots', 'board', 'tokenopt-remove', 'sleep', 'startwatch', 'sonar', 'mailcode', 'peers', 'salons', 'wipe', 'windefender', 'party', 'netwait', 'claudeclean', 'engineering', 'handover', 'lastuse', 'chantiers', 'sessionfolder', 'hub/index', 'serverfolders', 'serverwork', 'serverlink', 'serversync', 'courrier', 'worksync', 'chat']) {
   const t = Date.now();
   try { require(`./lib/${mod}`)(ctx); } catch (e) { console.error(`module ${mod} :`, e); }
   // démarrage lent (Windows : serveur figé 16 s) : le module coupable est nommé dans server.log
@@ -2350,6 +2369,7 @@ async function shutdown() {
   persist();
   saveAllScrollback(true); // contenu des terminaux, réaffiché au prochain démarrage
   if (ctx.syncEnabled?.()) await Promise.race([ctx.syncNow().catch(() => { }), new Promise(r => setTimeout(r, SHUTDOWN_SYNC_MS))]);
+  if (ctx.syncEnabled?.()) await ctx.turnRelease?.(); // une autre machine peut continuer tout de suite
   process.exit(0);
 }
 // Electron sous Windows : pas de SIGTERM (process.kill y termine le processus net), il passe par cette route.
