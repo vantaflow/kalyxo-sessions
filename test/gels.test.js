@@ -25,7 +25,9 @@ async function hold(fn) {
   const timer = setInterval(tick, 2); try { await fn(); } finally { tick(); clearInterval(timer); }
   return { worst, total: performance.now() - start };
 }
-const fine = (h, what) => assert.ok(h.worst < Math.max(150, h.total / 3), `${what} : figé ${Math.round(h.worst)} ms sur ${Math.round(h.total)}`);
+// machines partagées de GitHub : elles s'arrêtent parfois un quart de seconde toutes seules ; un vrai figement dure des secondes sur ce fichier
+const CALM = process.env.CI ? 500 : 150;
+const fine = (h, what) => assert.ok(h.worst < Math.max(CALM, h.total / 3), `${what} : figé ${Math.round(h.worst)} ms sur ${Math.round(h.total)}`);
 
 function make(mod, more = {}) {
   const routes = [], heard = {};
@@ -38,7 +40,7 @@ function make(mod, more = {}) {
 
 test('consommation : une très grosse conversation se lit sans figer, et compte juste ; la synchro attend qu’elle soit lue', async () => {
   const { ctx, get } = make(require('../lib/usage'));
-  const t0 = performance.now(); assert.equal(ctx.usageDoc(), null, 'pas encore lue : rien d’envoyé, rien de figé'); assert.ok(performance.now() - t0 < 150);
+  const t0 = performance.now(); assert.equal(ctx.usageDoc(), null, 'pas encore lue : rien d’envoyé, rien de figé'); assert.ok(performance.now() - t0 < CALM);
   let u; const h = await hold(async () => { u = await get('/api/usage?days=7'); });
   fine(h, 'consommation'); assert.equal(u.d7.out, TURNS * 2); assert.equal(u.d7.in, TURNS);
   assert.equal(Object.values(ctx.usageDoc().days).reduce((n, d) => n + d.t, 0), TURNS * 3, 'lue : document complet');
