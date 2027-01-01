@@ -54,6 +54,21 @@ test('anciennes copies : même règle, jamais celles d’un projet protégé ou 
   assert.deepEqual(fs.readdirSync(x.d('projets')).sort(), ['garde-20261101', 'kalyxo-20261101', 'site-20261230']); assert.equal(x.sent().length, 2);
   const y = place(); y.project('kalyxo-20261101'); await twice(y); assert.equal(y.has('kalyxo-20261101'), false, 'hors des anciennes copies : un projet comme un autre');
 });
+test('dossier en lecture seule : parti en entier ; effacement impossible : jamais remis à moitié, le Drive reste connu, et il revient complet', { skip: skip || (process.getuid() === 0 && 'root efface tout') }, async () => {
+  const lock = (x, n) => { const d = path.join(x.d('projets/' + n), 'a-lire'); fs.mkdirSync(d); fs.writeFileSync(path.join(d, 'module.txt'), 'm'); x.age(x.d('projets/' + n), 20); fs.chmodSync(d, 0o555); };
+  const x = place(); x.project('p'); lock(x, 'p'); await twice(x); assert.deepEqual(fs.readdirSync(x.d('projets')), []); assert.equal(x.shown().projets[0].etat, 'range');
+  // rm refusé, après en avoir effacé une partie
+  const y = place(), bin = y.d('bin'), old = process.env.PATH; y.project('p'); lock(y, 'p'); fs.mkdirSync(bin); fs.writeFileSync(path.join(bin, 'rm'), '#!/bin/sh\nfor d; do :; done\n/bin/rm -rf "$d/src"; echo refus >&2; exit 1\n', { mode: 0o755 });
+  try { process.env.PATH = bin + ':' + old; await twice(y); assert.equal(y.has('p'), false); assert.equal(y.shown().projets[0].etat, 'range'); await y.run(); assert.equal(y.has('p'), false, 'jamais remis à moitié'); assert.equal(y.shown().projets[0].etat, 'range');
+    y.ask({ reprendre: [{ nom: 'p', at: y.at }], usage: { p: y.at } }); fs.writeFileSync(path.join(bin, 'rm'), '#!/bin/sh\nfor d; do :; done\ncase "$d" in */.range-*) exit 1;; esac\nexec /bin/rm "$@"\n'); await y.run();
+  } finally { process.env.PATH = old; }
+  assert.equal(fs.readFileSync(y.d('projets/p/src/é a.txt'), 'utf8'), 'contenu p'); assert.equal(fs.readFileSync(y.d('projets/p/a-lire/module.txt'), 'utf8'), 'm'); await y.run(); assert.deepEqual(fs.readdirSync(y.d('projets')), ['p'], 'le reste est parti ensuite');
+  fs.chmodSync(y.d('projets/p/a-lire'), 0o755);
+});
+test('ancienne copie mise de côté hier : gardée une semaine ; noms avec accent ou espace : rangés aussi', { skip }, async () => {
+  const x = place({ copies: true }), young = `site-${T0 - DAY}`, old = `site-${T0 - 9 * DAY}`; x.project(young); x.project(old); await twice(x); assert.deepEqual(fs.readdirSync(x.d('projets')), [young]);
+  const y = place(); y.project('Été 2026'); await twice(y); assert.equal(y.has('Été 2026'), false); y.ask({ reprendre: [{ nom: 'Été 2026', at: y.at }], usage: { 'Été 2026': y.at } }); await y.run(); assert.ok(y.has('Été 2026'));
+});
 test('caches : un dossier jugé en entier, jamais ses fichiers un à un ; ceux à garder restent', { skip }, async () => {
   const x = place({ keepCaches: ['programme'] }), w = new Date(Date.now() - 9 * DAY), file = (n, old) => { const f = x.d('cache/' + n); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, n); if (old) fs.utimesSync(f, w, w); };
   file('vieux/a', true); file('mixte/a', true); file('mixte/b', false); file('programme/a', true); await x.run(); assert.deepEqual(fs.readdirSync(x.d('cache')).sort(), ['mixte', 'programme']); assert.deepEqual(fs.readdirSync(x.d('cache/mixte')).sort(), ['a', 'b']);

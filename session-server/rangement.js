@@ -8,7 +8,7 @@
 const fs = require('node:fs'), path = require('node:path'), crypto = require('node:crypto');
 const { spawn } = require('node:child_process');
 
-const NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/, DAY = 864e5, WEEK = 7 * DAY, SPARE = 2 * 1024 ** 3;
+const NAME = /^[\p{L}\p{N}_][\p{L}\p{N} ._-]{0,79}$/u, /* comme lib/rangement.js */ DAY = 864e5, WEEK = 7 * DAY, SPARE = 2 * 1024 ** 3;
 const oneLine = e => String(e?.message || e).replace(/\s+/g, ' ').slice(0, 200);
 
 // commandes reliées par des tuyaux ; rend la sortie de la dernière. ok : codes acceptés pour la première
@@ -38,7 +38,7 @@ function createRangement(o) {
   const now = o.now || Date.now, LOG = path.join(o.state, 'suivi.json'), SHOWN = path.join(o.state, 'etat.json'), TMP = path.join(o.state, 'tmp');
   const mine = (cmd, args, opt) => pipe([[cmd, args, true]], { uid: o.uid, gid: o.gid, ...opt }), at = n => path.join(o.projects, n);
   const log = (() => { try { return JSON.parse(fs.readFileSync(LOG, 'utf8')); } catch { return {}; } })();
-  log.projects ||= {}; log.next ||= {}; log.alert ||= 0;
+  log.projects ||= {}; log.next ||= {}; log.alert ||= 0; log.left ||= []; // left : restes à effacer d'un projet déjà revenu du Drive
   const put = (file, text, mode) => { fs.writeFileSync(file + '.tmp', text, { mode }); fs.chmodSync(file + '.tmp', mode); fs.renameSync(file + '.tmp', file); };
   const disk = () => { const d = fs.statfsSync(o.projects); return { total: d.blocks * d.bsize, utilise: (d.blocks - d.bfree) * d.bsize, libre: d.bavail * d.bsize }; }; // libre : sans la part réservée à l'administrateur
   function save() {
@@ -74,7 +74,9 @@ function createRangement(o) {
   // copies : dossier d'anciennes copies (« projet-date ») ; celles d'un projet protégé le sont aussi
   const shielded = (n, names) => [...names].some(x => n === x || (!!o.copies && n.startsWith(x + '-')));
   const spared = (n, a) => shielded(n, o.never) || a.open.has(n) || shielded(n, a.keep) || a.back.has(n) || busy(n);
-  const used = (n, a, seen) => Math.max(seen.last, Number(a.usage[n]) || 0);
+  // ancienne copie : mise de côté à la date de son nom ; celles de ses fichiers sont plus vieilles
+  const aged = n => (o.copies ? Number(/-(\d{13})$/.exec(n)?.[1]) || 0 : 0);
+  const used = (n, a, seen) => Math.max(seen.last, Number(a.usage[n]) || 0, aged(n));
 
   // dépôts git liés entre eux (git worktree) : ranger l'un casserait l'autre ; jamais rangés
   const linked = async n => String(await mine('find', [at(n), '-maxdepth', '6', '-name', 'node_modules', '-prune', '-o', '(', '-name', '.git', '-type', 'f', '-o', '-path', '*/.git/worktrees/*', '-type', 'd', ')', '-print', '-quit'])).trim() !== '';
@@ -109,8 +111,19 @@ function createRangement(o) {
     if (aside && fs.existsSync(at(aside)) && !await move(aside, n)) throw new Error(`à remettre à la main : ${aside}`);
     delete log.projects[n]; delete log.next[n];
   }
-  // copie du Drive relue et notée : le dossier mis de côté s'en va
-  async function finish(n) { const { aside, ...p } = log.projects[n]; await mine('rm', ['-rf', '--', at(aside)]); log.projects[n] = p; save(); }
+  // dossiers en lecture seule compris (modules Go…) ; faux : il en reste, le passage suivant recommence
+  async function wipe(name) {
+    try {
+      if (plainDir(name)) await mine('chmod', ['-R', 'u+rwX', '--', at(name)]);
+      await mine('rm', ['-rf', '--', at(name)]); return true;
+    } catch (e) { console.error('[rangement] reste', name, oneLine(e)); return false; }
+  }
+  // copie du Drive relue et notée : le dossier mis de côté s'en va. Même effacé à moitié, il n'est jamais remis en place : il paraîtrait complet
+  async function finish(n) {
+    const { aside, ...p } = log.projects[n]; log.projects[n] = { ...p, etat: 'range', aside };
+    if (await wipe(aside)) log.projects[n] = { ...p, etat: 'range' };
+    save();
+  }
   // un projet revient, au même endroit, sans jamais remplacer un dossier déjà là ; l'archive reste sur le Drive
   async function bring(n) {
     const p = log.projects[n], file = path.join(TMP, 'retour.tar.zst'), part = `.retour-${n}-${now()}`;
@@ -124,6 +137,7 @@ function createRangement(o) {
       await pipe([['zstd', ['-q', '-dc', file], false], ['tar', ['-C', at(part), '-xpf', '-'], true]], { uid: o.uid, gid: o.gid });
       if (!fs.lstatSync(path.join(at(part), n)).isDirectory()) throw new Error('l’archive ne contient pas ce projet');
       await mine('mv', ['-T', '-n', '--', path.join(at(part), n), at(n)]); if (fs.existsSync(path.join(at(part), n))) throw new Error('un dossier de ce nom est déjà sur le serveur');
+      if (p.aside) log.left.push(p.aside);
       delete log.projects[n]; save(); // tout de suite : une session l'attend peut-être
     } finally { fs.rmSync(file, { force: true }); await mine('rm', ['-rf', '--', at(part)]).catch(() => { }); }
   }
@@ -151,9 +165,11 @@ function createRangement(o) {
     fs.mkdirSync(TMP, { recursive: true, mode: 0o700 });
     for (const f of fs.readdirSync(TMP)) fs.rmSync(path.join(TMP, f), { force: true });
     for (const n of fs.readdirSync(o.projects).filter(x => x.startsWith('.retour-'))) await mine('rm', ['-rf', '--', at(n)]).catch(e => console.error('[rangement] reste', oneLine(e)));
+    const left = []; for (const n of log.left) if (!await wipe(n)) left.push(n);
+    log.left = left;
     for (const [n, p] of Object.entries(log.projects)) try {
-      if (p.etat === 'retour') log.projects[n] = { ...p, etat: 'range' };
-      else if (p.etat === 'range' && p.aside) await finish(n);
+      if (p.aside && p.archive) await finish(n);
+      else if (p.etat === 'retour') log.projects[n] = { ...p, etat: 'range' };
       else if (p.etat === 'envoi' || p.aside) await restore(n);
     } catch (e) { failed(n, e); }
     if (o.active && !log.active) log.next = {}; // on vient de l'allumer : annoncé un jour avant, comme toujours
@@ -202,7 +218,8 @@ if (require.main === module) {
   const e = process.env; for (const k of ['STATE_DIRECTORY', 'PROJECTS', 'ASKED', 'REMOTE', 'OWNER_UID', 'OWNER_GID']) if (!e[k]) { console.error(`variable manquante : ${k}`); process.exit(1); }
   const list = v => (v || '').split(' ').filter(Boolean), rclone = (...a) => pipe([['rclone', [...a, '--log-level', 'ERROR'], false]]), uid = Number(e.OWNER_UID), gid = Number(e.OWNER_GID);
   if (!(uid > 0 && gid > 0)) { console.error('OWNER_UID et OWNER_GID : un compte ordinaire, jamais root'); process.exit(1); }
-  const common = { asked: e.ASKED, never: list(e.NEVER), active: e.ACTIVE === '1', uid, gid,
+  const names = v => ((v || '').includes('/') ? v.split('/').map(x => x.trim()).filter(Boolean) : list(v)); // « a b/c » : un nom avec une espace
+  const common = { asked: e.ASKED, never: names(e.NEVER), active: e.ACTIVE === '1', uid, gid,
     drive: { put: (file, name) => rclone('copyto', file, `${e.REMOTE}/${name}`), get: (name, file) => rclone('copyto', `${e.REMOTE}/${name}`, file) },
     say: (title, text) => pipe([[e.SAY || '/bin/true', [title, '4', 'warning', text], false]]) };
   const old = path.join(e.PROJECTS, '.anciens'), plain = fs.lstatSync(old, { throwIfNoEntry: false })?.isDirectory();
