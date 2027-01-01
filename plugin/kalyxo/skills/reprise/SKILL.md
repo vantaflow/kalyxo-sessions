@@ -1,6 +1,6 @@
 ---
 name: reprise
-description: "Dit où en était le travail dans ce dossier (mémoire de Kalyxo, git, chantier en cours) et la prochaine étape, sans rien modifier."
+description: "Dit où en était le travail dans ce dossier (mémoire de Kalyxo, git, chantier en cours) et la prochaine étape, sans rien modifier. À utiliser de toi-même quand l'utilisateur demande où on en est, ou veut reprendre sans préciser quoi."
 ---
 
 # /kalyxo:reprise — où on en était

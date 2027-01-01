@@ -1,6 +1,6 @@
 ---
 name: tests
-description: "Trouve et lance les tests du projet (npm, dotnet, pytest, go, cargo, make, just…), explique les échecs et propose la correction ; ne corrige que si la demande le dit."
+description: "Trouve et lance les tests du projet, explique les échecs et propose la correction ; ne corrige que si la demande le dit. À utiliser de toi-même après un changement de code dans un projet qui a des tests, et quand l'utilisateur demande si tout marche."
 argument-hint: "[corrige] [filtre de tests]"
 ---
 

@@ -3,6 +3,8 @@
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; versions [SemVer](https://semver.org/lang/fr/).
 
 ## [Non publié]
+### Modifié
+- Skills et agents de Kalyxo : Claude s'en sert de lui-même quand ta demande y correspond (essais, relecture, mémoire, reprise, sécurité, argent). Plus besoin de connaître leur nom. Commit, pull request, publication et avis de Mistral attendent toujours ta demande, dite avec tes mots.
 
 ## [3.162.1] — 2027-01-01
 ### Corrigé
