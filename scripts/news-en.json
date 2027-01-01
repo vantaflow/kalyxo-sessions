@@ -1,8 +1,8 @@
 {
-  "3.162.1": [
+  "3.163.0": [
+    "Kalyxo’s skills and agents: Claude uses them on its own when your request calls for it. No names to remember.",
     "One session, several computers: after sleep, what was written elsewhere is received before anything new is sent.",
     "Permissions: a message or button can no longer answer a request from Claude that appeared in the meantime.",
-    "Drafts are kept after a restart, and a file that cannot be read is never mistaken for an empty one.",
     "Online Kalyxo: cutting off a computer also closes the access it had already opened."
   ],
   "3.162.0": [

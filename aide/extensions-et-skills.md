@@ -21,6 +21,16 @@ Une extension peut donc ajouter des skills et des agents. Pour cela, elle doit �
 
 Pour les retirer, tape `/plugin` dans une session, puis enlève le plugin.
 
+## La bibliothèque de guides
+
+Kalyxo peut donner à Claude 348 guides en français : informatique, CV, voyage, santé, argent, droit… Claude cherche le bon quand ta demande s'y prête, puis le suit.
+
+1. Ouvre **Réglages**, puis **Sessions**.
+2. Coche **Bibliothèque de 348 guides, lus à la demande**.
+3. Relance tes sessions ouvertes quand Kalyxo le propose.
+
+Elle est éteinte au départ et se met à jour chaque jour. Décoche la case pour la retirer. Ces guides ne remplacent ni un médecin, ni un avocat, ni un comptable.
+
 ## Utiliser un skill
 
 1. Ouvre une session.

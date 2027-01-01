@@ -3,10 +3,14 @@
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; versions [SemVer](https://semver.org/lang/fr/).
 
 ## [Non publié]
+
+## [3.163.0] — 2027-01-01
+### Ajouté
+- Bibliothèque de 348 guides, que Claude lit à la demande : une case à cocher dans Réglages, Sessions. Éteinte au départ.
+
 ### Modifié
 - Skills et agents de Kalyxo : Claude s'en sert de lui-même quand ta demande y correspond (essais, relecture, mémoire, reprise, sécurité, argent). Plus besoin de connaître leur nom. Commit, pull request, publication et avis de Mistral attendent toujours ta demande, dite avec tes mots.
 
-## [3.162.1] — 2027-01-01
 ### Corrigé
 - Reprendre une session sur ton Kalyxo en ligne n'attend plus que l'ordinateur ait tout synchronisé : elle part dès que Claude s'est arrêté. L'ordinateur affiche qu'elle est en route, au lieu de « Session arrêtée ».
 - Une session, plusieurs ordinateurs : si l'un dort pendant que l'autre travaille, la suite écrite ailleurs est reçue au réveil avant tout nouvel envoi. Elle pouvait être remplacée par l'ancienne discussion.
