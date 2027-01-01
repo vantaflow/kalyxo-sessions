@@ -1047,6 +1047,7 @@ const EN = {
   "Reprendre la copie gardée sur cet ordinateur ? Si cette conversation continue aussi en ligne, elle aura deux suites différentes.": "Resume the copy kept on this computer? If this conversation also continues online, it will have two different continuations.",
   "Le serveur ne répond pas : seules les copies gardées sur cet ordinateur sont affichées.": "The server is not responding: only the copies kept on this computer are shown.",
   "conversation introuvable sur cette machine": "conversation not found on this machine",
+  "conversation arrivée": "conversation received",
   "Nouvelle conversation": "New conversation",
   "Son fichier n’est pas sur cette machine : disque pas branché, synchronisation pas finie, ou fichier effacé. « Réessayer » la reprend si elle est revenue.": "Its file is not on this machine: drive not connected, sync not finished, or file deleted. “Try again” resumes it if it is back.",
   "« Nouvelle conversation » repart de zéro dans cette session. Si l’ancienne revient, tu la retrouveras dans l’Historique.": "“New conversation” starts from scratch in this session. If the old one comes back, you will find it in History.",
