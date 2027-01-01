@@ -624,7 +624,7 @@ function dropSharedSettings(id) {
 sessions.delete = function (id) { sessionTokens.drop(id); dropSharedSettings(id); return Map.prototype.delete.call(this, id); };
 
 // Champs ajoutés par les modules (lib/*) : mémorisés et envoyés à l'interface tels quels.
-const EXTRA_FIELDS = ['group', 'pinned', 'color', 'worktree', 'queue', 'quotaWait', 'limitHit', 'yielded', 'keptDraft', 'alerts', 'remote', 'syncId', 'origin', 'syncCwd', 'type', 'paused', 'quotaStop', 'sleeping', 'homeOn', 'serverCopy', 'noSleep', 'sonar', 'sonarState', 'usedAt', 'onServer', 'sendKey', 'tellNext', 'awayOn', 'wasShared', 'autoName', 'note', 'askTrust', 'bringOk'];
+const EXTRA_FIELDS = ['group', 'pinned', 'color', 'worktree', 'queue', 'quotaWait', 'limitHit', 'yielded', 'keptDraft', 'alerts', 'remote', 'syncId', 'origin', 'syncCwd', 'type', 'paused', 'quotaStop', 'sleeping', 'homeOn', 'serverCopy', 'noSleep', 'sonar', 'sonarState', 'usedAt', 'onServer', 'sendKey', 'tellNext', 'askedHand', 'awayOn', 'wasShared', 'autoName', 'note', 'askTrust', 'bringOk'];
 const extra = s => Object.fromEntries(EXTRA_FIELDS.filter(k => s[k] !== undefined).map(k => [k, s[k]]));
 
 // Appelés après chaque écriture de sessions.json (lib/sync : repère les changements à envoyer).
@@ -676,7 +676,7 @@ function publicView(s) {
   return {
     id: s.id, name: s.name, cwd: s.cwd, args: s.args, status: s.status, message: s.message,
     typedBy: s.typedBy || '', claudeSessionId: s.lock ? null : s.claudeSessionId, createdAt: s.createdAt, lastActivity: s.lastActivity,
-    statusSince: s.statusSince, alive: !!s.pty, bgShells: s.pty && s.bgShells || undefined, order: s.order, ...extra(s), keptDraft: undefined, tellNext: undefined, // texte pas envoyé : reste ici, jamais montré (session verrouillée comprise)
+    statusSince: s.statusSince, alive: !!s.pty, bgShells: s.pty && s.bgShells || undefined, order: s.order, ...extra(s), keptDraft: undefined, tellNext: undefined, askedHand: undefined, // texte pas envoyé : reste ici, jamais montré (session verrouillée comprise)
     // copie d'une session ouverte ou partagée sur une autre machine (lib/sync.js) : affichée comme telle ici
     liveOn: !s.pty && s.liveOn && ctx.machineFresh?.(s.liveOn) ? s.liveOn : undefined, sharedOn: s.sharedOn || undefined, awayOn: !s.onServer && s.awayOn || undefined,
     far: ctx.farView?.(s), // vue en direct : tourne sur un autre ordinateur (lib/watch.js)
@@ -794,7 +794,8 @@ const pasteSafe = t => String(t ?? '').replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f]/g,
 function renameSession(s, name) {
   s.name = cleanName(name) || s.name;
   s.named = true;
-  s.titleFor = s.claudeSessionId && writeCustomTitle(s.claudeSessionId, s.name) ? s.claudeSessionId : null;
+  // partie en ligne : rien n'est ajouté à la copie d'ici, sinon elle ne serait plus le début de celle du serveur. Écrit à son retour
+  s.titleFor = !s.onServer && s.claudeSessionId && writeCustomTitle(s.claudeSessionId, s.name) ? s.claudeSessionId : null;
   persist();
   broadcast({ t: 'session', s: publicView(s) });
   liveRename(s);

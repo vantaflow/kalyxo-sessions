@@ -1,0 +1,16 @@
+'use strict';
+// Un fichier de Kalyxo illisible (tenu par un autre programme, abîmé) n'est jamais pris pour « rien » : le mot de passe reste demandé, les conversations
+// verrouillées le restent, les secrets ne sont pas écrasés.
+const { test, after } = require('node:test'), assert = require('node:assert/strict'), fs = require('node:fs'), os = require('node:os'), path = require('node:path');
+const { makeLock } = require('../lib/lock');
+const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'csm-illisible-')); after(() => fs.rmSync(TMP, { recursive: true, force: true }));
+const fresh = () => fs.mkdtempSync(path.join(TMP, 'd-')), none = () => { /* rien */ }, win = { headers: { 'sec-fetch-mode': 'cors' } };
+const master = DATA => { const ctx = { DATA, route: none, json: none, readBody: none }; require('../lib/master')(ctx); return ctx; };
+
+test('mot de passe maître : absent, rien n’est demandé ; abîmé ou illisible, tout reste fermé, puis rouvre une fois relu', () => {
+  assert.equal(master(fresh()).masterOn(), false);
+  const d = fresh(), f = path.join(d, 'master.json'); fs.writeFileSync(f, '{"ha'); const m = master(d);
+  assert.equal(m.masterOn(), true); assert.equal(m.masterBlocked(win, '/api/sessions'), true); assert.equal(m.masterCheck('bon-mot').code, 503); assert.equal(fs.readFileSync(f, 'utf8'), '{"ha', 'pas mis de côté : il serait ouvert au démarrage suivant');
+  fs.writeFileSync(f, JSON.stringify(makeLock('bon-mot'))); assert.equal(m.masterCheck('faux').code, 403); assert.equal(m.masterCheck('bon-mot').ok, true);
+  const dir = fresh(); fs.mkdirSync(path.join(dir, 'master.json')); assert.equal(master(dir).masterOn(), true, 'refusé par le système');
+});

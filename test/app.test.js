@@ -2859,9 +2859,9 @@ test('party mode : les débats sont dans la liste des sessions et s’ouvrent da
     }, id);
     await win.waitForFunction(pid => { const items = [...document.querySelectorAll('#list li')]; const h = items.findIndex(x => x.classList.contains('ghead') && x.textContent.includes('Débats')); const k = items.findIndex(x => x.dataset.party === pid); return h >= 0 && k > h; }, id);
     assert.equal((await win.evaluate(() => api('GET', '/api/party'))).find(x => x.id === id).group, 'Débats');
-    // filtre « En cours » : un débat terminé n'y est pas
-    await win.evaluate(() => { stFilter = 'running'; render(); });
-    assert.equal(await win.evaluate(pid => !!document.querySelector(`#list li[data-party="${pid}"]`), id), false);
+    // filtre « En cours » : un débat terminé y reste le temps qu'une session au repos met à s'endormir, puis n'y est plus
+    const inList = () => win.evaluate(pid => { stFilter = 'running'; render(); return !!document.querySelector(`#list li[data-party="${pid}"]`); }, id);
+    assert.equal(await inList(), true); await win.evaluate(pid => { window.csmFeatures.partyDebates().find(x => x.id === pid).endedAt = Date.now() - 86400e3; }, id); assert.equal(await inList(), false);
     // clic sur une session : retour au terminal
     rid = await win.evaluate(async cwd => (await api('POST', '/api/sessions', { cwd, name: 'party-retour' })).id, WORK);
     await win.waitForFunction(rs => !!document.querySelector(`#list li[data-id="${rs}"]`), rid);

@@ -14,6 +14,17 @@ test('écrit ici depuis l’envoi : seulement de vrais messages, après la date'
   fs.writeFileSync(f, l('user', '2026-01-01T00:00:00Z') + l('mode', '2026-01-03T00:00:00Z')); assert.equal(wroteSince(f, at), false);
   fs.appendFileSync(f, l('assistant', '2026-01-03T00:00:00Z')); assert.equal(wroteSince(f, at), true);
 });
+test('déjà revenue puis repartie : le serveur compare les deux copies, pas les dates', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'suivi-')), f = path.join(dir, 'c.jsonl'); t.after(() => fs.rmSync(dir, { recursive: true, force: true })); fs.writeFileSync(f, JSON.stringify({ type: 'user', timestamp: '2026-05-01T00:00:00Z', message: {} }) + '\n');
+  const run = async reply => {
+    const s = { id: 's', syncId: 'o', name: 'S', cwd: '/x', pty: null, status: 'exited', claudeSessionId: 'conv' }, said = [], asked = [];
+    const { pass } = followAll({ sessions: new Map([['s', s]]), broadcast: m => said.push(m.what) }, { call: async (m, p) => { if (/works$/.test(p)) return { works: [{ id: 'w', origin: 'o', at: 1, same: true, repos: [] }], ended: [] }; asked.push(p); return reply(); }, busy: new Set(), transcript: () => f, show() { /* rien */ }, pullSafe: async () => { /* rien */ }, reposOf: async () => [], nameOf: d => d, home: '/', DIR: '/tmp' });
+    await pass().catch(() => { /* réseau */ }); assert.match(asked[0], /conversation\?id=conv&from=\d+&tail=\w+/); return { s, said };
+  };
+  const ok = await run(() => ({ id: 'conv', data: '' })); assert.equal(ok.s.onServer.id, 'w'); assert.deepEqual(ok.said, ['away']);
+  const no = await run(() => { throw Object.assign(new Error('divergé'), { code: 409 }); }); assert.equal(no.s.onServer, undefined); assert.deepEqual(no.said, ['split']);
+  const cut = await run(() => { throw new Error('réseau'); }); assert.equal(cut.s.onServer, undefined); assert.deepEqual(cut.said, [], 'pas de réponse : rien n’est conclu');
+});
 test('au travail ou texte commencé : jamais coupée ; revenue ailleurs : lien rendu', async () => {
   const s = { id: 's', syncId: 'o', name: 'S', cwd: '/x', pty: {}, status: 'working' }, sessions = new Map([['s', s]]), said = []; let answer = { works: [{ id: 'w', origin: 'o', at: 1, same: false, repos: [] }], ended: [] };
   const ctx = { sessions, broadcast: m => said.push(m.what), pauseAndSave: async x => { x.pty = null; } };

@@ -37,7 +37,8 @@ async function sha(file) {
 function createRangement(o) {
   const now = o.now || Date.now, LOG = path.join(o.state, 'suivi.json'), SHOWN = path.join(o.state, 'etat.json'), TMP = path.join(o.state, 'tmp');
   const mine = (cmd, args, opt) => pipe([[cmd, args, true]], { uid: o.uid, gid: o.gid, ...opt }), at = n => path.join(o.projects, n);
-  const log = (() => { try { return JSON.parse(fs.readFileSync(LOG, 'utf8')); } catch { return {}; } })();
+  // où est chaque projet rangé : illisible n'est jamais pris pour « aucun » (il serait réécrit vide, et le lien avec le Drive perdu). Le passage s'arrête
+  const log = (() => { try { return JSON.parse(fs.readFileSync(LOG, 'utf8')); } catch (e) { if (e.code === 'ENOENT') return {}; throw new Error(`suivi du rangement illisible, rien n’est touché : ${oneLine(e)}`); } })();
   log.projects ||= {}; log.next ||= {}; log.alert ||= 0; log.left ||= []; // left : restes à effacer d'un projet déjà revenu du Drive
   const put = (file, text, mode) => { fs.writeFileSync(file + '.tmp', text, { mode }); fs.chmodSync(file + '.tmp', mode); fs.renameSync(file + '.tmp', file); };
   const disk = () => { const d = fs.statfsSync(o.projects); return { total: d.blocks * d.bsize, utilise: (d.blocks - d.bfree) * d.bsize, libre: d.bavail * d.bsize }; }; // libre : sans la part réservée à l'administrateur

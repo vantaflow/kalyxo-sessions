@@ -73,6 +73,10 @@ test('réveil : l’autre machine a travaillé puis rendu le tour ; rien ne part
   // rien de plus récent : elle continue sans être arrêtée
   const n = machine(); await n.ctx.onSyncLive(); await n.start(); await until(() => n.s.pty, 'lancée'); n.ctx.turnBehind = async () => false; n.x.heard = () => 0; n.x.answer = () => no(undefined); await sleep(450); n.ctx.enqueue(n.s, 'x'); n.x.heard = () => Date.now(); n.x.answer = () => ({ ok: true, from: '' }); await n.ctx.turnPass(); assert.equal(n.x.killed, 0); assert.equal(n.ctx.turnHeld(n.s), false); assert.ok(n.x.resumed);
 });
+test('Kalyxo relancé pendant la demande de main : elle est refaite, le message part', async () => {
+  const m = machine(); m.s.askedHand = true; m.s.wantRun = false; m.s.queue = [{ id: 'q', text: 'avant l’arrêt' }]; await m.ctx.onSyncLive(); await until(() => m.x.launched === 1, 'redemandée'); assert.equal(m.s.askedHand, undefined);
+  const n = machine(); n.s.askedHand = true; n.s.paused = true; await n.ctx.onSyncLive(); await sleep(50); assert.equal(n.x.launched, 0, 'en pause : non'); assert.equal(n.s.askedHand, undefined);
+});
 test('version illisible sur le serveur : reprise avec la copie d’ici après trois essais, pas une attente sans fin', async () => {
   const m = machine(); await m.ctx.onSyncLive(); m.x.ready = 'illisible'; await m.start(); await sleep(30); assert.equal(m.x.launched, 0); await m.ctx.turnPass(); assert.equal(m.x.launched, 0); await m.ctx.turnPass(); assert.equal(m.x.launched, 1);
 });

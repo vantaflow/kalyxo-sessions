@@ -1385,6 +1385,14 @@ test('verrouillage par mot de passe : appliqué côté serveur', async () => {
   assert.equal((await req('GET', `/api/sessions/${L.id}/timeline`, undefined, tk)).status, 200, 'ticket accepté');
   assert.equal((await req('GET', `/api/sessions/${L.id}/timeline`, undefined, { headers: { 'X-CSM-Unlock': `${L.id}:inventé` } })).status, 423, 'faux ticket refusé');
 
+  // file réordonnée depuis l'écran, qui n'en a pas les textes : ils restent
+  const ev = (event, data) => api('POST', '/api/hook', { csm: L.id, event, data }), kept = () => JSON.parse(fs.readFileSync(path.join(DATA, 'sessions.json'), 'utf8')).find(x => x.id === L.id).queue?.map(q => q.text);
+  await waitFor(async () => (await session(L.id)).status === 'idle', 10000, 'au repos'); await ev('attention', { message: 'Claude needs your permission to use Bash' });
+  for (const text of ['un', 'deux']) assert.equal((await req('POST', `/api/sessions/${L.id}/queue`, { text }, tk)).status, 200);
+  const shown = (await session(L.id)).queue; assert.deepEqual(shown.map(q => q.text), ['', '']);
+  await req('PUT', `/api/sessions/${L.id}/queue`, shown.toReversed(), tk); assert.deepEqual(kept(), ['deux', 'un']);
+  await req('PUT', `/api/sessions/${L.id}/queue`, [], tk); assert.equal(kept(), undefined); await ev('idle');
+
   // une autre fenêtre ne profite pas du déverrouillage
   const c2 = await wsClient(); await sleep(400);
   assert.equal(c2.out[L.id], undefined, 'autre fenêtre : toujours verrouillée');
@@ -6436,6 +6444,10 @@ test('audit : view-action — {draft} pris tel quel ($&), échappements retirés
     // deux appuis coup sur coup : deux messages, jamais collés en un seul
     await idle(s.id); c.out[s.id] = ''; await Promise.all([1, 2].map(() => api('POST', `/api/sessions/${s.id}/view-action`, { action: 'aa' })));
     await waitFor(() => (c.out[s.id].match(/echo: action\[201~ fin\r/g) || []).length === 2, 10000, 'deux messages séparés');
+    // demande d'autorisation à l'écran : rien ne part, ce texte y répondrait ; un message attend en file
+    await idle(s.id); c.out[s.id] = ''; await api('POST', '/api/hook', { csm: s.id, event: 'attention', data: { message: 'Claude needs your permission to use Bash' } });
+    assert.equal((await req('POST', `/api/sessions/${s.id}/view-action`, { action: 'aa' })).status, 409); assert.equal((await api('POST', `/api/sessions/${s.id}/prompt`, { text: 'apres-accord' })).queued, true);
+    await sleep(1000); assert.equal(/echo: (action|apres)/.test(c.out[s.id]), false); await api('POST', '/api/hook', { csm: s.id, event: 'idle' }); await waitFor(() => c.out[s.id].includes('echo: apres-accord'), 10000, 'partie ensuite');
   } finally {
     c.ws.close();
     if (s) await api('DELETE', `/api/sessions/${s.id}`).catch(() => { });
