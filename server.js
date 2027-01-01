@@ -983,7 +983,7 @@ function spawnSession(s, { resume, fork, restored, prepared } = {}, waitedSince 
   // attendre la fin de la mise à jour de Claude Code : nouvel essai toutes les 3 s, au plus CLAUDE_WAIT_MS
   const waitClaude = () => {
     const since = waitedSince || Date.now();
-    if (Date.now() - since >= CLAUDE_WAIT_MS) return false;
+    if (Date.now() - since >= CLAUDE_WAIT_MS) { claudeBest = launchedVersion(claudeBin()) || claudeBest; return false; } // pas une mise à jour : version plus ancienne voulue, elle devient la référence
     if (!waitedSince) appendOut(s, '\r\n\x1b[90m[Kalyxo] Mise à jour de Claude Code en cours : la session démarre dès qu\'elle est finie…\x1b[0m\r\n');
     setStatus(s, 'starting', 'mise à jour de Claude Code…');
     clearTimeout(s.claudeWait);

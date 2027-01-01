@@ -46,3 +46,11 @@ test('redémarrage : relance différée tant que la mémoire manque, abandonnée
   process.env.CSM_SLEEP_PRESSURE = '0';
   assert.equal(await ctx.memoryRoom(300), true, 'mémoire disponible : relance aussitôt');
 }));
+
+test('session touchée pendant qu’elle s’endort : réveillée dès que son claude est arrêté ; endormie à la main et laissée affichée : elle dort', async () => {
+  const ev = {}, woke = [], ctx = { sessions: new Map(), persist() { }, broadcast() { }, publicView: s => s, route: (m, re, fn) => { ctx.routes.push({ re, fn }); }, routes: [], json() { }, on: (e, f) => { (ev[e] ||= []).push(f); }, getSettings: () => ({}), appendNote() { }, killSession() { }, restartSession: async s => { woke.push(s.id); } };
+  sleepMod(ctx); const make = id => { const s = { id, name: id, status: 'idle', pty: {} }; ctx.sessions.set(id, s); return s; }, a = make('a'), b = make('b'), ws = {}, bye = s => { s.pty = null; for (const f of ev.exit || []) f(s); };
+  const nap = async s => { const r = ctx.routes.find(x => x.re.test(`/api/sessions/${s.id}/sleep`)); await r.fn({ res: {}, m: `/api/sessions/${s.id}/sleep`.match(r.re) }); assert.equal(s.sleeping, true); };
+  ctx.onWsMessage(ws, { t: 'shown', ids: ['b'] }); await nap(a); await nap(b); ctx.onWsMessage(ws, { t: 'shown', ids: ['b', 'a'] }); ctx.onWsMessage(ws, { t: 'shown', ids: ['a'] }); assert.deepEqual(woke, [], 'pas avant la fin du processus');
+  bye(a); bye(b); await new Promise(r => { setTimeout(r, 500); }); assert.deepEqual(woke, ['a']);
+});
