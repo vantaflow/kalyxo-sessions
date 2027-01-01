@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import vm from 'node:vm';
-import { list, merge, news, publish, approveReady, autoRun, setAuto, autoConf } from '../src/approve.js';
+import { list, merge, news, publish, approveReady, autoRun, setAuto, autoConf, autoView } from '../src/approve.js';
 import { ADMIN_PAGE as page } from '../src/admin-page.js';
 const ADMIN_PAGE = page(true, false, true, true);
 import { memoryDb } from './helpers-db.mjs';
@@ -133,6 +133,12 @@ test('approuver tout seul : règles de GitHub refusées, dit une fois, sans arr�
 test('approuver tout seul : code officiel rouge, plus rien ne part, ni proposition ni version', async t => {
   const a = pull(1), main = hex(), g = github(t, { pulls: [a], main, version: '4.0.0', log: '# x\n\n## [4.0.0]\n- neuf\n', runs: { [a.head.sha]: GREEN, [main]: [run('tests', 'failure')] } }), env = { ...g.env, DB: memoryDb(), ALERT_WEBHOOK: 'https://ntfy.exemple.test/sujet' };
   await setAuto(env, { on: true }); assert.equal(await autoRun(env, async () => 1, Date.now() + 16 * 60e3), null); assert.deepEqual([g.merged, g.released], [[], []]);
+});
+test('écran : dit quand le code officiel fait attendre, ou arrête tout ; rien demandé à GitHub si c’est éteint', async t => {
+  for (const [runs, want] of [[MAIN, 'vert'], [[run('tests', null)], 'en cours'], [[run('tests', 'success')], 'en cours'], [[run('tests', 'failure'), run('x', null)], 'rouge'], [[], 'en cours']]) {
+    const g = github(t, { pulls: [], main: M0, runs: { [M0]: runs } }), env = { ...g.env, DB: memoryDb(), ALERT_WEBHOOK: 'https://ntfy.exemple.test/sujet' };
+    assert.equal((await autoView(env)).main, undefined); await setAuto(env, { on: true }); assert.equal((await autoView(env)).main, want);
+  }
 });
 test('approuver tout seul : code officiel encore en essais, ou publication ratée : on attend ; sans notifications, impossible à allumer', async t => {
   for (const runs of [[run('tests', null)], [run('tests', 'success')], [...MAIN, run('release', 'failure')], [...MAIN, run('release', null)]]) {

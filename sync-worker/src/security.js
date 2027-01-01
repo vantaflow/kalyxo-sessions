@@ -30,7 +30,7 @@ import { DEV, devOf, identify, mayLoosen, LOOSEN, ALONE, ALONE_BLOCK, isAlone, a
 import { listBilling, billingCode, offerInfo, attachCode, billingOn, overUntil } from './billing.js';
 import { ownerEntry, takeTicket, entryReady, entryOnly, entryUsable, linkSession, sessionStands, forgetBrowsers, isOwnerSpace, trustedBrowser } from './owner-entry.js';
 import { askMail, askPlace, cancelPlace, confirmMail, decidePlace, forgetPlace, hostFree, mailPlaces, placeSeen, placesList, placesMax, setNames, setPlaces, spaceLeft } from './places.js';
-import { approveReady, list as pullList, merge as pullMerge, publish as pullPublish, autoConf, setAuto } from './approve.js';
+import { approveReady, list as pullList, merge as pullMerge, publish as pullPublish, autoView, setAuto } from './approve.js';
 import { depotsReady, depotsList, setDepot } from './depots.js';
 import { policy, overStop, isOwner as signupOwner, ownerSet as signupOwnerSet, ownerOf, OWNERS, signupState, accountsState, listInvitations, goneAccounts, adminSignup, modeOf, planOf, SLOT_USED, contactOf } from './signup.js';
 
@@ -805,7 +805,7 @@ export async function adminRoutes(req, env, url, { clearSpace, spaceLimit, defau
   // ---- lectures (GET)
   if (req.method === 'GET') {
     if (url.pathname === '/admin/api/pulls' && approveReady(env)) {
-      try { return json({ ...await pullList(env), auto: await autoConf(env) }, 200, sec); } catch (e) { console.error('propositions :', e.message); return json({ error: GH_DOWN }, 502, sec); }
+      try { return json({ ...await pullList(env), auto: await autoView(env) }, 200, sec); } catch (e) { console.error('propositions :', e.message); return json({ error: GH_DOWN }, 502, sec); }
     }
     if (url.pathname === '/admin/api/places') return json(await placesList(env), 200, sec);
     if (url.pathname === '/admin/api/spaces') {
