@@ -503,8 +503,12 @@ ${c.h.slice(0, 10)}">
     const box = $('#diffView'); if (!box) return;
     try {
       const { diff } = await api('GET', `/api/sessions/${active}/git/diff?path=${encodeURIComponent(p)}`);
-      box.innerHTML = diffHtml(p, diff);
-    } catch (e) { box.innerHTML = `<p class="err">${esc(e.message)}</p>`; }
+      const html = diffHtml(p, diff), pre = box.querySelector('pre'), at = keep && pre ? [box.scrollTop, pre.scrollTop, pre.scrollLeft] : null;
+      if (selFile !== p || (at && box.csmShown === html)) return; // un autre fichier choisi entre-temps, ou rien de changé
+      box.innerHTML = html; box.csmShown = html;
+      const now = box.querySelector('pre');
+      if (at && now) [box.scrollTop, now.scrollTop, now.scrollLeft] = at;
+    } catch (e) { box.innerHTML = `<p class="err">${esc(e.message)}</p>`; box.csmShown = ''; }
   }
 
   // ---------------------------------------------------------------- relecture avant commit (lib/git.js, 3.112)
@@ -986,9 +990,12 @@ ${c.h.slice(0, 10)}">
   };
 
   // ---------------------------------------------------------------- rafraîchissements
-  window.addEventListener('csm:active', debounce(refresh, 150));
+  // annoncé aussi quand seul le nom ou l'état de la session change : relu pour une autre session, ou verrouillée / déverrouillée
+  let readFor = '';
+  window.addEventListener('csm:active', debounce(() => { const k = `${active} ${!!F.isLockedHere?.(active)}`; if (k !== readFor) { readFor = k; refresh(); } else if (open && tab === 'preview') loadPreview().catch(() => { }); }, 150)); // aperçu : une page dessinée par Claude s'affiche dès qu'elle existe
   // autre session : les fichiers et les boutons de la précédente s'effacent tout de suite, sinon ils agissaient sur la nouvelle
-  window.addEventListener('csm:active', () => { if (renderedFor && renderedFor !== active) { renderedFor = ''; drawn = ''; selFile = null; $('#tab-changes').innerHTML = `<p class="hint">${t('Chargement…')}</p>`; } });
+  window.addEventListener('csm:active', () => { if (renderedFor && renderedFor !== active) { renderedFor = ''; readFor = ''; drawn = ''; selFile = null; $('#tab-changes').innerHTML = `<p class="hint">${t('Chargement…')}</p>`; } });
+  window.addEventListener('csm:online', () => { refresh(); }); // liaison revenue : l'erreur affichée n'est plus vraie
   window.addEventListener('csm:session', e => {
     const { prev, s } = e.detail;
     // fin d'un tour de Claude : les fichiers ont pu changer

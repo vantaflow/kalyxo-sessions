@@ -299,9 +299,11 @@
     ko: '<circle cx="12" cy="12" r="9"/><path d="m15 9-6 6M9 9l6 6"/>',
   };
   const icon = k => { const sv = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); sv.setAttribute('viewBox', '0 0 24 24'); sv.setAttribute('class', 'ic'); sv.setAttribute('aria-hidden', 'true'); sv.innerHTML = ICON[k] || ICON.info; return sv; }; // icônes fixes de l'app, jamais de contenu externe
+  // élément du lot par son nom, pas par sa place : Claude peut en retirer un pendant que tu écris
+  const nameOf = (id, item) => { const x = views.get(id)?.view?.items?.[item]; return String(x?.id || x?.title || ''); };
   function section(s, i, id, item) {
     // section repliée (fold) : titre seul, ouverte d'un clic
-    const key = `${id}|${item ?? ''}|${s.kind}|${s.title}`;
+    const of = nameOf(id, item), key = `${id}|${of}|${s.kind}|${s.title}`;
     const box = el(s.fold ? 'details' : 'section', { class: `tvSec tv-${s.kind}${s.level === 'warn' ? ' warn' : ''}${s.fold ? ' tvFold' : ''}` });
     const count = s.items?.length || s.rows?.length || 0;
     const head = el(s.fold ? 'summary' : 'h3', {}, s.title || (s.fold ? t('Détails') : ''), s.badge ? el('span', { class: 'tvBadge', text: s.badge }) : null,
@@ -336,13 +338,14 @@
       }
       const ta = el('textarea', { rows: String(Math.min(40, Math.max(3, s.text.split('\n').length + Math.ceil(s.text.length / 110)))), 'aria-label': s.title || t('Brouillon') });
       // texte en cours de relecture gardé tel quel quand Claude met l'affichage à jour (sauf s'il propose un nouveau texte)
-      const kept = draftVals.get(key);
-      ta.value = kept && kept.base === s.text ? kept.value : s.text;
+      const kept = draftVals.get(key), yours = !!kept && !kept.sent && kept.value !== kept.base; // corrigé par toi, pas encore envoyé
+      ta.value = kept && (kept.base === s.text || yours) ? kept.value : s.text;
       ta.addEventListener('input', () => draftVals.set(key, { base: s.text, value: ta.value }));
+      if (yours && kept.base !== s.text) box.append(el('p', { class: 'hint' }, t('Claude propose un nouveau texte ; le tien est gardé.') + ' ', el('button', { type: 'button', class: 'tvLink', text: t('Voir le nouveau'), onclick: () => { draftVals.delete(key); renderView(id); } })));
       if (/```|[─│┌┐└┘├┤▶◀▲▼→←]/.test(ta.value)) ta.classList.add('tvDiag'); // schéma dessiné en texte : police à chasse fixe
       box.append(ta, el('div', { class: 'tvActs' }, s.actions.map((a, j) => el('button', {
         type: 'button', class: j === 0 ? 'primary' : '', text: a.label,
-        onclick: () => act(id, { item, section: i, index: j, draft: ta.value }),
+        onclick: async () => { const value = ta.value; if (await act(id, { item, of, section: i, title: s.title || '', index: j, label: a.label, draft: value })) draftVals.set(key, { base: s.text, value, sent: true }); },
       })), el('button', { type: 'button', text: t('Copier'), onclick: () => navigator.clipboard.writeText(ta.value).then(() => toast(t('Copié'))) }),
       el('button', { type: 'button', class: 'tvLink', text: t('Replier'), onclick: () => { openDrafts.add('-' + key); renderView(id); } })));
     }
@@ -372,13 +375,15 @@
     if (v.next) {
       parts.push(el('section', { class: 'tvNext', 'aria-label': t('Prochaine étape') },
         el('span', { class: 'tvNextK', text: t('Prochaine étape') }), el('p', { text: v.next.label }),
-        v.next.send ? el('button', { type: 'button', class: 'primary', text: v.next.button || t('Faire'), onclick: () => act(id, { next: true, item }) }) : null));
+        v.next.send ? el('button', { type: 'button', class: 'primary', text: v.next.button || t('Faire'), onclick: () => act(id, { next: true, item, of: nameOf(id, item), label: v.next.label }) }) : null));
     }
     return parts.length ? el('div', { class: 'tvHero' }, parts) : null;
   }
   async function act(id, body, confirmText) {
     if (confirmText && !confirm(confirmText)) return;
-    try { await api('POST', `/api/sessions/${id}/view-action`, body); toast(t('Envoyé à la session')); return true; } catch (e) { toast(e.message, true); return false; }
+    return onlyOnce(JSON.stringify(['vue', id, body]), async () => {
+      try { await api('POST', `/api/sessions/${id}/view-action`, body); toast(t('Envoyé à la session')); return true; } catch (e) { toast(t(e.message), true); return false; }
+    });
   }
   function boxOf(id) {
     const tt = terms.get(id); if (!tt) return null;
@@ -386,19 +391,19 @@
     if (!b) { b = el('div', { class: 'typeView', hidden: true }); tt.el.append(b); }
     return b;
   }
-  function renderView(id) {
-    const s = sessions.get(id), b = boxOf(id), d = views.get(id);
-    if (!b) return;
-    b.hidden = !((s?.typeInfo || byChantier(s)) && modeOf(id) === 'view') || !!s.locked;
-    if (b.hidden) return;
-    if (byChantier(s)) { renderChantier(id, b, d); return; }
-    const ti = s.typeInfo, v = d?.view;
-    const items = v?.items || [];
-    // lot : compteurs par état (et éléments à risque)
+  // mise à jour venue d'ailleurs pendant que tu écris dans l'affichage : attend que tu aies fini (clavier du téléphone et curseur gardés)
+  const late = new Set();
+  const writingIn = b => { const x = document.activeElement; return b.contains(x) && (x.matches('textarea') || (x.matches('input') && !!x.value)); }; // champ vidé après l'envoi : plus une saisie
+  document.addEventListener('focusout', () => {
+    if (late.size) setTimeout(() => { for (const id of late) if (!writingIn(boxOf(id) || document.createElement('i'))) { late.delete(id); renderView(id); } }, 500); // après le clic qui a fait quitter le champ
+  });
+  // en-tête : titre, compteurs du lot par état (et éléments à risque), actions du type
+  function viewHead(id, s, v, items) {
+    const ti = s.typeInfo;
     const counts = {};
     for (const x of items) if (x.state) counts[x.state] = (counts[x.state] || 0) + 1;
     const risks = items.filter(x => x.risk).length;
-    const head = el('header', { class: 'tvHead' },
+    return el('header', { class: 'tvHead' },
       el('span', { class: 'tvType', text: ti.badge || ti.name, style: ti.color ? `--tc:${ti.color}` : null }),
       el('div', { class: 'tvTitle' }, el('h2', { text: v?.title || s.name }), v?.subtitle ? el('div', { class: 'hint', text: v.subtitle }) : null,
         v?.meta?.length ? el('div', { class: 'tvMeta' }, v.meta.map(m => el('span', { class: 'tvChip', title: m.label }, m.value || m.label))) : null),
@@ -408,49 +413,61 @@
         type: 'button', class: a.primary ? 'primary' : '', text: a.label,
         onclick: () => act(id, { action: a.id }, a.confirm ? `${a.label} ?` : ''),
       }))));
-    // champ du type (ex. numéros de tickets) : envoyé à la session avec son bouton
-    if (ti.input) {
-      const inp = el('input', { type: 'text', autocomplete: 'off', spellcheck: 'false', placeholder: ti.input.placeholder || '', 'aria-label': ti.input.label || t('Valeur') });
-      inp.value = inputVals.get(id) || '';
-      if (b.contains(document.activeElement) && document.activeElement.closest('.tvInput')) queueMicrotask(() => inp.focus()); // vue mise à jour pendant la saisie
-      inp.id = `tvIn-${id}`;
-      const send = el('button', { type: 'submit', class: 'primary', text: ti.input.button || t('Envoyer') });
-      const clear = el('button', { type: 'button', class: 'tvClear', title: t('Effacer'), 'aria-label': t('Effacer'), text: '×' });
-      const sync = () => { const has = !!inp.value.trim(); send.disabled = !has; clear.hidden = !inp.value; }; // bouton actif seulement avec une valeur
-      inp.addEventListener('input', () => { inputVals.set(id, inp.value); sync(); });
-      clear.onclick = () => { inp.value = ''; inputVals.delete(id); sync(); inp.focus(); };
-      const form = el('form', { class: 'tvInput' }, ti.input.label ? el('label', { text: ti.input.label, for: inp.id }) : null, inp, clear, send);
-      form.onsubmit = async e => {
-        e.preventDefault();
-        if (!inp.value.trim()) return inp.focus();
-        send.disabled = true;
-        if (await act(id, { input: inp.value })) { inputVals.delete(id); inp.value = ''; }
-        sync();
-      };
+  }
+  // champ du type (ex. numéros de tickets) : envoyé à la session avec son bouton
+  function viewField(id, ti, b) {
+    const inp = el('input', { type: 'text', autocomplete: 'off', spellcheck: 'false', placeholder: ti.input.placeholder || '', 'aria-label': ti.input.label || t('Valeur') });
+    inp.value = inputVals.get(id) || '';
+    if (b.contains(document.activeElement) && document.activeElement.closest('.tvInput')) queueMicrotask(() => inp.focus()); // vue mise à jour pendant la saisie
+    inp.id = `tvIn-${id}`;
+    const send = el('button', { type: 'submit', class: 'primary', text: ti.input.button || t('Envoyer') });
+    const clear = el('button', { type: 'button', class: 'tvClear', title: t('Effacer'), 'aria-label': t('Effacer'), text: '×' });
+    const sync = () => { const has = !!inp.value.trim(); send.disabled = !has; clear.hidden = !inp.value; }; // bouton actif seulement avec une valeur
+    inp.addEventListener('input', () => { inputVals.set(id, inp.value); sync(); });
+    clear.onclick = () => { inp.value = ''; inputVals.delete(id); sync(); inp.focus(); };
+    const form = el('form', { class: 'tvInput' }, ti.input.label ? el('label', { text: ti.input.label, for: inp.id }) : null, inp, clear, send);
+    form.onsubmit = async e => {
+      e.preventDefault();
+      if (!inp.value.trim()) return inp.focus();
+      send.disabled = true;
+      if (await act(id, { input: inp.value })) { inputVals.delete(id); inp.value = ''; }
       sync();
-      head.append(form);
-    }
+      if (late.has(id)) renderView(id); // mise à jour arrivée pendant la frappe
+    };
+    sync();
+    return form;
+  }
+  // lot : liste des éléments, et celui qui est choisi
+  function viewLot(id, items) {
+    const sel = Math.min(lotSel.get(id) || 0, items.length - 1), it = items[sel];
+    const nav = el('nav', { class: 'tvLotNav', 'aria-label': t('Éléments') }, items.map((x, k) => el('button', {
+      type: 'button', class: k === sel ? 'on' : '', 'aria-current': k === sel ? 'true' : null,
+      onclick: () => { lotSel.set(id, k); renderView(id); },
+    }, el('span', { class: 'tvLotTop' }, x.id ? el('span', { class: 'tvLotId', text: x.id }) : null, x.state ? el('span', { class: 'tvChip', text: x.state }) : null,
+      x.risk ? el('span', { class: 'tvRisk', text: t('risque') }) : null),
+      el('b', { text: x.title || x.id }), x.verdict ? el('span', { class: 'hint', text: x.verdict.text }) : null)));
+    const go = k => () => { lotSel.set(id, k); renderView(id); };
+    const prev = sel > 0 ? el('button', { type: 'button', class: 'tvLink', text: '‹ ' + t('Élément précédent'), onclick: go(sel - 1) }) : null;
+    const next = sel < items.length - 1 ? el('button', { type: 'button', class: 'tvLink', text: t('Élément suivant') + ' ›', onclick: go(sel + 1) }) : null;
+    const detail = el('div', { class: 'tvLotDetail' },
+      el('div', { class: 'tvLotHead' }, el('h3', { text: [it.id, it.title].filter(Boolean).join(' · ') }),
+        prev || next ? el('span', { class: 'tvLotPager' }, prev, next) : null),
+      heroRow(it, id, sel), ...sectionsBlock(it.sections, id, sel));
+    return el('div', { class: 'tvLot' }, nav, detail);
+  }
+  function renderView(id, fromOutside) {
+    const s = sessions.get(id), b = boxOf(id), d = views.get(id);
+    if (!b) return;
+    b.hidden = !((s?.typeInfo || byChantier(s)) && modeOf(id) === 'view') || !!s.locked;
+    if (b.hidden) return;
+    if (fromOutside && writingIn(b)) { late.add(id); return; }
+    late.delete(id);
+    if (byChantier(s)) { renderChantier(id, b, d); return; }
+    const ti = s.typeInfo, v = d?.view, items = v?.items || [], head = viewHead(id, s, v, items);
+    if (ti.input) head.append(viewField(id, ti, b));
     const empty = !v || (!v.sections?.length && !items.length && !v.verdict && !v.next);
     if (empty) { b.replaceChildren(head, el('p', { class: 'tvEmpty', text: t('L’affichage se remplira quand Claude aura avancé. La conversation reste dans « Terminal ».') })); return; }
-    if (items.length) {
-      const sel = Math.min(lotSel.get(id) || 0, items.length - 1), it = items[sel];
-      const nav = el('nav', { class: 'tvLotNav', 'aria-label': t('Éléments') }, items.map((x, k) => el('button', {
-        type: 'button', class: k === sel ? 'on' : '', 'aria-current': k === sel ? 'true' : null,
-        onclick: () => { lotSel.set(id, k); renderView(id); },
-      }, el('span', { class: 'tvLotTop' }, x.id ? el('span', { class: 'tvLotId', text: x.id }) : null, x.state ? el('span', { class: 'tvChip', text: x.state }) : null,
-        x.risk ? el('span', { class: 'tvRisk', text: t('risque') }) : null),
-        el('b', { text: x.title || x.id }), x.verdict ? el('span', { class: 'hint', text: x.verdict.text }) : null)));
-      const go = k => () => { lotSel.set(id, k); renderView(id); };
-      const prev = sel > 0 ? el('button', { type: 'button', class: 'tvLink', text: '‹ ' + t('Élément précédent'), onclick: go(sel - 1) }) : null;
-      const next = sel < items.length - 1 ? el('button', { type: 'button', class: 'tvLink', text: t('Élément suivant') + ' ›', onclick: go(sel + 1) }) : null;
-      const detail = el('div', { class: 'tvLotDetail' },
-        el('div', { class: 'tvLotHead' }, el('h3', { text: [it.id, it.title].filter(Boolean).join(' · ') }),
-          prev || next ? el('span', { class: 'tvLotPager' }, prev, next) : null),
-        heroRow(it, id, sel), ...sectionsBlock(it.sections, id, sel));
-      b.replaceChildren(...[head, heroRow(v, id), el('div', { class: 'tvLot' }, nav, detail), ...sectionsBlock(v.sections || [], id)].filter(Boolean));
-      return;
-    }
-    b.replaceChildren(...[head, heroRow(v, id), ...sectionsBlock(v.sections || [], id)].filter(Boolean));
+    b.replaceChildren(...[head, heroRow(v, id), items.length ? viewLot(id, items) : null, ...sectionsBlock(v.sections || [], id)].filter(Boolean));
   }
   // avancement du chantier de la session (lib/chantiers.js), avec les mêmes cartes que l'écran Chantiers ; pas pendant une saisie
   function renderChantier(id, b, list) {
@@ -462,7 +479,7 @@
   setInterval(() => { if (active && !document.hidden && byChantier(sessions.get(active)) && modeOf(active) === 'view') loadView(active).catch(() => { }); }, 15000);
   async function loadView(id) {
     try { views.set(id, await api('GET', `/api/sessions/${id}/${byChantier(sessions.get(id)) ? 'chantier' : 'view'}`)); } catch { }
-    renderView(id);
+    renderView(id, true);
   }
   // barre du haut : badge du type + bascule Vue / Terminal
   F.renderTypeBar = s => {
@@ -479,7 +496,7 @@
     const seen = modeOf(s.id) === 'view' && !F.chatOn?.(s.id), chat = F.chatBehind?.(s.id), back = chat ? t('Revenir au chat') : t('Revenir au terminal'), name = seen ? back : t('Affichage');
     const next = chat ? 'Chat' : 'Terminal';
     btn.querySelector('.lbl').textContent = t(seen ? next : 'Affichage'); btn.title = name; btn.setAttribute('aria-label', name); btn.setAttribute('aria-pressed', String(seen));
-    if (!views.has(s.id)) loadView(s.id).catch(() => { }); else renderView(s.id);
+    if (!views.has(s.id)) loadView(s.id).catch(() => { }); else renderView(s.id, true);
   };
   $('#btnView').onclick = () => {
     if (!active) return;

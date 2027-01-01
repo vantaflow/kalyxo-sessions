@@ -80,6 +80,7 @@
   // Kalyxo hébergé (lib/serverstate.js) : version installée, ce qui attend et pourquoi
   const HOLD = {
     none: ['ok', 'À jour', 'Rien à installer.'], 'tests-bad': ['bad', 'Bloquée', 'Les tests de la version officielle ont échoué : ton serveur garde sa version, qui marche.'],
+    moving: ['run', 'En attente', 'Une session est en train d’arriver ou de repartir. La version s’installera juste après.'],
     'tests-run': ['run', 'En test', 'GitHub teste la version officielle. Elle s’installera seule si tout est vert.'],
     busy: ['run', 'En attente', 'Tests verts. L’installation attend que plus aucune session ne travaille :'], soon: ['run', 'Bientôt', 'Tests verts : installation dans quelques minutes. Les sessions reprennent seules.'],
   };

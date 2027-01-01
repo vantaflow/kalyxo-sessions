@@ -102,14 +102,14 @@
     const todo = F.attentionItems ? F.attentionItems() : [];
     const wp = work?.period || { total: 0, queued: 0, sessions: {} };
     const A = scope === 'all' ? usage?.all : null;
-    const label = t(PERIOD_LABEL[days]);
+    const label = t(PERIOD_LABEL[days]), spent = A ? A.total.cost : usage?.period?.cost, cost = usage ? money(spent) : '—'; // illisible : pas un faux zéro
 
     // indicateurs
     $('#dbKpis').replaceChildren(
       kpi(t('Sessions actives'), String(alive.length), `${all.length} ${t('au total')}`),
       kpi(t('À traiter'), String(todo.length), todo.some(x => x.risk) ? t('dont une autorisation à risque') : todo.length ? t('voir le centre d’attention') : t('rien en attente'), todo.length ? 'warn' : ''),
       kpi(t('Temps de travail de Claude'), dur(A ? A.total.work : wp.total), !A && wp.queued ? `${label} · ${t('dont')} ${dur(wp.queued)} ${t('sans toi (file d’attente)')}` : label),
-      kpi(t('Équivalent API'), money(A ? A.total.cost : usage?.period?.cost), `${label} · ${t('non facturé, inclus dans ton abonnement')}`, 'accent'));
+      kpi(t('Équivalent API'), cost, usage ? `${label} · ${t('non facturé, inclus dans ton abonnement')}` : t('Kalyxo ne répond pas : réessaie dans un instant'), 'accent'));
 
     // quota 5 h : historique et prévision
     const qbox = $('#dbQuota'); qbox.replaceChildren();

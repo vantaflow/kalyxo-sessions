@@ -75,21 +75,36 @@ async function saveSettings(patch) {
 }
 
 // Kalyxo injoignable (coupure, redémarrage) : dit en clair, pas « Failed to fetch »
-const reach = (url, o) => fetch(url, o).catch(() => { throw new Error(t('Kalyxo ne répond pas : réessaie dans un instant')); });
+const reach = (url, o) => sayWaiting(fetch(url, o)).catch(() => { throw new Error(t('Kalyxo ne répond pas : réessaie dans un instant')); });
+// réponse lente à un geste : un filet animé en haut de l'écran (public/style.css), pour qu'un bouton ne paraisse jamais muet
+let lastGesture = 0, waitingFor = 0;
+const gesture = () => { lastGesture = Date.now(); };
+window.addEventListener('click', gesture, true);
+window.addEventListener('keydown', e => { if (e.key === 'Enter' || e.ctrlKey || e.metaKey) gesture(); }, true); // taper du texte n'attend rien
+function sayWaiting(p) {
+  if (Date.now() - lastGesture > 300) return p; // pas demandé par toi : rien à l'écran
+  let shown = false;
+  const show = on => { waitingFor += on ? 1 : -1; document.documentElement.toggleAttribute('data-waiting', waitingFor > 0); };
+  const timer = setTimeout(() => { shown = true; show(true); }, 450), over = () => { clearTimeout(timer); if (shown) show(false); };
+  p.then(over, over);
+  return p;
+}
 async function api(method, url, body) {
   if (url === '/api/pick-folder' && window.csmServerFolder) return { path: await window.csmServerFolder(body?.initial) }; // hébergé (public/serverfolders.js)
   const r = await reach(url, {
     method, headers: { 'Content-Type': 'application/json', 'X-CSM-Token': TOKEN, 'X-CSM-Unlock': window.csmUnlockHeader?.() || '', 'X-CSM-Master': window.csmMaster?.ticket || '' },
     body: body ? JSON.stringify(body) : undefined,
-  });
+  }).catch(e => { throw Object.assign(e, { act: method !== 'GET' }); });
   // mot de passe maître (public/master.js) : on attend le déverrouillage, puis on réessaie
   if (r.status === 423 && window.csmMaster && (await r.clone().json().catch(() => ({}))).error === 'csm-master') { window.csmMaster.show(); await window.csmMaster.wait(); return api(method, url, body); }
   if (!r.ok) { // raw : le texte du serveur, pour reconnaître un cas précis ; message : dans la langue de l'interface
     const raw = (await r.json().catch(() => ({}))).error || r.statusText;
-    throw Object.assign(new Error(tErr(raw)), { raw });
+    throw Object.assign(new Error(tErr(raw)), { raw, act: method !== 'GET' });
   }
   return r.json();
 }
+// geste dont l'échec n'est traité nulle part (bouton des Réglages, fiche de mémoire…) : dit, jamais avalé. Pas les lectures, refaites seules
+window.addEventListener('unhandledrejection', e => { if (e.reason?.act) { e.preventDefault(); toast(t(e.reason.message), true); } });
 
 // ------------------------------------------------------------------ terminaux
 // Chemins de fichiers dans le terminal (sortie de Claude, erreurs, tests) : « src/app.js:42:7 », « ./lib/x.ts »,
@@ -1436,12 +1451,12 @@ $('#fileInput').onchange = () => { const f = [...$('#fileInput').files]; if (f.l
 $('#btnAttach').onclick = () => active && pickFiles(active);
 
 async function uploadFile(file) {
-  const r = await fetch('/api/upload', {
+  const r = await reach('/api/upload', {
     method: 'POST', body: file,
     headers: { 'X-CSM-Token': TOKEN, 'X-CSM-Master': window.csmMaster?.ticket || '', 'X-Filename': encodeURIComponent(file.name || 'image.png'), 'Content-Type': 'application/octet-stream' },
   });
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(j.error || r.statusText);
+  if (!r.ok) throw new Error(tErr(j.error || r.statusText));
   return j.path;
 }
 
@@ -1502,6 +1517,15 @@ async function attachFiles(id, files) {
   tt.term.focus();
 }
 
+// même geste répété (double appui au doigt, réponse lente) : un seul envoi. Rend undefined pour celui qui est de trop
+const underWay = new Set();
+async function onlyOnce(key, fn) {
+  if (underWay.has(key)) return undefined;
+  underWay.add(key);
+  let done = false; // raté : tu peux réessayer tout de suite
+  try { const r = await fn(); done = r !== false; return r; } finally { if (done) setTimeout(() => underWay.delete(key), 1200); else underWay.delete(key); }
+}
+
 let toastTimer = null;
 function toast(msg, error) {
   const el = $('#toast');
@@ -1521,6 +1545,7 @@ window.addEventListener('drop', e => {
 });
 
 const HOSTED = 'serveur' in document.documentElement.dataset; // Kalyxo sur un serveur (session-server/)
+if (HOSTED) { $('#srvDown b').textContent = t('Kalyxo en ligne ne répond pas'); $('#srvDown span').textContent = t('Liaison coupée : tout revient dès qu’elle est rétablie, rien n’est perdu.'); }
 // sur un serveur : l'essentiel seulement (le reste se fait sur l'ordinateur ou n'a pas de sens là-bas)
 // panneau de droite : toujours celui de la session du menu, même si une autre est affichée
 const panelOf = (id, tab) => {
@@ -1529,6 +1554,7 @@ const panelOf = (id, tab) => {
 };
 const hostedItems = (id, s) => [
   ['Renommer', () => renameSession(id)],
+  [t('Déplacer vers le groupe…'), () => showMenu(moveItems(id), ...lastMenuPos)],
   [s.alive ? 'Relancer' : 'Reprendre', () => api('POST', `/api/sessions/${id}/restart`)],
   ['Arrêter', () => api('POST', `/api/sessions/${id}/kill`), { disabled: !s.alive }],
   '-',
@@ -1815,8 +1841,9 @@ async function closeWorktreeSession(s) {
   }
 }
 
+let histError = '';
 async function loadHistory() {
-  try { historyCache = await api('GET', '/api/history'); } catch { historyCache = []; }
+  try { historyCache = await api('GET', '/api/history'); histError = ''; } catch (e) { histError = e.message; } // celle d'avant reste affichée
   const dirs = [...new Set([...sessions.values()].map(s => s.cwd).concat(historyCache.map(h => h.cwd)).filter(Boolean))];
   $('#dirs').innerHTML = '';
   for (const d of dirs.slice(0, 60)) { const o = document.createElement('option'); o.value = d; $('#dirs').appendChild(o); }
@@ -1849,10 +1876,12 @@ async function addTemplate(tpl) {
 }
 async function loadTemplates() { try { templates = await api('GET', '/api/templates'); } catch { templates = []; } return templates; }
 window.addEventListener('csm:templates', e => { templates = e.detail; });
+let newDraft = ''; // premier message écrit, fenêtre fermée sans créer la session : remis à la prochaine ouverture
 function openNew(tpl) {
   if (tpl && !tpl.id) tpl = null; // seul un vrai modèle (avec id) préremplit le formulaire
   const f = $('#formNew');
   f.reset();
+  f.prompt.value = newDraft;
   f.model.value = SETTINGS.defaultModel ?? 'opus';
   f.mode.value = SETTINGS.defaultMode || '';
   const cur = sessions.get(active);
@@ -1955,6 +1984,7 @@ function checkRepo() {
   }, 250);
 }
 for (const n of ['cwd', 'name']) $('#formNew')[n].addEventListener('input', checkRepo);
+$('#formNew').prompt.addEventListener('input', e => { newDraft = e.target.value; });
 $('#formNew').worktree.addEventListener('change', checkRepo);
 $('#formNew').branch.addEventListener('input', e => { e.target.dataset.touched = '1'; });
 $('#btnSaveTpl').onclick = async () => {
@@ -1991,6 +2021,7 @@ $('#dlgNew').addEventListener('close', async () => {
     const s = f.worktree.checked && !$('#wtBox').hidden
       ? await api('POST', '/api/worktree/session', { ...body, branch: f.branch.value.trim() })
       : await api('POST', '/api/sessions', body);
+    newDraft = ''; // parti avec elle ; création ratée : le texte reste
     adopt(s); ensureTerm(s.id); select(s.id);
     if (cap) api('POST', `/api/sessions/${s.id}/quota-stop`, cap).catch(e => toast(`${t('Plafond de quota')} : ${e.message}`, true));
     if (wantLock) window.csmFeatures.setPassword?.(s.id); // même flux que « Verrouiller par mot de passe… »
@@ -2001,6 +2032,7 @@ $('#dlgNew').addEventListener('close', async () => {
 
 // ------------------------------------------------------------------ historique
 let histSel = 0;
+const histRows = () => [...$('#histList').querySelectorAll('li:not(.histErr)')];
 function renderHistory() {
   const q = $('#histSearch').value.toLowerCase().trim();
   // celles du Kalyxo en ligne dans la même liste, à leur date (public/serverlink.js)
@@ -2008,6 +2040,11 @@ function renderHistory() {
   const items = all.filter(h => !q || `${h.title} ${h.cwd} ${h.lastPrompt} ${h.branch || ''}`.toLowerCase().includes(q)).slice(0, 200);
   histSel = Math.min(histSel, Math.max(0, items.length - 1));
   const ul = $('#histList'); ul.innerHTML = '';
+  if (histError) {
+    const li = document.createElement('li'), b = document.createElement('button'); li.className = 'histErr';
+    b.type = 'button'; b.textContent = t('Réessayer'); b.onclick = () => { loadHistory().then(renderHistory).catch(() => { }); };
+    li.append(Object.assign(document.createElement('span'), { className: 'err', textContent: t(histError) }), b); ul.append(li);
+  } else if (!items.length) ul.append(Object.assign(document.createElement('li'), { className: 'histErr', textContent: t('Aucun résultat') }));
   items.forEach((h, i) => {
     const li = document.createElement('li');
     if (i === histSel) li.classList.add('sel');
@@ -2032,7 +2069,7 @@ function renderHistory() {
     li.onclick = () => tell(resumeHistory(h));
     li.oncontextmenu = e => {
       e.preventDefault(); e.stopPropagation();
-      histSel = i; [...ul.children].forEach((x, j) => x.classList.toggle('sel', j === i));
+      histSel = i; histRows().forEach((x, j) => x.classList.toggle('sel', j === i));
       const here = h.managed ? 'Afficher' : 'Reprendre', open = h.online ? 'Lire ou ramener ici…' : here;
       showMenu([
         [open, () => resumeHistory(h), { kbd: 'Entrée' }],
@@ -2044,7 +2081,7 @@ function renderHistory() {
     };
     ul.appendChild(li);
   });
-  ul.children[histSel]?.scrollIntoView({ block: 'nearest' });
+  histRows()[histSel]?.scrollIntoView({ block: 'nearest' });
   return items;
 }
 async function renameHistory(h) {

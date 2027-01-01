@@ -52,6 +52,15 @@ test('fiche oubliée ou verrouillée : ce qui s’appuie sur elle disparaît aus
   for (const id of ['fiche-2', 'fiche-3']) s.hidden.add(id); assert.equal(s.w.page(slug), null, 'moins de trois fiches visibles : plus de page'); assert.deepEqual(s.w.texts(), []);
 });
 
+test('question au Savoir : refusée seulement si une fiche est cachée pendant la réponse ; page déjà incomplète avant, ou refaite : répondue', async () => {
+  const s = box([...three(), card('fiche-5', { age: 5 })]), slug = s.slug(); await s.w.build(slug);
+  let was = s.w.look(slug); assert.equal(s.w.lost(slug, was), false, 'rien de changé');
+  s.hidden.add('fiche-2'); assert.equal(s.w.lost(slug, was), true, 'cachée pendant la réponse');
+  was = s.w.look(slug); assert.equal(was.whole, false); assert.equal(s.w.lost(slug, was), false, 'déjà cachée avant la question');
+  s.hidden.clear(); was = s.w.look(slug); s.answer = () => ({ resume: 'Autre résumé', etat: 'E', decisions: [], a_faire: [], a_savoir: [] }); await new Promise(r => { setTimeout(r, 5); }); await s.w.build(slug); assert.equal(s.w.lost(slug, was), false, 'page refaite, entière');
+  for (const id of ['fiche-1', 'fiche-2', 'fiche-3']) s.hidden.add(id); assert.equal(s.w.lost(slug, was), true, 'plus de page');
+});
+
 test('note de l’utilisateur : donnée à Claude, source acceptée, jamais effacée par une nouvelle version', async () => {
   const s = box(three()), slug = s.slug(); s.w.note(slug, 'Livraison en mars'); s.answer = () => ({ resume: 'R', etat: 'E', decisions: [], a_faire: [{ texte: 'Livrer en mars', sources: [0] }], a_savoir: [] });
   await s.w.build(slug); assert.match(s.asked[0].p, /Livraison en mars/); assert.deepEqual(s.w.page(slug).a_faire, [{ text: 'Livrer en mars', src: [0] }]);
@@ -79,4 +88,11 @@ test('la nuit : seulement si demandé, pages créées et changées, une fois ; a
   s.cards.set('fiche-4', card('fiche-4')); assert.equal(await s.w.night(at(3, 23)), 0, 'déjà passé aujourd’hui'); assert.equal(await s.w.night(at(4, 9)), 1, 'rattrapé au réveil');
   s.cards.set('fiche-5', card('fiche-5')); s.full = true; assert.equal(await s.w.night(at(5, 5)), 0); await assert.rejects(s.w.build(slug), /quota/);
   s.full = false; s.w.stop(); assert.equal(await s.w.night(at(6, 5)), 0);
+});
+
+test('page et note gardées quand une quatrième session arrive dans le dossier, et quand la session qui leur donne son nom est renommée', async () => {
+  const s = box(['A', 'B', 'C'].map((name, i) => card(`fiche-${name}`, { name, age: i }))), slug = s.slug(); await s.w.build(slug); s.w.note(slug, 'à ne pas oublier');
+  s.cards.set('fiche-D', card('fiche-D', { name: 'D' })); assert.equal(s.w.list().topics.length, 1); assert.equal(s.w.page(slug)?.note, 'à ne pas oublier'); assert.equal(s.open().page(slug)?.title, 'velo', 'après un redémarrage aussi');
+  const home = ['CCP', 'Vélo', 'Mails', 'Site'].flatMap(n => [0, 1, 2].map(i => card(`${n}-${i}-xx`, { project: '{home}', name: n }))), h = box(home), old = h.w.list().topics.find(t => t.title === 'Mails').slug; await h.w.build(old);
+  for (const c of h.cards.values()) if (c.sessionName === 'Mails') c.sessionName = 'Courrier'; assert.ok(h.w.page(old), 'page toujours accessible'); assert.ok(h.w.list().topics.some(t => t.slug === old));
 });

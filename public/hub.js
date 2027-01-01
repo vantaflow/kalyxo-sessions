@@ -52,7 +52,8 @@
   }
   function folderState(f) {
     if (f.error) return t(f.error);
-    return f.files === undefined ? t('lecture en cours…') : `${f.files} ${t('documents')}`;
+    if (f.files === undefined) return t('lecture en cours…');
+    return `${f.files} ${t('documents')}` + (f.skipped?.unread ? ` · ${f.skipped.unread} ${t('non lus (protégés ou abîmés)')}` : '');
   }
   // ---------------------------------------------------------------- en ligne
   const ONLINE = { sending: 'envoi en cours', ok: 'à jour', full: 'place pleine sur le serveur', waiting: 'le serveur est occupé, nouvel essai automatique', off: 'serveur injoignable ou mémoire en ligne coupée', error: 'erreur d’envoi, nouvel essai automatique', idle: 'en attente' };
