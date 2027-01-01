@@ -29,7 +29,8 @@
   const usual = id => SETTINGS.startView === 'chat' && !F.viewShown?.(id), isOn = id => own(id) ?? usual(id);
   // retenu seulement s'il diffère de l'affichage de départ : sinon la session suit le réglage, même changé plus tard
   const choose = (id, on) => LS.set(`csm.chat.${id}`, on === usual(id) ? null : on);
-  const usable = s => !!s && !s.onServer && (!s.locked || F.isLockedHere?.(s.id) === false); // à mot de passe : une fois déverrouillée dans cette fenêtre
+  const takes = s => !s.onServer || (s.onServer.same && !s.onServer.split); // en ligne avec toute sa discussion : lue ici, et un message la ramène
+  const usable = s => !!s && takes(s) && (!s.locked || F.isLockedHere?.(s.id) === false); // à mot de passe : une fois déverrouillée dans cette fenêtre
   const hour = at => (at ? new Date(at).toLocaleTimeString(LANG, { hour: '2-digit', minute: '2-digit' }) : '');
 
   // ---------------------------------------------------------------- images
@@ -246,7 +247,8 @@
       if (s.locked && k !== 'bg') x.disabled = true; // à mot de passe : modèle et mode se lisent, sans se changer
       return x;
     };
-    c.left.replaceChildren(...info.map(chip), ...limits.map(limitBox));
+    const draw = button(t('Design'), 'cChip', () => F.designAsk?.(c.id, 'make')); draw.title = t('Décrire un écran : Claude le dessine et l’aperçu l’affiche'); draw.disabled = !!s.locked;
+    c.left.replaceChildren(...info.map(chip), draw, ...limits.map(limitBox));
   }
   async function loadQuota() {
     if (!chats.size) return;
@@ -750,7 +752,10 @@
       box.append(el('b', '', homeText(s.home)), el('p', '', t('La discussion suit ici. « Reprendre ici » : elle s’endort sur l’ordinateur et continue ici.')), row);
       return box;
     }
-    if (s.liveOn) box.append(el('b', '', `${t('Session ouverte sur')} « ${s.liveOn} »`), el('p', '', t('S’il est éteint, ton message la relance ici.')), row);
+    const not = /^pas revenue du Kalyxo en ligne : (.*)$/.exec(s.message || '');
+    if (s.onServer && not) box.append(el('b', '', t('Elle n’a pas pu revenir ici')), el('p', '', `${t(not[1])} ${t('Ton message attend : « Reprendre ici » réessaie.')}`), row);
+    else if (s.onServer) box.append(el('b', '', t('Elle continue sur ton Kalyxo en ligne')), el('p', '', farWait(s).slice(3) || t('Ton message la ramène ici dès que Claude a fini.')), row);
+    else if (s.liveOn) box.append(el('b', '', `${t('Session ouverte sur')} « ${s.liveOn} »`), el('p', '', t('S’il est éteint, ton message la relance ici.')), row);
     else box.append(el('b', '', t('Session arrêtée.') + why), el('p', '', t('Ton message la relance tout seul.')), row);
     return box;
   }
@@ -759,9 +764,9 @@
   // tourne sur un autre ordinateur : lue ici en direct, y écrire prend la main
   function farState(f) {
     const hint = el('span', '', t('Écris ici pour prendre la main.'));
-    if (f.status === 'working') return [dots(), el('span', 'cWork', `${t('Claude travaille sur')} « ${f.on} »`), hint];
-    if (f.status === 'attention') return [el('b', '', `${t('Claude attend une réponse sur')} « ${f.on} »`)];
-    return [el('span', '', `${t('En lecture, en direct de')} « ${f.on} ».`), hint];
+    if (f.status === 'working') return [dots(), el('span', 'cWork', `${t('Claude travaille sur')} « ${t(f.on)} »`), hint];
+    if (f.status === 'attention') return [el('b', '', `${t('Claude attend une réponse sur')} « ${t(f.on)} »`)];
+    return [el('span', '', `${t('En lecture, en direct de')} « ${t(f.on)} ».`), hint];
   }
   function state(c, s) {
     drawQuota(c);
@@ -773,7 +778,7 @@
     c.state = key;
     const end = atEnd(c), kids = [];
     const info = s.status === 'attention' && s.note && s.note === s.message;
-    if (far) kids.push(...farState(far));
+    if (far) kids.push(...farState(far), ...(farWait(s) ? [el('small', 'cWait', farWait(s).slice(3))] : []));
     else if (c.ask) kids.push(askForm(c));
     else if (info) kids.push(el('span', 'cInfo', 'ℹ ' + t(s.message)));
     else if (s.status === 'attention' && !past) kids.push(wantsYou(c));
@@ -810,7 +815,7 @@
   }
   function bar() {
     // verrouillée : le mode choisi reste affiché (bouton inactif), et se retrouve après le mot de passe
-    const s = sessions.get(active), fits = !!s && !s.onServer, on = fits && isOn(active);
+    const s = sessions.get(active), fits = !!s && takes(s), on = fits && isOn(active);
     btn.hidden = !fits; btn.disabled = fits && !usable(s); btn.setAttribute('aria-pressed', String(on)); btn.querySelector('.lbl').textContent = on ? t('Terminal') : t('Chat');
     btn.title = on ? t('Revenir au terminal') : `${t('Chat')} : ${t('Lire et écrire comme dans une messagerie')} (Ctrl+Alt+T)`; btn.setAttribute('aria-label', on ? t('Revenir au terminal') : t('Chat'));
     document.body.classList.toggle('chatOn', on);

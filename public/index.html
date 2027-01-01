@@ -43,6 +43,7 @@
   </div>
   <div id="stFilter" class="stFilter" role="group" aria-label="Filtrer par état"><button data-f="running">En cours</button><button data-f="sleeping" title="Sessions arrêtées, en pause ou endormies">En veille</button><button data-f="working">Travaillent</button><button data-f="attention">Attendent</button></div>
   <section id="frequent" aria-label="À rouvrir" hidden></section>
+  <section id="onlineList" aria-label="Kalyxo en ligne" hidden></section>
   <ul id="list"></ul>
   <section id="ext" hidden>
     <div class="extHead">
@@ -1105,7 +1106,7 @@
     <button id="histClose" class="icon">✕</button>
   </div>
   <ul id="histList"></ul>
-  <section id="histServer" hidden></section>
+  <output id="histServer" class="hint" hidden></output>
 </dialog>
 
 <script src="i18n.js"></script>
@@ -1135,6 +1136,7 @@
 <script src="serverfolders.js"></script>
 <script src="serverhome.js"></script>
 <script src="serverlink.js"></script>
+<script src="design.js"></script>
 <script src="transfer.js"></script>
 <script src="vault.js"></script>
 <dialog id="dlgSalon" class="salonView">
@@ -1211,6 +1213,7 @@
 <script src="courrier.js"></script>
 <script src="morning.js"></script>
 <script src="frequent.js"></script>
+<script src="onlinelist.js"></script>
 <script src="chantiers.js"></script>
 <script src="hunt.js"></script>
 <script src="chat.js"></script>

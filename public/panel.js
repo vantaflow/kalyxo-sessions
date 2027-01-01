@@ -616,7 +616,12 @@ ${c.h.slice(0, 10)}">
   const DESIGN = 'https://claude.ai/design', RECENT = 6 * 3600e3, isPage = u => String(u || '').startsWith('page:');
   let previewUrl = null, previewFor = null, previewPages = [], previewWide = false; // previewWide : vue ordinateur (1280 px), réduite à la largeur du panneau
   const fitWide = new ResizeObserver(l => { for (const x of l) x.target.style.setProperty('--k', String(Math.min(1, x.contentRect.width / 1280) || 1)); });
+  // maquette demandée à l'instant (public/design.js) : montrée dès qu'elle existe
+  let awaited = null;
+  F.previewPage = (id, file) => { awaited = { id, file, from: Date.now() }; };
   function pickPreview(list) {
+    const mine = awaited?.id === active && previewPages.find(x => x.file === awaited.file && x.at > awaited.from - 2000);
+    if (mine) { awaited = null; return 'page:' + mine.file; }
     const kept = isPage(previewUrl) ? previewPages.some(x => 'page:' + x.file === previewUrl) : list.some(x => x.url === previewUrl);
     if (previewUrl && kept) return previewUrl;
     const live = list.find(x => x.alive), page = previewPages[0];
@@ -684,7 +689,7 @@ ${c.h.slice(0, 10)}">
     const pages = previewPages.length ? '<optgroup label="' + t('Maquettes et pages du dossier') + '">' + previewPages.map(pageOpt).join('') + '</optgroup>' : '';
     bar.innerHTML = '<select id="pvSel" title="' + t('Serveurs locaux vus dans la session') + '">' + (previewUrl ? '' : '<option value="-" selected>' + t('Choisir une page…') + '</option>') + list.map(opt).join('') + pages + '<option value="design">' + t('Ouvrir Claude Design') + ' ↗</option><option value="">' + t('Autre adresse…') + '</option></select>'
       + '<input id="pvUrl" placeholder="' + t('Adresse locale à afficher (ex. http://localhost:5173)') + '" spellcheck="false" hidden>'
-      + '<button data-pv="shots" title="' + t('Voir la page en téléphone et en ordinateur') + '">' + t(shotsLabel(onPage)) + '</button><button class="icon" data-pv="reload" title="' + t('Recharger') + '">⟳</button><button class="icon" data-pv="open" title="' + t('Ouvrir dans le navigateur') + '">↗</button>';
+      + '<button data-pv="shots" title="' + t('Voir la page en téléphone et en ordinateur') + '">' + t(shotsLabel(onPage)) + '</button><button data-design="edit">' + t('Modifier…') + '</button><button data-design="code">' + t('En faire du code…') + '</button><button class="icon" data-pv="reload" title="' + t('Recharger') + '">⟳</button><button class="icon" data-pv="open" title="' + t('Ouvrir dans le navigateur') + '">↗</button>';
     const sel = bar.querySelector('#pvSel'), inp = bar.querySelector('#pvUrl');
     const go = v => {
       if (isPage(v)) { previewUrl = v; loadPreview(true).catch(() => { }); return; }
@@ -709,6 +714,7 @@ ${c.h.slice(0, 10)}">
       previewWide = !previewWide; el.querySelector('.pvPage')?.classList.toggle('wide', previewWide); e.currentTarget.textContent = t(shotsLabel(true));
     };
     bar.querySelector('[data-pv=open]').hidden = onPage;
+    for (const b of bar.querySelectorAll('[data-design]')) { b.hidden = !onPage; b.onclick = () => F.designAsk(active, b.dataset.design, previewUrl.slice(5)); }
     bar.querySelector('[data-pv=open]').onclick = () => { if (previewUrl) window.open(previewUrl, '_blank'); };
   }
   window.addEventListener('csm:preview', e => { if (e.detail?.id === active && open && tab === 'preview') loadPreview().catch(() => { }); });

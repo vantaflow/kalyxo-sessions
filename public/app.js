@@ -1140,14 +1140,20 @@ function serverText(o) {
 }
 function farText(f) {
   const what = { working: 'travaille', attention: 'attend une réponse' }[f.status];
-  return `${t('en direct de')} ${f.on}${what ? ' · ' + t(what) : ''}`;
+  return `${t('en direct de')} ${t(f.on)}${what ? ' · ' + t(what) : ''}`;
+}
+// main demandée, ou refusée : dit aussi pendant le direct
+function farWait(s) {
+  if (s.home?.want || s.home?.why) return ` · ${homeText(s.home)}`;
+  const m = /^(?:ton message attend|pas revenue d|la dernière réponse faite ici)/.test(s.message || '') ? t(s.message) : '';
+  return m && ` · ${m}`;
 }
 function stateText(s, sep) {
-  if (s.far) return farText(s.far); // tourne sur un autre ordinateur, vue ici en direct (lib/watch.js)
+  if (s.far) return farText(s.far) + farWait(s); // tourne sur un autre ordinateur, vue ici en direct (lib/watch.js)
   if (!s.alive && s.liveOn) return `${t('ouverte sur')} ${s.liveOn}`; // copie d'une session qui tourne sur une autre machine
   if (s.leaving) return t('part sur le serveur…');
   if (s.home) return homeText(s.home); // ouverte sur un ordinateur, endormie ici (public/serverhome.js)
-  if (!s.alive && (s.onServer || s.awayOn)) return serverText(s.onServer || {});
+  if (!s.alive && (s.onServer || s.awayOn)) return serverText(s.onServer || {}) + farWait(s);
   if (!s.alive && s.sleeping) return t('en veille');
   if (!s.alive && s.paused) return /^en pause sur /.test(s.message || '') ? t('en pause sur') + ' ' + s.message.slice(13) : t('en pause');
   const sh = s.alive && s.bgShells > 0 && s.status !== 'working' ? `${sep}${s.bgShells} ${t(s.bgShells > 1 ? 'shells en cours' : 'shell en cours')}` : '';
@@ -1964,7 +1970,9 @@ $('#dlgNew').addEventListener('close', async () => {
 let histSel = 0;
 function renderHistory() {
   const q = $('#histSearch').value.toLowerCase().trim();
-  const items = historyCache.filter(h => !q || `${h.title} ${h.cwd} ${h.lastPrompt} ${h.branch || ''}`.toLowerCase().includes(q)).slice(0, 200);
+  // celles du Kalyxo en ligne dans la même liste, à leur date (public/serverlink.js)
+  const online = window.csmFeatures.onlineTalks?.() || [], all = online.length ? [...historyCache, ...online].sort((a, b) => b.mtime - a.mtime) : historyCache;
+  const items = all.filter(h => !q || `${h.title} ${h.cwd} ${h.lastPrompt} ${h.branch || ''}`.toLowerCase().includes(q)).slice(0, 200);
   histSel = Math.min(histSel, Math.max(0, items.length - 1));
   const ul = $('#histList'); ul.innerHTML = '';
   items.forEach((h, i) => {
@@ -1974,10 +1982,15 @@ function renderHistory() {
     const [ti, d1, c, d2, p] = li.children;
     ti.textContent = h.title;
     if (h.managed) ti.insertAdjacentHTML('beforeend', `<span class="tag">${t('ouverte')}</span>`);
-    const ren = document.createElement('button');
-    ren.className = 'ren'; ren.textContent = '✎'; ren.title = t('Renommer');
-    ren.onclick = e => { e.stopPropagation(); renameHistory(h).catch(() => { }); };
-    ti.prepend(ren);
+    if (h.online) {
+      ti.insertAdjacentHTML('beforeend', `<span class="tag net">${t('sur le Kalyxo en ligne')}</span>`);
+      ti.insertAdjacentHTML('afterbegin', '<span class="ren none" aria-hidden="true">✎</span>'); // place du crayon : titres alignés
+    } else {
+      const ren = document.createElement('button');
+      ren.className = 'ren'; ren.textContent = '✎'; ren.title = t('Renommer');
+      ren.onclick = e => { e.stopPropagation(); renameHistory(h).catch(() => { }); };
+      ti.prepend(ren);
+    }
     d1.textContent = new Date(h.mtime).toLocaleString(LANG === 'en' ? 'en-GB' : 'fr-FR', { dateStyle: 'short', timeStyle: 'short' });
     if (h.elsewhere) d1.textContent += ` · ${t('plus récente sur')} ${h.elsewhere.name}`;
     c.textContent = h.cwd || '';
@@ -1987,9 +2000,10 @@ function renderHistory() {
     li.oncontextmenu = e => {
       e.preventDefault(); e.stopPropagation();
       histSel = i; [...ul.children].forEach((x, j) => x.classList.toggle('sel', j === i));
+      const here = h.managed ? 'Afficher' : 'Reprendre', open = h.online ? 'Lire ou ramener ici…' : here;
       showMenu([
-        [h.managed ? 'Afficher' : 'Reprendre', () => resumeHistory(h), { kbd: 'Entrée' }],
-        ['Renommer', () => renameHistory(h)],
+        [open, () => resumeHistory(h), { kbd: 'Entrée' }],
+        ...(h.online ? [] : [['Renommer', () => renameHistory(h)]]),
         '-',
         ['Copier le chemin', () => clip.copy(h.cwd || ''), { disabled: !h.cwd }],
         ['Copier l’identifiant de session', () => clip.copy(h.id)],
@@ -2017,6 +2031,7 @@ async function openHistory() {
   renderHistory();
 }
 async function resumeHistory(h) {
+  if (h.online) { window.csmFeatures.readTalk(h); return; } // lue ici, avec « Reprendre ici… »
   if (h.closed) { // session verrouillée puis fermée : son mot de passe rend la conversation
     const r = await window.csmFeatures.askPassword({ title: h.title, needCurrent: true, confirmNew: false, hintField: false });
     if (!r) return;

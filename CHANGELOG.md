@@ -3,12 +3,35 @@
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; versions [SemVer](https://semver.org/lang/fr/).
 
 ## [Non publié]
-### Ajouté
-- Réglages › Synchronisation : la liste « Machines » montre aussi ton Kalyxo en ligne, avec sa version et le nombre de sessions partagées. Chaque ordinateur y est dit allumé ou éteint.
-- Une session, tous tes ordinateurs : écris dans celui que tu veux, il prend la main, et l'autre passe en lecture dès que Claude a fini sa réponse. En lecture, l'écran et la discussion s'affichent en direct. Un seul Claude à la fois, donc jamais deux discussions. Serveur de synchro coupé : tes messages attendent et partent seuls à son retour.
+
+### Modifié
+- Mes fichiers, sur ton Kalyxo en ligne : un fichier retiré reste 30 jours dans la corbeille du serveur, puis s'en va, comme sur tes ordinateurs.
 
 ### Corrigé
-- Un message envoyé juste avant une relance de la session (modèle changé sur un autre ordinateur) n'est plus perdu.
+- Savoir : la liste des dossiers se redessinait toutes les trois secondes, et un clic pouvait s'y perdre.
+
+## [3.161.0] — 2027-01-01
+### Ajouté
+- Une session, tous tes ordinateurs : écris dans celui que tu veux, il prend la main, et l'autre passe en lecture dès que Claude a fini sa réponse. En lecture, l'écran et la discussion s'affichent en direct. Un seul Claude à la fois, donc jamais deux discussions. Serveur de synchro coupé : tes messages attendent et partent seuls à son retour.
+- Session envoyée sur ton Kalyxo en ligne : ton ordinateur l'affiche en direct, discussion comprise, et l'inverse aussi. Écrire d'un côté y prend la main, dès que Claude a fini de l'autre : une question ou une commande en cours n'est jamais coupée, et l'écran dit ce qui fait attendre. Un message écrit pendant l'envoi d'une session ne laisse plus deux Claude ouverts : sa réponse se termine, puis la session s'arrête ici.
+- Bouton « Design » dans la discussion : décris un écran, Claude le dessine et l'aperçu l'affiche tout seul. Ensuite, « Modifier… » ou « En faire du code… ».
+- Sessions créées sur ton Kalyxo en ligne : elles apparaissent en haut de la liste de ton ordinateur, sous « Kalyxo en ligne ». Ouvre-les et ramène-les ici.
+- Réglages › Synchronisation : la liste « Machines » montre aussi ton Kalyxo en ligne, avec sa version et le nombre de sessions partagées. Chaque ordinateur y est dit allumé ou éteint.
+- Kalyxo en ligne, Maintenance : les projets qui ne servent plus peuvent être rangés dans le Google Drive du propriétaire, puis repris d'un bouton. Éteint au départ.
+
+### Modifié
+- Historique : une seule liste, par date. Les conversations de ton Kalyxo en ligne y sont mêlées aux autres, avec une étiquette.
+- Très grosses conversations : consommation, mémoire, recherche, « Mes prompts » et export se lisent sans figer les terminaux.
+- Ouverture de Kalyxo réservée à l'application et aux navigateurs que tu autorises.
+- Application, guide et aide : textes anglais et français complétés.
+
+### Corrigé
+- Messages : plus rien de perdu ni de doublé pendant un envoi refusé, une mise en veille, un arrêt ou un changement de modèle. Un texte trop long est refusé au lieu d'être coupé.
+- Un geste n'agit plus sur la mauvaise session : double clic sur Fermer, menu d'une autre session, panneau de droite.
+- Réponse coupée par une erreur du service de Claude : la session reprend seule, puis sa file de messages.
+- Synchro : une version qui n'a pas pu être lue n'est jamais remplacée sans copie, et un espace plein se vide d'abord de ce qui a été supprimé.
+- Abonnements : jamais poussé à payer deux fois, et un code de synchro perdu ne fait plus perdre l'abonnement.
+- Le message d'accueil de la mémoire ne cache plus les boutons du panneau de droite.
 
 ## [3.160.0] — 2026-12-31
 ### Ajouté

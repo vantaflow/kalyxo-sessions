@@ -951,7 +951,7 @@
     const close = patch => { saveSettings({ memoryAIWelcomed: true, ...patch }).catch(() => { }); b.remove(); };
     b.querySelector('[data-a=ok]').onclick = () => close({});
     b.querySelector('[data-a=off]').onclick = () => { close({ memoryAI: false }); toast(t('Mémoire IA coupée : Réglages › Mémoire pour la remettre')); };
-    document.body.appendChild(b);
+    document.querySelector('#work').before(b); // dans la page, au-dessus de la discussion : posé par-dessus, il cachait les boutons du panneau
   }
   window.addEventListener('csm:ready', () => setTimeout(aiWelcome, 2500));
 })();

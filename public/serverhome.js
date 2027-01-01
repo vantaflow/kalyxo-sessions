@@ -41,7 +41,7 @@ const BUSY = { works: 'il finit sa réponse', asks: 'Claude y attend ta réponse
 // état d'une session ouverte sur un ordinateur, en une ligne
 function homeText(h) { // eslint-disable-line no-unused-vars -- app.js
   if (h.moving) return `${t('arrive de')} ${h.name}…`;
-  if (h.want) return h.busy ? `${t('demandée à')} ${h.name} · ${t(BUSY[h.busy])}` : `${t('demandée à')} ${h.name}…`;
+  if (h.want && h.on) return h.busy ? `${t('demandée à')} ${h.name} · ${t(BUSY[h.busy])}` : `${t('demandée à')} ${h.name}…`;
   if (h.why) return `${t('ouverte sur')} ${h.name} · ⚠ ${h.why}`;
   return `${t('en veille')} · ${t('ouverte sur')} ${h.name}${h.on ? '' : ` (${t('éteint')})`}`;
 }

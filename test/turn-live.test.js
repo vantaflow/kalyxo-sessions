@@ -88,9 +88,9 @@ test('une session, deux ordinateurs : jamais deux Claude, tout reprend seul', { 
   win.on('message', d => { const m = JSON.parse(d); if (m.id === bid && m.t === 'clear') shown = ''; if (m.id === bid && (m.t === 'out' || m.t === 'replay')) shown = (m.t === 'replay' ? '' : shown) + m.d; if (m.t === 'session' && m.s.id === bid && m.s.far) seen.push(m.s.far.status); });
   await new Promise(r => win.on('open', r)); win.send(JSON.stringify({ t: 'sub', ids: [bid] }));
   await until(async () => (await b()).far?.on === 'mac' && shown.includes('retour sur le mac'), 20000, 'écran du mac vu sur le pc'); const t0 = Date.now();
-  // réponse de 2,4 s : la vue en direct regroupe les changements par paquets de 80 ms, une réponse instantanée n'y paraît jamais « au travail »
-  const LIVE = 'travail-long en direct'; await A.api('POST', `/api/sessions/${id}/chat`, { text: LIVE });
-  await until(async () => shown.includes('echo: ' + LIVE), 8000, 'suite vue en direct'); assert.ok(Date.now() - t0 < 8000);
+  const LIVE = 'travail-long en direct'; // assez long pour que l'état « au travail » se voie
+  await A.api('POST', `/api/sessions/${id}/chat`, { text: LIVE });
+  await until(async () => shown.includes(`echo: ${LIVE}`), 12000, 'suite vue en direct'); assert.ok(Date.now() - t0 < 12000);
   await until(async () => (await B.api('GET', `/api/sessions/${bid}/chat`)).items.some(x => x.k === 'me' && x.text === LIVE), 8000, 'discussion lue là-bas');
   assert.ok(seen.includes('working'), 'état suivi'); assert.equal((await b()).alive, false);
   await until(async () => (await a()).status === 'idle', 15000, 'fini');

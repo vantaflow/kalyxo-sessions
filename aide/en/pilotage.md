@@ -67,7 +67,7 @@ A finished file waits for you in **Mes fichiers** (My files). To download it, op
 
 **Bring back here** returns everything. The code arrives in a separate branch. A file changed there arrives next to yours, with “(serveur)” in its name. The conversation continues where it was. A message for Claude is ready: read it, then press Enter.
 
-A session created on the server comes back the same way: choose the folder to put it in. To only read a conversation from the server, open **History**, section **On the server**.
+A session created on the server comes back the same way: choose the folder to put it in. To only read a conversation from the server, open **History**: it is labelled **on your Kalyxo online**. Sessions created online are also at the top of the list, under **Kalyxo online**.
 
 ## Stay safe
 
