@@ -72,7 +72,7 @@ if (require.main === module) {
     return j;
   };
   const diff = async sha => {
-    const r = await fetch(`https://github.com/${e.REPO}/compare/main...${sha}.diff`, { signal: AbortSignal.timeout(60e3) });
+    const r = await fetch(`https://github.com/${e.REPO}/compare/${e.BASE || 'main'}...${sha}.diff`, { signal: AbortSignal.timeout(60e3) });
     if (!r.ok) throw new Error(`GitHub ${r.status}`);
     return r.text();
   };
