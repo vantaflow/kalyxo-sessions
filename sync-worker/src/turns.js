@@ -3,11 +3,13 @@
 // est là ; elle le rend en s'arrêtant, ou le perd après un moment d'absence. Rien à renouveler : une session au repos ne coûte rien.
 // Une autre machine y écrit : POST { want: true } le demande à celle qui l'a, qui le passe dès que Claude a fini (DELETE { uids, to }).
 // POST /turn { uid, busy } prend le tour ou dit à qui il est (409) ; DELETE /turn { uids } le rend ; GET /turn donne tous les tours.
-const WHY = new Set(['ask', 'bg', 'quota']), WANT_MS = 45e3; // ce qui retient la main ; demande oubliée si elle n'est pas renouvelée
+const WHY = new Set(['ask', 'bg', 'quota', 'send']), WANT_MS = 45e3; // ce qui retient la main ; demande oubliée si elle n'est pas renouvelée
 const BODY_MAX = 32 * 1024;
 const UID = /^[\w-]{6,80}$/, UIDS_MAX = 200, TURNS_MAX = 2000;
-const GONE_MS = 90e3;            // absente au repos : courte coupure, redémarrage de l'application
-const GONE_BUSY_MS = 10 * 60e3;  // absente en plein travail : Claude y continue peut-être, sans ce serveur
+// plus longs que les délais de l'application (lib/turn.js : 85 s et 9 min 30), qui comptent à partir du dernier signe reçu d'ici, 45 s plus tard au plus :
+// elle a toujours arrêté son Claude avant qu'une autre machine ne prenne le tour
+const GONE_MS = 150e3;           // absente au repos : courte coupure, redémarrage de l'application
+const GONE_BUSY_MS = 11 * 60e3;  // absente en plein travail : Claude y continue peut-être, sans ce serveur
 export const TURN_KEEP_MS = 180 * 864e5;
 
 const answer = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
@@ -31,12 +33,11 @@ export function createTurns(hub) {
   // le tour est à une autre machine : refusé tant qu'elle est là, ou absente depuis trop peu ; null : il est libre
   async function refusal(row, { uid, dev, want }) {
     const gone = await goneSince(row.dev), left = gone ? gone + grace(row.busy) - Date.now() : null, no = { error: 'cette session tourne sur une autre machine', dev: row.dev, busy: row.busy, why: row.why || '' };
-    if (left === null) {
-      // gardée aussi en base : une machine qui n'écoute pas en direct l'apprend à sa prochaine demande
-      if (want === true) { await hub.kvPut('turn:' + uid, { ...row, want: { dev, at: Date.now() } }); hub.tellTurn({ uid, dev: row.dev, want: dev }); }
-      return answer(no, 409);
-    }
-    return left > 0 ? answer({ ...no, retry: left }, 409) : null;
+    if (left !== null && left <= 0) return null;
+    // gardée en base : une machine qui n'écoute pas en direct (absente pour ce serveur) l'apprend à sa prochaine demande
+    if (want === true) await hub.kvPut('turn:' + uid, { ...row, want: { dev, at: Date.now() } });
+    if (want === true && left === null) hub.tellTurn({ uid, dev: row.dev, want: dev });
+    return answer(left === null ? no : { ...no, retry: left }, 409);
   }
   // plafond atteint : les tours des machines absentes laissent la place
   async function room() {

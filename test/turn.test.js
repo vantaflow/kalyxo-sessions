@@ -3,23 +3,23 @@
 // pendant une coupure, réveil, session partagée. De bout en bout avec le vrai serveur : test/turn-live.test.js.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-Object.assign(process.env, { CSM_TURN_HOLD_MS: '400', CSM_TURN_CALM_MS: '0', CSM_TURN_PASS_MS: '3600000', CSM_TURN_BUSY_MS: '1', CSM_TURN_IDLE_MS: '1', CSM_TURN_BACK_MS: '1', CSM_TURN_LEASE_MS: '600', CSM_TURN_LEASE_BUSY_MS: '600' });
+Object.assign(process.env, { CSM_TURN_HOLD_MS: '400', CSM_TURN_CALM_MS: '0', CSM_TURN_PASS_MS: '3600000', CSM_TURN_BUSY_MS: '1', CSM_TURN_IDLE_MS: '1', CSM_TURN_BACK_MS: '1', CSM_TURN_LEASE_MS: '600', CSM_TURN_LEASE_BUSY_MS: '600', CSM_TURN_DRAFT_MS: '20' });
 const turn = require('../lib/turn');
 const sleep = ms => new Promise(r => setTimeout(r, ms)), ME = 'aaaaaaaaaaaa', PC = 'bbbbbbbbbbbb';
 async function until(fn, what) { for (let i = 0; i < 200; i++) { if (await fn()) return; await sleep(10); } throw new Error('délai dépassé : ' + what); }
 
 function machine(more = {}) {
-  const x = { calls: [], answer: () => ({ ok: true, from: '' }), launched: 0, sent: true, ready: true, live: true, heard: () => Date.now(), killed: 0 };
+  const x = { calls: [], answer: () => ({ ok: true, from: '' }), launched: 0, sent: true, ready: true, live: true, heard: () => Date.now(), killed: 0, on: {}, typed: [] };
   const s = { id: 's1', syncId: 'sess-000001', name: 'essai', status: 'idle', pty: null, ...more };
   const ctx = {
-    sessions: new Map([[s.id, s]]), broadcast() { }, persist() { }, publicView: v => v, on() { }, asking: () => false, appendNote() { },
+    sessions: new Map([[s.id, s]]), broadcast() { }, persist() { }, publicView: v => v, on: (e, f) => { (x.on[e] ||= []).push(f); }, asking: () => false, appendNote() { },
     setStatus: (v, status, message) => { v.status = status; v.message = message || ''; ctx.turnStatus?.(v); },
     getSettings: () => ({}), syncEnabled: () => true, syncLive: () => x.live, syncHeard: () => x.heard(), syncInfo: () => ({ dev: ME }), syncNow: async () => { },
     syncMachines: () => ({ a: { name: 'pc', dev: PC, seen: Date.now(), turns: x.turns !== false } }), pressEscape: v => { x.escaped = (x.escaped || 0) + 1; v.status = 'idle'; },
     syncApi: async (method, p, body) => { x.calls.push([method, body]); const r = x.answer(method, body); if (r instanceof Error) throw r; return r; },
     turnSent: () => x.sent, turnReady: async () => x.ready, collabOf: v => !!v.collab, isTyping: () => false,
     killSession: v => { v.pty = null; x.killed++; }, pauseAndSave: async v => { v.pty = null; v.paused = true; x.killed++; },
-    enqueue: (v, text) => { v.queue = [...(v.queue || []), { id: text, text }]; }, resumeQueue() { x.resumed = (x.resumed || 0) + 1; }, ptyInput() { },
+    enqueue: (v, text) => { v.queue = [...(v.queue || []), { id: text, text }]; }, resumeQueue() { x.resumed = (x.resumed || 0) + 1; }, ptyInput: (v, d) => { const k = ctx.turnKeys(v, d); if (k) x.typed.push(k); },
     restartSession: async v => { if (ctx.turnGate(v, () => ctx.launch(v))) ctx.launch(v); },
     launch: v => { x.launched++; v.pty = {}; v.status = 'idle'; },
   };
@@ -114,5 +114,48 @@ test('la connexion revient : rien ne part avant la confirmation du serveur', asy
 });
 
 test('plus de synchro du tout (code refusé, compte en lecture seule) : on travaille ici comme sans synchro', async () => {
+  { const b = machine(); await b.ctx.onSyncLive(); b.x.answer = () => no(403, { blocked: true }); await b.start(); await until(() => b.x.launched === 1, 'machine ou espace bloqué : ne dépend plus du serveur'); }
   for (const e of [no(401), no(426), no(403, { ended: true })]) { const m = machine(); await m.ctx.onSyncLive(); m.x.answer = () => e; await m.start(); await until(() => m.x.launched === 1, 'lancée malgré ' + e.status); assert.ok(m.s.pty); assert.equal(m.ctx.turnHeld(m.s), false, 'rien n’est retenu'); }
+});
+
+test('« Reprendre » une session en pause : le tour obtenu, elle est lancée ; remise en pause pendant l’attente, non', async () => {
+  const m = machine({ paused: true }); await m.ctx.onSyncLive(); await m.start(); await until(() => m.x.launched === 1, 'lancée'); assert.equal(m.s.paused, undefined);
+  const n = machine({ paused: true }); await n.ctx.onSyncLive(); n.x.answer = () => no(500); await n.start(); await sleep(20); n.s.paused = true; n.x.answer = () => ({ ok: true, from: '' }); await n.ctx.turnPass(); await sleep(20); assert.equal(n.x.launched, 0);
+  // tenue par une autre machine : demandée, puis lancée quand elle passe la main
+  const p = machine({ paused: true, liveOn: 'pc' }); await p.ctx.onSyncLive(); p.x.answer = () => no(409, { dev: PC }); assert.equal(p.ctx.turnTake(p.s), true); await p.start(); await sleep(20); assert.match(p.s.message, /prend la main/); p.x.answer = () => ({ ok: true, from: '' }); p.ctx.onTurn({ uid: p.s.syncId, dev: ME }); await until(() => p.x.launched === 1, 'main passée');
+});
+
+test('Entrée retenue, connexion revenue mais confirmation refusée : rien ne tourne en rond ; elle part à la confirmation', { timeout: 20000 }, async () => {
+  const m = machine(); await m.ctx.onSyncLive(); await m.start(); await until(() => m.s.pty, 'lancée'); m.x.heard = () => 0; m.x.answer = () => no(undefined); await sleep(450);
+  m.s.draftLen = 4; assert.equal(m.ctx.turnKeys(m.s, '\r'), ''); m.x.heard = () => Date.now(); m.x.answer = (method, b) => (method === 'POST' && b ? no(500) : { ok: true });
+  for (let i = 0; i < 3; i++) await m.ctx.turnPass(); assert.deepEqual(m.x.typed, []); assert.equal(m.ctx.turnHeld(m.s), true);
+  m.x.answer = () => ({ ok: true, from: '' }); await m.ctx.turnPass(); await m.ctx.turnPass(); assert.deepEqual(m.x.typed, ['\r'], 'une seule fois');
+});
+
+test('main demandée et redite pendant un envoi plus long que l’écart entre deux demandes : elle passe quand même', async () => {
+  const m = machine(); await m.ctx.onSyncLive(); await m.start(); await until(() => m.s.pty, 'lancée'); m.ctx.syncNow = () => sleep(80);
+  const ask = setInterval(() => m.ctx.onTurn({ uid: m.s.syncId, dev: ME, want: PC }), 15); try { await until(() => m.deletes().length, 'passée'); } finally { clearInterval(ask); } await sleep(30); assert.deepEqual(m.deletes()[0], { uids: [m.s.syncId], to: PC }); assert.equal(m.x.killed, 1);
+});
+
+test('serveur muet : chaque outil redit « au travail » sans raccourcir le délai ; jamais dit au serveur, le délai court compte', async () => {
+  process.env.CSM_TURN_LEASE_BUSY_MS = '60000';
+  try {
+    const run = async known => {
+      const m = machine(); await m.ctx.onSyncLive(); await m.start(); await until(() => m.s.pty, 'lancée'); if (!known) m.x.answer = () => no(undefined);
+      m.ctx.setStatus(m.s, 'working', 'Bash'); await sleep(40); m.x.heard = () => 0; m.x.answer = () => no(undefined); for (let i = 0; i < 12; i++) { m.ctx.setStatus(m.s, 'working', 'outil ' + i); await sleep(70); } return m.x.escaped || 0;
+    };
+    assert.deepEqual(await Promise.all([run(true), run(false)]), [0, 1]);
+  } finally { process.env.CSM_TURN_LEASE_BUSY_MS = '600'; }
+});
+
+test('texte commencé avant de passer la main : rendu à l’invite une fois le message en attente parti, jamais collé devant', async () => {
+  const m = machine({ keptDraft: 'un début', queue: [{ id: 'q', text: 'le message' }] }); await m.ctx.onSyncLive(); await m.start(); await until(() => m.s.pty, 'lancée'); for (const f of m.x.on.start) f(m.s);
+  await sleep(120); assert.deepEqual(m.x.typed, []); m.s.queue = []; m.s.promptAt = Date.now(); m.ctx.setStatus(m.s, 'working'); await sleep(80); assert.deepEqual(m.x.typed, []); m.ctx.setStatus(m.s, 'idle'); await until(() => m.x.typed.length, 'rendu'); assert.deepEqual(m.x.typed, ['\x1b[200~un début\x1b[201~']); assert.equal(m.s.keptDraft, undefined);
+  // tour perdu pendant une coupure, texte sans Entrée : gardé aussi
+  const n = machine(); await n.ctx.onSyncLive(); await n.start(); await until(() => n.s.pty, 'lancée'); Object.assign(n.s, { draftLen: 5, draft: { text: 'pas fini' } }); n.x.answer = () => no(409, { dev: PC }); n.ctx.onTurn({ uid: n.s.syncId, dev: PC }); await until(() => !n.s.pty, 'arrêtée'); assert.equal(n.s.keptDraft, 'pas fini');
+});
+
+test('le serveur vient de dire que le tour est ailleurs : rien ne part dans le Claude d’ici avant son arrêt', async () => {
+  const m = machine(); await m.ctx.onSyncLive(); await m.start(); await until(() => m.s.pty, 'lancée'); m.x.heard = () => 0; m.x.answer = () => no(undefined); await sleep(560); m.x.heard = () => Date.now(); m.x.answer = () => no(409, { dev: PC });
+  assert.equal(await m.ctx.turnElsewhere(m.s), true); assert.ok(m.s.pty); assert.equal(m.ctx.turnHeld(m.s), true); await until(() => !m.s.pty, 'arrêtée sans attendre le passage suivant');
 });
