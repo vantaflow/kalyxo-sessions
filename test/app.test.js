@@ -2423,7 +2423,10 @@ test('rien ne se perd en silence : texte d’une session gardé pour elle, premi
   await win.setViewportSize({ width: 390, height: 800 });
   try {
     await win.waitForFunction(ids => document.body.classList.contains('mobile') && ids.every(id => sessions.has(id)), two); await go(two[0]); await win.evaluate(() => { if (window.csmFeatures.chatOn(active)) window.csmFeatures.toggleChat(); });
-    await win.fill(box, 'pour la première'); await go(two[1]); await win.waitForFunction(s => document.querySelector(s).value === '', box); await go(two[0]); await win.waitForFunction(s => document.querySelector(s).value === 'pour la première', box); await win.fill(box, '');
+    await win.fill(box, 'pour la première'); await go(two[1]); await win.waitForFunction(s => document.querySelector(s).value === '', box); await go(two[0]); await win.waitForFunction(s => document.querySelector(s).value === 'pour la première', box);
+    // verrouillée par mot de passe : plus à l'écran ; rendu une fois déverrouillée
+    const lock = (id, on) => win.evaluate(([i, v]) => { sessions.get(i).locked = v; window.dispatchEvent(new CustomEvent(v ? 'csm:locked' : 'csm:unlocked', { detail: i })); }, [id, on]);
+    await lock(two[0], true); assert.equal(await win.inputValue(box), ''); await lock(two[0], false); assert.equal(await win.inputValue(box), 'pour la première'); await win.fill(box, '');
     await win.setViewportSize({ width: 1280, height: 800 });
     // nouvelle session refermée, puis rouverte
     await win.evaluate(() => openNew()); await win.fill('#formNew [name=prompt]', 'un long premier message'); await win.evaluate(() => document.querySelector('#dlgNew').close()); await win.evaluate(() => openNew()); assert.equal(await win.inputValue('#formNew [name=prompt]'), 'un long premier message');
