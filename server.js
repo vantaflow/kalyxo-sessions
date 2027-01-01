@@ -1206,7 +1206,9 @@ function createSession({ name, cwd, args, resume, fork, ...more }) {
 // Une seule demande d'arrêt par processus : sous Windows, arrêter deux fois le même terminal (conpty) corrompt la
 // mémoire du module natif et fait tomber tout le serveur (code 0xC0000374).
 // Claude attend-il vraiment une réponse ? (bilan de fin de tour : non)
-const asking = s => s.status === 'attention' && !(s.note && s.note === s.message);
+// « arrêtée… » : erreur de Claude, rien n'attend de réponse ; l'utilisateur écrit « continue » (lib/queue.js, turnFailed)
+const stoppedByError = s => s.status === 'attention' && /^arrêtée(?: :| par) /.test(s.message || '');
+const asking = s => s.status === 'attention' && !(s.note && s.note === s.message) && !stoppedByError(s);
 // accord donné (ou refusé) et action finie : Claude a repris, sans l'annoncer (lib/answered.js)
 setInterval(() => {
   for (const s of sessions.values()) {
@@ -1886,7 +1888,7 @@ const server = http.createServer(async (req, res) => {
       // « Claude is waiting for your input » : simple rappel de Claude Code après ~1 min d'inactivité (idle_prompt),
       // pas une question. La session reste prête ; seules les vraies demandes (autorisation…) la font attendre.
       else if (event === 'attention' && (data?.notification_type === 'idle_prompt' || /waiting for your input/i.test(data?.message || ''))) {
-        if (s.status === 'attention' || s.status === 'working') setStatus(s, 'idle', 'terminé');
+        if ((s.status === 'attention' || s.status === 'working') && !stoppedByError(s)) setStatus(s, 'idle', 'terminé'); // l'erreur reste affichée
         ctx.bgTurnEnd?.(s);
       }
       else if (event === 'attention') setStatus(s, 'attention', (data && data.message) || 'attend une réponse');
@@ -2130,6 +2132,9 @@ function restartSession(s) {
       catch (e) { console.error('relance : préparation', e); }
     }
     clearTimeout(s.relaunchLater); delete s.applyOnIdle; delete s.argsChanged;
+    // texte commencé, pas envoyé : remis dans l'invite après la relance (lib/turn.js). Session verrouillée : rien n'est gardé
+    const typed = s.pty && !s.lock && (s.draftLen || 0) > 0 ? String(s.draft?.text || '').trim() : '';
+    if (typed) s.keptDraft = typed.slice(0, 20000);
     killSession(s);
     s.buf += '\x1b[2J\x1b[H';
     broadcast({ t: 'clear', id: s.id });
