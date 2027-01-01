@@ -143,7 +143,7 @@
     let r; try { r = await api('GET', `/api/serverlink/talks/${h.id}`); } catch (e) { fail(e); return; }
     const text = talkView(r.text), close = el('button', { type: 'button', textContent: t('Fermer') });
     const take = el('button', { type: 'button', className: 'primary', textContent: t('Reprendre ici…'), title: t('Choisis le dossier d’ici où elle continue. Rien n’y est remplacé, et le dossier du serveur ne change pas.') }), msg = el('p', { className: 'hint warn', role: 'alert' });
-    const dlg = el('dialog', { className: 'talkDlg' }, el('h2', { textContent: r.title || h.title }), el('p', { className: 'hint', textContent: t('Conversation du serveur, en lecture seule.') }), text, msg, el('menu', {}, close, take));
+    const dlg = el('dialog', { className: 'talkDlg' }, el('h2', { textContent: r.title || h.title }), el('p', { className: 'hint', textContent: h.copy ? t('Copie gardée sur cet ordinateur, en lecture seule.') : t('Conversation du serveur, en lecture seule.') }), text, msg, el('menu', {}, close, take));
     close.onclick = () => dlg.close();
     take.onclick = async () => {
       take.disabled = true; msg.textContent = '';
@@ -151,7 +151,11 @@
         const dir = await pickDir();
         if (!dir) return;
         msg.textContent = t('Retour en cours…');
-        const r = await post(`/api/serverlink/talks/${h.id}/take`, { dir });
+        const take = copy => post(`/api/serverlink/talks/${h.id}/take`, { dir, ...(copy ? { copy } : {}) });
+        const r = await take(false).catch(e => { // le serveur ne l'a plus, ou ne répond pas : la copie d'ici, si l'utilisateur la veut
+          if (!h.kept || !confirm(`${t(e.message)}\n\n${t('Reprendre la copie gardée sur cet ordinateur ? Si cette conversation continue aussi en ligne, elle aura deux suites différentes.')}`)) throw e;
+          return take(true);
+        });
         dlg.close(); document.querySelector('#dlgHistory').close(); broughtBack(r); select(r.id); F.onlineList?.();
       } catch (e) { msg.textContent = t(e.message); } finally { take.disabled = false; }
     };
@@ -163,11 +167,11 @@
   F.serverHistory = async () => {
     const turn = ++opened;
     talks = []; say('');
-    if (!link.app) return;
     try {
       const r = await api('GET', '/api/serverlink/talks');
       if (turn !== opened) return;
       talks = r.talks.map(h => ({ ...h, online: true })); renderHistory();
+      if (r.down) say(t('Le serveur ne répond pas : seules les copies gardées sur cet ordinateur sont affichées.'));
     } catch (e) { if (turn === opened) { talks = []; say(`${t('Le serveur ne répond pas : ses conversations ne sont pas affichées.')} (${t(e.message)})`); } }
   };
   F.serverBring = bring; F.readTalk = h => { void readTalk(h); };

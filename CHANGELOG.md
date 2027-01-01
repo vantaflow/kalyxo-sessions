@@ -12,6 +12,7 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; ve
 - Kalyxo en ligne : anciennes copies de conversations effacées après 30 jours, seulement si tous leurs messages sont encore dans la conversation. Un fichier « .garder » protège un dossier. Rien ne change sur les ordinateurs.
 
 ### Ajouté
+- Tes ordinateurs gardent une copie de toutes les conversations de ton Kalyxo en ligne, vérifiée octet par octet. Elles restent dans l'Historique, lisibles et reprises même si le serveur ne répond plus. Rien n'est effacé, ni en ligne ni ici. Réglages, « Espace disque », pour l'éteindre.
 - Mon compte : ton Kalyxo en ligne apparaît dans « Mes machines », au-dessus de tes ordinateurs, avec « Ouvrir ».
 - Droits par projet pour ton Kalyxo en ligne, au même endroit : aucun, lire, proposer ou écrire, pour chaque dépôt GitHub. Augmenter un droit demande une confirmation par mail, une fois par navigateur. Pas encore en service.
 
