@@ -811,11 +811,26 @@ function buildTray() {
   const STATE = { working: '🟠', attention: '🔴', idle: '🟢', starting: '⚪', exited: '⚫' };
   const LABEL = { working: 'travaille', attention: 'attend ta réponse', idle: 'prête', starting: 'démarre', exited: 'arrêtée' };
   let lastSessions = [];
+  // ouverte sur une autre machine (comme awayState, public/app.js), ou en veille : jamais dite « arrêtée »
+  const away = s => {
+    if (s.alive) return '';
+    if (s.far) return ['working', 'attention'].includes(s.far.status) ? s.far.status : 'idle';
+    if (s.home) return s.home.on ? { works: 'working', asks: 'attention' }[s.home.busy] || 'idle' : '';
+    if (s.liveOn || s.awayOn) return 'idle';
+    const there = s.onServer ? s.onServer.status || 'idle' : '';
+    return LABEL[there] && there !== 'exited' ? there : '';
+  };
+  function labelOf(s) {
+    const st = away(s);
+    if (st) return `${LABEL[st]} (ailleurs)`;
+    if (!s.alive && s.sleeping) return 'en veille';
+    return !s.alive && s.paused ? 'en pause' : LABEL[s.status] || s.status;
+  }
   const sessionItems = () => {
     const list = lastSessions.slice().sort((a, b) => (a.order || 0) - (b.order || 0));
     if (!list.length) return [];
     const items = list.slice(0, 12).map(s => ({
-      label: `${STATE[s.status] || '•'}  ${s.name.length > 40 ? s.name.slice(0, 39) + '…' : s.name}   —  ${LABEL[s.status] || s.status}`,
+      label: `${STATE[away(s) || s.status] || '•'}  ${s.name.length > 40 ? s.name.slice(0, 39) + '…' : s.name}   —  ${labelOf(s)}`,
       click: () => send(`select:${s.id}`),
     }));
     if (list.length > 12) items.push({ label: `… et ${list.length - 12} autre(s)`, click: showWindow });

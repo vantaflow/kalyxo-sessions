@@ -42,7 +42,7 @@
   }
   function card(x) {
     const s = sessions.get(x.id) || x;
-    const msg = s.status === 'attention' ? s.message || x.message : '';
+    const msg = (awayState(s) || s.status) === 'attention' ? s.far?.message || s.message || x.message : '';
     return '<li class="bdCard" data-id="' + esc(x.id) + '" tabindex="0"><b>' + esc(s.name || x.name) + '</b>'
       + (x.group ? '<small class="bdGroup">' + esc(x.group) + '</small>' : '')
       + (msg ? '<p class="bdMsg">' + esc(msg) + '</p>' : '')
@@ -55,14 +55,22 @@
     const body = sorted.map(card).join('') || '<li class="bdEmpty">' + t('Aucune') + '</li>';
     return '<section class="bdCol bd-' + k + '"><h3>' + ic + ' ' + t(label) + ' <small>' + items.length + '</small></h3><ul>' + body + '</ul></section>';
   }
+  // carte sous le doigt ou la souris : redessinée une fois relâchée, sinon le clic tombait dans le vide
+  let pressed = 0, due = false;
+  cols.addEventListener('pointerdown', () => { pressed = Date.now(); });
+  for (const ev of ['pointerup', 'pointercancel', 'blur']) window.addEventListener(ev, () => { if (pressed) { pressed = 0; setTimeout(() => { if (due && !pressed) render(); }, 60); } });
   function render() {
     if (!shown()) return;
+    if (pressed && Date.now() - pressed < 3000) { due = true; return; }
+    due = false;
+    const on = document.activeElement?.closest?.('.bdCard')?.dataset.id;
     const by = Object.fromEntries(COLS.map(c => [c[0], []]));
     for (const x of data) by[column(x)].push(x);
     cols.innerHTML = COLS.map(c => columnHtml(c, by[c[0]])).join('');
     cols.querySelectorAll('.bdCard').forEach(li => {
       const go = () => { hide(); select(li.dataset.id); };
       li.onclick = go; li.onkeydown = e => { if (e.key === 'Enter') go(); };
+      if (li.dataset.id === on) li.focus(); // choisie au clavier : elle le reste
     });
   }
   // « Où en est-on » (lib/topics.js) : chaque sujet et son étape ; sur le serveur, une proposition s'approuve dans l'administration (public/panel.js)

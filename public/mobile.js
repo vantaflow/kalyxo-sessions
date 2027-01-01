@@ -30,18 +30,30 @@
   function submit() {
     const v = ta.value;
     if (!active) return;
-    if (v) { const tt = terms.get(active); if (tt) tt.term.paste(v); else input(v); }
+    const id = active, s = sessions.get(id), asks = s?.status === 'attention' && !(s.note && s.note === s.message);
+    if (v.trim() && asks && !/^\s*\d{1,2}\s*$/.test(v)) { toast(t('Claude attend une réponse : réponds-lui d’abord'), true); return; } // le texte répondrait à sa place ; un numéro de choix passe
+    if (!s?.alive) { void wakeWith(id, v); return; }
+    if (v) { const tt = terms.get(id); if (tt) tt.term.paste(v); else input(v); }
     setTimeout(() => input('\r'), v ? 60 : 0); // après le collage : Entrée envoie
-    ta.value = ''; drafts.delete(active); grow();
+    ta.value = ''; note(id, ''); grow();
+  }
+  // session arrêtée, en veille ou ouverte ailleurs : le terminal n'écoute pas. Comme dans le chat : gardé en file et réveillée, ou refusé avec la raison ;
+  // le texte ne quitte l'écran qu'une fois reçu
+  async function wakeWith(id, v) {
+    if (!v.trim()) return;
+    try { await api('POST', `/api/sessions/${id}/chat`, { text: v }); } catch (e) { toast(t(e.message), true); return; }
+    note(id, ''); if (active === id && ta.value === v) { ta.value = ''; grow(); }
   }
   // un texte commencé par session : il ne part pas à une autre, et il est encore là au retour
-  const drafts = new Map(); let writing = active;
+  const held = new Map(); let writing = active; // held : session à mot de passe, en mémoire seulement
+  function note(id, v) { const lock = !!sessions.get(id)?.locked; if (lock && v) held.set(id, v); else held.delete(id); keepText.set('mob:' + id, lock ? '' : v); }
+  const noted = id => held.get(id) || keepText.get('mob:' + id);
   ta.addEventListener('input', () => {
-    if (active) drafts.set(active, ta.value);
+    if (active) note(active, ta.value);
     grow();
   });
   // session à mot de passe, verrouillée : son texte commencé n'est plus à l'écran ; il revient avec le mot de passe (comme dans le mode chat)
-  const putBack = () => { ta.value = window.csmFeatures.isLockedHere?.(active) ? '' : drafts.get(active) || ''; grow(); };
+  const putBack = () => { ta.value = window.csmFeatures.isLockedHere?.(active) ? '' : noted(active); grow(); };
   window.addEventListener('csm:active', () => {
     if (active === writing) return;
     writing = active; putBack();

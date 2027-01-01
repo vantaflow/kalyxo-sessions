@@ -1814,6 +1814,24 @@ test('chantiers : icône de la barre latérale et Ctrl+Alt+C ouvrent puis fermen
   } finally { await win.evaluate(() => window.csmFeatures.chantierHide()); }
 });
 
+test('« À traiter » : la demande a changé depuis l’affichage de la carte, « Autoriser » n’envoie rien et la carte est refaite', async () => {
+  const r = await win.evaluate(async () => {
+    const s = { id: 'essaidem', name: 'demande', cwd: '/x', alive: true, status: 'attention', message: 'Claude needs your permission', statusSince: Date.now() - 9000 }, sent = [], was = window.send; sessions.set(s.id, s); window.send = m => { if (m.t === 'input' && m.id === s.id) sent.push(m.d); return true; };
+    const ok = () => [...document.querySelectorAll('#atList [data-sid=essaidem] button')].find(b => b.classList.contains('primary'));
+    try {
+      window.csmFeatures.openAttention(); const first = ok(); s.statusSince = Date.now(); first.click(); const none = sent.length, redone = ok() !== first; ok().click(); return { none, redone, then: sent };
+    } finally { window.send = was; sessions.delete(s.id); document.querySelector('#dlgAttention').close(); render(); }
+  });
+  assert.deepEqual(r, { none: 0, redone: true, then: ['1'] });
+});
+test('textes commencés : gardés sur l’appareil après un redémarrage, jamais ceux d’une session à mot de passe, effacés avec la session ; modèle sans message : le tien reste', async () => {
+  const r = await win.evaluate(() => {
+    const raw = k => localStorage.getItem('csm.txt.' + k), out = {};
+    keepText.set('chat:zz', 'un début'); out.kept = [keepText.get('chat:zz'), !!raw('chat:zz')]; keepText.drop('zz'); out.gone = raw('chat:zz');
+    const f = document.querySelector('#formNew'), was = f.prompt.value; f.prompt.value = 'mon message'; applyTemplate({ name: 'x' }); out.mine = f.prompt.value; applyTemplate({ name: 'y', prompt: 'du modèle' }); applyTemplate({ name: 'z' }); out.tpl = f.prompt.value; f.prompt.value = was; f.reset(); return out;
+  });
+  assert.deepEqual(r, { kept: ['un début', true], gone: null, mine: 'mon message', tpl: '' });
+});
 test('ouverte sur une autre machine : même état partout (pastille, compteurs, texte), jamais « en veille » ; éteinte : en veille', async () => {
   const r = await win.evaluate(() => {
     const one = x => ({ id: 'x', name: 'x', cwd: '/x', status: 'exited', sleeping: true, ...x }), at = x => { const s = one(x); return [statusOf(s), ...['running', 'sleeping', 'working', 'attention'].map(f => !!ST_FILTERS[f](s))]; }, home = h => ({ home: { name: 'Mac', on: true, busy: '', ...h } });

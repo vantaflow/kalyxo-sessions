@@ -7,18 +7,15 @@
   const chats = new Map(); // session → { box, list, foot, ta, conv, from, to, more, items, sent, busy }
   const trays = new Map(); // session → fichiers joints pas encore envoyés
   const held = new Map(); // session à mot de passe : texte commencé gardé en mémoire seulement, jamais dans le navigateur
-  const drafts = { // texte commencé, gardé si la fenêtre se recharge
+  const drafts = { // texte commencé, gardé si la fenêtre se recharge ou si l'application redémarre (public/app.js keepText)
     get(id) {
       if (held.has(id)) return held.get(id);
-      try { return sessionStorage.getItem('csm.chatdraft.' + id) || ''; } catch { return ''; }
+      return keepText.get('chat:' + id);
     },
     set(id, v) {
       const lock = !!sessions.get(id)?.locked;
       if (lock && v) held.set(id, v); else held.delete(id);
-      try {
-        if (v && !lock) sessionStorage.setItem('csm.chatdraft.' + id, v);
-        else sessionStorage.removeItem('csm.chatdraft.' + id);
-      } catch { /* stockage refusé */ }
+      keepText.set('chat:' + id, lock ? '' : v);
     },
     delete: id => drafts.set(id, ''),
   };
@@ -585,7 +582,7 @@
       } catch (e) { c.up.lost++; toast(t(e.message), true); }
       c.up.going--; drawFiles(here());
     }
-    here().ta.focus();
+    if (c.id === active) here().ta.focus(); // pas si tu écris dans une autre session entre-temps
   }
   function join(c, files) {
     c.up.joining = Promise.resolve(c.up.joining).then(() => upload(c, files)).catch(() => { });

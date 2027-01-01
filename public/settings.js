@@ -869,10 +869,13 @@
     available: 'Version {v} disponible au téléchargement.', error: 'Échec de la vérification : {e}',
   };
   const updText = st => t(st.status === 'ready' && st.later === st.version ? 'Version {v} prête, reportée : installe-la quand tu veux avec « Redémarrer pour mettre à jour ».' : UPD_LABEL[st.status] || '').replace('{v}', st.version || '').replace('{p}', st.progress ? st.progress + ' %' : '').replace('{e}', st.error || '');
+  // téléchargement refusé, ou version précédente pas installée : la raison, à côté de l'état
+  const updWhy = st => [st.status === 'available' && st.error ? t(st.error) : '', st.failed ? `${t('La dernière installation n’a pas pris')} (${st.failed})` : ''].filter(Boolean).join(' · ');
+  const updFull = st => [updText(st), updWhy(st)].filter(Boolean).join(' ');
   function renderAbout() {
     $('#aboutVersion').textContent = window.csmNative?.appVersion?.() || document.querySelector('meta[name="csm-version"]').content;
     const manual = window.csmNative ? '' : t('Dans le navigateur : mettre à jour avec git pull puis kalyxo restart.');
-    $('#updateStatus').textContent = upd ? updText(upd) : manual;
+    $('#updateStatus').textContent = upd ? updFull(upd) : manual;
     $('#updateCheck').hidden = !window.csmNative?.update;
     // version téléchargée : redémarrer tout de suite (sessions relancées avec leur conversation)
     const rs = $('#updateRestart');
@@ -885,11 +888,11 @@
     // « Plus tard » : bulle fermée pour cette version (reproposée par une version plus récente ou au prochain lancement)
     bar.hidden = !(st.status === 'ready' || st.status === 'available') || (!!st.version && st.later === st.version) || laterHere === st.version;
     $('#btnUpdateLater').hidden = !window.csmNative?.update;
-    $('#updateMsg').textContent = updText(st);
+    $('#updateMsg').textContent = updFull(st);
     $('#btnUpdate').textContent = st.status === 'ready' ? t('Redémarrer pour mettre à jour') : t('Télécharger');
     if (dlg.open) renderAbout();
   }
-  $('#btnUpdate').onclick = $('#updateRestart').onclick = () => window.csmNative?.update('install');
+  $('#btnUpdate').onclick = $('#updateRestart').onclick = () => Promise.resolve(window.csmNative?.update('install')).catch(e => toast(`${t('Mise à jour impossible')} : ${t(String(e.message).replace(/^Error invoking remote method '[^']*': (?:Error: )?/, ''))}`, true));
   let laterHere = null; // version « Disponible » (pas encore téléchargée) écartée dans cette fenêtre
   $('#btnUpdateLater').onclick = async () => {
     $('#updateBar').hidden = true;
@@ -919,7 +922,7 @@
     if (todo) rows.push(`<div class="fix"><button type="button" data-a="recheck">${t('Vérifier de nouveau')}</button></div>`);
     box.innerHTML = rows.join('');
     box.dataset.todo = todo ? '1' : '';
-    box.querySelector('[data-a=copy]')?.addEventListener('click', () => { clip.copy(c.install).catch(() => { }); toast(t('Commande copiée')); });
+    box.querySelector('[data-a=copy]')?.addEventListener('click', () => { clip.copy(c.install).then(() => toast(t('Commande copiée')), () => { }); });
     box.querySelector('[data-a=recheck]')?.addEventListener('click', checkInstall);
     box.querySelector('[data-a=login]')?.addEventListener('click', () => {
       window.csmFeatures.renewLogin?.();

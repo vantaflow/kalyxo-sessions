@@ -68,7 +68,12 @@
   const keys = sendKey; // faux : liaison coupée, dit à l'écran (public/app.js)
   // réponse uniquement si la session attend toujours (la demande a pu être réglée dans le terminal entre-temps)
   const stillAsks = id => sessions.get(id)?.status === 'attention';
-  const answer = (id, d) => { if (!stillAsks(id)) { render(true); return false; } return keys(id, d); };
+  // seen : ce que la carte montrait. Une autre demande est arrivée entre-temps dans la même session : rien n'est envoyé, la carte est refaite
+  const answer = (id, d, seen) => {
+    if (!stillAsks(id)) { render(true); return false; }
+    if (seen && (seen.since !== sessions.get(id).statusSince || seen.ctx !== context(id))) { render(true); toast(t('La demande vient de changer : relis-la, puis réponds'), true); return false; }
+    return keys(id, d);
+  };
   // texte libre : ni échappement (sortie du collage encadré) ni caractère de contrôle
   const clean = v => v.replace(/[\x00-\x1f\x7f-\x9f]/g, '');
   const drafts = new Map(); // réponse en cours de saisie, par session (survit aux reconstructions)
@@ -95,13 +100,13 @@
       }
       if (p.rest.trim()) art.append(el('pre', 'atCtx', p.rest));
     } else if (x.ctx) art.append(el('pre', 'atCtx', x.ctx));
-    const acts = el('div', 'atActs');
+    const acts = el('div', 'atActs'), seen = { since: s.statusSince, ctx: x.ctx };
     const done = () => setTimeout(() => render(true), 400);
     if (x.kind === 'perm') {
       acts.append(
-        btn(t('Autoriser'), 'primary', () => { if (answer(s.id, '1')) done(); }),
-        btn(t('Toujours pour ce projet'), '', () => { if (answer(s.id, '2')) done(); }),
-        btn(t('Refuser'), 'danger', () => { if (answer(s.id, '\x1b')) done(); }));
+        btn(t('Autoriser'), 'primary', () => { if (answer(s.id, '1', seen)) done(); }),
+        btn(t('Toujours pour ce projet'), '', () => { if (answer(s.id, '2', seen)) done(); }),
+        btn(t('Refuser'), 'danger', () => { if (answer(s.id, '\x1b', seen)) done(); }));
     } else {
       // question : réponse à la demande ; à relire : message suivant à la session (elle a fini son tour et attend
       // une nouvelle consigne), sans ouvrir la session
@@ -116,7 +121,7 @@
           if (sessions.get(s.id)?.status !== 'idle' && !sessions.get(s.id)?.note) { render(true); return; } // la session a repris entre-temps
           if (!keys(s.id, `\x1b[200~${v}\x1b[201~`)) return;
           unread.delete(s.id); api('POST', `/api/sessions/${s.id}/seen`).catch(() => { });
-        } else if (!answer(s.id, `\x1b[200~${v}\x1b[201~`)) return;
+        } else if (!answer(s.id, `\x1b[200~${v}\x1b[201~`, seen)) return;
         setTimeout(() => keys(s.id, '\r'), 120); inp.value = ''; drafts.delete(s.id); done();
       };
       inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); go(); } });
@@ -141,7 +146,7 @@
   const cards = new Map(); // session → { key, art }
   let order = [], pressing = false;
   function cardOf(x) {
-    const key = JSON.stringify([x.kind, !!x.risk, !!x.readOnly, x.ctx, x.s.name, x.s.status, x.s.message]), old = cards.get(x.s.id);
+    const key = JSON.stringify([x.kind, !!x.risk, !!x.readOnly, x.ctx, x.s.name, x.s.status, x.s.message, x.s.statusSince]), old = cards.get(x.s.id);
     if (old?.key === key) { old.art.querySelector('.atWhen').textContent = ago(x.s.statusSince); return old.art; }
     const art = card(x); cards.set(x.s.id, { key, art });
     return art;

@@ -98,7 +98,7 @@
     $('#dbScope').hidden = !canAll; $('#dbScope').value = scope;
     document.querySelectorAll('#dbPeriod button').forEach(b => b.setAttribute('aria-pressed', String(Number(b.dataset.d) === days)));
     $('#dbScopeHint').textContent = scope === 'all' ? t('Toutes les machines') : t('Sur cette machine');
-    const all = [...sessions.values()], alive = all.filter(s => s.alive);
+    const all = [...sessions.values()], alive = all.filter(openSomewhere);
     const todo = F.attentionItems ? F.attentionItems() : [];
     const wp = work?.period || { total: 0, queued: 0, sessions: {} };
     const A = scope === 'all' ? usage?.all : null;
