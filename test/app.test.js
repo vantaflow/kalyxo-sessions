@@ -2129,6 +2129,13 @@ test('réponse à Claude pendant une coupure : dite, rien de figé ; au retour e
     await win.click(`${card} button:has-text("Autoriser")`); assert.equal(await win.evaluate(s => document.querySelector(s).classList.contains('done'), card), true);
     await win.waitForFunction(s => { const b = document.querySelector(s); return b && !b.classList.contains('done') && [...b.querySelectorAll('button')].every(x => !x.disabled); }, card, { timeout: 12000 });
     await win.evaluate(() => { ws = window.__ws; });
+    // action autorisée, longue, sans aucun signal de Claude : la carte ne revient pas (« Refuser » l'interromprait, « 1 » irait dans l'invite)
+    await win.evaluate(id => { select(id); if (!window.csmFeatures.chatOn(id)) window.csmFeatures.toggleChat(); send({ t: 'input', id, d: 'accord-brouillon\r' }); }, other);
+    const live = (word = '') => win.evaluate(w => [...document.querySelectorAll('.cAsk:not(.done)')].filter(x => x.offsetParent && x.textContent.includes(w)).length, word);
+    await win.waitForFunction(() => [...document.querySelectorAll('.cAsk:not(.done)')].some(x => x.offsetParent && x.textContent.includes('outlook_create_draft')), null, { timeout: 30000 });
+    await win.evaluate(() => { [...document.querySelectorAll('.cAsk:not(.done)')].find(x => x.offsetParent && x.textContent.includes('outlook_create_draft')).querySelector('button').click(); });
+    for (let k = 0; k < 12; k++) { assert.equal(await live(), 0, `carte revenue après ${k * 0.5} s`); await win.waitForTimeout(500); }
+    await win.waitForFunction(id => sessions.get(id)?.status === 'idle', other, { timeout: 30000 });
     // « À traiter » : une autre demande arrive ; les cartes déjà là restent à leur place, et ce sont les mêmes
     await win.evaluate(() => window.csmFeatures.openAttention()); await win.waitForSelector(`#dlgAttention .atCard[data-sid="${one}"]`);
     await win.evaluate(id => { window.__card = document.querySelector(`#dlgAttention .atCard[data-sid="${id}"]`); window.__card.querySelector('button').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); }, one);

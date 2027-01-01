@@ -25,6 +25,17 @@ test('fin de la limite pendant que l’utilisateur tape : « continue » attend 
   await wait(300); assert.equal(x.said.a, undefined); assert.ok(a.limitHit, 'gardée');
   a.draftLen = 0; await wait(900); assert.equal(count(x.said.a, 'continue'), 1, 'une fois');
 });
+test('plusieurs sessions avec un texte commencé, même ancien : une seule minuterie, peu d’écritures, et « continue » une fois chacune', async () => {
+  const x = fake(), all = ['a', 'b', 'c'].map(id => x.make(id)); let saved = 0, timers = 0; x.ctx.persist = () => { saved++; }; for (const s of all) { x.cut(s); Object.assign(s, { draftLen: 4, inputAt: Date.now() - 2 * HOUR }); }
+  const real = globalThis.setTimeout; globalThis.setTimeout = (f, ms, ...a) => { if (ms === 60) timers++; return real(f, ms, ...a); };
+  try { x.ctx.quota.blockedUntil = 0; saved = 0; x.emit('quota', all[0], { pct: 1, resetAt: Date.now() + 5 * HOUR }); await wait(900); } finally { globalThis.setTimeout = real; }
+  assert.ok(timers <= 16, `${timers} minuteries en 900 ms`); assert.ok(saved <= 3, `${saved} écritures`); assert.deepEqual(x.said, {}, 'texte vieux de deux heures : toujours pas envoyé');
+  for (const s of all) s.draftLen = 0; await wait(900); for (const s of all) assert.equal(count(x.said[s.id], 'continue'), 1, s.id);
+});
+test('redémarrage avec un message en file : il part seul, sans « continue » en plus', async () => {
+  const x = fake(), s = x.make('a', { pty: null, status: 'exited', wantRun: true, limitHit: true, queue: [{ id: '1', text: 'la suite' }] }); await wait(1100);
+  Object.assign(s, { status: 'idle', pty: { write: t => { x.said.a = (x.said.a || '') + t; } } }); x.emit('start', s, {}); await wait(4300); assert.equal(count(x.said.a, 'la suite'), 1); assert.equal(count(x.said.a, 'continue'), 0); assert.equal(s.limitHit, undefined);
+});
 test('limite passée pendant que Kalyxo était fermé : « continue » une fois la session relancée, pour chacune', async () => {
   const x = fake(), past = Date.now() - HOUR, s = ['a', 'b'].map(id => x.make(id, { pty: null, status: 'exited', wantRun: true, limitHit: true, quotaWait: past }));
   const paused = x.make('p', { pty: null, status: 'exited', wantRun: false, paused: true, limitHit: true, quotaWait: past });

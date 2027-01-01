@@ -567,10 +567,10 @@ function checkLink() {
   send({ t: 'ping' });
   if (pongs) linkTimer = setTimeout(() => {
     linkTimer = null;
-    if (ws !== old || heardAt >= at) return;
+    if (ws !== old || old.readyState !== 1 || heardAt >= at) return; // fermée entre-temps : elle se rouvre déjà seule
     const closed = old.onclose; old.onclose = old.onmessage = null; old.close();
     closed({ code: 0 });
-  }, 4000);
+  }, 6000);
 }
 for (const [on, what] of [[document, 'visibilitychange'], [window, 'pageshow'], [window, 'online']]) on.addEventListener(what, () => { if (!document.hidden) checkLink(); });
 // texte tapé pendant une coupure : gardé, puis remis dans la session au retour, sans l'envoyer (l'utilisateur relit et valide). Jamais une
@@ -737,6 +737,7 @@ function connect() {
       if (m.text) sayServer(`${t('Session ouverte par ton serveur')} : ${m.name}`, m.text, m.id);
     } else if (m.t === 'work') { toast(`${t('Code reçu de')} ${m.machine} : ${m.repo} (${[...new Set(m.branches)].slice(0, 3).join(', ')})`); // lib/worksync.js
     } else if (m.t === 'openFail') { toast(`« ${m.by} » ${t('n’a pas pu ouvrir de session')} : ${t(m.error)}`, true); sayServer(t('Ouverture refusée'), t(m.error), '');
+    } else if (m.t === 'notSaved') { toast(`⚠ ${t('Kalyxo ne peut plus enregistrer tes sessions')} : ${m.why}`, true); // server.js, persist
     } else if (m.t === 'budget') { // lib/budget.js : palier d'un budget de projet franchi (suivi seulement)
       toast(`${m.step >= 100 ? t('Budget dépassé') : t('Budget bientôt atteint')} : ${m.name} · ${t('environ')} ${m.week} % ${t('de la limite de 7 jours')} (${t('budget')} ${m.limit} %)`, m.step >= 100);
     } else if (m.t === 'conflict') {

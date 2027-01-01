@@ -629,7 +629,7 @@ const extra = s => Object.fromEntries(EXTRA_FIELDS.filter(k => s[k] !== undefine
 
 // Appelés après chaque écriture de sessions.json (lib/sync : repère les changements à envoyer).
 const persistHooks = [];
-let storeSig = '';
+let storeSig = '', notSavedAt = 0;
 function persist() {
   if (ctx.isWiping?.()) return; // autodestruction en cours (lib/wipe.js) : plus rien n'est écrit
   const list = [...sessions.values()].map(s => ({
@@ -639,7 +639,11 @@ function persist() {
   }));
   // flush : écrit pour de bon avant de remplacer l'ancien (coupure de courant). Disque plein : l'ancien reste entier, et l'arrêt de Kalyxo va au bout
   const body = JSON.stringify(list, null, 2);
-  try { writeData(STORE, body, { flush: true }); } catch (e) { console.error('[Kalyxo] liste des sessions non enregistrée :', e.message); return; }
+  try { writeData(STORE, body, { flush: true }); } catch (e) {
+    console.error('[Kalyxo] liste des sessions non enregistrée :', e.message);
+    if (Date.now() - notSavedAt > 60e3) { notSavedAt = Date.now(); broadcast({ t: 'notSaved', why: e.code === 'ENOSPC' ? 'disque plein' : e.message }); } // dit à l'écran : une pause ou un mot de passe serait perdu au redémarrage
+    return;
+  }
   // copie de secours (readStore) refaite dès qu'une session est ouverte, fermée, verrouillée ou déverrouillée : reprise, elle ne rend
   // ni une session fermée, ni une session sans son mot de passe
   const sig = list.map(s => s.id + (s.bringOk ? '+' : '') + (s.lock ? ':' + (s.lock.hash || s.lock.salt || 1) : '')).join();

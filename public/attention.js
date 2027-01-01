@@ -154,7 +154,8 @@
   $('#atList').addEventListener('pointerdown', () => {
     pressing = true;
     const ends = ['pointerup', 'pointercancel', 'blur'];
-    const free = () => {
+    const free = ev => {
+      if (ev.type === 'blur' && ev.target !== window) return; // un champ qui perd le curseur au moment de l'appui : le doigt est encore posé
       for (const e of ends) removeEventListener(e, free, true);
       setTimeout(() => { pressing = false; render(); }, 60); // après le clic lui-même
     };
