@@ -40,9 +40,9 @@ function createRangement(o) {
   const log = (() => { try { return JSON.parse(fs.readFileSync(LOG, 'utf8')); } catch { return {}; } })();
   log.projects ||= {}; log.next ||= {}; log.alert ||= 0;
   const put = (file, text, mode) => { fs.writeFileSync(file + '.tmp', text, { mode }); fs.chmodSync(file + '.tmp', mode); fs.renameSync(file + '.tmp', file); };
-  const disk = () => { const d = fs.statfsSync(o.projects); return { total: d.blocks * d.bsize, utilise: (d.blocks - d.bfree) * d.bsize, libre: d.bavail * d.bsize }; };
+  const disk = () => { const d = fs.statfsSync(o.projects); return { total: d.blocks * d.bsize, utilise: (d.blocks - d.bfree) * d.bsize, libre: d.bavail * d.bsize }; }; // libre : sans la part réservée à l'administrateur
   function save() {
-    put(LOG, JSON.stringify(log), 0o600); const { libre, ...disque } = disk(); void libre;
+    put(LOG, JSON.stringify(log), 0o600); const { total, utilise } = disk(), disque = { total, utilise };
     put(SHOWN, JSON.stringify({ v: 1, actif: o.active, at: now(), disque, projets: Object.entries(log.projects).map(([nom, p]) => ({ nom, etat: p.etat, taille: p.taille || 0, fichiers: p.fichiers || 0, at: p.at || 0, raison: p.raison || '' })),
       prochains: Object.entries(log.next).map(([nom, le]) => ({ nom, le })) }), 0o644);
   }
@@ -50,7 +50,11 @@ function createRangement(o) {
   function asked() {
     try {
       const fd = fs.openSync(o.asked, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0)); let v;
-      try { const st = fs.fstatSync(fd); if (!st.isFile() || st.size > 1024 * 1024) return null; v = JSON.parse(fs.readFileSync(fd, 'utf8')); } finally { fs.closeSync(fd); }
+      try {
+        const st = fs.fstatSync(fd);
+        if (!st.isFile() || st.size > 1024 * 1024) return null;
+        v = JSON.parse(fs.readFileSync(fd, 'utf8'));
+      } finally { fs.closeSync(fd); }
       const names = l => new Set((Array.isArray(l) ? l : []).slice(0, 1000).map(x => (typeof x === 'string' ? x : x?.nom)).filter(n => NAME.test(n || '')));
       if (v?.v !== 1) return null;
       return { fresh: Math.abs(now() - Number(v.at)) < DAY, usage: v.usage && typeof v.usage === 'object' ? v.usage : {}, open: names(v.ouverts), keep: names(v.garder), back: names(v.reprendre) };
@@ -58,9 +62,10 @@ function createRangement(o) {
   }
   // empreinte d'un dossier : chemins, tailles et dates ; et la date la plus récente, le nombre de fichiers, la place
   async function look(n) {
-    const rows = String(await mine('find', [at(n), '-xdev', '-printf', '%y %s %T@ %P\\n'])).split('\n').filter(Boolean); let last = 0, size = 0, files = 0;
+    const rows = String(await mine('find', [at(n), '-xdev', '-printf', String.raw`%y %s %T@ %P\n`])).split('\n').filter(Boolean); let last = 0, size = 0, files = 0;
     for (const r of rows) { const [type, bytes, when] = r.split(' ', 3); last = Math.max(last, Number(when) * 1000 || 0); if (type === 'f') { files++; size += Number(bytes) || 0; } }
-    return { mark: crypto.createHash('sha256').update(rows.sort((a, b) => (a < b ? -1 : 1)).join('\n')).digest('hex'), entries: rows.length, last, size, files };
+    rows.sort((a, b) => (a < b ? -1 : 1));
+    return { mark: crypto.createHash('sha256').update(rows.join('\n')).digest('hex'), entries: rows.length, last, size, files };
   }
   const plainDir = n => { const st = fs.lstatSync(at(n), { throwIfNoEntry: false }); return !!st?.isDirectory(); };
   // un programme y travaille : dossier courant d'un processus
@@ -113,24 +118,41 @@ function createRangement(o) {
     if (now() - log.alert < DAY) return;
     await o.say(`Disque du serveur : ${pct} %`, `${Math.round(d.libre / 1024 ** 3)} Go libres sur ${Math.round(d.total / 1024 ** 3)}.`); log.alert = now();
   }
-  async function run() {
-    fs.mkdirSync(TMP, { recursive: true, mode: 0o700 }); for (const f of fs.readdirSync(TMP)) fs.rmSync(path.join(TMP, f), { force: true });
-    for (const [n, p] of Object.entries(log.projects)) { // coupé en route : un envoi n'avait rien effacé, un retour se redemande
-      if (p.etat === 'envoi') { delete log.projects[n]; } else if (p.etat === 'retour') log.projects[n] = { ...p, etat: 'range' };
+  // passage d'avant coupé en route : un envoi n'avait rien effacé, un retour se redemande
+  function recover() {
+    fs.mkdirSync(TMP, { recursive: true, mode: 0o700 });
+    for (const f of fs.readdirSync(TMP)) fs.rmSync(path.join(TMP, f), { force: true });
+    for (const [n, p] of Object.entries(log.projects)) {
+      if (p.etat === 'envoi') delete log.projects[n];
+      else if (p.etat === 'retour') log.projects[n] = { ...p, etat: 'range' };
     }
-    const a = asked(); await watchDisk().catch(e => console.error('[rangement] alerte', oneLine(e)));
-    for (const n of a?.back || []) if (Object.hasOwn(log.projects, n)) try { await bring(n); } catch (e) { failed(n, e); }
+  }
+  async function bringAll(names) {
+    for (const n of names) if (Object.hasOwn(log.projects, n)) try { await bring(n); } catch (e) { failed(n, e); }
+  }
+  // ce projet sert-il encore ? Non depuis une semaine : annoncé un jour avant ; vrai quand son jour est venu
+  async function waits(n, a) {
+    const p = log.projects[n];
+    if (!plainDir(n) || spared(n, a) || p?.etat === 'range') { delete log.next[n]; return false; }
+    if (p?.etat === 'echec' && now() - p.at < DAY) return false; // un essai par jour
+    const seen = await look(n).catch(() => null);
+    if (!seen || now() - used(n, a, seen) < WEEK) { delete log.next[n]; return false; }
+    log.next[n] ||= now() + DAY;
+    return o.active && log.next[n] <= now();
+  }
+  async function plan(a) {
+    if (!a?.fresh) { log.next = {}; return []; }
     const due = [];
-    if (!a?.fresh) log.next = {};
-    else for (const n of fs.readdirSync(o.projects).filter(x => NAME.test(x))) {
-      if (!plainDir(n) || spared(n, a) || log.projects[n]?.etat === 'range') { delete log.next[n]; continue; }
-      if (log.projects[n]?.etat === 'echec' && now() - log.projects[n].at < DAY) continue; // un essai par jour
-      const seen = await look(n).catch(() => null); if (!seen || now() - used(n, a, seen) < WEEK) { delete log.next[n]; continue; }
-      log.next[n] ||= now() + DAY; // annoncé un jour avant
-      if (o.active && log.next[n] <= now()) due.push(n);
-    }
+    for (const n of fs.readdirSync(o.projects).filter(x => NAME.test(x))) if (await waits(n, a)) due.push(n);
     for (const n of Object.keys(log.next)) if (!plainDir(n)) delete log.next[n];
-    save();
+    return due;
+  }
+  async function run() {
+    recover();
+    const a = asked();
+    await watchDisk().catch(e => console.error('[rangement] alerte', oneLine(e)));
+    await bringAll(a?.back || []);
+    const due = await plan(a); save();
     for (const n of due) try { await store(n); } catch (e) { failed(n, e); }
     if (o.active && now() - (log.caches || 0) > DAY) { await tidyCaches(); log.caches = now(); }
     save(); return log;
@@ -145,5 +167,5 @@ if (require.main === module) {
   if (!(uid > 0 && gid > 0)) { console.error('OWNER_UID et OWNER_GID : un compte ordinaire, jamais root'); process.exit(1); }
   createRangement({ projects: e.PROJECTS, asked: e.ASKED, state: e.STATE_DIRECTORY, never: list(e.NEVER), caches: list(e.CACHES), active: e.ACTIVE === '1', uid, gid,
     drive: { put: (file, name) => rclone('copyto', file, `${e.REMOTE}/${name}`), get: (name, file) => rclone('copyto', `${e.REMOTE}/${name}`, file) },
-    say: (title, text) => pipe([[e.SAY || '/bin/true', [title, '4', 'warning', text], false]]) }).run().catch(x => { console.error('[rangement]', oneLine(x)); process.exit(1); });
+    say: (title, text) => pipe([[e.SAY || '/bin/true', [title, '4', 'warning', text], false]]) }).run().catch(error => { console.error('[rangement]', oneLine(error)); process.exit(1); });
 }

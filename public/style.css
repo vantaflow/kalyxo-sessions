@@ -1461,7 +1461,7 @@ details.syncDanger .setRowBtn { display: flex; gap: 8px; padding: 0 14px 14px; m
 .slDlg { width: min(600px, 94vw); } .slDlg fieldset { display: grid; gap: 8px; border: 0; padding: 0; margin: 14px 0; } .slDlg legend { font-weight: 600; padding: 0 0 6px; } .slDlg label.check { flex-direction: row; align-items: baseline; gap: 8px; margin: 0; } .slDlg small { color: var(--dim); }
 [data-serveur] :is(#btnOpen) { display: none !important; }
 .showAsleep { margin-top: 8px; font-style: normal; }
-#histServer { margin: 0; padding: 8px 16px; border-top: 1px solid var(--line); }
+#histServer:not([hidden]) { display: block; } #histServer { margin: 0; padding: 8px 16px; border-top: 1px solid var(--line); }
 
 .talkDlg { width: min(900px, 96vw); max-height: 90vh; } .talkDlg pre { max-height: 65vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; }
 /* résumé du matin (public/morning.js) */

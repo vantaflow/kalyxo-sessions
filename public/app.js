@@ -1994,8 +1994,9 @@ function renderHistory() {
     li.oncontextmenu = e => {
       e.preventDefault(); e.stopPropagation();
       histSel = i; [...ul.children].forEach((x, j) => x.classList.toggle('sel', j === i));
+      const here = h.managed ? 'Afficher' : 'Reprendre', open = h.online ? 'Lire ou ramener ici…' : here;
       showMenu([
-        [h.online ? 'Lire ou ramener ici…' : (h.managed ? 'Afficher' : 'Reprendre'), () => resumeHistory(h), { kbd: 'Entrée' }],
+        [open, () => resumeHistory(h), { kbd: 'Entrée' }],
         ...(h.online ? [] : [['Renommer', () => renameHistory(h)]]),
         '-',
         ['Copier le chemin', () => clip.copy(h.cwd || ''), { disabled: !h.cwd }],
