@@ -83,10 +83,10 @@ test('programme ou script venu du serveur : jamais mis à la place de celui d’
 
 test('pas copié, et dit : plus de 100 Mo, nom refusé par Windows, deux noms à une majuscule près ; fichiers cachés passés sous silence', { skip: process.platform === 'win32' }, async () => {
   const w = await world(); try {
-    const a = w.pc('mac'); put(a.D, 'bon.txt', '1'); put(a.D, 'quoi ?.txt', '2'); put(a.D, '.cache', '3'); put(a.D, 'photo.jpg', '4'); put(w.SRV, 'Photo.jpg', '5');
+    const a = w.pc('mac'); put(a.D, 'bon.txt', '1'); put(a.D, 'quoi ?.txt', '2'); put(a.D, '.cache', '3'); put(a.D, 'photo.jpg', '4'); put(w.SRV, 'Photo.jpg', '5'); put(w.SRV, 'en ligne:b.txt', '6');
     fs.writeFileSync(path.join(a.D, 'film.mov'), ''); fs.truncateSync(path.join(a.D, 'film.mov'), 101 * 1024 * 1024);
     assert.ok(!await a.sync()); assert.ok(tree(w.SRV)['bon.txt']);
-    const left = (await a.state()).left.map(x => `${x.why} ${x.name.toLowerCase()}`).sort(); assert.deepEqual([...new Set(left)], ['big film.mov', 'case photo.jpg', 'name quoi ?.txt']);
+    const left = (await a.state()).left.map(x => `${x.why} ${x.name.toLowerCase()}`).sort(); assert.deepEqual([...new Set(left)], ['big film.mov', 'case photo.jpg', 'name en ligne:b.txt', 'name quoi ?.txt']);
   } finally { w.end(); }
 });
 

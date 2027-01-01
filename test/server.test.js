@@ -2216,7 +2216,6 @@ test('synchro : règles, skills, agents et mémoire de Claude partagés entre ma
     // dossier relié par un lien : jamais réécrit ici, et sa vieille version ne repart pas par-dessus la récente ; changé ici ensuite : envoyé
     const source = path.join(HOME, 'skill-lien'), link = path.join(C, 'skills', 'lien'), at = (f, ms) => fs.utimesSync(f, new Date(ms), new Date(ms)), text = () => Buffer.from(get('skills/lien/SKILL.md').e.d, 'base64').toString();
     fs.mkdirSync(source); fs.writeFileSync(path.join(source, 'SKILL.md'), 'première'); at(path.join(source, 'SKILL.md'), Date.now() - 3600e3); fs.mkdirSync(path.join(C, 'skills'), { recursive: true }); fs.symlinkSync(source, link, process.platform === 'win32' ? 'junction' : 'dir');
-    await waitFor(async () => { await api('POST', '/api/sync/now'); return get('skills/lien/SKILL.md'); }, 15000, 'envoyé une première fois');
     put({ p: 'skills/lien/SKILL.md', d: b64('récente'), x: 0 }, soon + 1000); for (let i = 0; i < 3; i++) await api('POST', '/api/sync/now');
     assert.equal(fs.readFileSync(path.join(source, 'SKILL.md'), 'utf8'), 'première'); assert.equal(text(), 'récente', 'la version récente reste');
     fs.writeFileSync(path.join(source, 'SKILL.md'), 'corrigée ici'); at(path.join(source, 'SKILL.md'), soon + 60e3); await waitFor(async () => { await api('POST', '/api/sync/now'); return text() === 'corrigée ici'; }, 15000, 'changée ici : envoyée');

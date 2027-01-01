@@ -1300,10 +1300,20 @@ test('extensions : modèle dans Nouvelle session, affichage dédié rempli par C
   // brouillon en cours de correction : une mise à jour n'y touche pas, ni le curseur ; un nouveau texte est proposé à côté
   const put = text => fs.writeFileSync(path.join(DATA, 'views', `${id}.json`), JSON.stringify({ title: 'Relecture', sections: [{ kind: 'draft', title: 'Note', text, actions: [{ label: 'Publier', send: 'publie {draft}' }] }] })), zone = '.term.show .typeView textarea';
   put('texte un'); await win.waitForFunction(s => document.querySelector(s)?.value === 'texte un', zone); await win.fill(zone, 'ma version'); await win.evaluate(s => { const x = document.querySelector(s); x.focus(); x.setSelectionRange(2, 2); window.__zone = x; }, zone);
-  put('texte deux'); await win.waitForTimeout(1500); assert.deepEqual(await win.evaluate(() => [window.__zone.isConnected, document.activeElement === window.__zone, window.__zone.selectionStart]), [true, true, 2], 'pas redessiné pendant la frappe');
+  const reread = win.waitForResponse(r => r.url().endsWith(`/api/sessions/${id}/view`), { timeout: 15000 }); put('texte deux'); await reread; await win.waitForTimeout(200); assert.deepEqual(await win.evaluate(() => [window.__zone.isConnected, document.activeElement === window.__zone, window.__zone.selectionStart]), [true, true, 2], 'pas redessiné pendant la frappe');
   await win.evaluate(() => window.__zone.blur()); await win.waitForSelector('.term.show .typeView button:has-text("Voir le nouveau")'); assert.equal(await win.inputValue(zone), 'ma version');
   await win.click('.term.show .typeView button:has-text("Voir le nouveau")'); await win.waitForFunction(s => document.querySelector(s)?.value === 'texte deux', zone);
   assert.match(await win.evaluate(i => api('POST', `/api/sessions/${i}/view-action`, { section: 0, index: 0, label: 'Supprimer', draft: 'x' }).then(() => '', e => e.message), id), /vient de changer/, 'bouton d’une ancienne version : refusé');
+  // lot : le texte corrigé d'un élément ne passe pas à celui qui prend sa place, ni à l'écran ni à l'envoi
+  const lot = ids => fs.writeFileSync(path.join(DATA, 'views', `${id}.json`), JSON.stringify({ title: 'Réponses', items: ids.map(x => ({ id: x, title: 'Ticket ' + x, sections: [{ kind: 'draft', title: 'Réponse', text: 'réponse ' + x, actions: [{ label: 'Publier', send: 'publie {draft}' }] }] })) })), shows = v => win.waitForFunction(([s, x]) => document.querySelector(s)?.value === x, [zone, v], { timeout: 15000 });
+  lot(['A1', 'A2']); await shows('réponse A1'); await win.fill(zone, 'corrigée pour A1'); await win.evaluate(s => document.querySelector(s).blur(), zone); lot(['A2']); await shows('réponse A2');
+  assert.match(await win.evaluate(i => api('POST', `/api/sessions/${i}/view-action`, { item: 0, of: 'A1', section: 0, title: 'Réponse', index: 0, label: 'Publier', draft: 'x' }).then(() => '', e => e.message), id), /vient de changer/);
+  // double appui : un seul envoi
+  let acts = 0; await win.route('**/view-action', r => { acts++; return r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true}' }); });
+  await win.evaluate(() => { const b = [...document.querySelectorAll('.term.show .typeView button')].find(x => x.textContent === 'Publier'); b.click(); b.click(); }); await win.waitForTimeout(400); assert.equal(acts, 1);
+  // champ du type envoyé par Entrée, resté actif : l'affichage suit quand même Claude
+  await win.fill('.term.show .typeView .tvInput input', '123'); await win.press('.term.show .typeView .tvInput input', 'Enter'); await win.waitForFunction(() => document.querySelector('.term.show .typeView .tvInput input').value === ''); await win.unroute('**/view-action');
+  lot(['A3']); await shows('réponse A3'); assert.equal(await win.evaluate(() => !!document.activeElement.closest('.tvInput')), true, 'le champ garde la main');
   await win.evaluate(id => send({ t: 'input', id, d: 'ecris-vue\r' }), id); // vue d'origine pour la suite
   await win.waitForSelector('.term.show .typeView .tvHead button:has-text("Corriger")');
   const seen = txt => win.waitForFunction(([id, txt]) => { const b = terms.get(id).term.buffer.active; for (let y = 0; y < b.length; y++) if (b.getLine(y).translateToString().includes(txt)) return true; return false; }, [id, txt], { timeout: 20000 });
@@ -2337,18 +2347,22 @@ test('téléphone : le menu se ferme sur ce qu’on ouvre ; un champ touché ne 
 
 test('chat : photo en envoi annoncée, message retenu si elle n’est pas partie, renvoi avec le même identifiant, bloc défilé qui reste en place', async () => {
   const id = await win.evaluate(async cwd => { const s = await api('POST', '/api/sessions', { cwd, name: 'photo-chat' }); adopt(s); select(s.id); return s.id; }, WORK), ta = '.term.show .chatView textarea', sent = [];
-  let release; const held = new Promise(r => { release = r; });
+  let release, lose = true; const held = new Promise(r => { release = r; });
   try {
     await win.waitForFunction(i => sessions.get(i)?.status === 'idle', id, { timeout: 30000 }); await win.evaluate(() => { if (!window.csmFeatures.chatOn(active)) window.csmFeatures.toggleChat(); }); await win.waitForSelector(ta);
     await win.route('**/api/upload', async r => { await held; return r.abort(); });
-    await win.route('**/chat', r => { if (r.request().method() !== 'POST') return r.continue(); sent.push(r.request().postDataJSON()); return sent.length === 1 ? r.abort() : r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true}' }); });
+    await win.route('**/chat', r => { if (r.request().method() !== 'POST') return r.continue(); sent.push(r.request().postDataJSON()); if (lose) { lose = false; return r.abort(); } return r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true}' }); });
     await win.evaluate(i => { window.csmFeatures.chatFiles(i, [new File(['x'], 'photo.png', { type: 'image/png' })]); }, id); await win.waitForSelector('.term.show .cTray .cGoing');
+    await win.evaluate(() => { window.csmFeatures.toggleChat(); window.csmFeatures.toggleChat(); }); await win.waitForSelector('.term.show .cTray .cGoing'); // refermé puis rouvert : toujours annoncée
     await win.fill(ta, 'avec la photo'); await win.press(ta, 'Enter'); release(); await win.waitForFunction(() => /pas parti/.test(document.querySelector('#toast').textContent), null, { timeout: 8000 });
     assert.equal(sent.length, 0, 'jamais parti sans elle'); assert.equal(await win.inputValue(ta), 'avec la photo'); assert.equal(await win.isVisible('.term.show .cTray'), false);
     // réponse perdue, puis renvoi : le même message pour le serveur
     await win.press(ta, 'Enter'); await win.waitForFunction(() => /ne répond pas/.test(document.querySelector('#toast').textContent), null, { timeout: 8000 }); assert.equal(await win.inputValue(ta), 'avec la photo');
     await win.press(ta, 'Enter'); await win.waitForFunction(s => document.querySelector(s).value === '', ta); assert.equal(sent.length, 2); assert.ok(sent[0].id); assert.equal(sent[0].id, sent[1].id);
-    // double appui : un seul envoi
+    // doute, puis le même texte retapé exprès : un autre message
+    lose = true; await win.fill(ta, 'continue'); await win.press(ta, 'Enter'); await win.waitForFunction(() => /ne répond pas/.test(document.querySelector('#toast').textContent), null, { timeout: 8000 }); await win.fill(ta, ''); await win.fill(ta, 'continue'); await win.press(ta, 'Enter'); await win.waitForFunction(s => document.querySelector(s).value === '', ta); assert.equal(sent.length, 4); assert.notEqual(sent[2].id, sent[3].id);
+    // double appui : un seul envoi ; raté : réessayable aussitôt
+    assert.equal(await win.evaluate(async () => { let n = 0; for (let i = 0; i < 2; i++) await onlyOnce('raté', async () => { n++; return false; }); return n; }), 2);
     assert.equal(await win.evaluate(async () => { let n = 0; const go = () => onlyOnce('essai', async () => { n++; }); await Promise.all([go(), go()]); await go(); return n; }), 1);
     // bloc défilé : gardé où il est quand la discussion est redessinée
     await win.unroute('**/chat'); await win.evaluate(i => api('POST', `/api/sessions/${i}/chat`, { text: 'bloc' }), id); await win.waitForSelector('.term.show .cList .cMsg.claude', { timeout: 20000 });

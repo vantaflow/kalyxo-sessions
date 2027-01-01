@@ -78,7 +78,9 @@ async function saveSettings(patch) {
 const reach = (url, o) => sayWaiting(fetch(url, o)).catch(() => { throw new Error(t('Kalyxo ne répond pas : réessaie dans un instant')); });
 // réponse lente à un geste : un filet animé en haut de l'écran (public/style.css), pour qu'un bouton ne paraisse jamais muet
 let lastGesture = 0, waitingFor = 0;
-for (const k of ['click', 'keydown']) window.addEventListener(k, () => { lastGesture = Date.now(); }, true);
+const gesture = () => { lastGesture = Date.now(); };
+window.addEventListener('click', gesture, true);
+window.addEventListener('keydown', e => { if (e.key === 'Enter' || e.ctrlKey || e.metaKey) gesture(); }, true); // taper du texte n'attend rien
 function sayWaiting(p) {
   if (Date.now() - lastGesture > 300) return p; // pas demandé par toi : rien à l'écran
   let shown = false;
@@ -1509,7 +1511,8 @@ const underWay = new Set();
 async function onlyOnce(key, fn) {
   if (underWay.has(key)) return undefined;
   underWay.add(key);
-  try { return await fn(); } finally { setTimeout(() => underWay.delete(key), 1200); }
+  let done = false; // raté : tu peux réessayer tout de suite
+  try { const r = await fn(); done = r !== false; return r; } finally { if (done) setTimeout(() => underWay.delete(key), 1200); else underWay.delete(key); }
 }
 
 let toastTimer = null;
@@ -1996,7 +1999,6 @@ $('#btnBrowse').onclick = async () => {
   finally { btn.disabled = false; btn.textContent = t('Parcourir…'); f.cwd.focus(); }
 };
 $('#dlgNew').addEventListener('close', async () => {
-  if ($('#dlgNew').returnValue === 'ok') newDraft = '';
   if ($('#dlgNew').returnValue !== 'ok') return;
   const f = $('#formNew');
   const args = [f.model.value && `--model ${f.model.value}`, f.mode.value && `--permission-mode ${f.mode.value}`, f.extra.value.trim()].filter(Boolean).join(' ');
@@ -2008,6 +2010,7 @@ $('#dlgNew').addEventListener('close', async () => {
     const s = f.worktree.checked && !$('#wtBox').hidden
       ? await api('POST', '/api/worktree/session', { ...body, branch: f.branch.value.trim() })
       : await api('POST', '/api/sessions', body);
+    newDraft = ''; // parti avec elle ; création ratée : le texte reste
     adopt(s); ensureTerm(s.id); select(s.id);
     if (cap) api('POST', `/api/sessions/${s.id}/quota-stop`, cap).catch(e => toast(`${t('Plafond de quota')} : ${e.message}`, true));
     if (wantLock) window.csmFeatures.setPassword?.(s.id); // même flux que « Verrouiller par mot de passe… »
@@ -2018,6 +2021,7 @@ $('#dlgNew').addEventListener('close', async () => {
 
 // ------------------------------------------------------------------ historique
 let histSel = 0;
+const histRows = () => [...$('#histList').querySelectorAll('li:not(.histErr)')];
 function renderHistory() {
   const q = $('#histSearch').value.toLowerCase().trim();
   // celles du Kalyxo en ligne dans la même liste, à leur date (public/serverlink.js)
@@ -2054,7 +2058,7 @@ function renderHistory() {
     li.onclick = () => tell(resumeHistory(h));
     li.oncontextmenu = e => {
       e.preventDefault(); e.stopPropagation();
-      histSel = i; [...ul.children].forEach((x, j) => x.classList.toggle('sel', j === i));
+      histSel = i; histRows().forEach((x, j) => x.classList.toggle('sel', j === i));
       const here = h.managed ? 'Afficher' : 'Reprendre', open = h.online ? 'Lire ou ramener ici…' : here;
       showMenu([
         [open, () => resumeHistory(h), { kbd: 'Entrée' }],
@@ -2066,7 +2070,7 @@ function renderHistory() {
     };
     ul.appendChild(li);
   });
-  ul.children[histSel]?.scrollIntoView({ block: 'nearest' });
+  histRows()[histSel]?.scrollIntoView({ block: 'nearest' });
   return items;
 }
 async function renameHistory(h) {

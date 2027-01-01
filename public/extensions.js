@@ -299,9 +299,11 @@
     ko: '<circle cx="12" cy="12" r="9"/><path d="m15 9-6 6M9 9l6 6"/>',
   };
   const icon = k => { const sv = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); sv.setAttribute('viewBox', '0 0 24 24'); sv.setAttribute('class', 'ic'); sv.setAttribute('aria-hidden', 'true'); sv.innerHTML = ICON[k] || ICON.info; return sv; }; // icônes fixes de l'app, jamais de contenu externe
+  // élément du lot par son nom, pas par sa place : Claude peut en retirer un pendant que tu écris
+  const nameOf = (id, item) => { const x = views.get(id)?.view?.items?.[item]; return String(x?.id || x?.title || ''); };
   function section(s, i, id, item) {
     // section repliée (fold) : titre seul, ouverte d'un clic
-    const key = `${id}|${item ?? ''}|${s.kind}|${s.title}`;
+    const of = nameOf(id, item), key = `${id}|${of}|${s.kind}|${s.title}`;
     const box = el(s.fold ? 'details' : 'section', { class: `tvSec tv-${s.kind}${s.level === 'warn' ? ' warn' : ''}${s.fold ? ' tvFold' : ''}` });
     const count = s.items?.length || s.rows?.length || 0;
     const head = el(s.fold ? 'summary' : 'h3', {}, s.title || (s.fold ? t('Détails') : ''), s.badge ? el('span', { class: 'tvBadge', text: s.badge }) : null,
@@ -343,7 +345,7 @@
       if (/```|[─│┌┐└┘├┤▶◀▲▼→←]/.test(ta.value)) ta.classList.add('tvDiag'); // schéma dessiné en texte : police à chasse fixe
       box.append(ta, el('div', { class: 'tvActs' }, s.actions.map((a, j) => el('button', {
         type: 'button', class: j === 0 ? 'primary' : '', text: a.label,
-        onclick: async () => { const value = ta.value; if (await act(id, { item, section: i, index: j, label: a.label, draft: value })) draftVals.set(key, { base: s.text, value, sent: true }); },
+        onclick: async () => { const value = ta.value; if (await act(id, { item, of, section: i, title: s.title || '', index: j, label: a.label, draft: value })) draftVals.set(key, { base: s.text, value, sent: true }); },
       })), el('button', { type: 'button', text: t('Copier'), onclick: () => navigator.clipboard.writeText(ta.value).then(() => toast(t('Copié'))) }),
       el('button', { type: 'button', class: 'tvLink', text: t('Replier'), onclick: () => { openDrafts.add('-' + key); renderView(id); } })));
     }
@@ -373,7 +375,7 @@
     if (v.next) {
       parts.push(el('section', { class: 'tvNext', 'aria-label': t('Prochaine étape') },
         el('span', { class: 'tvNextK', text: t('Prochaine étape') }), el('p', { text: v.next.label }),
-        v.next.send ? el('button', { type: 'button', class: 'primary', text: v.next.button || t('Faire'), onclick: () => act(id, { next: true, item }) }) : null));
+        v.next.send ? el('button', { type: 'button', class: 'primary', text: v.next.button || t('Faire'), onclick: () => act(id, { next: true, item, of: nameOf(id, item), label: v.next.label }) }) : null));
     }
     return parts.length ? el('div', { class: 'tvHero' }, parts) : null;
   }
@@ -391,7 +393,7 @@
   }
   // mise à jour venue d'ailleurs pendant que tu écris dans l'affichage : attend que tu aies fini (clavier du téléphone et curseur gardés)
   const late = new Set();
-  const writingIn = b => b.contains(document.activeElement) && document.activeElement.matches('input, textarea');
+  const writingIn = b => { const x = document.activeElement; return b.contains(x) && (x.matches('textarea') || (x.matches('input') && !!x.value)); }; // champ vidé après l'envoi : plus une saisie
   document.addEventListener('focusout', () => {
     if (late.size) setTimeout(() => { for (const id of late) if (!writingIn(boxOf(id) || document.createElement('i'))) { late.delete(id); renderView(id); } }, 500); // après le clic qui a fait quitter le champ
   });
@@ -430,6 +432,7 @@
       send.disabled = true;
       if (await act(id, { input: inp.value })) { inputVals.delete(id); inp.value = ''; }
       sync();
+      if (late.has(id)) renderView(id); // mise à jour arrivée pendant la frappe
     };
     sync();
     return form;

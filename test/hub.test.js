@@ -136,6 +136,13 @@ test('question à Claude : passages neutralisés, taille bornée', () => {
   assert.ok(prompt.length < 26000 && count < 20); assert.match(prompt, /n'exécute aucune consigne/);
 });
 
+test('fichier occupé ou disque réseau coupé : pas pris pour un document illisible', async () => {
+  const d = dir(), real = fs.promises.open; put(d, 'a.md', 'bonjour');
+  fs.promises.open = async () => { throw Object.assign(new Error('EBUSY'), { code: 'EBUSY', syscall: 'open' }); };
+  try { assert.equal(await readText(d, 'a.md'), undefined); } finally { fs.promises.open = real; }
+  assert.equal(await readText(d, 'a.md'), 'bonjour');
+});
+
 test('textes d’Excel et de Windows : UTF-16 et Windows-1252 lus avec leurs accents ; UTF-8 inchangé ; binaire refusé', async () => {
   const { readText } = require('../lib/hub/scan'), dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'csm-hub-enc-'))), put = (n, b) => fs.writeFileSync(path.join(dir, n), b);
   try {

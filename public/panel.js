@@ -962,7 +962,8 @@ ${c.h.slice(0, 10)}">
   let readFor = '';
   window.addEventListener('csm:active', debounce(() => { const k = `${active} ${!!F.isLockedHere?.(active)}`; if (k !== readFor) { readFor = k; refresh(); } }, 150));
   // autre session : les fichiers et les boutons de la précédente s'effacent tout de suite, sinon ils agissaient sur la nouvelle
-  window.addEventListener('csm:active', () => { if (renderedFor && renderedFor !== active) { renderedFor = ''; drawn = ''; selFile = null; $('#tab-changes').innerHTML = `<p class="hint">${t('Chargement…')}</p>`; } });
+  window.addEventListener('csm:active', () => { if (renderedFor && renderedFor !== active) { renderedFor = ''; readFor = ''; drawn = ''; selFile = null; $('#tab-changes').innerHTML = `<p class="hint">${t('Chargement…')}</p>`; } });
+  window.addEventListener('csm:online', () => { refresh(); }); // liaison revenue : l'erreur affichée n'est plus vraie
   window.addEventListener('csm:session', e => {
     const { prev, s } = e.detail;
     // fin d'un tour de Claude : les fichiers ont pu changer

@@ -43,9 +43,11 @@ test('modèle de la recherche par le sens : après un échec, pas redemandé en 
     assert.equal(await m.prepare(one), false); assert.equal(one.state, 'error'); assert.equal(asked, 1);
     assert.equal(await m.prepare(two), false); assert.equal(two.state, 'error', 'l’échec est dit à celui qui redemande'); assert.equal(asked, 1, 'pas redemandé tout de suite');
     mute = true;
-    const n = semantic.model({ dir: path.join(dir, 'b') }), sink = {}, t0 = Date.now(), going = n.prepare(sink);
+    const n = semantic.model({ dir: path.join(dir, 'b') }), t0 = Date.now(), make = name => semantic.index({ dir: path.join(dir, name), model: n, on: () => true, docs: () => [] }), one2 = make('i1'), two2 = make('i2');
+    const going = Promise.all([one2.refresh(), two2.refresh()]);
     while (asked < 2 && Date.now() - t0 < 5000) await new Promise(r => setTimeout(r, 20)); // eslint-disable-line no-await-in-loop -- attente du serveur
-    n.abort(); assert.equal(await going, false); assert.ok(Date.now() - t0 < 6000, 'arrêté tout de suite'); assert.equal(sink.state, 'off', 'arrêté par l’utilisateur : pas un échec');
+    await one2.close(); assert.equal(n.state().state, 'downloading', 'l’autre index l’attend encore'); await two2.close(); await going;
+    assert.ok(Date.now() - t0 < 6000, 'arrêté tout de suite'); assert.equal(n.state().state, 'off', 'arrêté par l’utilisateur : pas un échec');
   } finally { s.end(); if (before === undefined) delete process.env.CSM_SEMANTIC_URL; else process.env.CSM_SEMANTIC_URL = before; fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
