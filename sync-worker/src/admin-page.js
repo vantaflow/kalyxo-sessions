@@ -469,7 +469,7 @@ function reviewHtml(x) {
   if (!x.review) return '';
   var NAME = { mistral: 'Mistral', gemini: 'Gemini' }, SAID = { bon: ['ok', 'rien de grave'], bloquant: ['bad', 'problème grave'] };
   return x.review.avis.map(function (a) {
-    var s = SAID[a.v] || ['warn', a.tries >= 3 ? 'n’a pas pu relire' : 'relit…'];
+    var s = a.v === 'bon' && a.notes.length ? ['ok', 'rien de grave, à améliorer'] : SAID[a.v] || ['warn', a.tries >= 3 ? 'n’a pas pu relire' : 'relit…'];
     return '<p style="margin:0"><b>' + NAME[a.who] + ' ·</b> <span class="tag ' + s[0] + '">' + s[1] + '</span></p>'
       + a.notes.map(function (n) { return '<p class="muted small" style="margin:0">' + (n.file ? '<code>' + esc(n.file) + '</code> : ' : '') + esc(n.text) + (n.how ? ' <i>' + esc(n.how) + '</i>' : '') + '</p>'; }).join('');
   }).join('');
