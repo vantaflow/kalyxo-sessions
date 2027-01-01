@@ -10,6 +10,8 @@ LoadCredential=jeton:/etc/kalyxo-relecture/jeton
 LoadCredential=mistral:/etc/kalyxo-relecture/mistral
 ExecStart=/usr/bin/node --max-old-space-size=256 /opt/kalyxo-relecture/relecture.js
 TimeoutStartSec=3h
+RuntimeDirectory=kalyxo-relecture
+RuntimeDirectoryMode=0711
 # root seulement pour lancer chaque relecteur sous son propre compte
 CapabilityBoundingSet=CAP_SETUID CAP_SETGID CAP_CHOWN CAP_DAC_OVERRIDE CAP_FOWNER CAP_KILL
 # IPv4 seulement : Google refuse l'adresse IPv6 de ce serveur

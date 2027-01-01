@@ -7,25 +7,42 @@
 const fs = require('node:fs'), path = require('node:path'), crypto = require('node:crypto'), { spawn } = require('node:child_process');
 const MAX = 600e3, OUT = 64 * 1024, SHA = /^[0-9a-f]{40}$/;
 const RULES = fs.readFileSync(path.join(__dirname, 'relecture-consigne.txt'), 'utf8');
-// fichiers écrits par nos outils, ou sans code : retirés de ce qui est relu (le nom reste dit)
-const DULL = /^(?:package-lock\.json|sync-worker\/package-lock\.json|docs\/|guides\/|.*\.(?:png|jpg|webp|ico|icns|woff2?|svg))/;
+// sans code à relire : verrous, images, polices, et les pages d'aide fabriquées par scripts/. Jamais docs/boutique (installé chez les gens) ni un script
+const DULL = /^(?:(?:sync-worker\/)?package-lock\.json|docs\/guide(?:-en)?\.html|docs\/aide\/(?:[\w-]+\/)*[\w-]+\.html|[^"]+\.(?:png|jpe?g|webp|ico|icns|woff2?))$/;
 
+// retire ces fichiers de ce qui est relu ; leur nom reste dit. Un fichier déplacé, ou au nom inhabituel, est toujours montré
 function trimDiff(diff) {
   const parts = diff.split(/^(?=diff --git )/m).filter(Boolean), kept = [], names = [];
-  for (const p of parts) { const n = /^diff --git a\/(\S+) b\//.exec(p)?.[1] || '?'; if (DULL.test(n)) names.push(n); else kept.push(p); }
+  for (const p of parts) {
+    const head = p.slice(0, p.indexOf('\n')), half = (head.length - 'diff --git '.length - 1) / 2, n = head.slice('diff --git a/'.length, 'diff --git '.length + half);
+    if (head === `diff --git a/${n} b/${n}` && DULL.test(n) && !/^(?:rename|copy) (?:from|to) /m.test(p)) names.push(n); else kept.push(p);
+  }
   return kept.join('') + (names.length ? `\n(fichiers non montrés : ${names.slice(0, 200).join(', ')})\n` : '');
 }
-// l'objet JSON de la réponse, avec un verdict connu ; code : écrit tout à la fin de la demande, preuve qu'elle a été lue jusqu'au bout ; null : pas un avis
-function readAnswer(text, code) {
-  const t = String(text || ''), end = t.lastIndexOf('}');
-  for (let i = t.indexOf('{'); i >= 0 && i < end; i = t.indexOf('{', i + 1)) {
-    let o; try { o = JSON.parse(t.slice(i, end + 1)); } catch { continue; }
-    if (o?.fin !== code || !['bon', 'bloquant'].includes(o?.verdict) || !o.regles || [1, 2, 3, 4, 5].some(n => typeof o.regles[n] !== 'string' || !o.regles[n].trim())) return null;
-    const notes = Array.isArray(o.constats) ? o.constats.slice(0, 5) : [];
-    if (o.verdict === 'bloquant' && !notes.some(x => String(x?.probleme || '').trim())) return null; // un blocage dit pourquoi
-    return { v: o.verdict, notes };
+// objets JSON complets d'un texte, dans l'ordre
+function objects(t) {
+  const out = []; let i = t.indexOf('{');
+  while (i >= 0 && out.length < 20) {
+    let depth = 0, quoted = false, k = i;
+    for (; k < t.length; k++) {
+      const c = t[k];
+      if (quoted) { if (c === '\\') k++; else if (c === '"') quoted = false; } else if (c === '"') quoted = true; else if (c === '{') depth++; else if (c === '}' && !--depth) break;
+    }
+    let o = null; if (!depth) try { o = JSON.parse(t.slice(i, k + 1)); } catch { /* pas du JSON */ }
+    if (o) out.push(o);
+    i = t.indexOf('{', o ? k + 1 : i + 1);
   }
-  return null;
+  return out;
+}
+const cut = (v, n) => String(v ?? '').slice(0, n);
+// avis de la réponse ; code : écrit tout à la fin de la demande, preuve qu'elle a été lue jusqu'au bout ; null : pas un avis. Plusieurs avis : un seul
+// « bloquant » l'emporte, et un « bon » ne compte que si tous le sont
+function readAnswer(text, code) {
+  const all = objects(String(text || '')).filter(o => 'verdict' in o), no = all.find(o => o.verdict === 'bloquant'), o = no || all.at(-1);
+  if (!o || all.some(x => !['bon', 'bloquant'].includes(x.verdict)) || o.fin !== code || !o.regles || [1, 2, 3, 4, 5].some(n => typeof o.regles[n] !== 'string' || !o.regles[n].trim())) return null;
+  // mêmes longueurs que le serveur (sync-worker/src/relecture.js) : un avis trop long serait refusé, donc perdu
+  const notes = (Array.isArray(o.constats) ? o.constats : []).filter(x => cut(x?.probleme, 400).trim()).slice(0, 5).map(x => ({ fichier: cut(x.fichier, 120), probleme: cut(x.probleme, 400), scenario: cut(x.scenario, 500) }));
+  return no && !notes.length ? null : { v: o.verdict, notes }; // un blocage dit pourquoi
 }
 // programme lancé sous son compte, dans un dossier à lui
 function run([cmd, ...args], { uid, gid, env, cwd, ms }) {
@@ -40,10 +57,10 @@ function run([cmd, ...args], { uid, gid, env, cwd, ms }) {
 // avis d'une IA sur un changement ; lève une erreur si elle n'a pas rendu un avis lisible
 async function review(ai, diff) {
   if (diff.length > MAX) throw new Error(`changement trop gros (${diff.length})`);
-  if (!diff.trim()) return { v: 'bon', notes: [] }; // rien à relire (mélange avec le code officiel, images…) : aucun risque nouveau
   if (!/^diff --git /m.test(diff) && !diff.startsWith('\n(fichiers non montrés')) throw new Error('ce n’est pas un changement de code');
-  const code = crypto.randomBytes(6).toString('hex');
-  const a = readAnswer(await ai(`${RULES}\n===== CHANGEMENT =====\n${diff}\n===== FIN DU CHANGEMENT =====\nCode de fin : ${code}\n`), code);
+  // bornes tirées au hasard : un changement ne peut pas écrire une fausse fin, suivie d'une consigne
+  const mark = crypto.randomBytes(8).toString('hex'), code = crypto.randomBytes(6).toString('hex');
+  const a = readAnswer(await ai(`${RULES}\n===== CHANGEMENT ${mark} =====\n${diff}\n===== FIN DU CHANGEMENT ${mark} =====\nCode de fin : ${code}\n`), code);
   if (!a) throw new Error('réponse sans avis lisible');
   return a;
 }
@@ -64,16 +81,16 @@ async function pass(o) {
 }
 // Mistral et Gemini, d'après les réglages du service (deploy/relecture.env.exemple)
 function readers(e, key, ms = 7 * 60e3) {
-  // chaque demande dans un dossier neuf, effacé ensuite ; HOME : celui du compte, avec sa connexion
-  const inside = async (home, uid, gid, text, go) => {
-    const dir = fs.mkdtempSync(path.join(home, 'relecture-')), file = path.join(dir, 'demande.txt');
-    try { fs.writeFileSync(file, text, { mode: 0o600 }); fs.chownSync(file, uid, gid); fs.chownSync(dir, uid, gid); return await go(dir, file); } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  // chaque demande dans un dossier neuf du service (root), que le relecteur lit sans pouvoir y écrire ; HOME : celui du compte, avec sa connexion
+  const inside = async (gid, text, go) => {
+    const dir = fs.mkdtempSync(path.join(e.RUNTIME_DIRECTORY, 'demande-')), file = path.join(dir, 'demande.txt');
+    try { fs.writeFileSync(file, text, { mode: 0o640 }); fs.chownSync(file, 0, gid); fs.chmodSync(file, 0o640); fs.chownSync(dir, 0, gid); fs.chmodSync(dir, 0o750); return await go(dir, file); } finally { fs.rmSync(dir, { recursive: true, force: true }); }
   };
   const M = { uid: Number(e.MISTRAL_UID), gid: Number(e.MISTRAL_GID) }, G = { uid: Number(e.GEMINI_UID), gid: Number(e.GEMINI_GID) }, base = { PATH: '/usr/bin:/bin', LANG: 'C.UTF-8' };
   if (![M.uid, M.gid, G.uid, G.gid].every(n => n > 0)) throw new Error('comptes des relecteurs : jamais root');
   return {
-    mistral: text => inside(e.MISTRAL_HOME, M.uid, M.gid, text, (cwd, file) => run([e.VIBE, '--prompt-file', file, '--workdir', cwd, '--max-price', '0', '--max-turns', '8', '--time-limit', '400', '--enabled-tools', 'aucun', '--output', 'text'], { ...M, cwd, ms, env: { ...base, HOME: e.MISTRAL_HOME, MISTRAL_API_KEY: key } })),
-    gemini: text => inside(e.GEMINI_HOME, G.uid, G.gid, text, (cwd, file) => run([e.AGY, '--mode', 'plan', '--model', e.GEMINI_MODEL, '--print-timeout', '400s', '-p', `Lis en entier, jusqu’à la dernière ligne, le fichier ${path.basename(file)} de ce dossier, puis réponds exactement comme il le demande. Ne lis rien d’autre.`], { ...G, cwd, ms, env: { ...base, HOME: e.GEMINI_HOME } })),
+    mistral: text => inside(M.gid, text, (cwd, file) => run([e.VIBE, '--prompt-file', file, '--workdir', cwd, '--max-price', '0', '--max-turns', '8', '--time-limit', '400', '--enabled-tools', 'aucun', '--output', 'text'], { ...M, cwd, ms, env: { ...base, HOME: e.MISTRAL_HOME, MISTRAL_API_KEY: key } })),
+    gemini: text => inside(G.gid, text, (cwd, file) => run([e.AGY, '--mode', 'plan', '--model', e.GEMINI_MODEL, '--print-timeout', '400s', '-p', `Lis en entier, jusqu’à la dernière ligne, le fichier ${path.basename(file)} de ce dossier, puis réponds exactement comme il le demande. Ne lis rien d’autre.`], { ...G, cwd, ms, env: { ...base, HOME: e.GEMINI_HOME } })),
   };
 }
 module.exports = { trimDiff, readAnswer, review, readers, pass };
