@@ -115,7 +115,11 @@ function createDepots(o) {
   // copie d'ici remise à l'état de GitHub ; rend la branche principale, '' si inconnue. Abîmée : refaite une fois
   async function refresh(dir, url, at) {
     const head = await git(['ls-remote', '--symref', url, 'HEAD'], at);
-    try { await pull(dir, url, at); } catch (e) { if (!await sick(dir)) throw e; await create(dir); await pull(dir, url, at); }
+    try { await pull(dir, url, at); } catch (e) {
+      if (!await sick(dir)) throw e;
+      await create(dir);
+      await pull(dir, url, at);
+    }
     return /^ref: refs\/heads\/(\S+)\tHEAD/m.exec(head.toString())?.[1] || '';
   }
   // objets reçus dans un dépôt jetable qui voit ceux de la copie : refusés, il n'en reste rien. git vérifie chaque objet, et que rien ne manque.
@@ -160,7 +164,10 @@ function createDepots(o) {
     const u = new URL(req.url, 'http://x'), m = ROUTE.exec(u.pathname);
     if (!m || !NAME.test(m[1]) || !NAME.test(m[2]) || m[2].includes('..')) throw refuse(404, 'adresse inconnue');
     const repo = `${m[1]}/${m[2]}`, what = m[3], service = u.searchParams.get('service');
-    const canRead = () => allowed(repo, 1).then(() => true, e => { if (e.status === 403) return false; throw e; });
+    const canRead = () => allowed(repo, 1).then(() => true, e => {
+      if (e.status === 403) return false;
+      throw e;
+    });
     if (what === 'info/refs') {
       if (req.method !== 'GET' || !['git-upload-pack', 'git-receive-pack'].includes(service)) throw refuse(403, 'demande refusée');
       if (service === 'git-receive-pack') { await allowed(repo, 2); return relay(req, res, repo, what, { service, write: true }); }
