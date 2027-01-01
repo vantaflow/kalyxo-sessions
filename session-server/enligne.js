@@ -7,6 +7,7 @@
 // (SOURCE), en avance rapide, et chaque commit doit être de vantaflow. La porte et ces programmes ne sont jamais touchés.
 const fs = require('node:fs');
 const path = require('node:path');
+const http = require('node:http');
 const { execFileSync } = require('node:child_process');
 
 const GIT = process.platform === 'win32' ? 'git' : '/usr/bin/git'; // chemin complet : jamais un autre « git » du PATH
@@ -38,10 +39,22 @@ function choose(list, verdicts) {
 }
 const touches = (files, wanted) => files.some(f => wanted.some(w => f === w || f.startsWith(w + '/')));
 
+// Kalyxo lu sans l'en-tête Sec-Fetch-Mode, que fetch ajoute : il le prendrait pour une fenêtre et, avec un mot de passe maître, refuserait (lib/master.js)
+function plainGet(url, headers = {}, ms = 8000) {
+  return new Promise((done, no) => {
+    const q = http.get(url, { headers, agent: false, signal: AbortSignal.timeout(ms) }, r => {
+      const parts = []; let n = 0;
+      r.on('data', c => { n += c.length; if (n > 64e6) q.destroy(new Error('réponse trop longue')); else parts.push(c); });
+      r.on('error', no);
+      r.on('end', () => { const text = Buffer.concat(parts).toString('utf8'); done({ ok: r.statusCode >= 200 && r.statusCode < 300, status: r.statusCode, text: async () => text, json: async () => JSON.parse(text) }); });
+    });
+    q.on('error', no);
+  });
+}
 async function alive(url, ok, pause = 2000) {
   for (let i = 0; i < 20; i++) { // une réponse à la fois, 40 s au plus
     await sleep(pause);
-    try { const r = await fetch(url, { signal: AbortSignal.timeout(4000) }); if (r.ok && await ok(r)) return true; } catch { /* démarre encore */ }
+    try { const r = await plainGet(url, {}, 4000); if (r.ok && await ok(r)) return true; } catch { /* démarre encore */ }
   }
   return false;
 }
@@ -76,7 +89,7 @@ function deployer(o) {
   const say = (title, text) => { console.log(title, text); try { sh('/usr/local/sbin/csm-dire', [title, '3', 'rocket', text]); } catch { /* alerte facultative */ } };
   // une seule alerte par commit bloqué
   const blocked = (s, sha, why) => { if (s.bloque !== sha + why) { save({ ...s, bloque: sha + why }); say('Kalyxo : mise en ligne bloquée', why); } };
-  const app = p => fetch(o.app + p, { headers: { ...(p.startsWith('/api/') ? { 'x-csm-token': token } : {}) }, signal: AbortSignal.timeout(8000) });
+  const app = p => plainGet(o.app + p, p.startsWith('/api/') ? { 'x-csm-token': token } : {});
   let token = '';
   // la page et la liste des sessions : une version qui n'affiche que sa page est cassée
   async function sessionsNow() {
