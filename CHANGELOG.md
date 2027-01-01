@@ -4,7 +4,7 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; ve
 
 ## [Non publié]
 ### Modifié
-- Anciennes copies de conversations mises de côté par Kalyxo : effacées après 30 jours, sauf si la conversation elle-même n'est plus là.
+- Kalyxo en ligne : anciennes copies de conversations effacées après 30 jours, seulement si tous leurs messages sont encore dans la conversation. Un fichier « .garder » protège un dossier. Rien ne change sur les ordinateurs.
 
 ### Ajouté
 - Mon compte : ton Kalyxo en ligne apparaît dans « Mes machines », au-dessus de tes ordinateurs, avec « Ouvrir ».
