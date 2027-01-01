@@ -41,6 +41,7 @@ function run([cmd, ...args], { uid, gid, env, cwd, ms }) {
 async function review(ai, diff) {
   if (diff.length > MAX) throw new Error(`changement trop gros (${diff.length})`);
   if (!diff.trim()) return { v: 'bon', notes: [] }; // rien à relire (mélange avec le code officiel, images…) : aucun risque nouveau
+  if (!/^diff --git /m.test(diff) && !/^\n\(fichiers non montrés/.test(diff)) throw new Error('ce n’est pas un changement de code');
   const code = crypto.randomBytes(6).toString('hex');
   const a = readAnswer(await ai(`${RULES}\n===== CHANGEMENT =====\n${diff}\n===== FIN DU CHANGEMENT =====\nCode de fin : ${code}\n`), code);
   if (!a) throw new Error('réponse sans avis lisible');
