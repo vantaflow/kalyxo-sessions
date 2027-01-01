@@ -110,9 +110,8 @@
     }; });
     // fichiers reçus (3.97) : rien n'est enregistré sans accord
     const inc = d.list.flatMap(s => (s.incoming || []).map(x => ({ ...x, salon: s.id, who: contactOf(s) })));
-    const ko = b => b < 1048576 ? `${Math.max(1, Math.round(b / 1024))} Ko` : `${(b / 1048576).toFixed(1)} Mo`;
     $('#coFiles').innerHTML = inc.length ? `<div class="coBox"><b>${t('Fichiers reçus')}</b>${inc.map(x => `<div class="coReq" data-s="${esc(x.salon)}" data-f="${esc(x.f)}">
-        <div><b>📎 ${esc(x.name)}</b> <small>${ko(x.size)} · ${t('de')} ${esc(x.who)}${x.fromName ? ` (${esc(x.fromName)})` : ''}${x.note ? ` — ${esc(x.note)}` : ''}</small>
+        <div><b>📎 ${esc(x.name)}</b> <small>${sizeText(x.size)} · ${t('de')} ${esc(x.who)}${x.fromName ? ` (${esc(x.fromName)})` : ''}${x.note ? ` — ${esc(x.note)}` : ''}</small>
         <small>${t('Enregistré dans')} ${esc(x.toCwd || t('Téléchargements'))}</small></div>
         <span class="acts"><button data-a="save" class="primary">${t('Enregistrer')}</button><button data-a="elsewhere">${t('Ailleurs…')}</button><button data-a="no" class="danger">${t('Refuser')}</button></span></div>`).join('')}</div>` : '';
     $('#coFiles').querySelectorAll('.coReq').forEach(el => {

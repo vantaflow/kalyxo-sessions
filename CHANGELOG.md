@@ -9,6 +9,15 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; ve
 
 ### Corrigé
 - Savoir : la liste des dossiers se redessinait toutes les trois secondes, et un clic pouvait s'y perdre.
+- Nombres et tailles : virgule en français (20,3 Go), point en anglais (20.3 GB), partout pareil.
+- Téléphone : répondre à Claude juste au retour sur Kalyxo ne fige plus la carte, et ses boutons sont toujours là. Le menu se ferme sur ce que tu ouvres, et toucher un champ ne fait plus zoomer la page.
+- « À traiter » : les boutons restent sous ton doigt quand une autre demande arrive.
+- Limites de Claude : le travail reprend au bon moment, même si Kalyxo était fermé, et jamais par-dessus un texte que tu écris. Si tu as continué toi-même entre-temps, rien n'est envoyé à ta place.
+- Après une erreur de Claude, le chat accepte le « continue » qu'il te demande. Changer de modèle garde le texte commencé dans le terminal.
+- Revenir avant une demande : un fichier que git ignore depuis, comme `.env`, n'est plus touché, et un fichier changé à l'instant n'est plus oublié. Même correction pour le code en cours envoyé à tes autres ordinateurs.
+- Réglages, sessions, coffre et contacts : une lecture ou une écriture ratée ne remet plus rien à zéro.
+- Coffre : un secret remplacé sur un ordinateur est aussi remplacé sur les autres, et l'ancienne valeur ne revient plus.
+- Kalyxo en ligne : un projet suivi sur un ordinateur n'est plus rangé, et une session dont le projet est rangé attend son retour.
 
 ## [3.161.0] — 2027-01-01
 ### Ajouté

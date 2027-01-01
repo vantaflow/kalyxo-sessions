@@ -36,7 +36,10 @@
     for (const c of [].concat(kids)) if (c != null && c !== false) e.append(c);
     return e;
   }
-  const kTok = n => (n >= 1000 ? `${(n / 1000).toFixed(n >= 10000 ? 0 : 1)} k` : String(n || 0));
+  const kTok = n => {
+    const digits = n >= 10000 ? 0 : 1;
+    return n >= 1000 ? `${numText(n / 1000, digits)} k` : String(n || 0);
+  };
   const errMsg = e => t(String(e?.message || e));
 
   let setup = null; // dernier GET /api/party/setup
@@ -384,7 +387,7 @@
     const tok = (e.tokensIn || 0) + (e.tokensOut || 0), parts = [];
     if (e.ms) parts.push(`${Math.round(e.ms / 1000)} s`);
     if (tok) parts.push(`${kTok(tok)} ${t('jetons')}`);
-    if (e.cost) parts.push(`${Number(e.cost).toFixed(3)} $`);
+    if (e.cost) parts.push(`${numText(e.cost, 3)} $`);
     return parts.join(' · ');
   }
   // texte d'agent ou de synthèse : Markdown rendu élément par élément (public/mdview.js), #n lié aux interventions du fil

@@ -10,7 +10,6 @@
   };
   const URL_ = '/api/sync/memory-account';
   const day = ms => (Number(ms) > 0 ? new Date(Number(ms)).toLocaleDateString(document.documentElement.lang || 'fr', { day: 'numeric', month: 'long', year: 'numeric' }) : '');
-  const size = n => (n >= 1e6 ? (n / 1e6).toFixed(1) + ' ' + t('Mo') : Math.max(1, Math.round(n / 1e3)) + ' ' + t('Ko'));
   const copy = text => navigator.clipboard.writeText(text).then(() => toast(t('Copié')), () => toast(t('Copie refusée : sélectionne le texte.'), true));
   const button = (text, onclick, cls = '') => el('button', { type: 'button', text, onclick, class: cls });
   let shown = false, fresh = null, at = 0; // fresh : jeton juste créé, montré une seule fois
@@ -38,7 +37,7 @@
 
   function draw(m) {
     const tokens = m.tokens || [], apps = m.apps || [], max = Number(m.max) || 10;
-    const count = typeof m.items === 'number' ? `${m.items} ${t(m.items > 1 ? 'fiches' : 'fiche')} · ${size(m.bytes || 0)}` : t('Nombre de fiches inconnu pour l’instant');
+    const unit = t(m.items > 1 ? 'fiches' : 'fiche'), count = typeof m.items === 'number' ? `${m.items} ${unit} · ${sizeText(m.bytes || 0)}` : t('Nombre de fiches inconnu pour l’instant');
     box.replaceChildren(
       el('div', { class: 'mcmHead' }, el('span', {}, el('b', { text: count }), el('small', { text: m.since ? `${t('active depuis le')} ${day(m.since)}` : '' })),
         button(t('Ouvrir Mon compte'), () => api('GET', '/api/sync/account-link').then(r => window.open(r.url, '_blank', 'noopener')).catch(e => toast(t(e.message), true)))),

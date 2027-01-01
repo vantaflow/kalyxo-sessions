@@ -2112,6 +2112,42 @@ test('centre d’attention : demande d’autorisation affichée et acceptée dep
   await win.evaluate(() => document.querySelector('#dlgAttention').close());
 });
 
+test('réponse à Claude pendant une coupure : dite, rien de figé ; au retour elle part ; « À traiter » : les boutons restent sous le doigt', async () => {
+  const two = await win.evaluate(async cwd => { const out = []; for (const name of ['attente-un', 'attente-deux']) { const s = await api('POST', '/api/sessions', { cwd, name }); adopt(s); out.push(s.id); } return out; }, WORK), [one, other] = two;
+  try {
+    await win.waitForFunction(ids => ids.every(id => sessions.get(id)?.status === 'idle'), two, { timeout: 60000 });
+    await win.evaluate(id => { select(id); if (!window.csmFeatures.chatOn(id)) window.csmFeatures.toggleChat(); send({ t: 'input', id, d: 'demande\r' }); }, one);
+    const card = '.chatView:not([hidden]) .cAsk';
+    await win.waitForSelector(`${card} button:has-text("Autoriser")`, { timeout: 30000 });
+    // liaison coupée, pas encore revenue : l'appui est refusé avec un mot, la carte reste utilisable
+    await win.evaluate(() => { window.__ws = ws; ws = { readyState: 3, close() { } }; });
+    await win.click(`${card} button:has-text("Autoriser")`);
+    assert.deepEqual(await win.evaluate(s => { const b = document.querySelector(s); return [b.classList.contains('done'), [...b.querySelectorAll('button')].some(x => x.disabled)]; }, card), [false, false]);
+    assert.match(await win.textContent('#toast, .toast'), /Pas encore reconnecté/);
+    // liaison qui paraît ouverte mais morte : la carte redevient utilisable seule
+    await win.evaluate(() => { ws = { readyState: 1, send() { }, close() { } }; });
+    await win.click(`${card} button:has-text("Autoriser")`); assert.equal(await win.evaluate(s => document.querySelector(s).classList.contains('done'), card), true);
+    await win.waitForFunction(s => { const b = document.querySelector(s); return b && !b.classList.contains('done') && [...b.querySelectorAll('button')].every(x => !x.disabled); }, card, { timeout: 12000 });
+    await win.evaluate(() => { ws = window.__ws; });
+    // action autorisée, longue, sans aucun signal de Claude : la carte ne revient pas (« Refuser » l'interromprait, « 1 » irait dans l'invite)
+    await win.evaluate(id => { select(id); if (!window.csmFeatures.chatOn(id)) window.csmFeatures.toggleChat(); send({ t: 'input', id, d: 'accord-brouillon\r' }); }, other);
+    const live = (word = '') => win.evaluate(w => [...document.querySelectorAll('.cAsk:not(.done)')].filter(x => x.offsetParent && x.textContent.includes(w)).length, word);
+    await win.waitForFunction(() => [...document.querySelectorAll('.cAsk:not(.done)')].some(x => x.offsetParent && x.textContent.includes('outlook_create_draft')), null, { timeout: 30000 });
+    await win.evaluate(() => { [...document.querySelectorAll('.cAsk:not(.done)')].find(x => x.offsetParent && x.textContent.includes('outlook_create_draft')).querySelector('button').click(); });
+    for (let k = 0; k < 12; k++) { assert.equal(await live(), 0, `carte revenue après ${k * 0.5} s`); await win.waitForTimeout(500); }
+    await win.waitForFunction(id => sessions.get(id)?.status === 'idle', other, { timeout: 30000 });
+    // « À traiter » : une autre demande arrive ; les cartes déjà là restent à leur place, et ce sont les mêmes
+    await win.evaluate(() => window.csmFeatures.openAttention()); await win.waitForSelector(`#dlgAttention .atCard[data-sid="${one}"]`);
+    await win.evaluate(id => { window.__card = document.querySelector(`#dlgAttention .atCard[data-sid="${id}"]`); window.__card.querySelector('button').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); }, one);
+    await win.evaluate(id => send({ t: 'input', id, d: 'demande\r' }), other); await win.waitForFunction(id => sessions.get(id)?.status === 'attention', other, { timeout: 30000 });
+    assert.equal(await win.evaluate(id => !!document.querySelector(`#dlgAttention .atCard[data-sid="${id}"]`), other), false, 'rien ne bouge pendant l’appui');
+    await win.evaluate(() => window.dispatchEvent(new PointerEvent('pointerup'))); await win.waitForSelector(`#dlgAttention .atCard[data-sid="${other}"]`, { timeout: 8000 });
+    assert.deepEqual(await win.evaluate(id => [document.querySelector(`#dlgAttention .atCard[data-sid="${id}"]`) === window.__card, [...document.querySelectorAll('#atList .atCard')].findIndex(x => x.dataset.sid === id)], one), [true, 0]);
+    await win.click(`#dlgAttention .atCard[data-sid="${one}"] button:has-text("Autoriser")`);
+    await win.waitForFunction(id => sessions.get(id)?.status === 'idle', one, { timeout: 20000 }); assert.equal(await win.evaluate(id => sessions.get(id).status, other), 'attention', 'l’autre attend toujours');
+  } finally { await win.evaluate(async ids => { if (window.__ws) ws = window.__ws; document.querySelector('#dlgAttention').close(); for (const id of ids) await api('DELETE', `/api/sessions/${id}`).catch(() => { }); }, two); }
+});
+
 test('usage de Claude : indicateurs, quota, sessions (Ctrl+Alt+U)', async () => {
   await win.evaluate(() => window.csmFeatures.openUsage()); // (raccourci Ctrl+Alt+U, palette, quotas de la barre latérale)
   await win.waitForSelector('#dlgUsage[open] #dbKpis .dbKpi', { timeout: 15000 });
@@ -2278,6 +2314,20 @@ test('version mobile : tiroir des sessions, saisie et touches, une session à la
   } finally { await win.setViewportSize({ width: 1280, height: 800 }); }
   await win.waitForFunction(() => !document.body.classList.contains('mobile'));
 });
+test('téléphone : le menu se ferme sur ce qu’on ouvre ; un champ touché ne fait pas zoomer la page ; le tableau reste ouvert à la reconnexion', async () => {
+  const id = await win.evaluate(() => { const s = [...sessions.values()].find(x => x.status !== 'starting'); select(s.id); return s.id; });
+  await win.setViewportSize({ width: 390, height: 800 });
+  try {
+    await win.waitForFunction(() => document.body.classList.contains('mobile')); const open = () => win.evaluate(() => { document.body.classList.add('sideOpen'); }), side = () => win.evaluate(() => document.body.classList.contains('sideOpen'));
+    await open(); await win.evaluate(() => window.csmFeatures.toggleBoard()); await win.waitForFunction(() => document.body.classList.contains('boardOn') && !document.body.classList.contains('sideOpen'), null, { timeout: 5000 });
+    // liste renvoyée par le serveur après une coupure : la sélection est automatique, le tableau reste ; une session choisie : retour au terminal
+    await win.evaluate(x => select(x, { keepParty: true }), id); assert.equal(await win.evaluate(() => document.body.classList.contains('boardOn')), true);
+    await open(); await win.evaluate(() => { document.querySelector('#list li.active, #list li.shown').click(); }); assert.equal(await side(), false, 'ligne déjà affichée'); assert.equal(await win.evaluate(() => document.body.classList.contains('boardOn')), false);
+    await win.evaluate(() => document.body.classList.add('phone'));
+    const small = await win.evaluate(() => [...document.querySelectorAll('input:not([type=checkbox], [type=radio], [type=range], [type=color]), select, textarea')].filter(e => Number.parseFloat(getComputedStyle(e).fontSize) < 16).map(e => e.id || e.name || e.className)); assert.deepEqual(small, []);
+  } finally { await win.evaluate(() => { document.body.classList.remove('phone', 'sideOpen'); }); await win.setViewportSize({ width: 1280, height: 800 }); }
+});
+
 test('téléphone : rien ne dépasse de l’écran, dans chaque fenêtre et chaque page de Réglages', async () => {
   await win.setViewportSize({ width: 390, height: 800 });
   const bad = [], wait = ms => new Promise(r => setTimeout(r, ms));
