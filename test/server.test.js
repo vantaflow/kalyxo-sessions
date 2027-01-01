@@ -6099,6 +6099,19 @@ test('Chantier coupé : matrice de non-régression (extensions, lancement, MCP, 
   }
 });
 
+test('revenir avant une demande : un fichier devenu ignoré par git (.env) n’est ni remis, ni retiré, ni perdu, retour défait compris', async () => {
+  const repo = path.join(TMP, 'repo-ignore'), at = f => path.join(repo, f), read = f => fs.readFileSync(at(f), 'utf8'); fs.mkdirSync(repo); const g = (...a) => execFileSync('git', a, { cwd: repo, env: ENV, encoding: 'utf8' });
+  g('init', '-q', '-b', 'main'); fs.writeFileSync(at('a.txt'), 'départ\n'); g('add', '.'); g('commit', '-qm', 'init'); fs.writeFileSync(at('.env'), 'CLE=exemple\n');
+  const S = await api('POST', '/api/sessions', { cwd: repo, name: 'retour-ignore' }), list = () => api('GET', `/api/sessions/${S.id}/checkpoints`), back = x => api('POST', `/api/sessions/${S.id}/checkpoints/${x.at}/restore`);
+  try {
+    await idle(S.id); await api('POST', '/api/hook', { csm: S.id, event: 'working', data: { prompt: 'ajoute .env au .gitignore' } }); const [first] = await list(); await api('POST', '/api/hook', { csm: S.id, event: 'idle', data: {} });
+    fs.writeFileSync(at('.gitignore'), '.env\n'); fs.writeFileSync(at('a.txt'), 'changé\n'); fs.writeFileSync(at('.env'), 'CLE=ma vraie valeur\n');
+    const d = await api('GET', `/api/sessions/${S.id}/checkpoints/${first.at}`); assert.deepEqual(d.files.map(f => `${f.st} ${f.path}`).sort(), ['A .gitignore', 'M a.txt']); assert.deepEqual(d.ignored, ['.env']);
+    assert.equal((await back(first)).files, 2); assert.equal(read('.env'), 'CLE=ma vraie valeur\n', 'jamais remis par-dessus'); assert.equal(read('a.txt'), 'départ\n'); assert.ok(!fs.existsSync(at('.gitignore')));
+    await back((await list())[0]); assert.equal(read('.env'), 'CLE=ma vraie valeur\n', 'retour défait : jamais retiré'); assert.equal(read('.gitignore'), '.env\n'); assert.equal(read('a.txt'), 'changé\n');
+  } finally { await api('DELETE', `/api/sessions/${S.id}`); }
+});
+
 test('revenir avant une demande : dépôt imbriqué jamais touché ; trop de fichiers non suivis → pas de copie ; ouverture de fichier (erreurs)', async () => {
   const repo = path.join(TMP, 'repo-retour-2');
   fs.mkdirSync(repo);

@@ -778,7 +778,8 @@ ${c.h.slice(0, 10)}">
     if (!d.files.length) { toast(t('Rien à remettre : les fichiers sont déjà comme avant cette demande.')); return; }
     const ST = { A: t('retiré (créé depuis)'), M: t('remis'), D: t('remis (supprimé depuis)') };
     const lines = d.files.slice(0, 15).map(f => `• ${f.path} — ${ST[f.st] || f.st}`).join('\n') + (d.files.length > 15 ? `\n… ${t('et')} ${d.files.length - 15} ${t('autres')}` : '');
-    if (!confirm(`${t('Remettre les fichiers comme juste avant cette demande ?')}\n\n${lines}\n\n${t('L’état actuel est copié avant : « Annuler le dernier retour » le remet. Git (index, branches, commits) n’est pas touché.')}`)) return;
+    const left = d.ignored?.length ? `\n\n${t('Laissés tels quels, git les ignore')} : ${d.ignored.slice(0, 5).join(', ')}` : '';
+    if (!confirm(`${t('Remettre les fichiers comme juste avant cette demande ?')}\n\n${lines}${left}\n\n${t('L’état actuel est copié avant : « Annuler le dernier retour » le remet. Git (index, branches, commits) n’est pas touché.')}`)) return;
     const r = await api('POST', `/api/sessions/${id}/checkpoints/${cp.at}/restore`);
     toast(`${t('Fichiers remis comme avant la demande')} (${r.files})`);
     loadChanges().catch(() => { }); if (tab === 'prompts') loadPrompts().catch(() => { });
