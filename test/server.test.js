@@ -6125,9 +6125,9 @@ test('revenir avant une demande : dossier devenu un lien, et lien devenu un doss
   const S = await api('POST', '/api/sessions', { cwd: repo, name: 'retour-liens' });
   try {
     await idle(S.id); await api('POST', '/api/hook', { csm: S.id, event: 'working', data: { prompt: 'déplace data' } }); const [first] = await api('GET', `/api/sessions/${S.id}/checkpoints`); await api('POST', '/api/hook', { csm: S.id, event: 'idle', data: {} });
-    fs.cpSync(at('data'), path.join(away, 'data'), { recursive: true }); fs.rmSync(at('data'), { recursive: true }); fs.symlinkSync(path.join(away, 'data'), at('data')); fs.rmSync(at('lien')); fs.mkdirSync(at('lien')); fs.writeFileSync(at('lien/x.txt'), 'nouveau\n');
+    fs.cpSync(at('data'), path.join(away, 'data'), { recursive: true }); fs.rmSync(at('data'), { recursive: true }); fs.symlinkSync(path.join(away, 'data'), at('data')); fs.unlinkSync(at('lien')); fs.symlinkSync(away, at('lien-neuf')); fs.mkdirSync(at('lien')); fs.writeFileSync(at('lien/x.txt'), 'nouveau\n');
     await api('POST', `/api/sessions/${S.id}/checkpoints/${first.at}/restore`);
-    assert.ok(fs.lstatSync(at('data')).isDirectory(), 'vrai dossier'); assert.equal(fs.readFileSync(at('data/un.txt'), 'utf8'), 'un\n'); assert.ok(fs.lstatSync(at('lien')).isSymbolicLink()); assert.equal(fs.readFileSync(path.join(away, 'x.txt'), 'utf8'), 'précieux\n', 'hors du projet : jamais touché');
+    assert.ok(fs.lstatSync(at('data')).isDirectory(), 'vrai dossier'); assert.equal(fs.readFileSync(at('data/un.txt'), 'utf8'), 'un\n'); assert.ok(fs.lstatSync(at('lien')).isSymbolicLink()); assert.equal(fs.lstatSync(at('lien-neuf'), { throwIfNoEntry: false }), undefined, 'lien créé depuis : retiré, pas son dossier'); assert.equal(fs.readFileSync(path.join(away, 'x.txt'), 'utf8'), 'précieux\n', 'hors du projet : jamais touché');
   } finally { await api('DELETE', `/api/sessions/${S.id}`); }
 });
 
