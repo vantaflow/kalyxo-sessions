@@ -1,0 +1,149 @@
+#!/usr/bin/env node
+'use strict';
+// Rangement du serveur (Kalyxo en ligne du propriétaire). Un projet que personne n'a utilisé depuis une semaine part sur le Drive en un seul fichier,
+// relu depuis le Drive, puis quitte le serveur ; « Reprendre » (lib/rangement.js) le ramène. Ce qui se refait tout seul (caches) est effacé après une
+// semaine. Alerte quand le disque se remplit. Rien n'est jamais effacé du Drive ni d'un ordinateur.
+// Lire, archiver, remettre et effacer un dossier : sous le compte des sessions (OWNER), jamais en administrateur ; un lien piégé n'atteint rien d'autre.
+// demandes.json vient d'une session : il peut retarder un rangement ou demander un retour, jamais un effacement.
+const fs = require('node:fs'), path = require('node:path'), crypto = require('node:crypto');
+const { spawn } = require('node:child_process');
+
+const NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/, DAY = 864e5, WEEK = 7 * DAY, SPARE = 2 * 1024 ** 3;
+const oneLine = e => String(e?.message || e).replace(/\s+/g, ' ').slice(0, 200);
+
+// commandes reliées par des tuyaux ; rend la sortie de la dernière. ok : codes acceptés pour la première
+function pipe(list, { ok = [0], cap = 64 * 1024 * 1024, uid, gid } = {}) {
+  return new Promise((resolve, reject) => {
+    const procs = list.map(([cmd, args, mine]) => spawn(cmd, args, { stdio: ['pipe', 'pipe', 'pipe'], ...(mine && uid ? { uid, gid } : {}), env: { PATH: process.env.PATH, HOME: process.env.HOME || '/', LC_ALL: 'C.UTF-8' } }));
+    const out = [], errs = []; let size = 0, left = procs.length, bad = null;
+    procs.forEach((p, i) => {
+      p.on('error', e => { bad ||= e; }); p.stdin.on('error', () => { }); p.stderr.on('data', d => { if (errs.length < 50) errs.push(String(d)); });
+      if (i) procs[i - 1].stdout.pipe(p.stdin); else p.stdin.end();
+      p.on('close', code => {
+        if (!(i ? [0] : ok).includes(code)) bad ||= new Error(`${path.basename(list[i][0])} : ${errs.join('').trim().slice(-160) || 'code ' + code}`);
+        if (!--left) { if (bad) reject(bad); else resolve(Buffer.concat(out)); }
+      });
+    });
+    procs.at(-1).stdout.on('data', d => { size += d.length; if (size <= cap) out.push(d); else bad ||= new Error('sortie trop longue'); });
+  });
+}
+async function sha(file) {
+  const h = crypto.createHash('sha256');
+  for await (const c of fs.createReadStream(file)) h.update(c);
+  return h.digest('hex');
+}
+
+// o : { projects, asked, state, remote, never, caches, active, uid, gid, say, now, drive } ; drive.put(fichier, nom), drive.get(nom, fichier)
+function createRangement(o) {
+  const now = o.now || Date.now, LOG = path.join(o.state, 'suivi.json'), SHOWN = path.join(o.state, 'etat.json'), TMP = path.join(o.state, 'tmp');
+  const mine = (cmd, args, opt) => pipe([[cmd, args, true]], { uid: o.uid, gid: o.gid, ...opt }), at = n => path.join(o.projects, n);
+  const log = (() => { try { return JSON.parse(fs.readFileSync(LOG, 'utf8')); } catch { return {}; } })();
+  log.projects ||= {}; log.next ||= {}; log.alert ||= 0;
+  const put = (file, text, mode) => { fs.writeFileSync(file + '.tmp', text, { mode }); fs.chmodSync(file + '.tmp', mode); fs.renameSync(file + '.tmp', file); };
+  const disk = () => { const d = fs.statfsSync(o.projects); return { total: d.blocks * d.bsize, utilise: (d.blocks - d.bfree) * d.bsize, libre: d.bavail * d.bsize }; };
+  function save() {
+    put(LOG, JSON.stringify(log), 0o600); const { libre, ...disque } = disk(); void libre;
+    put(SHOWN, JSON.stringify({ v: 1, actif: o.active, at: now(), disque, projets: Object.entries(log.projects).map(([nom, p]) => ({ nom, etat: p.etat, taille: p.taille || 0, fichiers: p.fichiers || 0, at: p.at || 0, raison: p.raison || '' })),
+      prochains: Object.entries(log.next).map(([nom, le]) => ({ nom, le })) }), 0o644);
+  }
+  // demandes de l'application : fichier simple et petit, formes vérifiées ; null : absent, abîmé ou vieux d'un jour, rien n'est rangé
+  function asked() {
+    try {
+      const fd = fs.openSync(o.asked, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0)); let v;
+      try { const st = fs.fstatSync(fd); if (!st.isFile() || st.size > 1024 * 1024) return null; v = JSON.parse(fs.readFileSync(fd, 'utf8')); } finally { fs.closeSync(fd); }
+      const names = l => new Set((Array.isArray(l) ? l : []).slice(0, 1000).map(x => (typeof x === 'string' ? x : x?.nom)).filter(n => NAME.test(n || '')));
+      if (v?.v !== 1) return null;
+      return { fresh: Math.abs(now() - Number(v.at)) < DAY, usage: v.usage && typeof v.usage === 'object' ? v.usage : {}, open: names(v.ouverts), keep: names(v.garder), back: names(v.reprendre) };
+    } catch { return null; }
+  }
+  // empreinte d'un dossier : chemins, tailles et dates ; et la date la plus récente, le nombre de fichiers, la place
+  async function look(n) {
+    const rows = String(await mine('find', [at(n), '-xdev', '-printf', '%y %s %T@ %P\\n'])).split('\n').filter(Boolean); let last = 0, size = 0, files = 0;
+    for (const r of rows) { const [type, bytes, when] = r.split(' ', 3); last = Math.max(last, Number(when) * 1000 || 0); if (type === 'f') { files++; size += Number(bytes) || 0; } }
+    return { mark: crypto.createHash('sha256').update(rows.sort((a, b) => (a < b ? -1 : 1)).join('\n')).digest('hex'), entries: rows.length, last, size, files };
+  }
+  const plainDir = n => { const st = fs.lstatSync(at(n), { throwIfNoEntry: false }); return !!st?.isDirectory(); };
+  // un programme y travaille : dossier courant d'un processus
+  const busy = n => { const d = at(n); let ids = []; try { ids = fs.readdirSync('/proc').filter(x => /^\d+$/.test(x)); } catch { /* pas Linux */ } return ids.some(id => { try { const c = fs.readlinkSync(`/proc/${id}/cwd`); return c === d || c.startsWith(d + '/'); } catch { return false; } }); };
+  const spared = (n, a) => o.never.includes(n) || a.open.has(n) || a.keep.has(n) || a.back.has(n) || busy(n);
+  const used = (n, a, seen) => Math.max(seen.last, Number(a.usage[n]) || 0);
+
+  // un projet part : archive, envoi, relecture depuis le Drive, puis seulement effacement
+  async function store(n) {
+    const seen = await look(n); if (disk().libre < seen.size + SPARE) throw new Error('pas assez de place pour préparer l’archive');
+    const name = `${n}-${new Date(now()).toISOString().slice(0, 19).replace(/[-:]/g, '')}.tar.zst`, file = path.join(TMP, name), back = file + '.relu';
+    log.projects[n] = { etat: 'envoi', taille: seen.size, fichiers: seen.files, at: now() }; save();
+    try {
+      await pipe([['tar', ['-C', o.projects, '--one-file-system', '-cf', '-', '--', n], true], ['zstd', ['-q', '-T2', '-6', '-o', file], false]], { uid: o.uid, gid: o.gid });
+      const entries = String(await pipe([['zstd', ['-q', '-dc', file], false], ['tar', ['-tf', '-'], false]])).split('\n').filter(Boolean).length, sum = await sha(file);
+      if (entries !== seen.entries) throw new Error(`archive incomplète : ${entries} éléments sur ${seen.entries}`);
+      await o.drive.put(file, name); fs.rmSync(file, { force: true });
+      await o.drive.get(name, back); if (await sha(back) !== sum) throw new Error('la copie du Drive est différente');
+      const a = asked(), later = await look(n); // servi pendant l'envoi : il reste, et sa copie ne fait pas de mal
+      if (!a?.fresh || spared(n, a) || later.mark !== seen.mark || now() - used(n, a, later) < WEEK) { delete log.projects[n]; delete log.next[n]; return; }
+      const gone = `.range-${n}-${now()}`; await mine('mv', ['-T', '-n', '--', at(n), at(gone)]); if (fs.existsSync(at(n))) throw new Error('le dossier n’a pas pu être retiré');
+      log.projects[n] = { etat: 'range', taille: seen.size, fichiers: seen.files, at: now(), archive: name, sum }; delete log.next[n]; save();
+      await mine('rm', ['-rf', '--', at(gone)]);
+    } finally { for (const f of [file, back]) fs.rmSync(f, { force: true }); }
+  }
+  // un projet revient, au même endroit, sans jamais remplacer un dossier déjà là ; l'archive reste sur le Drive
+  async function bring(n) {
+    const p = log.projects[n], file = path.join(TMP, 'retour.tar.zst'), part = `.retour-${n}-${now()}`;
+    if (!p.archive) { delete log.projects[n]; return; } // échec d'un envoi : il n'est jamais parti
+    if (fs.existsSync(at(n))) throw new Error('un dossier de ce nom est déjà sur le serveur');
+    if (disk().libre < (p.taille || 0) + SPARE) throw new Error('pas assez de place pour le ramener');
+    log.projects[n] = { ...p, etat: 'retour', raison: '' }; save();
+    try {
+      await o.drive.get(p.archive, file); if (await sha(file) !== p.sum) throw new Error('l’archive reçue est abîmée');
+      await mine('mkdir', ['-m', '700', '--', at(part)]);
+      await pipe([['zstd', ['-q', '-dc', file], false], ['tar', ['-C', at(part), '-xpf', '-'], true]], { uid: o.uid, gid: o.gid });
+      if (!fs.lstatSync(path.join(at(part), n)).isDirectory()) throw new Error('l’archive ne contient pas ce projet');
+      await mine('mv', ['-T', '-n', '--', path.join(at(part), n), at(n)]); if (fs.existsSync(path.join(at(part), n))) throw new Error('un dossier de ce nom est déjà sur le serveur');
+      delete log.projects[n];
+    } finally { fs.rmSync(file, { force: true }); await mine('rm', ['-rf', '--', at(part)]).catch(() => { }); }
+  }
+  const failed = (n, e) => { const p = log.projects[n]; log.projects[n] = { ...p, etat: 'echec', at: now(), raison: oneLine(e) }; console.error(`[rangement] ${n} : ${oneLine(e)}`); };
+
+  async function tidyCaches() {
+    for (const d of o.caches) if (fs.lstatSync(d, { throwIfNoEntry: false })?.isDirectory()) await mine('find', [d, '-xdev', '-type', 'f', '-mtime', '+7', '-atime', '+7', '-delete']).catch(e => console.error('[rangement] caches', oneLine(e)));
+  }
+  async function watchDisk() {
+    const d = disk(), pct = Math.round(d.utilise / d.total * 100);
+    if (pct < 70) { log.alert = 0; return; }
+    if (now() - log.alert < DAY) return;
+    await o.say(`Disque du serveur : ${pct} %`, `${Math.round(d.libre / 1024 ** 3)} Go libres sur ${Math.round(d.total / 1024 ** 3)}.`); log.alert = now();
+  }
+  async function run() {
+    fs.mkdirSync(TMP, { recursive: true, mode: 0o700 }); for (const f of fs.readdirSync(TMP)) fs.rmSync(path.join(TMP, f), { force: true });
+    for (const [n, p] of Object.entries(log.projects)) { // coupé en route : un envoi n'avait rien effacé, un retour se redemande
+      if (p.etat === 'envoi') { delete log.projects[n]; } else if (p.etat === 'retour') log.projects[n] = { ...p, etat: 'range' };
+    }
+    const a = asked(); await watchDisk().catch(e => console.error('[rangement] alerte', oneLine(e)));
+    for (const n of a?.back || []) if (Object.hasOwn(log.projects, n)) try { await bring(n); } catch (e) { failed(n, e); }
+    const due = [];
+    if (!a?.fresh) log.next = {};
+    else for (const n of fs.readdirSync(o.projects).filter(x => NAME.test(x))) {
+      if (!plainDir(n) || spared(n, a) || log.projects[n]?.etat === 'range') { delete log.next[n]; continue; }
+      if (log.projects[n]?.etat === 'echec' && now() - log.projects[n].at < DAY) continue; // un essai par jour
+      const seen = await look(n).catch(() => null); if (!seen || now() - used(n, a, seen) < WEEK) { delete log.next[n]; continue; }
+      log.next[n] ||= now() + DAY; // annoncé un jour avant
+      if (o.active && log.next[n] <= now()) due.push(n);
+    }
+    for (const n of Object.keys(log.next)) if (!plainDir(n)) delete log.next[n];
+    save();
+    for (const n of due) try { await store(n); } catch (e) { failed(n, e); }
+    if (o.active && now() - (log.caches || 0) > DAY) { await tidyCaches(); log.caches = now(); }
+    save(); return log;
+  }
+  return { run, look };
+}
+module.exports = { createRangement, NAME };
+
+if (require.main === module) {
+  const e = process.env; for (const k of ['STATE_DIRECTORY', 'PROJECTS', 'ASKED', 'REMOTE', 'OWNER_UID', 'OWNER_GID']) if (!e[k]) { console.error(`variable manquante : ${k}`); process.exit(1); }
+  const list = v => (v || '').split(' ').filter(Boolean), rclone = (...a) => pipe([['rclone', [...a, '--log-level', 'ERROR'], false]]), uid = Number(e.OWNER_UID), gid = Number(e.OWNER_GID);
+  if (!(uid > 0 && gid > 0)) { console.error('OWNER_UID et OWNER_GID : un compte ordinaire, jamais root'); process.exit(1); }
+  createRangement({ projects: e.PROJECTS, asked: e.ASKED, state: e.STATE_DIRECTORY, never: list(e.NEVER), caches: list(e.CACHES), active: e.ACTIVE === '1', uid, gid,
+    drive: { put: (file, name) => rclone('copyto', file, `${e.REMOTE}/${name}`), get: (name, file) => rclone('copyto', `${e.REMOTE}/${name}`, file) },
+    say: (title, text) => pipe([[e.SAY || '/bin/true', [title, '4', 'warning', text], false]]) }).run().catch(x => { console.error('[rangement]', oneLine(x)); process.exit(1); });
+}
