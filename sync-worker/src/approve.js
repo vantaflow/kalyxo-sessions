@@ -6,6 +6,7 @@
 // → list(env) : { pulls: [{ n, title, sha, at, done, more, warn, files: { n, risky, others } ou null, state }], drafts: [{ name, state }], release: { tag, sha, done, more, state } ou null } ; merge(env, n, sha),
 // publish(env, tag, sha) : { ok } ou { error }
 import { plain } from './limits.js';
+import { reviews, verdict } from './relecture.js';
 
 const API = 'https://api.github.com', BRANCH = /^vps\/[a-z0-9][a-z0-9-]{0,48}$/, SHA = /^[0-9a-f]{40}$/, VERSION = /^\d{1,4}\.\d{1,4}\.\d{1,4}$/, MAX = 10;
 export const approveReady = env => /^[\w.-]+\/[\w.-]+$/.test(env.APPROVE_REPO || '') && /^\d+$/.test(env.APPROVE_APP_ID || '') && !!env.APPROVE_KEY;
@@ -99,8 +100,13 @@ export async function list(env) {
   const open = all.filter(p => mine(p, repo)).slice(0, MAX), has = new Set(open.map(p => p.head.ref));
   const pulls = await Promise.all(open.map(async p => ({ n: p.number, title: String(p.title || '').slice(0, 160), sha: p.head.sha, at: Date.parse(p.created_at) || 0, ...summary(p.body), files: await filesOf(token, repo, p.number), branch: p.head.ref, state: await tests(token, repo, p.head.sha) })));
   const drafts = await Promise.all(refs.map(r => ({ name: r.ref.slice('refs/heads/'.length), sha: r.object?.sha })).filter(r => BRANCH.test(r.name) && !has.has(r.name)).slice(0, MAX).map(async r => ({ name: r.name.slice(4), sha: r.sha, state: await tests(token, repo, r.sha) })));
-  const within = await inside(token, repo, pulls);
-  return { pulls: pulls.map(p => (within[p.n] ? { ...p, inside: within[p.n] } : p)), drafts, release: next };
+  const [within, read] = await Promise.all([inside(token, repo, pulls), reviews(env)]);
+  return { pulls: pulls.map(p => ({ ...p, ...(within[p.n] ? { inside: within[p.n] } : {}), ...(read ? { review: verdict(read, p.sha) } : {}) })), drafts, release: next };
+}
+// à relire par les autres IA : propositions et branches du serveur, sans attendre la fin de leurs essais ; rouges exceptées, leur code va changer
+export async function toReview(env) {
+  const { pulls, drafts } = await list(env);
+  return [...pulls.filter(p => !p.inside), ...drafts].filter(x => x.state !== 'rouge' && SHA.test(x.sha || '')).map(x => ({ sha: x.sha, title: x.title || x.name }));
 }
 // pourquoi des tests ont échoué : annotations laissées par les tests (test/tools/annonce.js), sans la ligne que GitHub ajoute toujours
 async function reason(token, repo, sha) {
@@ -112,9 +118,16 @@ async function reason(token, repo, sha) {
 }
 // à annoncer au propriétaire (minuterie, src/index.js) : proposition prête, tests en échec d'une branche du serveur ou du code officiel.
 // key : proposition ou branche, et commit ; annoncé une fois. known(key) évite de demander la raison d'un échec déjà annoncé
+const NAMES = { mistral: 'Mistral', gemini: 'Gemini' };
+// relue par d'autres IA (src/relecture.js) : encore en cours, rien à dire ; arrêtée, ou personne n'a pu relire : dit une fois. Le quart d'heure ne part qu'après un « bon »
+function heldNews(p, at) {
+  if (p.review.state === 'attente') return [];
+  const no = p.review.avis.find(a => a.v === 'bloquant');
+  return [{ key: `relue ${p.n} ${p.sha}`, text: no ? `Proposition n° ${p.n} à l’arrêt. ${NAMES[no.who]} a trouvé un problème : ${plain(no.notes[0]?.text || '').slice(0, 300)}${at}` : `Proposition n° ${p.n} : ni Mistral ni Gemini n’a pu la relire, elle attend ton clic.${at}` }];
+}
 export async function news(env, known, auto = false) {
   const repo = env.APPROVE_REPO, token = await access(env), { pulls, drafts, release: next } = await list(env), at = /^https:\/\/[\w.-]+$/.test(env.ACCOUNT_URL || '') ? ` ${env.ACCOUNT_URL}/?vers=approuver` : '', out = [];
-  for (const p of pulls.filter(x => x.state === 'vert' && !x.inside)) out.push({ key: `verte ${p.n} ${p.sha}`, text: auto ? `Proposition n° ${p.n} : ${plain(p.title)}. Tests verts, mise en ligne seule dans 15 minutes. Pour l’arrêter :${at}` : `Proposition n° ${p.n} à approuver : ${plain(p.title)}. Tests verts.${at}` });
+  for (const p of pulls.filter(x => x.state === 'vert' && !x.inside)) if (auto && p.review && p.review.state !== 'bon') out.push(...heldNews(p, at)); else out.push({ key: `verte ${p.n} ${p.sha}`, text: auto ? `Proposition n° ${p.n} : ${plain(p.title)}. Tests verts, mise en ligne seule dans 15 minutes. Pour l’arrêter :${at}` : `Proposition n° ${p.n} à approuver : ${plain(p.title)}. Tests verts.${at}` });
   if (next?.state === 'vert') out.push({ key: `version ${next.tag} ${next.sha}`, text: auto ? `Version ${next.tag.slice(1)} : tests verts, Mac compris, publiée seule dans 15 minutes. Pour l’arrêter :${at}` : `Version ${next.tag.slice(1)} prête à publier sur tes ordinateurs. Tests verts, Mac compris.${at}` });
   const main = (await gh(token, 'GET', `/repos/${repo}/git/ref/heads/main`)).object?.sha, red = [...pulls.map(p => ({ ...p, name: p.branch.slice(4) })), ...drafts].filter(x => x.state === 'rouge').map(x => ({ sha: x.sha, what: `Tests en échec pour « ${x.name} »` }));
   if (SHA.test(main || '') && await tests(token, repo, main) === 'rouge') red.push({ sha: main, what: 'Tests en échec pour le code officiel : rien ne sera installé' });
@@ -182,7 +195,7 @@ export async function autoRun(env, since, now = Date.now()) {
   if (await mainState(await access(env), env.APPROVE_REPO) !== 'vert') return null;
   const { pulls, release: next } = await list(env), ready = pulls.filter(p => p.state === 'vert' && !p.inside && p.files && !c.held.includes(p.sha)).sort((a, b) => a.n - b.n);
   for (const p of ready) {
-    if (!await due(`verte ${p.n} ${p.sha}`)) continue;
+    if ((p.review && p.review.state !== 'bon') || !await due(`verte ${p.n} ${p.sha}`)) continue;
     const r = await merge(env, p.n, p.sha);
     if (r.ok) return { key: `seule ${p.n} ${p.sha}`, text: `Proposition n° ${p.n} mise en ligne toute seule : ${plain(p.title)}` };
     if (await since(`bloquée ${p.n} ${p.sha}`)) continue; // déjà dit : elle n'arrête pas les suivantes

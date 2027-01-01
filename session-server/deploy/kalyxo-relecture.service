@@ -1,0 +1,37 @@
+# Relecture des propositions par Mistral et Gemini (session-server/relecture.js) : chacun sous son compte, sans accès aux sessions
+[Unit]
+Description=Kalyxo - relecture des propositions
+After=network-online.target
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/kalyxo-relecture/env
+LoadCredential=jeton:/etc/kalyxo-relecture/jeton
+LoadCredential=mistral:/etc/kalyxo-relecture/mistral
+ExecStart=/usr/bin/node --max-old-space-size=256 /opt/kalyxo-relecture/relecture.js
+TimeoutStartSec=3h
+# root seulement pour lancer chaque relecteur sous son propre compte
+CapabilityBoundingSet=CAP_SETUID CAP_SETGID CAP_CHOWN CAP_DAC_OVERRIDE CAP_FOWNER CAP_KILL
+# IPv4 seulement : Google refuse l'adresse IPv6 de ce serveur
+RestrictAddressFamilies=AF_INET AF_UNIX AF_NETLINK
+MemoryMax=1500M
+TasksMax=256
+CPUWeight=20
+IOWeight=20
+LimitCORE=0
+ProtectSystem=strict
+ReadWritePaths=/var/lib/kalyxo-mistral /var/lib/kalyxo-gemini
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectProc=invisible
+InaccessiblePaths=-/srv -/etc/csm-sync -/etc/csm-memoire -/etc/kalyxo-porte -/etc/kalyxo-brouillons -/etc/kalyxo-depots -/run/dbus
+NoNewPrivileges=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+LockPersonality=yes

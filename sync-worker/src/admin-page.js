@@ -464,12 +464,26 @@ function autoHtml(p) {
   return '<section class="box"><div class="pad stack"><label class="check"><input type="checkbox" id="pullAuto"' + (on ? ' checked' : '') + '><span><b>Approuver et publier tout seul</b></span></label>'
     + '<p class="muted" style="margin:0">' + (on ? 'Allumé : dès que les tests sont verts, tu reçois une notification, et 15 minutes plus tard c’est fait. « Bloquer » l’arrête. Notification pas partie, ou code officiel pas encore vert : rien ne part.' : 'Éteint : chaque proposition et chaque version attend ton clic.') + '</p></div></section>';
 }
+// avis des autres IA sur ce code précis (src/relecture.js)
+function reviewHtml(x) {
+  if (!x.review) return '';
+  var NAME = { mistral: 'Mistral', gemini: 'Gemini' }, SAID = { bon: ['ok', 'rien de grave'], bloquant: ['bad', 'problème grave'] };
+  return x.review.avis.map(function (a) {
+    var s = SAID[a.v] || ['warn', a.tries >= 3 ? 'n’a pas pu relire' : 'relit…'];
+    return '<p style="margin:0"><b>' + NAME[a.who] + ' ·</b> <span class="tag ' + s[0] + '">' + s[1] + '</span></p>'
+      + a.notes.map(function (n) { return '<p class="muted small" style="margin:0">' + (n.file ? '<code>' + esc(n.file) + '</code> : ' : '') + esc(n.text) + (n.how ? ' <i>' + esc(n.how) + '</i>' : '') + '</p>'; }).join('');
+  }).join('');
+}
 function holdHtml(p, x) {
   if (!p.auto || !p.auto.on || x.inside) return '';
   var held = p.auto.held.indexOf(x.sha) >= 0, WAIT = {
     'en cours': '<b>Attend le code officiel :</b> la proposition d’avant y passe encore ses essais, environ une demi-heure. Elle partira ensuite toute seule.',
     rouge: '<b>À l’arrêt :</b> les essais du code officiel ont échoué. Rien ne part tout seul avant sa correction, à approuver d’un clic.'
-  }, main = Object.hasOwn(WAIT, p.auto.main) ? p.auto.main : '', soon = WAIT[main] || 'Partira toute seule 15 minutes après sa notification, tests verts.';
+  }, READ = {
+    attente: '<b>En relecture</b> par Mistral et Gemini, quelques minutes. Elle partira ensuite toute seule.',
+    bloquant: '<b>À l’arrêt :</b> un problème grave a été trouvé à la relecture. Elle attend une correction, ou ton clic si tu n’es pas d’accord.',
+    panne: '<b>Attend ton clic :</b> ni Mistral ni Gemini n’a pu la relire.'
+  }, read = x.review && Object.hasOwn(READ, x.review.state) ? READ[x.review.state] : '', main = Object.hasOwn(WAIT, p.auto.main) ? p.auto.main : '', soon = read || WAIT[main] || 'Partira toute seule 15 minutes après sa notification, tests verts.';
   return '<p class="muted" style="margin:0">' + (held ? '<b>Bloquée par toi.</b>' : soon) + ' <button class="linkbtn" data-hold="' + esc(x.sha) + '" data-on="' + (held ? '' : '1') + '">' + (held ? 'Débloquer' : 'Bloquer') + '</button></p>';
 }
 function pullsHtml(p) {
@@ -481,7 +495,7 @@ function pullsHtml(p) {
       + (x.more ? '<p class="muted" style="margin:0">Et ' + x.more + ' autres changements, à lire sur GitHub.</p>' : '') + filesHtml(x.files)
       + x.warn.map(function (w) { return '<p class="muted" style="margin:0"><b>À savoir :</b> ' + esc(w) + '</p>'; }).join('')
       + '<p class="muted small" style="margin:0">Proposition n° ' + x.n + ' · ' + esc(when(x.at)) + '</p>'
-      + holdHtml(p, x)
+      + reviewHtml(x) + holdHtml(p, x)
       + (x.inside ? '<p style="margin:0"><b>Déjà comprise dans la n° ' + x.inside + ' :</b> approuve seulement celle-là.</p>' : '')
       + (many && ready(x) ? '<label class="check"><input type="checkbox" data-pick="' + x.n + '"' + (dropped[x.n] ? '' : ' checked') + '><span>À mettre en ligne avec les autres</span></label>' : '')
       + '<div class="duo" style="margin-top:0"><button class="btn" data-go="accueil">Pas maintenant</button><button class="btn pri" data-pull="' + x.n + '"' + (ready(x) ? '' : ' disabled') + '>Mettre en ligne</button></div></div></section>';
