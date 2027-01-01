@@ -37,7 +37,7 @@
 
   function draw(m) {
     const tokens = m.tokens || [], apps = m.apps || [], max = Number(m.max) || 10;
-    const count = typeof m.items === 'number' ? `${m.items} ${t(m.items > 1 ? 'fiches' : 'fiche')} · ${sizeText(m.bytes || 0)}` : t('Nombre de fiches inconnu pour l’instant');
+    const unit = t(m.items > 1 ? 'fiches' : 'fiche'), count = typeof m.items === 'number' ? `${m.items} ${unit} · ${sizeText(m.bytes || 0)}` : t('Nombre de fiches inconnu pour l’instant');
     box.replaceChildren(
       el('div', { class: 'mcmHead' }, el('span', {}, el('b', { text: count }), el('small', { text: m.since ? `${t('active depuis le')} ${day(m.since)}` : '' })),
         button(t('Ouvrir Mon compte'), () => api('GET', '/api/sync/account-link').then(r => window.open(r.url, '_blank', 'noopener')).catch(e => toast(t(e.message), true)))),

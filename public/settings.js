@@ -652,7 +652,10 @@
   // ---------------------------------------------------------------- machines de l'espace de synchro
   const OS = { darwin: 'macOS', win32: 'Windows', linux: 'Linux' };
   // unités binaires, comme la limite du serveur (1 Go = 1024 Mo) : « 94 Mo sur 1 Go »
-  const fmtMB = b => { const m = b / 1048576; return m >= 1024 ? `${numText(m / 1024)}\u00a0${t('Go')}` : `${numText(Math.max(0.1, m), m >= 100 ? 0 : 1)}\u00a0${t('Mo')}`; };
+  const fmtMB = b => {
+    const m = b / 1048576, digits = m >= 100 ? 0 : 1;
+    return m >= 1024 ? `${numText(m / 1024)}\u00a0${t('Go')}` : `${numText(Math.max(0.1, m), digits)}\u00a0${t('Mo')}`;
+  };
   const PART_LABEL = { conversations: 'Conversations', config: 'Configuration de Claude', claudemem: 'claude-mem', memory: 'Mémoire des sessions', vault: 'Coffre' };
   // allumée ou éteinte ; inconnu (serveur ou version d'avant) : rien
   const onTag = (on, yes = 'allumée', no = 'éteinte') => { const s = document.createElement('span'); s.className = 'onTag' + (on ? ' on' : ''); s.textContent = t(on ? yes : no); return s; };

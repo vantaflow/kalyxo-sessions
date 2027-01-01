@@ -9,7 +9,10 @@
   const hm = ts => { const d = new Date(ts); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
   const dur = sec => { const m = Math.round(sec / 60); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')}`; };
   const money = moneyText;
-  const tok = n => (n >= 1e6 ? `${numText(n / 1e6)} M` : n >= 1e3 ? `${Math.round(n / 1e3)} k` : String(n || 0));
+  const tok = n => {
+    if (n >= 1e6) return `${numText(n / 1e6)} M`;
+    return n >= 1e3 ? `${Math.round(n / 1e3)} k` : String(n || 0);
+  };
   const DAYS = ['dim', 'lun', 'mar', 'mer', 'jeu', 'ven', 'sam'];
   const when = ts => (new Date(ts).toDateString() === new Date().toDateString() ? hm(ts) : `${t(DAYS[new Date(ts).getDay()])} ${hm(ts)}`);
 
