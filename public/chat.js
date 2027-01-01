@@ -464,8 +464,7 @@
   // ancienne : Échap, qui arrête le travail en cours et passe au message
   function sendNow(c) {
     const own = screenLines(c.id, 40).some(l => /ctrl\+x ctrl\+s/i.test(l));
-    send({ t: 'input', id: c.id, d: own ? '\x18\x13' : '\x1b' });
-    setTimeout(() => { void refresh(c.id); }, 1200);
+    if (sendKey(c.id, own ? '\x18\x13' : '\x1b')) setTimeout(() => { void refresh(c.id); }, 1200);
   }
   // dernière ligne écrite du terminal : dans une grande fenêtre, une session neuve n'écrit qu'en haut
   function lastRow(b) {
@@ -577,7 +576,7 @@
     const box = el('section', 'chatView'), topic = el('details', 'cTopic'), left = el('div', 'cQuota'), list = el('div', 'cList'), foot = el('div', 'cState'), call = el('div', 'cCall'), tray = el('div', 'cTray'), form = el('form', 'cForm'), ta = el('textarea'), go = el('button', 'primary', t('Envoyer'));
     box.setAttribute('aria-label', t('Chat')); list.tabIndex = 0; list.setAttribute('role', 'log'); list.setAttribute('aria-label', t('Messages'));
     ta.rows = 1; ta.placeholder = t('Écrire à Claude…'); ta.setAttribute('aria-label', t('Écrire à Claude…')); ta.value = drafts.get(id) || ''; go.type = 'submit';
-    const stop = button('■', 'cStop', () => send({ t: 'input', id, d: '\x1b' })); stop.hidden = true; stop.title = t('Arrêter Claude'); stop.setAttribute('aria-label', stop.title);
+    const stop = button('■', 'cStop', () => sendKey(id, '\x1b')); stop.hidden = true; stop.title = t('Arrêter Claude'); stop.setAttribute('aria-label', stop.title);
     form.append(stop, ta, go); topic.hidden = true; call.hidden = true; call.setAttribute('role', 'status'); box.append(topic, list, foot, call, tray, form, left); host.append(box);
     const c = { id, box, topic, left, list, foot, call, rang: new Map(), unfolded: new Set(), tray, ta, go, stop, files: trays.get(id) || [], conv: '', from: 0, to: 0, more: false, items: [], sent: [], busy: false, state: '', seen: new Set(), opened: new Map(), pin: true, top: 0, touched: 0, tails: new Map() };
     followScroll(c);
@@ -615,6 +614,7 @@
   }
   async function answer(c, box, picks) {
     if (!screenLines(c.id, 60).some(l => /esc to cancel/i.test(l))) { toast(t('La question n’est plus à l’écran du terminal.'), true); return; }
+    if (ws?.readyState !== 1) { toast(t('Pas encore reconnecté : réessaie dans un instant'), true); return; }
     box.classList.add('done'); box.querySelectorAll('button, input').forEach(x => { x.disabled = true; });
     await typeAnswers(c, picks);
     await pause(1500); void refresh(c.id);
@@ -714,16 +714,25 @@
     return out;
   }
   // plus rien à autoriser : ni choix ni question à l'écran, et aucune action sans résultat dans la conversation
-  const over = c => menuOf(c.id).length < 2 && !waitingTools(c).length && !screenLines(c.id, 12).some(l => /Do you want|Would you like/i.test(l));
+  const TOLD_MS = 5000; // réponse partie : le temps que le terminal efface la question, la carte ne revient pas
+  const onScreen = c => menuOf(c.id).length > 1 || screenLines(c.id, 12).some(l => /Do you want|Would you like/i.test(l)); // la question y est encore
+  const over = c => !onScreen(c) && !waitingTools(c).length;
   function wantsYou(c) {
     const q = F.askOf?.(c.id) || { kind: 'question', message: '', ask: '', tool: '', cmd: '' }, menu = menuOf(c.id), box = el('section', 'cAsk'), row = el('div', 'cRow');
     box.append(el('b', '', q.kind === 'perm' ? t('Claude demande ton accord') : t('Claude attend ta réponse')));
     box.append(...about(c, q));
     // déjà traitée entre-temps (autre fenêtre, terminal) : rien n'est tapé, un « 1 » irait dans le message suivant
     const say = d => {
+      const late = q.kind === 'perm' && over(c);
+      if (!late && !sendKey(c.id, d)) return; // liaison coupée : dit, et la carte reste utilisable
       box.classList.add('done'); row.querySelectorAll('button').forEach(b => { b.disabled = true; });
-      if (q.kind === 'perm' && over(c)) return;
-      c.told = sessions.get(c.id)?.statusSince; send({ t: 'input', id: c.id, d });
+      if (late) return;
+      c.told = sessions.get(c.id)?.statusSince; c.toldAt = Date.now();
+      setTimeout(() => { // toujours à l'écran : la réponse n'est pas arrivée (liaison morte), la carte sert de nouveau
+        const s = sessions.get(c.id);
+        if (s?.status !== 'attention' || s.statusSince !== c.told || !onScreen(c)) return;
+        c.told = 0; c.state = ''; state(c, s);
+      }, TOLD_MS);
     };
     let list = q.kind === 'perm' && !over(c) ? [[t('Autoriser'), '1', ''], [t('Refuser'), '\x1b', '']] : [];
     if (menu.length > 1) list = menu.map((v, n) => [sayChoice(v), String(n + 1), v]);
@@ -740,7 +749,7 @@
   const seeTerminal = (c, cls = 'ghost') => button(t('Voir dans le terminal'), cls, () => toggle(c.id, false));
   function menuCard(c) {
     const box = el('section', 'cAsk'), row = el('div', 'cRow');
-    row.append(seeTerminal(c, 'primary'), button(t('Fermer ce menu'), '', () => { send({ t: 'input', id: c.id, d: '\x1b' }); setTimeout(() => show(c.id), 700); }));
+    row.append(seeTerminal(c, 'primary'), button(t('Fermer ce menu'), '', () => { if (sendKey(c.id, '\x1b')) setTimeout(() => show(c.id), 700); }));
     box.append(el('b', '', t('Claude a ouvert un menu dans le terminal')), row);
     return box;
   }
@@ -772,8 +781,10 @@
     drawQuota(c);
     const menu = !!s.alive && s.status === 'idle' && menuUp(c.id), slow = s.status === 'starting' && Date.now() - (s.statusSince || 0) > 12e3; // connexion à Claude demandée dans le terminal…
     const what = s.status === 'attention' ? askedTool(c, shownAbove(c.id))?.id || '' : ''; // l'action demandée arrive parfois après la question
-    const past = s.status === 'attention' && !c.ask && c.told === s.statusSince && over(c); // ta réponse est partie, l'action est finie : Claude a repris
-    const far = s.far, key = `${far ? far.status + far.on + far.message : ''} ${what} ${menu} ${slow} ${past} ${c.ask?.at || ''} ${s.status} ${s.statusSince} ${s.message} ${!!s.alive} ${!!s.sleeping} ${s.liveOn || ''} ${s.home ? homeText(s.home) : ''}`;
+    const past = s.status === 'attention' && !c.ask && c.told === s.statusSince && (!onScreen(c) || Date.now() - c.toldAt < TOLD_MS); // ta réponse est partie : l'action tourne, ou Claude a repris. Aucun signal ne le dit, la question n'est plus là
+    // choix lus dans le terminal : ils y paraissent parfois après l'annonce de la demande, la carte est alors refaite avec ses boutons
+    const choices = s.status === 'attention' && !c.ask ? `${onScreen(c)} ${over(c)} ${menuOf(c.id).join('|')}` : '';
+    const far = s.far, key = `${far ? far.status + far.on + far.message : ''} ${what} ${choices} ${menu} ${slow} ${past} ${c.ask?.at || ''} ${s.status} ${s.statusSince} ${s.message} ${!!s.alive} ${!!s.sleeping} ${s.liveOn || ''} ${s.home ? homeText(s.home) : ''}`;
     if (c.state === key) return;
     c.state = key;
     const end = atEnd(c), kids = [];

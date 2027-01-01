@@ -553,6 +553,26 @@ function send(m) {
   if (ws?.readyState === 1) { ws.send(JSON.stringify(m)); return; }
   if (m.t === 'input') heldType(held, m.id, m.d, Date.now(), sessions.get(m.id));
 }
+// touche qui répond à Claude ou l'interrompt : elle ne vaut que tout de suite. Liaison coupée : dit, et rien n'est gardé pour plus tard
+function sendKey(id, d) {
+  if (ws?.readyState === 1) { send({ t: 'input', id, d }); return true; }
+  toast(t('Pas encore reconnecté : réessaie dans un instant'), true);
+  return false;
+}
+// retour sur la page (téléphone, veille) : une liaison morte paraît encore ouverte. Un signe de vie est demandé ; sans réponse, une autre est ouverte
+let heardAt = 0, pongs = false, linkTimer = null; // pongs : ce serveur répond (une machine pilotée peut avoir une version d'avant)
+function checkLink() {
+  if (ws?.readyState !== 1 || linkTimer) return;
+  const old = ws, at = Date.now();
+  send({ t: 'ping' });
+  if (pongs) linkTimer = setTimeout(() => {
+    linkTimer = null;
+    if (ws !== old || old.readyState !== 1 || heardAt >= at) return; // fermée entre-temps : elle se rouvre déjà seule
+    const closed = old.onclose; old.onclose = old.onmessage = null; old.close();
+    closed({ code: 0 });
+  }, 6000);
+}
+for (const [on, what] of [[document, 'visibilitychange'], [window, 'pageshow'], [window, 'online']]) on.addEventListener(what, () => { if (!document.hidden) checkLink(); });
 // texte tapé pendant une coupure : gardé, puis remis dans la session au retour, sans l'envoyer (l'utilisateur relit et valide). Jamais une
 // touche de commande ni « Entrée » : la session a pu changer entre-temps, une question a pu apparaître
 const held = new Map(), HELD_MAX = 10000, HELD_MS = 5 * 60e3; // session → { text, at }
@@ -627,13 +647,14 @@ async function renewToken() {
 function connect() {
   ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws?token=${TOKEN}&lazy=1&master=${encodeURIComponent(window.csmMaster?.ticket || '')}`);
   let fresh = true; // 1re liste de cette connexion : suivie d'un replay, les terminaux peuvent être remis à zéro
-  ws.onopen = () => { lastShown = ''; lastSub = ''; $('#conn').classList.remove('off'); serverDown(false); checkServerVersion().catch(() => { }); window.dispatchEvent(new Event('csm:online')); };
+  ws.onopen = () => { lastShown = ''; lastSub = ''; $('#conn').classList.remove('off'); serverDown(false); checkServerVersion().catch(() => { }); window.dispatchEvent(new Event('csm:online')); send({ t: 'ping' }); };
   ws.onclose = ev => {
     // accès de la porte terminé (12 h ou 30 jours) : retour à la page du code, au lieu d'un essai sans fin
     if (HOSTED) fetch('/api/version', { headers: { 'X-CSM-Token': TOKEN } }).then(async r => { if (r.status === 401 && (await r.json().catch(() => ({}))).error === 'porte') location.replace('/'); }).catch(() => { });
     if (ev.code === 4001 && window.csmMaster) { window.csmMaster.show(); window.csmMaster.wait().then(connect); return; } $('#conn').classList.add('off'); serverDown(true); setTimeout(async () => { if (await renewToken()) connect(); }, 1500); };
   ws.onmessage = ev => {
-    const m = JSON.parse(ev.data);
+    const m = JSON.parse(ev.data); heardAt = Date.now();
+    if (m.t === 'pong') { pongs = true; return; }
     window.dispatchEvent(new CustomEvent('csm:ws', { detail: m })); // modules (verrouillage…)
     if (m.t === 'sessions') {
       const ids = new Set(m.list.map(s => s.id));
@@ -716,11 +737,12 @@ function connect() {
       if (m.text) sayServer(`${t('Session ouverte par ton serveur')} : ${m.name}`, m.text, m.id);
     } else if (m.t === 'work') { toast(`${t('Code reçu de')} ${m.machine} : ${m.repo} (${[...new Set(m.branches)].slice(0, 3).join(', ')})`); // lib/worksync.js
     } else if (m.t === 'openFail') { toast(`« ${m.by} » ${t('n’a pas pu ouvrir de session')} : ${t(m.error)}`, true); sayServer(t('Ouverture refusée'), t(m.error), '');
+    } else if (m.t === 'notSaved') { toast(`⚠ ${t('Kalyxo ne peut plus enregistrer tes sessions')} : ${m.why}`, true); // server.js, persist
     } else if (m.t === 'budget') { // lib/budget.js : palier d'un budget de projet franchi (suivi seulement)
       toast(`${m.step >= 100 ? t('Budget dépassé') : t('Budget bientôt atteint')} : ${m.name} · ${t('environ')} ${m.week} % ${t('de la limite de 7 jours')} (${t('budget')} ${m.limit} %)`, m.step >= 100);
     } else if (m.t === 'conflict') {
       // deux sessions sur le même fichier (lib/conflicts.js) : Claude Code demande avant d'écrire, l'interface prévient
-      toast(`⚠ « ${m.names?.[0] || ''} » et « ${m.names?.[1] || ''} » modifient le même fichier : ${m.file}`, true);
+      toast(`⚠ « ${m.names?.[0] || ''} » ${t('et')} « ${m.names?.[1] || ''} » ${t('modifient le même fichier')} : ${m.file}`, true);
     } else if (m.t === 'sonar') {
     window.csmFeatures.renderSonar?.(m.status);
   } else if (m.t === 'removed') {
@@ -1270,8 +1292,8 @@ function renderBar() {
 // saisie : dans le chat s'il est affiché (public/chat.js), sinon dans le terminal
 function focusOn(id) { if (!window.csmFeatures?.chatFocus?.(id)) terms.get(id)?.term.focus(); }
 function select(id, { keepParty = false } = {}) {
-  window.csmFeatures?.boardHide?.(); // ouvrir une session depuis la liste : retour au terminal
-  if (!keepParty) { window.csmFeatures.partyHide?.(); window.csmFeatures.chantierHide?.(); window.csmFeatures.hubHide?.(); }
+  // ouvrir une session depuis la liste : retour au terminal. Sélection automatique (reconnexion, session fermée ailleurs) : l'écran affiché reste
+  if (!keepParty) { window.csmFeatures?.boardHide?.(); window.csmFeatures.partyHide?.(); window.csmFeatures.chantierHide?.(); window.csmFeatures.hubHide?.(); }
   if (!id || !sessions.has(id)) { active = null; LS.set('csm.active', null); render(); return; }
   active = id; LS.set('csm.active', id);
   // en veille : réveillée à l'ouverture, même si elle était déjà affichée (le message « shown » ne part que si la liste change)

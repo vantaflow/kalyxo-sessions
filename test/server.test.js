@@ -987,6 +987,18 @@ test('file d’attente : en pause près de la limite des 5 h, reprise à la réi
   }
 });
 
+test('changer de modèle : le texte commencé dans le terminal, pas envoyé, revient dans l’invite après la relance', async () => {
+  const S = await api('POST', '/api/sessions', { cwd: WORK, name: 'brouillon-modele' }), c = await wsClient();
+  try {
+    await idle(S.id); c.input(S.id, 'un long début de phrase'); await new Promise(r => setTimeout(r, 400));
+    const old = (await session(S.id)).statusSince; assert.equal((await req('POST', `/api/sessions/${S.id}/model`, { model: 'opus' })).status, 200);
+    await waitFor(async () => { const s = await session(S.id); return s.statusSince !== old && s.status === 'idle'; }, 20000, 'relancée'); assert.equal(JSON.stringify(await session(S.id)).includes('un long début'), false, 'jamais montré aux fenêtres');
+    await new Promise(r => setTimeout(r, 1000)); assert.ok(!(c.out[S.id] || '').includes('echo: un long début'), 'jamais envoyé tout seul');
+    // le faux claude n'affiche que ce qui est envoyé : Entrée, une fois le texte remis, montre qu'il était bien dans l'invite
+    await waitFor(async () => { c.input(S.id, '\r'); await new Promise(r => setTimeout(r, 1200)); return (c.out[S.id] || '').includes('echo: un long début de phrase'); }, 20000, 'texte remis dans l’invite');
+  } finally { c.ws.close(); await api('DELETE', `/api/sessions/${S.id}`); }
+});
+
 test('tour coupé par une erreur de Claude : plus « au travail » sans fin, « continue » un peu plus tard, puis la file ; quatre échecs ou compte à vérifier : l’utilisateur est prévenu', async () => {
   const S = await api('POST', '/api/sessions', { cwd: WORK, name: 'erreur-claude' }), c = await wsClient(), out = () => c.out[S.id] || '', count = () => out().split('echo: continue').length - 1;
   const ev = (event, data = {}) => api('POST', '/api/hook', { csm: S.id, event, data });
@@ -999,6 +1011,9 @@ test('tour coupé par une erreur de Claude : plus « au travail » sans fin, « 
     await ev('fail', { error: 'authentication_failed' }); assert.deepEqual([(await session(S.id)).status, /compte Claude/.test((await session(S.id)).message)], ['attention', true]);
     await ev('idle'); for (let i = 0; i < 3; i++) { await ev('fail', { error: 'server_error' }); assert.equal((await session(S.id)).status, 'idle'); } await ev('fail', { error: 'server_error' }); assert.match((await session(S.id)).message, /écris « continue »/);
     await ev('idle'); await ev('fail', { error: 'invalid_request' }); assert.equal((await session(S.id)).status, 'attention', 'demande refusée : jamais répétée seule');
+    // le rappel d'inactivité de Claude Code n'efface pas l'erreur ; « continue », demandé à l'écran, est accepté dans le chat
+    await ev('attention', { notification_type: 'idle_prompt', message: 'Claude is waiting for your input' }); assert.match((await session(S.id)).message, /^arrêtée par une erreur/);
+    const before = count(), wrote = await req('POST', `/api/sessions/${S.id}/chat`, { text: 'continue' }); assert.equal(wrote.status, 200, JSON.stringify(wrote.body)); await waitFor(() => count() === before + 1, 8000, '« continue » écrit dans le chat');
     assert.deepEqual(require('../lib/hookdata').shape('fail', { error: 'server_error', error_details: 'texte privé', last_assistant_message: 'texte privé' }).error, 'server_error'); assert.ok(!JSON.stringify(require('../lib/hookdata').shape('fail', { error: 'x', error_details: 'privé', last_assistant_message: 'privé' })).includes('privé'));
   } finally { c.ws.close(); await api('DELETE', `/api/sessions/${S.id}`); }
 });
@@ -6082,6 +6097,31 @@ test('Chantier coupé : matrice de non-régression (extensions, lancement, MCP, 
     if (oldInst) fs.writeFileSync(inst, oldInst); else fs.rmSync(inst, { force: true });
     for (const f of mine) fs.rmSync(f, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   }
+});
+
+test('revenir avant une demande : un fichier devenu ignoré par git (.env) n’est ni remis, ni retiré, ni perdu, retour défait compris', async () => {
+  const repo = path.join(TMP, 'repo-ignore'), at = f => path.join(repo, f), read = f => fs.readFileSync(at(f), 'utf8'); fs.mkdirSync(repo); const g = (...a) => execFileSync('git', a, { cwd: repo, env: ENV, encoding: 'utf8' });
+  g('init', '-q', '-b', 'main'); g('config', 'core.autocrlf', 'false'); /* les fins de ligne sont testées à part */ fs.writeFileSync(at('a.txt'), 'départ\n'); g('add', '.'); g('commit', '-qm', 'init'); fs.writeFileSync(at('.env'), 'CLE=exemple\n');
+  const S = await api('POST', '/api/sessions', { cwd: repo, name: 'retour-ignore' }), list = () => api('GET', `/api/sessions/${S.id}/checkpoints`), back = x => api('POST', `/api/sessions/${S.id}/checkpoints/${x.at}/restore`);
+  try {
+    await idle(S.id); await api('POST', '/api/hook', { csm: S.id, event: 'working', data: { prompt: 'ajoute .env au .gitignore' } }); const [first] = await list(); await api('POST', '/api/hook', { csm: S.id, event: 'idle', data: {} });
+    fs.writeFileSync(at('.gitignore'), '.env\n'); fs.writeFileSync(at('a.txt'), 'changé\n'); fs.writeFileSync(at('.env'), 'CLE=ma vraie valeur\n');
+    const d = await api('GET', `/api/sessions/${S.id}/checkpoints/${first.at}`); assert.deepEqual(d.files.map(f => `${f.st} ${f.path}`).sort(), ['A .gitignore', 'M a.txt']); assert.deepEqual(d.ignored, ['.env']);
+    assert.equal((await back(first)).files, 2); assert.equal(read('.env'), 'CLE=ma vraie valeur\n', 'jamais remis par-dessus'); assert.equal(read('a.txt'), 'départ\n'); assert.ok(!fs.existsSync(at('.gitignore')));
+    await back((await list())[0]); assert.equal(read('.env'), 'CLE=ma vraie valeur\n', 'retour défait : jamais retiré'); assert.equal(read('.gitignore'), '.env\n'); assert.equal(read('a.txt'), 'changé\n');
+  } finally { await api('DELETE', `/api/sessions/${S.id}`); }
+});
+
+test('revenir avant une demande : dossier devenu un lien, et lien devenu un dossier : tout revient, rien n’est effacé hors du projet', { skip: process.platform === 'win32' }, async () => {
+  const repo = path.join(TMP, 'repo-liens'), away = path.join(TMP, 'ailleurs-liens'), at = f => path.join(repo, f); for (const d of [repo, path.join(repo, 'data'), away]) fs.mkdirSync(d); const g = (...a) => execFileSync('git', a, { cwd: repo, env: ENV, encoding: 'utf8' });
+  g('init', '-q', '-b', 'main'); fs.writeFileSync(at('data/un.txt'), 'un\n'); fs.symlinkSync(away, at('lien')); fs.writeFileSync(path.join(away, 'x.txt'), 'précieux\n'); g('add', '.'); g('commit', '-qm', 'init');
+  const S = await api('POST', '/api/sessions', { cwd: repo, name: 'retour-liens' });
+  try {
+    await idle(S.id); await api('POST', '/api/hook', { csm: S.id, event: 'working', data: { prompt: 'déplace data' } }); const [first] = await api('GET', `/api/sessions/${S.id}/checkpoints`); await api('POST', '/api/hook', { csm: S.id, event: 'idle', data: {} });
+    fs.cpSync(at('data'), path.join(away, 'data'), { recursive: true }); fs.rmSync(at('data'), { recursive: true }); fs.symlinkSync(path.join(away, 'data'), at('data')); fs.rmSync(at('lien')); fs.mkdirSync(at('lien')); fs.writeFileSync(at('lien/x.txt'), 'nouveau\n');
+    await api('POST', `/api/sessions/${S.id}/checkpoints/${first.at}/restore`);
+    assert.ok(fs.lstatSync(at('data')).isDirectory(), 'vrai dossier'); assert.equal(fs.readFileSync(at('data/un.txt'), 'utf8'), 'un\n'); assert.ok(fs.lstatSync(at('lien')).isSymbolicLink()); assert.equal(fs.readFileSync(path.join(away, 'x.txt'), 'utf8'), 'précieux\n', 'hors du projet : jamais touché');
+  } finally { await api('DELETE', `/api/sessions/${S.id}`); }
 });
 
 test('revenir avant une demande : dépôt imbriqué jamais touché ; trop de fichiers non suivis → pas de copie ; ouverture de fichier (erreurs)', async () => {

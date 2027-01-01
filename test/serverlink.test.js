@@ -42,7 +42,7 @@ before(async () => {
   fs.writeFileSync(path.join(cards, 'fiche-serveur.json'), JSON.stringify({ v: 1, id: 'fiche-serveur', updated: 1000, summary: { title: 'Fait sur le serveur' }, project: '~/projets/x', machine: 'serveur', obs: [] }));
   const kept = path.join(TMP, 'mac', 'data', 'memory', 'ai'); fs.mkdirSync(kept, { recursive: true });
   fs.writeFileSync(path.join(kept, KNOWN + '.json'), JSON.stringify({ v: 1, id: KNOWN, updated: Date.now(), analyzedUntil: Date.now(), summary: { title: 'Déjà retenu', request: 'r', state: 's', next: 'n' }, project: '~/x', machine: 'mac', obs: [{ id: KNOWN + ':0', type: 'fix', title: 'Vu là-bas', body: 'b', createdAt: 1000 }] }));
-  srv = start('serveur', P + 1, { CSM_SERVER: '1', CSM_FRESH_MS: '2500' }); mac = start('mac', P, MAC);
+  srv = start('serveur', P + 1, { CSM_SERVER: '1', CSM_FRESH_MS: '2500', CSM_RANGEMENT_ETAT: path.join(TMP, 'rangement.json') }); mac = start('mac', P, MAC);
   porte = createPorte({ loginUrl: `http://127.0.0.1:${GATE}`, appUrl: `http://localhost:${GATE}`, checkUrl: `http://127.0.0.1:${P + 3}/`, keysFile: path.join(TMP, 'cles'), stateFile: path.join(TMP, 'acces.json'), upstreamHost: '127.0.0.1', upstreamPort: P + 1, kalyxoHost: `127.0.0.1:${P + 1}` });
   await new Promise(r => porte.listen(GATE, '127.0.0.1', r));
   await until(async () => (await mac.list()) && (await srv.list()), 'démarrage');
@@ -283,6 +283,20 @@ test('Kalyxo relancé pendant l’attente, serveur muet au réveil : le message 
   let muted = 0; const mute = (q, r) => { if (q.url.startsWith('/serveur/info') && muted < 2) { muted++; q.socket.destroy(); } }; porte.prependListener('request', mute);
   try { mac.proc.kill('SIGKILL'); await sleep(300); mac = start('mac', P, MAC); await until(async () => mac.list(), 'relancé'); await until(async () => await mine() === 1, 'message parti seul', 90000); assert.ok(muted > 0, 'serveur muet au réveil'); } finally { porte.removeListener('request', mute); }
   await sleep(1500); assert.equal(await mine(), 1); await mac.api('DELETE', `/api/sessions/${id}`);
+});
+test('projet rangé sur Google Drive pendant que sa session est en ligne : « Reprendre ici » et un message attendent son retour, jamais un retour sans le code', { timeout: 120000, skip: process.platform === 'win32' && 'Windows refuse de déplacer un dossier ouvert ; le serveur, lui, est toujours sous Linux' }, async () => {
+  const dir = path.join(mac.home, 'Documents', 'range'), state = path.join(TMP, 'rangement.json'); fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, 'a.txt'), 'v1\n'); git(dir, 'init', '-q', '-b', 'main'); git(dir, 'add', '-A'); git(dir, 'commit', '-qm', 'un');
+  const id = (await mac.api('POST', '/api/sessions', { cwd: dir, name: 'Range' })).body.id, M = async () => (await mac.list()).find(s => s.id === id), V = async () => (await srv.list()).find(s => s.name === 'Range');
+  await until(async () => (await M()).status === 'idle', 'prête'); await mac.api('POST', `/api/sessions/${id}/chat`, { text: 'rang-un' }); await until(async () => (await mac.api('GET', `/api/sessions/${id}/chat`)).body.items.some(x => x.text === 'rang-un'), 'premier tour'); await sleep(1500); await until(async () => (await M()).status === 'idle', 'au repos ici');
+  const sent = await mac.api('POST', `/api/serverlink/${id}/send`, { repos: [dir], words: [], full: true }); assert.equal(sent.status, 200, JSON.stringify(sent.body)); const far = await until(async () => { const s = await V(); return s?.alive && s.status === 'idle' && s; }, 'là-bas'); await sleep(2500); await until(async () => (await V()).status === 'idle', 'au repos');
+  const top = path.join(srv.home, 'projets'), name = path.relative(fs.realpathSync(top), fs.realpathSync(far.cwd)).split(path.sep)[0], away = path.join(TMP, 'sur-le-drive'); fs.writeFileSync(path.join(far.cwd, 'depots', 'range', 'a.txt'), 'v2 en ligne\n');
+  fs.renameSync(path.join(top, name), away); fs.writeFileSync(state, JSON.stringify({ v: 1, actif: true, at: Date.now(), projets: [{ nom: name, etat: 'range' }], prochains: [] }));
+  const no = await mac.api('POST', `/api/serverlink/${id}/bring`, {}); assert.ok(no.status >= 400, JSON.stringify(no.body)); assert.match(no.body.error, /revient de Google Drive/); assert.ok((await M()).onServer, 'toujours en ligne'); assert.ok((await V()), 'toujours là-bas');
+  assert.ok(JSON.parse(fs.readFileSync(path.join(srv.data, 'rangement', 'demandes.json'), 'utf8')).reprendre.some(r => r.nom === name), 'retour demandé');
+  assert.equal((await mac.api('POST', `/api/sessions/${id}/chat`, { text: 'rang-deux' })).body.queued, true); await until(async () => /revient de Google Drive/.test((await M()).message || ''), 'attente dite'); assert.equal((await M()).alive, false);
+  fs.renameSync(away, path.join(top, name)); fs.writeFileSync(state, JSON.stringify({ v: 1, actif: true, at: Date.now() + 1000, projets: [], prochains: [] }));
+  await until(async () => (await mac.api('GET', `/api/sessions/${id}/chat`)).body.items.some(x => x.k === 'me' && x.text === 'rang-deux'), 'message arrivé une fois le projet revenu', 40000);
+  assert.match(git(dir, 'branch', '-a'), /kalyxo|serveur/i, 'le code fait en ligne est revenu'); fs.rmSync(state, { force: true }); await mac.api('DELETE', `/api/sessions/${id}`);
 });
 test('message écrit ici pendant qu’une question attend en ligne, puis réseau coupé : rien n’est interrompu, il arrive seul ; le code changé là-bas est dit ensuite, à part', { timeout: 120000 }, async () => {
   const dir = path.join(mac.home, 'Documents', 'attente'); fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, 'a.txt'), 'v1\n'); git(dir, 'init', '-q', '-b', 'main'); git(dir, 'add', '-A'); git(dir, 'commit', '-qm', 'un');
