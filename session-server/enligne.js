@@ -11,7 +11,7 @@ const { execFileSync } = require('node:child_process');
 
 const GIT = process.platform === 'win32' ? 'git' : '/usr/bin/git'; // chemin complet : jamais un autre « git » du PATH
 const APP = ['bin', 'lib', 'public', 'scripts', 'plugin', 'server.js', 'hook.js', 'statusline.js', 'package.json', 'package-lock.json', 'session-server'];
-const PAGE = 'sync-worker/src/account-page.js', KEEP = 5, LATER = 'plus tard', OTHERS_WAIT = 6 * 3600e3, WAIT_DAY = 24 * 3600e3, STEP = 15 * 60e3;
+const PAGE = 'sync-worker/src/account-page.js', KEEP = 5, LATER = 'plus tard', OTHERS_WAIT = 6 * 3600e3, WAIT_DAY = 24 * 3600e3, STEP = 15 * 60e3, MUTE = 5, SPARE = 2 * 1024 ** 3;
 const sleep = ms => new Promise(r => { setTimeout(r, ms); });
 
 // lignes « auteur committer » : vantaflow, ou GitHub qui fusionne une proposition approuvée
@@ -38,9 +38,9 @@ function choose(list, verdicts) {
 }
 const touches = (files, wanted) => files.some(f => wanted.some(w => f === w || f.startsWith(w + '/')));
 
-async function alive(url, ok) {
+async function alive(url, ok, pause = 2000) {
   for (let i = 0; i < 20; i++) { // une réponse à la fois, 40 s au plus
-    await sleep(2000);
+    await sleep(pause);
     try { const r = await fetch(url, { signal: AbortSignal.timeout(4000) }); if (r.ok && await ok(r)) return true; } catch { /* démarre encore */ }
   }
   return false;
@@ -69,7 +69,7 @@ function othersOf({ sh, read, save, say, wait, now = Date.now }) {
 }
 
 function deployer(o) {
-  const sh = (cmd, args, opt = {}) => execFileSync(cmd, args, { encoding: 'utf8', maxBuffer: 256e6, timeout: 180e3, ...opt });
+  const sh = o.run || ((cmd, args, opt = {}) => execFileSync(cmd, args, { encoding: 'utf8', maxBuffer: 256e6, timeout: 180e3, ...opt }));
   const depot = path.join(o.state, 'depot.git'), git = (...a) => sh(GIT, ['-C', depot, ...a]).trim(), stateFile = path.join(o.state, 'etat.json');
   const read = () => { try { return JSON.parse(fs.readFileSync(stateFile, 'utf8')); } catch { return {}; } };
   const save = s => { fs.writeFileSync(stateFile + '.tmp', JSON.stringify(s)); fs.renameSync(stateFile + '.tmp', stateFile); };
@@ -78,12 +78,27 @@ function deployer(o) {
   const blocked = (s, sha, why) => { if (s.bloque !== sha + why) { save({ ...s, bloque: sha + why }); say('Kalyxo : mise en ligne bloquée', why); } };
   const app = p => fetch(o.app + p, { headers: { ...(p.startsWith('/api/') ? { 'x-csm-token': token } : {}) }, signal: AbortSignal.timeout(8000) });
   let token = '';
-  async function busy() {
+  // la page et la liste des sessions : une version qui n'affiche que sa page est cassée
+  async function sessionsNow() {
     const html = await (await app('/')).text();
     token = (/name="csm-token" content="([^"]+)"/.exec(html) || /CSM_TOKEN\s*=\s*["']([^"']+)/.exec(html) || [])[1] || '';
     const r = await app('/api/sessions');
     if (!r.ok) throw new Error(`sessions illisibles (${r.status})`);
-    return (await r.json()).some(s => ['working', 'starting'].includes(s.status));
+    const list = await r.json(); if (!Array.isArray(list)) throw new Error('sessions illisibles');
+    return list;
+  }
+  // envoi ou retour de session en cours (moving) : coupé, il serait à refaire ; absent d'une version plus ancienne
+  const moving = async () => { const r = await app('/api/server/state'); return r.ok && Number((await r.json()).moving) > 0; };
+  // la version en service ne répond plus plusieurs passages de suite : elle est cassée, sa correction s'installe quand même
+  async function busy() {
+    let list;
+    try { list = await sessionsNow(); } catch (e) {
+      const muet = (read().muet || 0) + 1; save({ ...read(), muet });
+      if (muet < MUTE) throw e;
+      return false;
+    }
+    if (read().muet) save({ ...read(), muet: 0 });
+    return list.some(s => ['working', 'starting'].includes(s.status)) || await moving().catch(() => false);
   }
   const { othersBusy, restartOthers } = othersOf({ sh, read, save, say, wait: o.othersWait });
   // résultat des derniers tests de main, par commit : une seule demande à GitHub par passage (60 par heure sans compte)
@@ -94,20 +109,27 @@ function deployer(o) {
     for (const w of (await r.json()).workflow_runs || []) if (!by.has(w.head_sha)) by.set(w.head_sha, w.status === 'completed' ? w.conclusion : '');
     return by;
   }
+  // restes d'une installation ratée : recommencée toutes les trois minutes, elle remplirait le disque
+  function dropHalves() {
+    const all = path.join(o.opt, 'versions');
+    for (const n of fs.readdirSync(all)) if (n.startsWith('.nouveau-')) fs.rmSync(path.join(all, n), { recursive: true, force: true });
+  }
   async function installApp(sha) {
     const link = path.join(o.opt, 'courant'), old = fs.readlinkSync(link), name = `main-${sha.slice(0, 12)}`, dir = path.join(o.opt, 'versions', name);
     const point = to => { fs.rmSync(link + '.new', { force: true }); fs.symlinkSync(to, link + '.new'); fs.renameSync(link + '.new', link); sh('systemctl', ['restart', 'kalyxo']); };
-    if (!fs.existsSync(dir)) {
+    dropHalves();
+    if (!fs.existsSync(dir)) try {
+      const disk = fs.statfsSync(o.opt); if (disk.bavail * disk.bsize < (o.spare ?? SPARE)) throw new Error('pas assez de place sur le disque pour installer');
       const tmp = fs.mkdtempSync(path.join(o.opt, 'versions', '.nouveau-'));
       fs.writeFileSync(tmp + '.tar', execFileSync(GIT, ['-C', depot, 'archive', '--format=tar', sha, ...APP], { maxBuffer: 256e6 }));
       sh('tar', ['-xf', tmp + '.tar', '-C', tmp, '--no-same-owner']); fs.rmSync(tmp + '.tar');
       sh('cp', ['-R', path.join(o.opt, old, 'node_modules'), tmp + '/']);
       sh('chown', ['-R', 'root:root', tmp]); sh('chmod', ['-R', 'go-w,a+rX', tmp]);
       fs.renameSync(tmp, dir);
-    }
+    } finally { dropHalves(); }
     if (await busy() || othersBusy()) return LATER;
     point(`versions/${name}`);
-    if (await alive(o.app + '/', async r => (await r.text()).includes('<html'))) { restartOthers(); return ''; }
+    if (await alive(o.app + '/', async r => (await r.text()).includes('<html') && !!await sessionsNow(), o.pause)) { restartOthers(); return ''; }
     point(old);
     return 'la nouvelle version ne répondait pas : l’ancienne est revenue';
   }
@@ -117,7 +139,7 @@ function deployer(o) {
     if (now !== git('show', `${from}:${PAGE}`) + '\n') return 'la page Mon compte du serveur a été changée à la main : rien n’est remplacé';
     const { uid, gid, mode } = fs.statSync(o.page), put = t => { fs.writeFileSync(o.page + '.new', t, { mode }); fs.chownSync(o.page + '.new', uid, gid); fs.renameSync(o.page + '.new', o.page); sh('systemctl', ['restart', 'csm-sync']); };
     put(next);
-    if (await alive(o.sync + '/health', async r => (await r.json()).ok === true) && await alive(o.sync + '/compte', async r => (await r.text()).includes('<html'))) return '';
+    if (await alive(o.sync + '/health', async r => (await r.json()).ok === true, o.pause) && await alive(o.sync + '/compte', async r => (await r.text()).includes('<html'), o.pause)) return '';
     put(now);
     return 'la page Mon compte ne répondait plus : l’ancienne est revenue';
   }
@@ -147,10 +169,11 @@ function deployer(o) {
     for (const d of dirs.slice(KEEP)) if (d !== used) fs.rmSync(d, { recursive: true, force: true });
   }
   // rend les parties installées, ou null : à reprendre plus tard, ou refusé (ancienne version revenue)
+  // page : commit d'où vient la page en place, quand l'application a été installée à la main depuis (deploy/deployer.sh)
   async function install(s, sha, files) {
-    const done = [], steps = [
+    const base = s.page || s.sha, done = [], steps = [
       [touches(files, APP.filter(f => f !== 'session-server')), 'application', () => installApp(sha)],
-      [files.includes(PAGE), 'page Mon compte', () => installPage(s.sha, sha)],
+      [git('diff', '--name-only', base, sha, '--', PAGE) !== '', 'page Mon compte', () => installPage(base, sha)],
     ];
     for (const [wanted, name, go] of steps) {
       const no = wanted ? await go() : '';

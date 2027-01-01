@@ -8,12 +8,15 @@ async function get(p, headers = {}) {
   for await (const c of r.body) { n += c.length; if (n > MAX) throw new Error('réponse trop longue'); parts.push(c); }
   return Buffer.concat(parts).toString('utf8');
 }
-async function busy() {
+// dormir : ce qui empêche aussi de l'arrêter au repos, une commande en fond ou une demande programmée (endormi, il ne la lancerait pas)
+async function busy(sleeping) {
   const html = await get('/'), token = (/name="csm-token" content="([^"\s]+)"/.exec(html) || /CSM_TOKEN\s*=\s*["']([^"'\s]+)/.exec(html) || [])[1] || '';
-  return JSON.parse(await get('/api/sessions', { 'x-csm-token': token })).some(s => ['working', 'starting'].includes(s?.status));
+  const auth = { 'x-csm-token': token }, list = JSON.parse(await get('/api/sessions', auth));
+  if (list.some(s => ['working', 'starting'].includes(s?.status))) return true;
+  return sleeping && (list.some(s => s?.bgShells > 0) || JSON.parse(await get('/api/schedules', auth)).some(x => x?.enabled === true && x.next > 0));
 }
 async function wait() {
   for (let i = 0; i < 60; i++) { try { await get('/'); return; } catch { await new Promise(r => { setTimeout(r, 1000); }); } }
   throw new Error('ne répond pas');
 }
-(process.argv[2] === 'attendre' ? wait().then(() => 'pret') : busy().then(b => (b ? 'oui' : 'non'))).then(t => { process.stdout.write(t); }, e => { console.error(String(e.message).slice(0, 200)); process.exitCode = 1; });
+(process.argv[2] === 'attendre' ? wait().then(() => 'pret') : busy(process.argv[2] === 'dormir').then(b => (b ? 'oui' : 'non'))).then(t => { process.stdout.write(t); }, e => { console.error(String(e.message).slice(0, 200)); process.exitCode = 1; });
