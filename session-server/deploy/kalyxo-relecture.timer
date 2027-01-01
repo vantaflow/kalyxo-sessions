@@ -1,0 +1,9 @@
+[Unit]
+Description=Kalyxo - relecture des propositions, toutes les deux minutes
+
+[Timer]
+OnBootSec=3min
+OnUnitInactiveSec=2min
+
+[Install]
+WantedBy=timers.target

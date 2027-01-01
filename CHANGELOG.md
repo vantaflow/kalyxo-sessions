@@ -16,6 +16,7 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; ve
 
 ### Ajouté
 - Tes ordinateurs gardent une copie des conversations de ton Kalyxo en ligne, vérifiée octet par octet. Elles restent dans l'Historique, lisibles et reprises même si le serveur ne répond plus. Rien n'est effacé, ni en ligne ni ici. Réglages, « Espace disque », pour l'éteindre.
+- Approbation automatique : chaque proposition est relue par Mistral et Gemini, sur le serveur, même si tes ordinateurs sont éteints. Un problème grave l'arrête, avec l'explication à l'écran.
 - Mon compte : ton Kalyxo en ligne apparaît dans « Mes machines », au-dessus de tes ordinateurs, avec « Ouvrir ».
 - Droits par projet pour ton Kalyxo en ligne, au même endroit : aucun, lire, proposer ou écrire, pour chaque dépôt GitHub. Augmenter un droit demande une confirmation par mail, une fois par navigateur. Pas encore en service.
 
