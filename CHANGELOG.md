@@ -3,11 +3,10 @@
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; versions [SemVer](https://semver.org/lang/fr/).
 
 ## [Non publié]
-### Corrigé
-- Reprendre une session sur ton Kalyxo en ligne n'attend plus que l'ordinateur ait tout synchronisé : elle part dès que Claude s'est arrêté. L'ordinateur affiche qu'elle est en route, au lieu de « Session arrêtée ».
 
 ## [3.162.1] — 2027-01-01
 ### Corrigé
+- Reprendre une session sur ton Kalyxo en ligne n'attend plus que l'ordinateur ait tout synchronisé : elle part dès que Claude s'est arrêté. L'ordinateur affiche qu'elle est en route, au lieu de « Session arrêtée ».
 - Une session, plusieurs ordinateurs : si l'un dort pendant que l'autre travaille, la suite écrite ailleurs est reçue au réveil avant tout nouvel envoi. Elle pouvait être remplacée par l'ancienne discussion.
 - Passer la main est plus rapide : seule cette discussion est envoyée, sans attendre les gros fichiers. Kalyxo relancé pendant l'attente refait la demande, et un second clic n'ouvre plus une vieille copie.
 - Autorisations : un message, un bouton ou une réponse préparée ne valide plus une demande de Claude apparue entre-temps. Il attend, ou Kalyxo te le dit.
