@@ -80,3 +80,8 @@ test('ordinateur restauré d’une sauvegarde plus ancienne : sa copie d’avant
   const k = make(t), dir = k.kept('.'), save = path.join(k.root, 'sauvegarde'); k.put(`${A}.jsonl`, line('m1')); await k.pc.pass(); fs.cpSync(dir, save, { recursive: true }); k.put(`${A}.jsonl`, line('m1') + line('m2'), new Date(OLD.getTime() + 5000)); await k.pc.pass(); assert.equal(k.read(`${A}.jsonl`), line('m1') + line('m2'));
   fs.rmSync(dir, { recursive: true }); fs.cpSync(save, dir, { recursive: true }); const back = k.again(); assert.equal(k.read(`${A}.jsonl`), line('m1')); await back.pass(); assert.equal(k.read(`${A}.jsonl`), line('m1') + line('m2'));
 });
+test('liste des preuves et des verrous illisible au démarrage du serveur : il dit ne rien savoir, et rien n’est écrit par-dessus', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'csm-tenu-')), routes = [], file = path.join(dir, 'conversations-recuperees.json'); t.after(() => fs.rmSync(dir, { recursive: true, force: true })); fs.mkdirSync(file); // un dossier à sa place : lecture refusée
+  const served = talkserve({ DATA: dir, route: (m, re, fn) => routes.push({ re, fn }), json: (res, code, v) => Object.assign(res, { code, v }), history: () => [], transcriptPath: () => null }, { followed: () => false, left: () => false }), res = {}, p = '/api/server/talks/keep';
+  await routes.find(r => r.re.test(p)).fn({ res, url: new URL(`http://x${p}?by=ordinateur-1`) }); assert.deepEqual([res.code, res.v], [200, { later: true }]); served.seal([A]); assert.ok(fs.statSync(file).isDirectory());
+});
