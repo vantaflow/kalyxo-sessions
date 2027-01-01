@@ -7,14 +7,19 @@ function place(t) {
   return { root, dir, put: (n, v) => fs.writeFileSync(path.join(dir, n), v), names: () => fs.readdirSync(dir).sort() };
 }
 test('effacées après 30 jours ; gardées : récentes, sans leur conversation, autres fichiers, liens', async t => {
-  const { root, dir, put, names } = place(t); put('aa-1.jsonl', '{"type":"summary"}\n' + talk('m1', 'm2', 'm3')); put('vide.jsonl', '');
+  const { root, dir, put, names } = place(t); put('aa-1.jsonl', '{"type":"mode"}\n' + talk('m1', 'm2', 'm3')); put('vide.jsonl', '');
   const gone = `aa-1.jsonl.${at(31)}.ancien`, kept = [`aa-1.jsonl.${at(29)}.ancien`, `seule.jsonl.${at(90)}.ancien`, `vide.jsonl.${at(90)}.ancien`, 'aa-1.jsonl.ancien', `notes.${at(90)}.ancien`, `aa-1.jsonl.${at(90)}.ancien.txt`]; for (const n of [gone, ...kept]) put(n, talk('m1', 'm2'));
   const link = `aa-1.jsonl.${at(95)}.ancien`; let linked = true; try { fs.symlinkSync(path.join(dir, 'aa-1.jsonl'), path.join(dir, link)); } catch { linked = false; } // Windows : liens souvent refusés
   assert.equal(await sweep(root, now), 1); assert.deepEqual(names(), ['aa-1.jsonl', 'vide.jsonl', ...kept, ...(linked ? [link] : [])].sort()); assert.equal(await sweep(root, now), 0); assert.equal(await sweep(path.join(root, 'absent')), 0);
 });
 test('gardée si un seul de ses messages n’est plus dans la conversation, ou si elle est illisible', async t => {
-  const { root, put, names } = place(t); put('aa-1.jsonl', talk('m1', 'm2')); put(`aa-1.jsonl.${at(40)}.ancien`, talk('m1', 'ailleurs')); put(`aa-1.jsonl.${at(41)}.ancien`, talk('m1') + '{coupée'); put(`aa-1.jsonl.${at(42)}.ancien`, '{"type":"summary"}\n');
+  const { root, put, names } = place(t); put('aa-1.jsonl', talk('m1', 'm2')); put(`aa-1.jsonl.${at(40)}.ancien`, talk('m1', 'ailleurs')); put(`aa-1.jsonl.${at(41)}.ancien`, talk('m1') + '{coupée'); put(`aa-1.jsonl.${at(42)}.ancien`, '{"type":"mode"}\n');
   const before = names(); assert.equal(await sweep(root, now), 0); assert.deepEqual(names(), before);
+});
+test('gardée si une ligne sans uuid (message mis en file) n’est que dans la copie, ou si un texte a changé', async t => {
+  const { root, put, names } = place(t), line = o => JSON.stringify(o) + '\n', mode = line({ type: 'mode', mode: 'plan' }), m1 = line({ type: 'user', uuid: 'm1', message: { content: 'bonjour' } }); put('aa-1.jsonl', m1);
+  put(`aa-1.jsonl.${at(40)}.ancien`, m1 + line({ type: 'queue-operation', operation: 'enqueue', content: 'jamais pris' })); put(`aa-1.jsonl.${at(41)}.ancien`, line({ type: 'user', uuid: 'm1', message: { content: 'autre texte' } })); put(`aa-1.jsonl.${at(42)}.ancien`, m1 + line({ type: 'user', message: { content: 'sans numéro' } }));
+  const before = names(); assert.equal(await sweep(root, now), 0); assert.deepEqual(names(), before); put(`aa-1.jsonl.${at(43)}.ancien`, mode + m1); assert.equal(await sweep(root, now), 1, 'ligne technique ignorée');
 });
 test('dossier protégé par « .garder » : rien n’y est effacé', async t => {
   const { root, dir, put, names } = place(t); put('aa-1.jsonl', talk('m1')); put(`aa-1.jsonl.${at(400)}.ancien`, talk('m1')); put('.garder', '');
