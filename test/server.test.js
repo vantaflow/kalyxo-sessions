@@ -6101,7 +6101,7 @@ test('Chantier coupé : matrice de non-régression (extensions, lancement, MCP, 
 
 test('revenir avant une demande : un fichier devenu ignoré par git (.env) n’est ni remis, ni retiré, ni perdu, retour défait compris', async () => {
   const repo = path.join(TMP, 'repo-ignore'), at = f => path.join(repo, f), read = f => fs.readFileSync(at(f), 'utf8'); fs.mkdirSync(repo); const g = (...a) => execFileSync('git', a, { cwd: repo, env: ENV, encoding: 'utf8' });
-  g('init', '-q', '-b', 'main'); fs.writeFileSync(at('a.txt'), 'départ\n'); g('add', '.'); g('commit', '-qm', 'init'); fs.writeFileSync(at('.env'), 'CLE=exemple\n');
+  g('init', '-q', '-b', 'main'); g('config', 'core.autocrlf', 'false'); /* les fins de ligne sont testées à part */ fs.writeFileSync(at('a.txt'), 'départ\n'); g('add', '.'); g('commit', '-qm', 'init'); fs.writeFileSync(at('.env'), 'CLE=exemple\n');
   const S = await api('POST', '/api/sessions', { cwd: repo, name: 'retour-ignore' }), list = () => api('GET', `/api/sessions/${S.id}/checkpoints`), back = x => api('POST', `/api/sessions/${S.id}/checkpoints/${x.at}/restore`);
   try {
     await idle(S.id); await api('POST', '/api/hook', { csm: S.id, event: 'working', data: { prompt: 'ajoute .env au .gitignore' } }); const [first] = await list(); await api('POST', '/api/hook', { csm: S.id, event: 'idle', data: {} });
