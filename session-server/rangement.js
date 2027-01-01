@@ -71,7 +71,9 @@ function createRangement(o) {
   const plainDir = n => { const st = fs.lstatSync(at(n), { throwIfNoEntry: false }); return !!st?.isDirectory(); };
   // un programme y travaille : dossier courant d'un processus
   const busy = n => { const d = at(n); let ids = []; try { ids = fs.readdirSync('/proc').filter(x => /^\d+$/.test(x)); } catch { /* pas Linux */ } return ids.some(id => { try { const c = fs.readlinkSync(`/proc/${id}/cwd`); return c === d || c.startsWith(d + '/'); } catch { return false; } }); };
-  const spared = (n, a) => o.never.includes(n) || a.open.has(n) || a.keep.has(n) || a.back.has(n) || busy(n);
+  // copies : dossier d'anciennes copies (« projet-date ») ; celles d'un projet protégé le sont aussi
+  const shielded = (n, names) => [...names].some(x => n === x || (!!o.copies && n.startsWith(x + '-')));
+  const spared = (n, a) => shielded(n, o.never) || a.open.has(n) || shielded(n, a.keep) || a.back.has(n) || busy(n);
   const used = (n, a, seen) => Math.max(seen.last, Number(a.usage[n]) || 0);
 
   // dépôts git liés entre eux (git worktree) : ranger l'un casserait l'autre ; jamais rangés
@@ -200,7 +202,12 @@ if (require.main === module) {
   const e = process.env; for (const k of ['STATE_DIRECTORY', 'PROJECTS', 'ASKED', 'REMOTE', 'OWNER_UID', 'OWNER_GID']) if (!e[k]) { console.error(`variable manquante : ${k}`); process.exit(1); }
   const list = v => (v || '').split(' ').filter(Boolean), rclone = (...a) => pipe([['rclone', [...a, '--log-level', 'ERROR'], false]]), uid = Number(e.OWNER_UID), gid = Number(e.OWNER_GID);
   if (!(uid > 0 && gid > 0)) { console.error('OWNER_UID et OWNER_GID : un compte ordinaire, jamais root'); process.exit(1); }
-  createRangement({ projects: e.PROJECTS, asked: e.ASKED, state: e.STATE_DIRECTORY, never: list(e.NEVER), caches: list(e.CACHES), keepCaches: list(e.KEEP_CACHES), active: e.ACTIVE === '1', uid, gid,
+  const common = { asked: e.ASKED, never: list(e.NEVER), active: e.ACTIVE === '1', uid, gid,
     drive: { put: (file, name) => rclone('copyto', file, `${e.REMOTE}/${name}`), get: (name, file) => rclone('copyto', `${e.REMOTE}/${name}`, file) },
-    say: (title, text) => pipe([[e.SAY || '/bin/true', [title, '4', 'warning', text], false]]) }).run().catch(error => { console.error('[rangement]', oneLine(error)); process.exit(1); });
+    say: (title, text) => pipe([[e.SAY || '/bin/true', [title, '4', 'warning', text], false]]) };
+  const old = path.join(e.PROJECTS, '.anciens'), plain = fs.lstatSync(old, { throwIfNoEntry: false })?.isDirectory();
+  // anciennes copies de projets (lib/serverwork.js, lib/serverkeep.js) : même règle, suivi à part ; elles se reprennent à la main depuis le Drive
+  const copies = () => createRangement({ ...common, projects: old, copies: true, caches: [], state: path.join(e.STATE_DIRECTORY, 'anciens'), say: async () => { } }).run();
+  createRangement({ ...common, projects: e.PROJECTS, state: e.STATE_DIRECTORY, caches: list(e.CACHES), keepCaches: list(e.KEEP_CACHES) }).run()
+    .then(() => plain && copies()).catch(error => { console.error('[rangement]', oneLine(error)); process.exit(1); });
 }

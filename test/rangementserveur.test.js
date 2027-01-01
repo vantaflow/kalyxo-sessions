@@ -49,6 +49,11 @@ test('allumé après des jours éteint : annoncé d’abord ; dépôts git liés
   const g = place(), main = g.project('depot'), side = g.project('depot-b'); fs.mkdirSync(path.join(main, '.git', 'worktrees', 'b'), { recursive: true }); fs.writeFileSync(path.join(side, '.git'), 'gitdir: ../depot/.git/worktrees/b'); for (const d of [main, side]) g.age(d, 20); await twice(g); assert.ok(g.has('depot') && g.has('depot-b')); assert.deepEqual(g.shown().prochains, []);
   let n = 0; on.drive.get = async () => { n++; throw new Error('réseau'); }; const ask = at => on.ask({ reprendre: [{ nom: 'p', at }] }); ask(on.at); await on.run(); const first = on.at; on.at += 60e3; ask(first); await on.run(); assert.equal(n, 1, 'pas à chaque passage'); ask(on.at); await on.run(); assert.equal(n, 2, 'redemandé'); on.at += 3700e3; ask(first); await on.run(); assert.equal(n, 3, 'une heure après');
 });
+test('anciennes copies : même règle, jamais celles d’un projet protégé ou gardé', { skip }, async () => {
+  const x = place({ copies: true }); x.more = { garder: ['garde'] }; for (const n of ['site-20261101', 'kalyxo-20261101', 'garde-20261101', 'kalyxon-20261101']) x.project(n); x.project('site-20261230', 2); x.ask(x.more); await twice(x);
+  assert.deepEqual(fs.readdirSync(x.d('projets')).sort(), ['garde-20261101', 'kalyxo-20261101', 'site-20261230']); assert.equal(x.sent().length, 2);
+  const y = place(); y.project('kalyxo-20261101'); await twice(y); assert.equal(y.has('kalyxo-20261101'), false, 'hors des anciennes copies : un projet comme un autre');
+});
 test('caches : un dossier jugé en entier, jamais ses fichiers un à un ; ceux à garder restent', { skip }, async () => {
   const x = place({ keepCaches: ['programme'] }), w = new Date(Date.now() - 9 * DAY), file = (n, old) => { const f = x.d('cache/' + n); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, n); if (old) fs.utimesSync(f, w, w); };
   file('vieux/a', true); file('mixte/a', true); file('mixte/b', false); file('programme/a', true); await x.run(); assert.deepEqual(fs.readdirSync(x.d('cache')).sort(), ['mixte', 'programme']); assert.deepEqual(fs.readdirSync(x.d('cache/mixte')).sort(), ['a', 'b']);
