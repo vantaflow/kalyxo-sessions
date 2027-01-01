@@ -4,7 +4,6 @@
 (() => {
   const $ = s => document.querySelector(s);
   if (!$('#trExport')) return;
-  const mo = n => (n / 1e6 < 1 ? `${Math.max(1, Math.round(n / 1e3))} Ko` : `${(n / 1e6).toFixed(1)} Mo`);
   const say = (sel, text, bad) => { const p = $(sel); p.textContent = text; p.classList.toggle('bad', !!bad); };
 
   // ---------------------------------------------------------------- export
@@ -18,7 +17,7 @@
     say('#trExportMsg', t('Export en cours…'));
     try {
       const r = await api('POST', '/api/transfer/export', { path: file, password: pw, transcripts: $('#trConv').checked });
-      say('#trExportMsg', `${t('Exporté')} : ${r.path} (${mo(r.size)}) · ${r.sessions} ${t('sessions')}, ${r.transcripts} ${t('conversations')}`
+      say('#trExportMsg', `${t('Exporté')} : ${r.path} (${sizeText(r.size)}) · ${r.sessions} ${t('sessions')}, ${r.transcripts} ${t('conversations')}`
         + (r.failed ? ` · ${r.failed} ${t('élément(s) illisible(s), non exporté(s)')}` : '')
         + (r.locked ? ` · ${r.locked} ${t('session(s) verrouillée(s) sans sa conversation (à déverrouiller avant l’export)')}` : '')
         + (r.encrypted ? '' : ` · ${t('sans mot de passe : garde ce fichier en lieu sûr')}`));
@@ -32,7 +31,7 @@
   $('#trFile').onchange = async e => {
     const f = e.target.files[0]; e.target.value = '';
     if (!f) return;
-    reset(); say('#trImportMsg', `${t('Lecture du fichier')}… (${mo(f.size)})`);
+    reset(); say('#trImportMsg', `${t('Lecture du fichier')}… (${sizeText(f.size)})`);
     try {
       const r = await fetch('/api/transfer/upload', { method: 'POST', headers: { 'Content-Type': 'application/octet-stream', 'X-CSM-Token': TOKEN, 'X-CSM-Master': window.csmMaster?.ticket || '' }, body: f });
       if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.statusText);

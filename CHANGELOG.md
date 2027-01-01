@@ -9,6 +9,7 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; ve
 
 ### Corrigé
 - Savoir : la liste des dossiers se redessinait toutes les trois secondes, et un clic pouvait s'y perdre.
+- Nombres et tailles : virgule en français (20,3 Go), point en anglais (20.3 GB), partout pareil.
 
 ## [3.161.0] — 2027-01-01
 ### Ajouté

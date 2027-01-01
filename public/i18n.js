@@ -1682,6 +1682,19 @@ function tErr(s) {
   return head ? `${head}: ${tErr(s.slice(i + 3))}` : s;
 }
 function t(s) { return LANG === 'en' ? (EN[s] ?? EN[String(s).trim()] ?? s) : s; }
+// nombres comme on les écrit dans la langue choisie (20,3 Go ou 20.3 GB), jamais coupés de leur unité en fin de ligne
+/* eslint-disable no-unused-vars -- servent aux autres fichiers de la page */
+function numText(n, max = 1, min = 0) { return (Number(n) || 0).toLocaleString(LANG === 'en' ? 'en-US' : 'fr-FR', { maximumFractionDigits: max, minimumFractionDigits: min }); }
+function sizeText(bytes) {
+  const b = Number(bytes) || 0;
+  if (b >= 1e9) return `${numText(b / 1e9)}\u00a0${t('Go')}`;
+  return b >= 1e6 ? `${numText(b / 1e6)}\u00a0${t('Mo')}` : `${Math.max(1, Math.round(b / 1e3))}\u00a0${t('Ko')}`;
+}
+function moneyText(v) {
+  const n = Number(v) || 0, tiny = n > 0 && n < 0.01, s = numText(tiny ? 0.01 : n, 2, 2);
+  return (tiny ? '<\u00a0' : '') + (LANG === 'en' ? `$${s}` : `${s}\u00a0$`);
+}
+/* eslint-enable no-unused-vars */
 
 // Traduction des textes statiques (une fois, au chargement ; les boîtes de dialogue sont dans la page).
 function translateDom(root = document.body) {

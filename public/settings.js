@@ -529,7 +529,7 @@
         `hooks : ${d.hooks.ok ? '✓' : '✗'} ${d.hooks.file}`,
         `${t('Données')} : ${d.data}`,
         `${t('Code')} : ${d.code}`,
-        `${t('Sessions')} : ${d.sessions.alive}/${d.sessions.total} ${t('actives')} · ${t('mémoire')} ${d.memory} Mo · ${t('en service depuis')} ${Math.round(d.uptime / 60)} min`,
+        `${t('Sessions')} : ${d.sessions.alive}/${d.sessions.total} ${t('actives')} · ${t('mémoire')} ${d.memory} ${t('Mo')} · ${t('en service depuis')} ${Math.round(d.uptime / 60)} min`,
         '', `— ${t('dernières lignes du journal')} —`, d.logTail,
       ].join('\n');
       out.textContent = diagText;
@@ -652,7 +652,7 @@
   // ---------------------------------------------------------------- machines de l'espace de synchro
   const OS = { darwin: 'macOS', win32: 'Windows', linux: 'Linux' };
   // unités binaires, comme la limite du serveur (1 Go = 1024 Mo) : « 94 Mo sur 1 Go »
-  const fmtMB = b => { const m = b / 1048576; return m >= 1024 ? (m / 1024).toLocaleString(undefined, { maximumFractionDigits: 1 }) + ' Go' : Math.max(0.1, m).toLocaleString(undefined, { maximumFractionDigits: m >= 100 ? 0 : 1 }) + ' Mo'; };
+  const fmtMB = b => { const m = b / 1048576; return m >= 1024 ? `${numText(m / 1024)}\u00a0${t('Go')}` : `${numText(Math.max(0.1, m), m >= 100 ? 0 : 1)}\u00a0${t('Mo')}`; };
   const PART_LABEL = { conversations: 'Conversations', config: 'Configuration de Claude', claudemem: 'claude-mem', memory: 'Mémoire des sessions', vault: 'Coffre' };
   // allumée ou éteinte ; inconnu (serveur ou version d'avant) : rien
   const onTag = (on, yes = 'allumée', no = 'éteinte') => { const s = document.createElement('span'); s.className = 'onTag' + (on ? ' on' : ''); s.textContent = t(on ? yes : no); return s; };
@@ -829,7 +829,7 @@
     let d; try { d = await api('GET', '/api/claude-sync'); } catch { return; }
     const when = x => new Date(x).toLocaleString();
     $('#cfApplyAll').hidden = $('#cfRejectAll').hidden = !d.pending.length;
-    $('#cfPendingList').innerHTML = d.pending.length ? d.pending.map(x => `<li data-uid="${esc(x.uid)}"><div><b>${esc(x.p)}</b><small>${x.del ? t('suppression') : `${Math.ceil(x.size / 1024)} Ko`} · ${esc(x.from || '?')} · ${esc(when(x.at))}</small></div>
+    $('#cfPendingList').innerHTML = d.pending.length ? d.pending.map(x => `<li data-uid="${esc(x.uid)}"><div><b>${esc(x.p)}</b><small>${x.del ? t('suppression') : sizeText(x.size)} · ${esc(x.from || '?')} · ${esc(when(x.at))}</small></div>
       <span class="acts"><button data-a="ok" class="primary">${t('Appliquer')}</button><button data-a="no">${t('Refuser')}</button></span></li>`).join('')
       : `<li class="empty"><small>${t('Rien à valider.')}</small></li>`;
     $('#cfPendingList').querySelectorAll('li[data-uid]').forEach(li => li.querySelectorAll('button').forEach(b => {

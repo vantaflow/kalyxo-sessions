@@ -26,10 +26,10 @@
   // toujours un nombre à l'arrivée : ces textes vont dans du HTML
   const fmtN = v => {
     const n = Number(v) || 0;
-    if (n >= 1e6) return (n / 1e6).toFixed(1) + ' M';
-    return n >= 1e3 ? (n / 1e3).toFixed(1) + ' k' : String(n);
+    if (n >= 1e6) return numText(n / 1e6) + ' M';
+    return n >= 1e3 ? numText(n / 1e3) + ' k' : String(n);
   };
-  const fmt$ = v => { const n = Number(v) || 0; return n < 0.01 ? '< 0,01 $' : n.toFixed(2).replace('.', ',') + ' $'; };
+  const fmt$ = v => esc(moneyText(v)); // va dans du HTML
 
   function setOpen(v, which) {
     open = v; if (which) tab = which;
