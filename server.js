@@ -2,6 +2,7 @@
 require('./lib/tz').alignTimezone(); // avant tout usage de Date : suivre le fuseau du système
 const { answered } = require('./lib/answered');
 const { type } = require('./lib/typing');
+const { write: writeData } = require('./lib/store');
 const { localeLang, replyLanguage } = require('./lib/locale');
 // Kalyxo Sessions — serveur local : héberge N sessions Claude Code (PTY) et les expose à une UI web.
 require('./lib/testenv').dropTestEnv(__dirname); // application livrée : variables de test ignorées
@@ -636,11 +637,9 @@ function persist() {
     createdAt: s.createdAt, order: s.order, wantRun: s.wantRun !== false, named: !!s.named, titleFor: s.titleFor || null,
     ...extra(s), ...(s.lock ? { lock: s.lock } : {}),
   }));
-  // fichier temporaire puis renommage : une extinction pendant l'écriture ne laisse pas un sessions.json tronqué
-  // (renommage refusé, ex. antivirus sous Windows : écriture directe)
-  const body = JSON.stringify(list, null, 2), tmp = STORE + '.tmp';
-  try { fs.writeFileSync(tmp, body, { mode: 0o600, flush: true }); fs.renameSync(tmp, STORE); } // flush : écrit pour de bon avant de remplacer l'ancien (coupure de courant)
-  catch { fs.writeFileSync(STORE, body, { mode: 0o600 }); try { fs.rmSync(tmp, { force: true }); } catch { } }
+  // flush : écrit pour de bon avant de remplacer l'ancien (coupure de courant). Disque plein : l'ancien reste entier, et l'arrêt de Kalyxo va au bout
+  const body = JSON.stringify(list, null, 2);
+  try { writeData(STORE, body, { flush: true }); } catch (e) { console.error('[Kalyxo] liste des sessions non enregistrée :', e.message); return; }
   // copie de secours (readStore) refaite dès qu'une session est ouverte, fermée, verrouillée ou déverrouillée : reprise, elle ne rend
   // ni une session fermée, ni une session sans son mot de passe
   const sig = list.map(s => s.id + (s.bringOk ? '+' : '') + (s.lock ? ':' + (s.lock.hash || s.lock.salt || 1) : '')).join();
