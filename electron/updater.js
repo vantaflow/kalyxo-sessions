@@ -221,6 +221,41 @@ module.exports = function setupUpdater({ enabled, canRestart = async () => false
   }
 
   let busyAt = 0;
+  // réseau qui change (Wi-Fi, VPN), connexion coupée : nouvel essai dans la foulée plutôt qu'au contrôle
+  // suivant, 30 min plus tard (3.72.1 : trois coupures, jamais téléchargée, installée à la main)
+  async function stageRetry(rel, version) {
+    for (let i = 0; ; i++) {
+      try { await stage(rel, version); return; } catch (e) {
+        const cut = /net::|HTTP 5\d\d|timeout|aborted/i.test(e.message);
+        if (!cut) hold(version, e.message);
+        if (i >= 3 || !cut) throw e;
+        log(`[maj] ${e.message} : nouvel essai (${i + 1}/3)`);
+        await new Promise(r => setTimeout(r, NET_RETRY * (i + 1)));
+      }
+    }
+  }
+  // dernière version téléchargée et prête ; rien si l'app est à jour, ou si cette version vient d'échouer pour de bon
+  async function prepareMac(rel, byHand) {
+    const version = validVersion(rel.tag_name);
+    if (!version || !newer(version, app.getVersion())) { set({ status: 'uptodate' }); return; }
+    set({ url: rel.html_url, version });
+    if (!(staged && staged.version === version && fs.existsSync(staged.app))) {
+      if (!bundle()) throw new Error('emplacement de l’application inconnu');
+      const held = byHand ? null : readHeld(version);
+      if (held?.until > Date.now()) { set({ status: 'available', error: held.error, progress: null }); return; }
+      await stageRetry(rel, version);
+    }
+    set({ status: 'ready', version, progress: null });
+    if (Date.now() - BOOT > 3 * 60e3 && Notification.isSupported()) new Notification({ title: 'Kalyxo Sessions', body: `Version ${version} prête : elle s'installera toute seule dès que la fenêtre sera en arrière-plan, ou en quittant l'application.` }).show();
+  }
+  // repli : lien vers la release ; une version déjà prête reste celle affichée
+  function macFailed(rel, e) {
+    log(`[maj] ${e.message}`);
+    const v = validVersion(rel?.tag_name);
+    if (hasReady()) set({ version: staged.version, progress: null });
+    if (v && newer(v, app.getVersion()) && !hasReady()) set({ status: 'available', version: v, url: rel.html_url, error: e.message, progress: null });
+    else set({ status: 'error', error: e.message });
+  }
   async function checkMac(byHand) {
     // filet : une vérification en cours depuis plus de 20 min est considérée comme perdue
     if (busy && Date.now() - busyAt < 20 * 60e3) return;
@@ -231,34 +266,8 @@ module.exports = function setupUpdater({ enabled, canRestart = async () => false
     try {
       const r = await fetchT(`https://api.github.com/repos/${REPO}/releases/latest`, { headers: { Accept: 'application/vnd.github+json' } });
       rel = await r.json();
-      const version = validVersion(rel.tag_name);
-      if (!version || !newer(version, app.getVersion())) { set({ status: 'uptodate' }); return; }
-      set({ url: rel.html_url, version });
-      if (!(staged && staged.version === version && fs.existsSync(staged.app))) {
-        if (!bundle()) throw new Error('emplacement de l’application inconnu');
-        const held = byHand ? null : readHeld(version);
-        if (held?.until > Date.now()) { set({ status: 'available', error: held.error, progress: null }); return; }
-        // réseau qui change (Wi-Fi, VPN), connexion coupée : nouvel essai dans la foulée plutôt qu'au contrôle
-        // suivant, 30 min plus tard (3.72.1 : trois coupures, jamais téléchargée, installée à la main)
-        for (let i = 0; ; i++) {
-          try { await stage(rel, version); break; } catch (e) {
-            const net = /net::|HTTP 5\d\d|timeout|aborted/i.test(e.message); if (!net) hold(version, e.message);
-            if (i >= 3 || !net) throw e;
-            log(`[maj] ${e.message} : nouvel essai (${i + 1}/3)`);
-            await new Promise(r => setTimeout(r, NET_RETRY * (i + 1)));
-          }
-        }
-      }
-      set({ status: 'ready', version, progress: null });
-      if (Date.now() - BOOT > 3 * 60e3 && Notification.isSupported()) new Notification({ title: 'Kalyxo Sessions', body: `Version ${version} prête : elle s'installera toute seule dès que la fenêtre sera en arrière-plan, ou en quittant l'application.` }).show();
-    } catch (e) {
-      log(`[maj] ${e.message}`);
-      // repli : lien vers la release
-      const v = validVersion(rel?.tag_name);
-      if (hasReady()) set({ version: staged.version, progress: null }); // la version prête reste celle affichée
-      if (v && newer(v, app.getVersion()) && !hasReady()) set({ status: 'available', version: v, url: rel.html_url, error: e.message, progress: null });
-      else set({ status: 'error', error: e.message });
-    } finally { busy = false; }
+      await prepareMac(rel, byHand);
+    } catch (e) { macFailed(rel, e); } finally { busy = false; }
   }
 
   // Remplace l'app une fois celle-ci fermée, puis la relance.
