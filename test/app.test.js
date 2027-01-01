@@ -1797,6 +1797,15 @@ test('chantiers : icône de la barre latérale et Ctrl+Alt+C ouvrent puis fermen
   } finally { await win.evaluate(() => window.csmFeatures.chantierHide()); }
 });
 
+test('ouverte sur une autre machine : même état partout (pastille, compteurs, texte), jamais « en veille » ; éteinte : en veille', async () => {
+  const r = await win.evaluate(() => {
+    const one = x => ({ id: 'x', name: 'x', cwd: '/x', status: 'exited', sleeping: true, ...x }), at = x => { const s = one(x); return [statusOf(s), ...['running', 'sleeping', 'working', 'attention'].map(f => !!ST_FILTERS[f](s))]; }, home = h => ({ home: { name: 'Mac', on: true, busy: '', ...h } });
+    return { ready: at(home({})), works: at(home({ busy: 'works' })), asks: at(home({ busy: 'asks' })), off: at(home({ on: false })), line: at({ onServer: { id: 'z', status: 'working' } }), asleepThere: at({ onServer: { id: 'z', status: 'exited' } }), pc: at({ liveOn: 'PC' }), far: at({ liveOn: 'PC', far: { on: 'PC', status: 'working' } }), here: at({}), alive: at({ alive: true, status: 'idle' }), text: homeText({ name: 'Mac', on: true, busy: 'works' }) };
+  });
+  const open = [true, false, false, false], works = [true, false, true, false], off = ['exited', false, true, false, false];
+  assert.deepEqual([r.ready, r.works, r.asks, r.line, r.pc, r.far, r.alive], [['idle', ...open], ['working', ...works], ['attention', true, false, false, true], ['working', ...works], ['idle', ...open], ['working', ...works], ['idle', ...open]]);
+  assert.deepEqual([r.off, r.asleepThere, r.here], [off, off, off]); assert.doesNotMatch(r.text, /veille|asleep/);
+});
 test('conversation du serveur : montrée comme le chat (Markdown, bulles), les plus anciens messages à la demande, rien d’exécuté', async () => {
   const many = Array.from({ length: 70 }, (_, i) => `## ${i % 2 ? 'Réponse' : 'Demande'}\n\nmessage ${i}\n`).join('\n');
   const text = `${many}\n## Demande\n\n**brut** <img src=x onerror=window.pris=1>\n\n## Réponse\n\n## Mon titre\n\n**Contrôles**\n- un\n- deux \`code\` <img src=x onerror=window.pris=1>\n`;
@@ -3151,20 +3160,20 @@ test('Historique : une seule liste par date, conversations en ligne étiquetées
   });
   assert.deepEqual(r, { titles: ['Ici, récente', 'En lignesur le Kalyxo en ligne', 'Ici, ancienne'], ren: [true, false, true], left: 1, box: true, seen: ['b'], open: true });
 });
-test('Design : décrit dans la discussion, demandé à Claude, affiché dès que la page existe ; puis modifier, et en faire du code', async () => {
-  const was = await win.evaluate(() => active), id = await win.evaluate(async w => { const s = await api('POST', '/api/sessions', { cwd: w, name: 'dessin' }); adopt(s); ensureTerm(s.id); select(s.id); return s.id; }, WORK), file = path.join(WORK, 'maquettes', 'ecran-de-connexion-tres-simple.html');
-  const said = text => win.waitForFunction(async ([i, v]) => (await api('GET', `/api/sessions/${i}/chat`)).items.some(x => x.k === 'me' && x.text.includes(v)), [id, text], { timeout: 30000, polling: 500 }), write = body => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, `<!doctype html><title>x</title><h1>${body}</h1>`); };
+test('maquette : créée par Claude, elle s’ouvre seule dans l’aperçu, une fois ; celles d’avant et les autres sessions n’ouvrent rien ; aucun bouton', async () => {
+  const was = await win.evaluate(() => active), dir = path.join(WORK, 'essai-maquettes'), put = (n, v) => { fs.mkdirSync(path.join(dir, 'maquettes'), { recursive: true }); fs.writeFileSync(path.join(dir, 'maquettes', n), `<!doctype html><title>x</title><h1>${v}</h1>`); }; put('ancienne.html', 'avant');
+  const make = n => win.evaluate(async ([w, name]) => { const s = await api('POST', '/api/sessions', { cwd: w, name }); adopt(s); ensureTerm(s.id); select(s.id); return s.id; }, [dir, n]), id = await make('dessin'), idle = i => win.waitForFunction(x => sessions.get(x)?.status === 'idle', i, { timeout: 60000 });
+  const say = async (i, text) => { await win.evaluate(([x, v]) => api('POST', `/api/sessions/${x}/chat`, { text: v }), [i, text]); await win.waitForFunction(async ([x, v]) => (await api('GET', `/api/sessions/${x}/chat`)).items.some(y => y.k === 'me' && y.text.includes(v)), [i, text], { timeout: 30000, polling: 300 }); await new Promise(r => setTimeout(r, 600)); await idle(i); };
+  const shown = () => win.evaluate(() => (document.querySelector('#panel').hidden ? '' : document.querySelector('#tab-preview iframe.pvFrame')?.dataset.url || '')), close = () => win.evaluate(() => { if (!document.querySelector('#panel').hidden) { window.csmFeatures.showPanel('preview'); window.csmFeatures.togglePanel('preview'); } });
+  let other = '';
   try {
-    await win.waitForFunction(i => sessions.get(i)?.status === 'idle', id, { timeout: 60000 }); await win.evaluate(i => { if (!window.csmFeatures.chatOn(i)) window.csmFeatures.toggleChat(); }, id);
-    await win.waitForFunction(i => [...terms.get(i)?.el.querySelectorAll('.cChip') || []].some(b => b.textContent === 'Design'), id, { timeout: 20000 });
-    await win.evaluate(i => [...terms.get(i).el.querySelectorAll('.cChip')].find(b => b.textContent === 'Design').click(), id); await win.waitForSelector('.designDlg[open]');
-    await win.click('.designDlg .primary'); assert.ok(await win.evaluate(() => !!document.querySelector('.designDlg[open]')), 'rien à dessiner : la fenêtre reste');
-    await win.fill('.designDlg textarea', 'Écran de connexion très simple'); await win.click('.designDlg .primary'); await win.waitForSelector('.designDlg', { state: 'detached' }); await said('maquettes/ecran-de-connexion-tres-simple.html');
-    write('Première'); await win.waitForFunction(() => document.querySelector('#tab-preview iframe.pvFrame')?.dataset.url === 'page:maquettes/ecran-de-connexion-tres-simple.html', null, { timeout: 20000 });
-    await win.waitForSelector('#tab-preview [data-design=edit]:not([hidden])'); await win.click('#tab-preview [data-design=edit]'); await win.fill('.designDlg textarea', 'Bouton plus grand'); await win.click('.designDlg .primary'); await said('Bouton plus grand');
-    await win.waitForSelector('.designDlg', { state: 'detached' }); await win.click('#tab-preview [data-design=code]'); await win.click('.designDlg .primary'); await said('fais-en du vrai code');
-    assert.ok(await win.evaluate(() => document.querySelector('#pvSel').getBoundingClientRect().width > 120), 'liste des pages lisible');
-  } finally { fs.rmSync(path.dirname(file), { recursive: true, force: true }); await win.evaluate(async ([i, back]) => { document.querySelector('.designDlg')?.close(); window.csmFeatures.togglePanel?.('preview'); localStorage.removeItem('csm.chat.' + i); await api('DELETE', `/api/sessions/${i}`); if (back && sessions.has(back)) select(back); }, [id, was]); }
+    await idle(id); await close(); await say(id, 'rien a dessiner'); assert.equal(await shown(), '', 'une maquette d’avant n’ouvre rien');
+    put('accueil.html', 'Première'); await say(id, 'dessine la page'); await win.waitForFunction(() => document.querySelector('#tab-preview iframe.pvFrame')?.dataset.url === 'page:maquettes/accueil.html' && !document.querySelector('#panel').hidden, null, { timeout: 20000 });
+    await close(); put('accueil.html', 'Retouchée'); await say(id, 'plus grand'); assert.equal(await shown(), '', 'fermé par l’utilisateur : une retouche ne le rouvre pas');
+    other = await make('autre'); await idle(other); await close(); put('fiche.html', 'Fiche'); await say(id, 'et la fiche'); assert.equal(await shown(), '', 'pas par-dessus une autre session');
+    await win.evaluate(i => select(i), id); await win.waitForFunction(() => document.querySelector('#tab-preview iframe.pvFrame')?.dataset.url === 'page:maquettes/fiche.html', null, { timeout: 20000 });
+    assert.equal(await win.evaluate(() => [...document.querySelectorAll('button')].some(b => /^(Design|Dessiner)/.test(b.textContent))), false);
+  } finally { await close(); fs.rmSync(dir, { recursive: true, force: true }); await win.evaluate(async ([a, b, back]) => { for (const i of [a, b]) if (i) await api('DELETE', `/api/sessions/${i}`).catch(() => { }); if (back && sessions.has(back)) select(back); }, [id, other, was]); }
 });
 
 // presque en dernier : force l'affichage des parties cachées

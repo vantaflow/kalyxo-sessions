@@ -14,9 +14,10 @@
     ['attention', 'Attend ta réponse', '⏸'], ['working', 'Travaille', '⏳'], ['review', 'À relire', '🔍'], ['done', 'Terminée', '✓'], ['rest', 'Au repos', '☾'],
   ];
   function column(x) {
-    const s = sessions.get(x.id) || x;
-    if (s.status === 'attention') return 'attention';
-    if (s.status === 'working' || s.status === 'starting') return 'working';
+    const s = sessions.get(x.id) || x, away = awayState(s), st = away || s.status;
+    if (st === 'attention') return 'attention';
+    if (st === 'working' || st === 'starting') return 'working';
+    if (away) return 'done';
     if (!x.alive || x.sleeping || x.paused || s.status === 'exited') return 'rest';
     return x.git?.files ? 'review' : 'done';
   }
