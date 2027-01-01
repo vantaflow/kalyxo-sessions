@@ -497,7 +497,7 @@ function renderPaneFrames() {
   paneEls().forEach((p, i) => {
     p.classList.toggle('focused', i === focusedPane && (LAYOUTS[layout] || 1) > 1);
     const s = sessions.get(panes[i]);
-    p.querySelector('.phead .dot').className = `dot ${s ? s.status : ''}`;
+    p.querySelector('.phead .dot').className = `dot ${s ? statusOf(s) : ''}`;
     p.querySelector('.phead .pn').textContent = s ? s.name : t('(vide — glisser une session ici)');
     p.querySelector('.phead .pb').textContent = s?.worktree ? `⎇ ${s.worktree.branch}` : '';
     p.querySelector('.phead .pnum').textContent = s ? order.indexOf(s.id) + 1 : '';
@@ -741,6 +741,8 @@ function connect() {
       window.csmFeatures?.serverMoved?.(m); // a changé de côté (public/serverlink.js)
     } else if (m.t === 'sending') {
       window.dispatchEvent(new CustomEvent('csm:sending', { detail: m }));
+    } else if (m.t === 'mockup') {
+      window.dispatchEvent(new CustomEvent('csm:mockup', { detail: m })); // maquette créée par Claude (public/panel.js)
     } else if (m.t === 'preview') {
       window.dispatchEvent(new CustomEvent('csm:preview', { detail: m })); // nouvelle adresse locale vue (public/panel.js)
     } else if (m.t === 'tests') {
@@ -1042,7 +1044,16 @@ function ago(ts) {
 // actif = toutes les sessions ; un clic sur le filtre actif le retire.
 // « En cours » : sessions lancées (Claude tourne), quel que soit leur état ; ni arrêtées, ni en pause, ni en veille
 // « En veille » : toute session qui ne tourne pas (arrêtée, en pause ou endormie) ; En cours + En veille = total
-const ST_FILTERS = { all: () => true, running: s => !!s.alive, sleeping: s => !s.alive, working: s => s.status === 'working' || (s.alive && s.bgShells > 0), attention: s => s.status === 'attention' };
+// ouverte sur une autre de tes machines (ordinateur ou Kalyxo en ligne) : comptée et montrée comme ouverte ici aussi
+function awayState(s) {
+  if (s.alive) return '';
+  if (s.far) return ['working', 'attention'].includes(s.far.status) ? s.far.status : 'idle';
+  if (s.home) return s.home.on || s.home.moving ? { works: 'working', asks: 'attention' }[s.home.busy] || 'idle' : '';
+  if (s.liveOn) return 'idle';
+  return ['idle', 'working', 'attention', 'starting'].includes(s.onServer?.status) ? s.onServer.status : '';
+}
+const openSomewhere = s => !!s.alive || !!awayState(s), statusOf = s => awayState(s) || s.status;
+const ST_FILTERS = { all: () => true, running: openSomewhere, sleeping: s => !openSomewhere(s), working: s => statusOf(s) === 'working' || (s.alive && s.bgShells > 0), attention: s => statusOf(s) === 'attention' };
 // débats du party mode (spec 8.1) : En cours = en cours ou en pause, En veille = terminés, Travaillent = appel en cours,
 // Attendent = en pause
 // un débat terminé reste « En cours » le même temps qu'une session au repos avant sa veille (Réglages › veille ; 0 = toujours)
@@ -1126,12 +1137,12 @@ function render() {
   function renderItem(s, i, depth) {
     const li = document.createElement('li');
     if (depth) li.style.setProperty('--gd', depth);
-    li.className = `${s.id === active && !window.csmFeatures.partyActiveId?.() ? 'active' : ''} ${visibleIds().includes(s.id) ? 'shown' : ''} ${s.status}`;
+    li.className = `${s.id === active && !window.csmFeatures.partyActiveId?.() ? 'active' : ''} ${visibleIds().includes(s.id) ? 'shown' : ''} ${statusOf(s)}`;
     if (s.color) li.style.setProperty('--sc', s.color);
     li.draggable = true;
     li.dataset.id = s.id;
     li.title = `${s.name}\n${s.cwd}${s.worktree ? `\n⎇ ${s.worktree.branch}` : ''}\n${stateText(s, ' — ')}`;
-    li.innerHTML = `<span class="dot ${s.status}"></span><span class="n"></span><span class="acts"><button class="ren" title="Renommer" aria-label="Renommer"><svg class="ic" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></button><span class="k">${i < 9 ? i + 1 : ''}${unread.has(s.id) && s.id !== active ? ' •' : ''}</span></span><span class="sub"></span>`;
+    li.innerHTML = `<span class="dot ${statusOf(s)}"></span><span class="n"></span><span class="acts"><button class="ren" title="Renommer" aria-label="Renommer"><svg class="ic" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></button><span class="k">${i < 9 ? i + 1 : ''}${unread.has(s.id) && s.id !== active ? ' •' : ''}</span></span><span class="sub"></span>`;
     li.querySelector('.n').textContent = (s.locked ? (window.csmFeatures.isLockedHere?.(s.id) ? '🔒 ' : '🔓 ') : '') + s.name;
     const co = window.csmFeatures.collabOf?.(s.id) || []; // partagée avec des contacts (public/salons.js)
     if (co.length) { const c = document.createElement('span'); c.className = 'collabIc'; c.textContent = '🤝'; c.title = `${t('Partagée avec')} ${co.join(', ')}`; li.querySelector('.n').after(c); }
@@ -1217,7 +1228,7 @@ const ST_ICONS = {
 };
 function renderStateIcon(s) {
   const el = $('#curMsg'), label = stateText(s, ' — ');
-  const k = !s.alive && s.sleeping ? 'sleeping' : !s.alive && s.paused ? 'paused' : s.status;
+  const asleep = s.sleeping ? 'sleeping' : 'paused', k = awayState(s) || (!s.alive && (s.sleeping || s.paused) ? asleep : s.status);
   el.className = `stIc ${k}`;
   el.innerHTML = `<svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ST_ICONS[k] || ST_ICONS.idle}</svg><span class="srOnly"></span>`;
   el.querySelector('.srOnly').textContent = label;
@@ -1280,7 +1291,7 @@ $('#curSonar').onclick = e => {
 function renderBar() {
   const s = sessions.get(active);
   if (!s) return;
-  $('#curDot').className = `dot ${s.status}`;
+  $('#curDot').className = `dot ${statusOf(s)}`;
   if ($('#curName').textContent !== s.name) { $('#curName').textContent = s.name; setTimeout(fitBar, 0); } // autre nom : la barre se réajuste
   $('#curName').title = `${s.name} — ${t('Double-clic pour renommer')}`;
   $('#curCwd bdi').textContent = s.cwd; // <bdi> : le chemin garde son sens de lecture, l'ellipse reste au début

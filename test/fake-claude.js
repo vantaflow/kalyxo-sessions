@@ -154,7 +154,8 @@ function hook(ev, data = {}) {
     const p = exec(h.command, { env: process.env }, (err, stdout) => {
       try { const c = ev === 'SessionStart' && stdout.trim() && JSON.parse(stdout).hookSpecificOutput?.additionalContext; if (c) fs.writeFileSync(path.join(dir, `${sessionId}.context.txt`), c); } catch { }
       // comme Claude Code : un message refusé par le hook n'est jamais lu, sa raison est affichée
-      try { const v = ev === 'UserPromptSubmit' && stdout.trim() && JSON.parse(stdout); if (v?.decision === 'block') refused = v.reason; } catch { }
+      try { const v = ev === 'UserPromptSubmit' && stdout.trim() && JSON.parse(stdout); if (v?.decision === 'block') refused = v.reason;
+        const more = v?.hookSpecificOutput?.additionalContext; if (more) log({ type: 'attachment', attachment: { type: 'hook_additional_context', content: [more] } }); } catch { }
       res();
     });
     p.stdin.end(JSON.stringify({ session_id: sessionId, hook_event_name: ev, cwd, ...(ev === 'SessionStart' ? {} : { permission_mode: mode }), ...data }));

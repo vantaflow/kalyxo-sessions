@@ -43,5 +43,7 @@ function homeText(h) { // eslint-disable-line no-unused-vars -- app.js
   if (h.moving) return `${t('arrive de')} ${h.name}…`;
   if (h.want && h.on) return h.busy ? `${t('demandée à')} ${h.name} · ${t(BUSY[h.busy])}` : `${t('demandée à')} ${h.name}…`;
   if (h.why) return `${t('ouverte sur')} ${h.name} · ⚠ ${h.why}`;
-  return `${t('en veille')} · ${t('ouverte sur')} ${h.name}${h.on ? '' : ` (${t('éteint')})`}`;
+  if (!h.on) return `${t('en veille')} · ${t('ouverte sur')} ${h.name} (${t('éteint')})`;
+  const busy = h.busy ? ' · ' + t(BUSY[h.busy]) : '';
+  return `${t('ouverte sur')} ${h.name}${busy}`;
 }
