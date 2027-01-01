@@ -6112,6 +6112,18 @@ test('revenir avant une demande : un fichier devenu ignoré par git (.env) n’e
   } finally { await api('DELETE', `/api/sessions/${S.id}`); }
 });
 
+test('revenir avant une demande : dossier devenu un lien, et lien devenu un dossier : tout revient, rien n’est effacé hors du projet', { skip: process.platform === 'win32' }, async () => {
+  const repo = path.join(TMP, 'repo-liens'), away = path.join(TMP, 'ailleurs-liens'), at = f => path.join(repo, f); for (const d of [repo, path.join(repo, 'data'), away]) fs.mkdirSync(d); const g = (...a) => execFileSync('git', a, { cwd: repo, env: ENV, encoding: 'utf8' });
+  g('init', '-q', '-b', 'main'); fs.writeFileSync(at('data/un.txt'), 'un\n'); fs.symlinkSync(away, at('lien')); fs.writeFileSync(path.join(away, 'x.txt'), 'précieux\n'); g('add', '.'); g('commit', '-qm', 'init');
+  const S = await api('POST', '/api/sessions', { cwd: repo, name: 'retour-liens' });
+  try {
+    await idle(S.id); await api('POST', '/api/hook', { csm: S.id, event: 'working', data: { prompt: 'déplace data' } }); const [first] = await api('GET', `/api/sessions/${S.id}/checkpoints`); await api('POST', '/api/hook', { csm: S.id, event: 'idle', data: {} });
+    fs.cpSync(at('data'), path.join(away, 'data'), { recursive: true }); fs.rmSync(at('data'), { recursive: true }); fs.symlinkSync(path.join(away, 'data'), at('data')); fs.rmSync(at('lien')); fs.mkdirSync(at('lien')); fs.writeFileSync(at('lien/x.txt'), 'nouveau\n');
+    await api('POST', `/api/sessions/${S.id}/checkpoints/${first.at}/restore`);
+    assert.ok(fs.lstatSync(at('data')).isDirectory(), 'vrai dossier'); assert.equal(fs.readFileSync(at('data/un.txt'), 'utf8'), 'un\n'); assert.ok(fs.lstatSync(at('lien')).isSymbolicLink()); assert.equal(fs.readFileSync(path.join(away, 'x.txt'), 'utf8'), 'précieux\n', 'hors du projet : jamais touché');
+  } finally { await api('DELETE', `/api/sessions/${S.id}`); }
+});
+
 test('revenir avant une demande : dépôt imbriqué jamais touché ; trop de fichiers non suivis → pas de copie ; ouverture de fichier (erreurs)', async () => {
   const repo = path.join(TMP, 'repo-retour-2');
   fs.mkdirSync(repo);

@@ -205,3 +205,13 @@ test('« Tout effacer » : une variable que Kalyxo n’a pas posée reste', () =
   await x.b.writeTarget({ env: 'GH_TOKEN' }, 'à moi'); await ctx.vault.receive('sec-abcdefabcdef', { ...GH, value: 'jeton-recu', updated: 1000 }); assert.equal((await x.call('GET', '/api/vault')).v.items[0].applied, false);
   await ctx.vault.wipeAll(); assert.equal(await x.b.readTarget({ env: 'GH_TOKEN' }), 'à moi');
 }));
+test('deux valeurs posées coup sur coup : la dernière reste, même si l’écriture de la première finit tard ; lecture ratée une fois : la variable suit quand même', () => coffre(async (x, ctx) => {
+  delete process.env.GH_TOKEN; const { v: it } = await x.call('POST', '/api/vault', { name: 'GitHub', kind: 'secret', value: 'v1', targets: { env: 'GH_TOKEN' } });
+  await Promise.all([x.call('PATCH', `/api/vault/${it.id}`, { value: 'v2' }), x.call('PATCH', `/api/vault/${it.id}`, { value: 'v3' })]); const kept = (await x.call('POST', `/api/vault/${it.id}/reveal`)).v.value;
+  assert.equal(await x.b.readTarget({ env: 'GH_TOKEN' }), kept); await ctx.vault.refreshFromTargets(); assert.equal((await x.call('POST', `/api/vault/${it.id}/reveal`)).v.value, kept);
+}));
+test('« Tout effacer » : une variable posée par Kalyxo part ; son empreinte est gardée, jamais sa valeur', () => coffre(async (x, ctx) => {
+  delete process.env.GH_TOKEN; await ctx.vault.receive('sec-abcdefabcdef', { ...GH, value: 'posée par Kalyxo', updated: 1000 }); assert.equal(await x.b.readTarget({ env: 'GH_TOKEN' }), 'posée par Kalyxo');
+  const f = path.join(x.dir, 'vault.json'); assert.ok(JSON.parse(fs.readFileSync(f, 'utf8')).items[0].placed, 'empreinte gardée'); assert.equal(fs.readFileSync(f, 'utf8').includes('posée par Kalyxo'), false, 'jamais la valeur');
+  await ctx.vault.wipeAll(); assert.equal(await x.b.readTarget({ env: 'GH_TOKEN' }), null);
+}));

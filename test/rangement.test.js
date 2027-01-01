@@ -64,5 +64,6 @@ test('nom d’un projet rangé : réservé jusqu’à son retour ; retour raté 
   assert.equal(a.ctx.nameStored('pris'), true); assert.equal(a.ctx.nameStored('libre'), false);
   assert.equal(a.ctx.folderBack(s), true); write({ projets: [{ nom: 'pris', etat: 'echec', raison: 'le Drive est plein' }] }); await wait(120);
   assert.deepEqual(said, [['0', 'exited', 'son projet n’est pas revenu de Google Drive : le Drive est plein']], 'dit une fois');
+  assert.equal(a.ctx.folderFailed(s.cwd), 'le Drive est plein'); assert.equal(a.ctx.folderFailed(path.join(ROOT, 'libre')), '');
   dir('pris'); write({}); await wait(120); assert.deepEqual(a.ctx.started, ['0']); assert.equal(a.ctx.nameStored('pris'), false);
 });

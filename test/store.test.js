@@ -1,5 +1,5 @@
 'use strict';
-delete process.env.CSM_SERVER; // lancé depuis le Kalyxo en ligne : il impose ses propres réglages
+process.env.CSM_STORE_RETRY_MS = '60'; delete process.env.CSM_SERVER; // lancé depuis le Kalyxo en ligne : il impose ses propres réglages
 // Fichiers de données (lib/store.js) : rien n'est remis à zéro après une lecture ou une écriture ratée
 const { test, after } = require('node:test'), assert = require('node:assert/strict'), fs = require('node:fs'), os = require('node:os'), path = require('node:path');
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'csm-store-')), at = n => path.join(TMP, n), store = require('../lib/store'); after(() => fs.rmSync(TMP, { recursive: true, force: true }));
@@ -33,4 +33,9 @@ test('réglages : lecture refusée au moment d’un changement → le code de sy
   require('../lib/settings')(ctx); ctx.patchSettings({ syncCode: 'mon-code', theme: 'dark' }); await new Promise(r => { setTimeout(r, 1100); });
   await failing('readFileSync', f, 'EBUSY', Infinity, () => { fs.utimesSync(f, new Date(), new Date()); assert.equal(ctx.getSettings().syncCode, 'mon-code', 'gardés en mémoire'); assert.throws(() => ctx.patchSettings({ theme: 'light' }), /tenu par un autre programme/); });
   await new Promise(r => { setTimeout(r, 1100); }); assert.equal(ctx.getSettings().theme, 'dark'); ctx.patchSettings({ theme: 'light' }); const v = JSON.parse(fs.readFileSync(f, 'utf8')); assert.equal(v.syncCode, 'mon-code'); assert.equal(v.theme, 'light');
+});
+test('fichier lu une seule fois et refusé au démarrage : rendu dès qu’il redevient lisible, puis on peut y écrire', async () => {
+  const f = at('d.json'); fs.writeFileSync(f, '{"n":1}'); let got = null;
+  await failing('readFileSync', f, 'EBUSY', Infinity, async () => { assert.equal(store.load(f, null, undefined, v => { got = v; }), null); await new Promise(r => { setTimeout(r, 150); }); assert.equal(got, null); });
+  await new Promise(r => { setTimeout(r, 200); }); assert.deepEqual(got, { n: 1 }); store.write(f, '{"n":2}'); assert.deepEqual(store.load(f, null), { n: 2 });
 });
