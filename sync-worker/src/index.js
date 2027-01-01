@@ -998,7 +998,7 @@ export default {
       await dropParts(env, stale);
       if (stale.length < 1000) break;
     }
-    await env.DB.prepare('DELETE FROM csm_sessions WHERE deleted = 1 AND updatedAt < ?').bind(Date.now() - TOMBSTONE_DAYS * DAY).run();
+    await env.DB.prepare('DELETE FROM csm_sessions WHERE deleted = 1 AND updatedAt < ? AND rev < (SELECT MAX(m.rev) FROM csm_sessions m WHERE m.space = csm_sessions.space)').bind(Date.now() - TOMBSTONE_DAYS * DAY).run();
     await env.DB.batch([
       env.DB.prepare('UPDATE csm_usage SET bytes = (SELECT COALESCE(SUM(size), 0) FROM csm_parts WHERE csm_parts.space = csm_usage.space)'),
       env.DB.prepare('INSERT INTO csm_usage (space, bytes) SELECT space, SUM(size) FROM csm_parts GROUP BY space ON CONFLICT(space) DO NOTHING'),

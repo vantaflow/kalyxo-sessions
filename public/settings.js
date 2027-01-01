@@ -1022,7 +1022,7 @@
     const lang = LANG === 'en' ? 'en-GB' : 'fr-FR', at = d.at ? new Date(d.at).toLocaleTimeString(lang, { hour: '2-digit', minute: '2-digit' }) : '';
     if (d.error) out.textContent = t(d.error);
     else out.textContent = at && `${t('Dernier échange')} : ${at} (${d.files})`;
-    const why = { big: 'plus de 100 Mo', name: 'nom refusé par Windows', case: 'deux noms qui ne diffèrent que par une majuscule' };
+    const why = { read: 'illisible pour l’instant', big: 'plus de 100 Mo', name: 'nom refusé par Windows', case: 'deux noms qui ne diffèrent que par une majuscule' };
     if (!d.left?.length) return;
     const names = d.left.slice(0, 5).map(x => `« ${x.name} » (${t(why[x.why])})`).join(', '), rest = d.left.length + d.leftMore - 5;
     out.textContent += ` · ${t('Pas copiés')} : ${names}` + (rest > 0 ? ` … +${rest}` : '');

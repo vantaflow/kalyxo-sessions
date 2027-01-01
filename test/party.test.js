@@ -346,7 +346,7 @@ test('party guard : chemins du dossier autorisés, sorties et fichiers protégé
   assert.equal(allowedPath(R, path.dirname(R)), false);
   assert.equal(allowedPath(R, os.homedir() + '/.ssh/id_rsa'), false);
   assert.equal(allowedPath(R, '~/.ssh/id_rsa'), false);
-  for (const f of ['.env', '.env.local', 'cle.pem', 'a.key', 'id_ed25519', 'secrets.json', 'node_modules/x/index.js', '.git/config', 'src/.ENV', 'src/Secrets.yml', 'secrets/a.txt'])
+  for (const f of ['.env', '.env.local', '.npmrc', '.netrc', '.git-credentials', 'credentials.json', 'service-account-prod.json', 'a.p12', 'prod.tfvars', '.dev.vars', 'cle.pem', 'a.key', 'id_ed25519', 'secrets.json', 'node_modules/x/index.js', '.git/config', 'src/.ENV', 'src/Secrets.yml', 'secrets/a.txt'])
     assert.equal(allowedPath(R, path.join(R, f)), false, f);
   assert.equal(allowedPath(R, ''), false); assert.equal(allowedPath('', R), false);
   if (process.platform === 'win32') {

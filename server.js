@@ -624,7 +624,7 @@ function dropSharedSettings(id) {
 sessions.delete = function (id) { sessionTokens.drop(id); dropSharedSettings(id); return Map.prototype.delete.call(this, id); };
 
 // Champs ajoutés par les modules (lib/*) : mémorisés et envoyés à l'interface tels quels.
-const EXTRA_FIELDS = ['group', 'pinned', 'color', 'worktree', 'queue', 'quotaWait', 'limitHit', 'yielded', 'keptDraft', 'alerts', 'remote', 'syncId', 'origin', 'syncCwd', 'type', 'paused', 'quotaStop', 'sleeping', 'homeOn', 'serverCopy', 'noSleep', 'sonar', 'sonarState', 'usedAt', 'onServer', 'sendKey', 'tellNext', 'askedHand', 'awayOn', 'wasShared', 'autoName', 'note', 'askTrust', 'bringOk'];
+const EXTRA_FIELDS = ['group', 'pinned', 'color', 'worktree', 'queue', 'quotaWait', 'limitHit', 'modelWait', 'yielded', 'keptDraft', 'alerts', 'remote', 'syncId', 'origin', 'syncCwd', 'type', 'paused', 'quotaStop', 'sleeping', 'homeOn', 'serverCopy', 'noSleep', 'sonar', 'sonarState', 'usedAt', 'onServer', 'sendKey', 'tellNext', 'askedHand', 'awayOn', 'wasShared', 'autoName', 'note', 'askTrust', 'bringOk'];
 const extra = s => Object.fromEntries(EXTRA_FIELDS.filter(k => s[k] !== undefined).map(k => [k, s[k]]));
 
 // Appelés après chaque écriture de sessions.json (lib/sync : repère les changements à envoyer).
@@ -676,7 +676,7 @@ function publicView(s) {
   return {
     id: s.id, name: s.name, cwd: s.cwd, args: s.args, status: s.status, message: s.message,
     typedBy: s.typedBy || '', claudeSessionId: s.lock ? null : s.claudeSessionId, createdAt: s.createdAt, lastActivity: s.lastActivity,
-    statusSince: s.statusSince, alive: !!s.pty, bgShells: s.pty && s.bgShells || undefined, order: s.order, ...extra(s), keptDraft: undefined, tellNext: undefined, askedHand: undefined, // texte pas envoyé : reste ici, jamais montré (session verrouillée comprise)
+    statusSince: s.statusSince, alive: !!s.pty, bgShells: s.pty && s.bgShells || undefined, order: s.order, ...extra(s), keptDraft: undefined, tellNext: undefined, askedHand: undefined, modelWait: undefined, // texte pas envoyé : reste ici, jamais montré (session verrouillée comprise)
     // copie d'une session ouverte ou partagée sur une autre machine (lib/sync.js) : affichée comme telle ici
     liveOn: !s.pty && s.liveOn && ctx.machineFresh?.(s.liveOn) ? s.liveOn : undefined, sharedOn: s.sharedOn || undefined, awayOn: !s.onServer && s.awayOn || undefined,
     far: ctx.farView?.(s), // vue en direct : tourne sur un autre ordinateur (lib/watch.js)
@@ -1223,6 +1223,10 @@ setInterval(() => {
 function ptyInput(s, d) {
   d = ctx.turnKeys?.(s, d) ?? d; // serveur de synchro coupé : l'envoi attend son retour (lib/turn.js)
   if (d.endsWith('\r')) s.enterAt = Date.now();
+  // Échap deux fois, au repos : Claude Code vide l'invite
+  const twice = d === '\x1b' && s.status === 'idle' && Date.now() - (s.escAt || 0) < 800;
+  s.escAt = d === '\x1b' && s.status === 'idle' && !twice ? Date.now() : 0;
+  if (twice) { s.draft = emptyDraft(); s.draftLen = 0; }
   s.inputAt = Date.now(); // saisie récente : pas de relance pour réglages qui couperait le message (on('idle') plus bas)
   if (!asking(s)) s.draft = draftEdit(s.draft || emptyDraft(), d); // réponse à une question de Claude : pas un brouillon
   if (!asking(s)) s.draftLen = draftAfter(s.draftLen || 0, d); // texte tapé et pas encore envoyé : la file d'attente l'attend (lib/queue.js), la veille aussi
@@ -1525,13 +1529,14 @@ function otherEngines() {
 setInterval(publishEngine, 3000).unref?.();
 process.on('exit', () => { try { fs.unlinkSync(path.join(ENGINES, `${process.pid}.json`)); } catch { } });
 
+// une seule conversation lue, pas tout l'historique : demandé toutes les cinq secondes
+const nameOutside = id => { const f = transcriptPath(id); return (f && historyEntry(f)?.title) || ''; };
 function externalSessions() {
   publishEngine();
   const others = otherEngines();
   const managedIds = new Set([...sessions.values()].map(s => s.claudeSessionId).filter(Boolean).concat([...others.ids]));
   const managedPids = new Set([...sessions.values()].filter(s => s.pty).map(s => s.pty.pid).concat([...others.pids]));
   let files = []; try { files = fs.readdirSync(REGISTRY).filter(f => /^\d+\.json$/.test(f)); } catch { }
-  let titles = null; // historique lu seulement s'il y a une session extérieure à nommer
   const out = [];
   for (const f of files) {
     let o; try { o = JSON.parse(fs.readFileSync(path.join(REGISTRY, f), 'utf8')); } catch { continue; }
@@ -1539,7 +1544,7 @@ function externalSessions() {
     if (managedIds.has(o.sessionId) || managedPids.has(o.pid) || !pidAlive(o.pid)) continue;
     out.push({
       pid: o.pid, sessionId: o.sessionId, cwd: o.cwd, status: o.status, startedAt: o.startedAt,
-      title: (titles ||= new Map(history().map(h => [h.id, h.title]))).get(o.sessionId) || path.basename(o.cwd || '') || o.sessionId.slice(0, 8),
+      title: nameOutside(o.sessionId) || path.basename(o.cwd || '') || o.sessionId.slice(0, 8),
     });
   }
   return out.sort((a, b) => b.startedAt - a.startedAt);
@@ -1885,6 +1890,7 @@ const server = http.createServer(async (req, res) => {
       else if (event === 'end') emit('end', s);
       else if (event === 'quota') { emit('quota', s, data || {}); return json(res, 200, {}); } // barre d'état : quotas (lib/queue.js)
       else if (event === 'working') {
+        if (typeof data?.prompt === 'string') s.turnNo = (s.turnNo || 0) + 1;
         setStatus(s, 'working', data && data.tool_name ? data.tool_name : ''); emit('working', s, data || {});
         // une autre session ouverte vient d'écrire ce fichier : Claude Code demande avant d'écrire (lib/conflicts.js)
         const clash = data?.tool_input?.file_path ? ctx.fileWrite?.(s, data.tool_input.file_path) : null;
@@ -1903,9 +1909,11 @@ const server = http.createServer(async (req, res) => {
         emit('idle', s, { failed: true });
       }
       else if (event === 'idle') {
+        const turn = s.turnNo;
         ctx.bgNote?.(s, data?.background); // tâches et rappels en fond (lib/bgwork.js)
         // analyse Sonar du code écrit pendant le tour (lib/sonar.js) : problèmes trouvés, Claude continue et les corrige
         const verdict = ctx.sonarStop ? await ctx.sonarStop(s, data || {}).catch(() => null) : null;
+        if (s.turnNo !== turn) return json(res, 200, {}); // Échap puis nouvelle demande pendant l'analyse : ce tour-ci n'est plus celui de la session
         if (verdict?.block) { s.collabTurn = contactTurn; broadcast({ t: 'session', s: publicView(s) }); return json(res, 200, { block: true, reason: verdict.reason }); }
         setStatus(s, 'idle', 'terminé');
         s.note = verdict?.attention || undefined; // simple information (bilan Sonar), pas une question : on peut écrire à la session
@@ -2161,16 +2169,19 @@ async function showCompacted(s) {
 // Recherche dans la sortie des sessions dont la fenêtre n'a pas de terminal (public/palette.js : celles qui en ont
 // un y cherchent elles-mêmes) ; jamais dans une session verrouillée
 route('GET', /^\/api\/search$/, async ({ res, url }) => {
+  const breathe = breather();
   const q = (url.searchParams.get('q') || '').toLowerCase(), skip = new Set((url.searchParams.get('skip') || '').split(','));
   const out = [];
   if (q.length >= 2) for (const s of sessions.values()) {
     if (skip.has(s.id) || s.lock || !s.buf) continue;
+    await breathe(); // chaque texte fait jusqu'à 2 Mo
+    if (res.destroyed) return undefined; // recherche suivante déjà tapée
     for (const raw of stripAnsi(s.buf).split(/\r?\n/)) {
       const line = trimEndChars(raw, '\r').split('\r').pop(), i = line.toLowerCase().indexOf(q);
       if (i >= 0) { out.push({ id: s.id, line, i }); if (out.length >= 300) return json(res, 200, out); }
     }
   }
-  json(res, 200, out);
+  return json(res, 200, out);
 });
 // Recherche dans le texte de toutes les conversations (lib/convsearch.js), sessions des autres machines comprises ;
 // jamais dans celle d'une session verrouillée. Extraits préparés en arrière-plan 2 min après le lancement.
