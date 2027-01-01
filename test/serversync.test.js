@@ -80,3 +80,13 @@ test('programme ou script venu du serveur : jamais mis à la place de celui d’
     if (process.platform === 'win32') assert.match(fs.readFileSync(path.join(a.D, 'neuf.command') + ':Zone.Identifier', 'utf8'), /ZoneId=3/);
   } finally { w.end(); }
 });
+
+test('emplacement de Kalyxo Drive changé : les fichiers du serveur et des autres ordinateurs restent ; corbeille vidée sans ouvrir la page', async () => {
+  const w = await world(); try {
+    const a = w.pc('mac'); put(a.D, 'un.txt', '1'); put(a.D, 'deux.txt', '2'); assert.ok(!await a.sync()); assert.deepEqual(Object.keys(tree(w.SRV)).sort(), ['deux.txt', 'un.txt']);
+    const neuf = path.join(w.base, 'autre endroit'); fs.mkdirSync(neuf); a.ctx.shareDir = () => neuf; assert.ok(!await a.sync());
+    assert.deepEqual(Object.keys(tree(w.SRV)).sort(), ['deux.txt', 'un.txt'], 'rien de retiré'); assert.deepEqual(Object.keys(tree(path.join(neuf, 'Serveur'))).sort(), ['deux.txt', 'un.txt'], 'revenus au nouvel endroit');
+    const old = `${Date.now() - 40 * 864e5}-vieux.txt`; put(w.SRV, `.corbeille/${old}`, 'x'); const drive = require('../lib/serverdrive'), real = drive.emptyBin; let asked = 0; drive.emptyBin = (...x) => { asked++; return real(...x); };
+    try { await a.sync(); } finally { drive.emptyBin = real; } assert.ok(asked > 0, 'demandée par l’ordinateur aussi');
+  } finally { w.end(); }
+});

@@ -177,3 +177,31 @@ test('coffre d’un serveur : chiffré avec la clé de systemd, anciennes valeur
     seal.useKey(null); b = open(dir, { fileOnly: true }); await assert.rejects(b.put('eeee5555', 'x'), /clé absente/); await assert.rejects(b.writeTarget({ env: 'KALYXO_ESSAI_A' }, 'y', { overwrite: true }), /clé absente/); assert.ok(!all().includes(plain('x')));
   } finally { seal.useKey(null); if (old === undefined) delete process.env.KALYXO_ESSAI_A; else process.env.KALYXO_ESSAI_A = old; fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); }
 });
+
+// coffre en mémoire de fichiers, avec une panne possible à l'écriture de la variable
+async function coffre(run) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'coffre-cible-')), lib = require('../lib/vault/backend'), real = lib.open, old = { ...process.env }, x = { fail: 0, dir, routes: [] };
+  process.env.CSM_SECRETS_FILE_ONLY = '1'; lib.open = (...a) => { const b = real(...a), write = b.writeTarget; x.b = b; return { ...b, writeTarget: async (...w) => { if (x.fail > 0) { x.fail--; throw new Error('PowerShell trop lent'); } return write(...w); } }; };
+  const ctx = { route: (m, re, fn) => x.routes.push({ m, re, fn }), json: (res, code, v) => Object.assign(res, { code, v }), readBody: async q => q.body, DATA: dir, IS_MAC: false, IS_WIN: false, getSettings: () => ({}), sessions: new Map() };
+  x.call = async (m, p, body) => { for (const r of x.routes) { const k = r.m === m && p.match(r.re); if (k) { const res = {}; await r.fn({ req: { body, headers: {} }, res, m: k, url: new URL('http://x' + p) }); return res; } } return null; };
+  try { require('../lib/vault')(ctx); await ctx.vault.ready; await run(x, ctx); } finally {
+    lib.open = real; for (const k of Object.keys(process.env)) if (!(k in old)) delete process.env[k]; Object.assign(process.env, old); fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+  }
+}
+const GH = { v: 1, id: 'abcdefabcdef', name: 'GitHub', kind: 'secret', targets: { env: 'GH_TOKEN' }, origin: 'mac' };
+
+test('secret remplacé sur un autre ordinateur : la variable d’ici suit ; posée par un autre outil, elle n’est pas touchée', () => coffre(async (x, ctx) => {
+  delete process.env.GH_TOKEN; assert.equal(await ctx.vault.receive('sec-abcdefabcdef', { ...GH, value: 'jeton-v1', updated: 1000 }), true); assert.equal(await x.b.readTarget({ env: 'GH_TOKEN' }), 'jeton-v1');
+  await ctx.vault.receive('sec-abcdefabcdef', { ...GH, value: 'jeton-v2', updated: 2000 }); assert.equal(await x.b.readTarget({ env: 'GH_TOKEN' }), 'jeton-v2'); assert.deepEqual((await x.call('GET', '/api/vault')).v.items.map(i => [i.applied, i.pendingTargets]), [[true, false]]);
+  await x.b.writeTarget({ env: 'GH_TOKEN' }, 'posé à la main', { overwrite: true }); await ctx.vault.receive('sec-abcdefabcdef', { ...GH, value: 'jeton-v3', updated: 3000 }); assert.equal(await x.b.readTarget({ env: 'GH_TOKEN' }), 'posé à la main'); assert.equal((await x.call('GET', '/api/vault')).v.items[0].pendingTargets, true);
+}));
+test('variable impossible à écrire sur le moment : la nouvelle valeur reste, dite en attente, puis posée ; jamais l’ancienne reprise', () => coffre(async (x, ctx) => {
+  delete process.env.GH_TOKEN; const { v: it } = await x.call('POST', '/api/vault', { name: 'GitHub', kind: 'secret', value: 'ancien', targets: { env: 'GH_TOKEN' } }); assert.equal(await x.b.readTarget({ env: 'GH_TOKEN' }), 'ancien');
+  x.fail = 2; const r = await x.call('PATCH', `/api/vault/${it.id}`, { value: 'nouveau' }); assert.equal(r.code, 200); assert.equal(r.v.targetLate, true);
+  await ctx.vault.refreshFromTargets(); assert.equal((await x.call('POST', `/api/vault/${it.id}/reveal`)).v.value, 'nouveau'); assert.equal(await x.b.readTarget({ env: 'GH_TOKEN' }), 'ancien', 'encore en panne');
+  await ctx.vault.refreshFromTargets(); assert.equal(await x.b.readTarget({ env: 'GH_TOKEN' }), 'nouveau'); assert.equal((await x.call('GET', '/api/vault')).v.items[0].targetLate, false);
+}));
+test('« Tout effacer » : une variable que Kalyxo n’a pas posée reste', () => coffre(async (x, ctx) => {
+  await x.b.writeTarget({ env: 'GH_TOKEN' }, 'à moi'); await ctx.vault.receive('sec-abcdefabcdef', { ...GH, value: 'jeton-recu', updated: 1000 }); assert.equal((await x.call('GET', '/api/vault')).v.items[0].applied, false);
+  await ctx.vault.wipeAll(); assert.equal(await x.b.readTarget({ env: 'GH_TOKEN' }), 'à moi');
+}));

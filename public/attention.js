@@ -37,7 +37,11 @@
       rest: [...L.slice(0, h), ...L.slice(q + 1)].join(NL),
     };
   }
-  const ago = ts => { const m = Math.max(0, Math.round((Date.now() - ts) / 60000)); return m < 1 ? t('à l’instant') : m < 60 ? `${t('il y a')} ${m} min` : `${t('il y a')} ${Math.round(m / 60)} h`; };
+  const ago = ts => {
+    const m = Math.max(0, Math.round((Date.now() - ts) / 60000)), since = m < 60 ? `${m} min` : `${Math.round(m / 60)} h`;
+    if (m < 1) return t('à l’instant');
+    return LANG === 'en' ? `${since} ago` : `il y a ${since}`;
+  };
 
   const isPerm = (s, ctx) => /permission|autoris|approv|proceed|Do you want/i.test(`${s.message} ${ctx.slice(-400)}`);
   const CHOICE = { yes: '1', always: '2', no: '\x1b' };

@@ -391,7 +391,7 @@ ${c.h.slice(0, 10)}">
 
   // ---------------------------------------------------------------- tests du projet (lib/tests.js, 3.113)
   let testsTimer = null;
-  const secs = ms => (ms / 1000).toFixed(ms < 10000 ? 1 : 0) + ' s';
+  const secs = ms => numText(ms / 1000, ms < 10000 ? 1 : 0) + ' s';
   function testsVerdict(l) {
     if (!l.done) return '<span class="tsRun">⏳ ' + t('En cours') + ' · ' + secs(l.ms) + '</span>';
     if (l.code === 0) return '<span class="tsOk">✓ ' + t('Réussis') + ' · ' + secs(l.ms) + '</span>';
@@ -482,7 +482,7 @@ ${c.h.slice(0, 10)}">
     if (l.startsWith('+')) return 'dadd';
     return l.startsWith('-') ? 'ddel' : '';
   }
-  const noteHtml = n => '\n<span class="dnote ' + n.severity + '">▲ ' + esc(n.severity) + ' : ' + esc(n.message) + '</span>';
+  const noteHtml = n => '\n<span class="dnote ' + n.severity + '">▲ ' + esc(t(n.severity)) + ' : ' + esc(n.message) + '</span>';
   const notesFor = p => (review && review.id === active ? review.findings.filter(f => f.file === p && f.line) : []);
   const diffHtml = (p, diff) => {
     const notes = notesFor(p);

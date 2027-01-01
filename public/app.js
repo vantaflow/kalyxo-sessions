@@ -741,7 +741,7 @@ function connect() {
       toast(`${m.step >= 100 ? t('Budget dépassé') : t('Budget bientôt atteint')} : ${m.name} · ${t('environ')} ${m.week} % ${t('de la limite de 7 jours')} (${t('budget')} ${m.limit} %)`, m.step >= 100);
     } else if (m.t === 'conflict') {
       // deux sessions sur le même fichier (lib/conflicts.js) : Claude Code demande avant d'écrire, l'interface prévient
-      toast(`⚠ « ${m.names?.[0] || ''} » et « ${m.names?.[1] || ''} » modifient le même fichier : ${m.file}`, true);
+      toast(`⚠ « ${m.names?.[0] || ''} » ${t('et')} « ${m.names?.[1] || ''} » ${t('modifient le même fichier')} : ${m.file}`, true);
     } else if (m.t === 'sonar') {
     window.csmFeatures.renderSonar?.(m.status);
   } else if (m.t === 'removed') {
@@ -1291,8 +1291,8 @@ function renderBar() {
 // saisie : dans le chat s'il est affiché (public/chat.js), sinon dans le terminal
 function focusOn(id) { if (!window.csmFeatures?.chatFocus?.(id)) terms.get(id)?.term.focus(); }
 function select(id, { keepParty = false } = {}) {
-  window.csmFeatures?.boardHide?.(); // ouvrir une session depuis la liste : retour au terminal
-  if (!keepParty) { window.csmFeatures.partyHide?.(); window.csmFeatures.chantierHide?.(); window.csmFeatures.hubHide?.(); }
+  // ouvrir une session depuis la liste : retour au terminal. Sélection automatique (reconnexion, session fermée ailleurs) : l'écran affiché reste
+  if (!keepParty) { window.csmFeatures?.boardHide?.(); window.csmFeatures.partyHide?.(); window.csmFeatures.chantierHide?.(); window.csmFeatures.hubHide?.(); }
   if (!id || !sessions.has(id)) { active = null; LS.set('csm.active', null); render(); return; }
   active = id; LS.set('csm.active', id);
   // en veille : réveillée à l'ouverture, même si elle était déjà affichée (le message « shown » ne part que si la liste change)

@@ -86,6 +86,15 @@
   mq.addEventListener('change', apply);
   window.addEventListener('csm:ready', apply);
   // autre session choisie : tiroir fermé (csm:active part aussi à chaque rafraîchissement de la barre)
+  // même chose pour un autre écran (tableau, Chantiers, Savoir, débat) et pour la ligne déjà affichée : sinon il couvre ce qu'on vient d'ouvrir
+  const closeSide = () => document.body.classList.remove('sideOpen'), SCREENS = ['boardOn', 'chantierOn', 'hubOn', 'partyOn'];
+  let screens = '';
+  new MutationObserver(() => {
+    const now = SCREENS.filter(c => document.body.classList.contains(c)).join();
+    if (now === screens) return;
+    screens = now; if (now) closeSide();
+  }).observe(document.body, { attributes: true, attributeFilter: ['class'] });
+  document.querySelector('#list').addEventListener('click', e => { const li = e.target.closest('li'); if (li && !li.matches('.ghead, .gempty') && !e.target.closest('button, input')) closeSide(); });
   let shown = null;
   window.addEventListener('csm:active', e => { const id = e.detail?.id; if (id !== shown) { if (shown !== null) document.body.classList.remove('sideOpen'); shown = id; } });
   apply();

@@ -2307,6 +2307,20 @@ test('version mobile : tiroir des sessions, saisie et touches, une session à la
   } finally { await win.setViewportSize({ width: 1280, height: 800 }); }
   await win.waitForFunction(() => !document.body.classList.contains('mobile'));
 });
+test('téléphone : le menu se ferme sur ce qu’on ouvre ; un champ touché ne fait pas zoomer la page ; le tableau reste ouvert à la reconnexion', async () => {
+  const id = await win.evaluate(() => { const s = [...sessions.values()].find(x => x.status !== 'starting'); select(s.id); return s.id; });
+  await win.setViewportSize({ width: 390, height: 800 });
+  try {
+    await win.waitForFunction(() => document.body.classList.contains('mobile')); const open = () => win.evaluate(() => { document.body.classList.add('sideOpen'); }), side = () => win.evaluate(() => document.body.classList.contains('sideOpen'));
+    await open(); await win.evaluate(() => window.csmFeatures.toggleBoard()); await win.waitForFunction(() => document.body.classList.contains('boardOn') && !document.body.classList.contains('sideOpen'), null, { timeout: 5000 });
+    // liste renvoyée par le serveur après une coupure : la sélection est automatique, le tableau reste ; une session choisie : retour au terminal
+    await win.evaluate(x => select(x, { keepParty: true }), id); assert.equal(await win.evaluate(() => document.body.classList.contains('boardOn')), true);
+    await open(); await win.evaluate(() => { document.querySelector('#list li.active, #list li.shown').click(); }); assert.equal(await side(), false, 'ligne déjà affichée'); assert.equal(await win.evaluate(() => document.body.classList.contains('boardOn')), false);
+    await win.evaluate(() => document.body.classList.add('phone'));
+    const small = await win.evaluate(() => [...document.querySelectorAll('input:not([type=checkbox], [type=radio], [type=range], [type=color]), select, textarea')].filter(e => Number.parseFloat(getComputedStyle(e).fontSize) < 16).map(e => e.id || e.name || e.className)); assert.deepEqual(small, []);
+  } finally { await win.evaluate(() => { document.body.classList.remove('phone', 'sideOpen'); }); await win.setViewportSize({ width: 1280, height: 800 }); }
+});
+
 test('téléphone : rien ne dépasse de l’écran, dans chaque fenêtre et chaque page de Réglages', async () => {
   await win.setViewportSize({ width: 390, height: 800 });
   const bad = [], wait = ms => new Promise(r => setTimeout(r, ms));
