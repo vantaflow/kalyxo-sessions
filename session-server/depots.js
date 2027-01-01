@@ -158,7 +158,11 @@ function asker({ url, token }) {
     return r.json();
   };
   return { rights: async repo => ({ [repo]: await ask({ repo }) }), list: async () => (await ask({ list: true })).repos,
-    access: async (repo, write) => { const { token: t } = await ask({ repo, write, token: true }); if (!t) throw new Error('accès refusé'); return t; } };
+    access: async (repo, write) => {
+      const { token: given } = await ask({ repo, write, token: true });
+      if (!given) throw new Error('accès refusé');
+      return given;
+    } };
 }
 // réglages git des sessions : les dépôts réglés passent par le guichet, les autres (publics) vont droit à GitHub
 function gitconfig(list, base) {
@@ -174,7 +178,7 @@ if (require.main === module) {
   const a = asker({ url: e.SYNC, token: fs.readFileSync(path.join(e.CREDENTIALS_DIRECTORY, 'jeton'), 'utf8').trim() }), file = path.join(e.STATE_DIRECTORY, 'gitconfig'), log = (...x) => console.log(...x.map(v => String(v).replace(/\s+/g, ' ').slice(0, 300)));
   for (const f of fs.readdirSync(e.STATE_DIRECTORY)) if (f.startsWith('recu-')) fs.rmSync(path.join(e.STATE_DIRECTORY, f), { force: true }); // envois coupés par un arrêt
   const refresh = async () => {
-    try { const text = gitconfig(await a.list(), `http://${e.LISTEN_HOST}:${e.LISTEN_PORT}`); fs.writeFileSync(file + '.tmp', text, { mode: 0o644 }); fs.renameSync(file + '.tmp', file); } catch (x) { console.error('dépôts permis :', x.message); } // l'ancien reste : chaque demande est jugée à part
+    try { const text = gitconfig(await a.list(), `http://${e.LISTEN_HOST}:${e.LISTEN_PORT}`); fs.writeFileSync(file + '.tmp', text, { mode: 0o644 }); fs.renameSync(file + '.tmp', file); } catch (error_) { console.error('dépôts permis :', error_.message); } // l'ancien reste : chaque demande est jugée à part
   };
   void refresh(); setInterval(refresh, 60e3).unref();
   createDepots({ state: e.STATE_DIRECTORY, ...a, log }).listen(Number(e.LISTEN_PORT), e.LISTEN_HOST, () => log('guichet des dépôts prêt'));
