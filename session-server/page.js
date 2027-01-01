@@ -17,7 +17,7 @@ async function accessKey(code) {
 }
 var $ = function (id) { return document.getElementById(id); };
 var say = function (t, ok) { $('msg').textContent = t; $('msg').className = ok ? 'ok' : 'bad'; };
-var ERR = { preparation: 'Ton espace est en préparation. Réessaie dans quelques minutes.', code: 'Ce code n’ouvre pas ce serveur.', essais: 'Trop d’essais. Réessaie dans 15 minutes.', synchro: 'Le serveur de synchro ne répond pas. Réessaie dans un instant.' };
+var ERR = { machine: 'Une machine de ton compte est coupée ou à effacer, et elle connaît ce code. Change ton code de synchro dans Mon compte, puis entre avec le nouveau.', preparation: 'Ton espace est en préparation. Réessaie dans quelques minutes.', code: 'Ce code n’ouvre pas ce serveur.', essais: 'Trop d’essais. Réessaie dans 15 minutes.', synchro: 'Le serveur de synchro ne répond pas. Réessaie dans un instant.' };
 async function send(action) {
   var code = normalize($('code').value);
   if (!code) { say('Tape ton code de synchro.'); return; }

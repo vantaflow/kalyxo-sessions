@@ -7,6 +7,10 @@ const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'csm-illisible-')); after(() =
 const fresh = () => fs.mkdtempSync(path.join(TMP, 'd-')), none = () => { /* rien */ }, win = { headers: { 'sec-fetch-mode': 'cors' } };
 const master = DATA => { const ctx = { DATA, route: none, json: none, readBody: none }; require('../lib/master')(ctx); return ctx; };
 
+test('mot de passe maître en ligne : la porte retire Origin, le temps réel le demande quand même', () => {
+  const d = fresh(), old = process.env.CSM_SERVER; fs.writeFileSync(path.join(d, 'master.json'), JSON.stringify(makeLock('bon-mot'))); const m = master(d), no = { headers: {} }, url = new URL('http://x/ws?token=t');
+  try { delete process.env.CSM_SERVER; assert.equal(m.masterWsBlocked(no, url), false); process.env.CSM_SERVER = '1'; assert.equal(m.masterWsBlocked(no, url), true); } finally { if (old === undefined) delete process.env.CSM_SERVER; else process.env.CSM_SERVER = old; }
+});
 test('mot de passe maître : absent, rien n’est demandé ; abîmé ou illisible, tout reste fermé, puis rouvre une fois relu', () => {
   assert.equal(master(fresh()).masterOn(), false);
   const d = fresh(), f = path.join(d, 'master.json'); fs.writeFileSync(f, '{"ha'); const m = master(d);

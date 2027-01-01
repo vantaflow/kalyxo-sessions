@@ -116,11 +116,11 @@ function createPorte(o) {
     req.on('end', () => { try { resolve(JSON.parse(Buffer.concat(parts).toString('utf8')) || {}); } catch (e) { reject(e); } });
     req.on('error', reject);
   });
-  // compte d'une empreinte : { on : code toujours valable, owner : propriétaire du serveur } ; null : pas de réponse sûre, on ne ferme rien
+  // compte d'une empreinte : { on : code toujours valable, owner : propriétaire du serveur, cut : date de la dernière machine coupée ou effacée } ; null : pas de réponse sûre, on ne ferme rien
   async function account(print) {
     try {
       const r = await fetch(stateUrl, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ space: print }), redirect: 'error', signal: AbortSignal.timeout(8000) }), j = r.ok ? await r.json() : null;
-      return typeof j?.on === 'boolean' ? { on: j.on, owner: j.owner === true, place: j.place === true } : null;
+      return typeof j?.on === 'boolean' ? { on: j.on, owner: j.owner === true, place: j.place === true, cut: Number(j.cut) || 0 } : null;
     } catch { return null; }
   }
   // ferme tout ce qui répond à la condition, connexions en direct et billets compris (h : adresse de l'espace d'une autre personne)
@@ -143,10 +143,12 @@ function createPorte(o) {
         return;
       }
       heard.set(k, now());
-      closeAll(v => v.k === k && !(a.on && (v.h ? a.place && !a.owner : keys.includes(k) || a.owner)));
+      // ouvert avant qu'une machine soit coupée : c'est peut-être elle. À redemander, avec un nouveau code (known)
+      closeAll(v => v.k === k && (v.at < a.cut || !(a.on && (v.h ? a.place && !a.owner : keys.includes(k) || a.owner))));
     }));
   }
-  // espace où mène cette clé ; false : refusée ; null : serveur de synchro injoignable ; 'attente' : place accordée, espace pas encore prêt
+  // espace où mène cette clé ; false : refusée ; null : serveur de synchro injoignable ; 'attente' : place accordée, espace pas encore prêt ;
+  // 'machine' : une machine du compte est coupée ou à effacer, et elle connaît aussi ce code
   async function known(key) {
     if (!HEX64.test(key)) return false;
     const k = sha(key); let dest = mine;
@@ -155,13 +157,16 @@ function createPorte(o) {
       if (!a?.owner) {
         if (!a) return own ? null : false;
         if (!a.on || !a.place) return false;
-        dest = own || 'attente';
+        // la synchro vient de reconnaître ce compte. Lui demander encore, sans machine, serait refusé à tout autre que le propriétaire (src/signup.js)
+        if (a.cut) return 'machine';
+        return own || 'attente';
       }
     }
     try {
       const r = await fetch(o.checkUrl, { headers: { Authorization: `Bearer ${key}` }, redirect: 'error', signal: AbortSignal.timeout(8000) });
       await r.arrayBuffer();
       if (r.ok) return dest;
+      if (r.status === 426) return 'machine';
       return r.status === 401 || r.status === 403 ? false : null;
     } catch { return null; }
   }
@@ -180,6 +185,9 @@ function createPorte(o) {
     if (l && l.entries >= parts.entries) { t.n--; return reply(res, 429, { error: 'essais' }); }
     if (l) l.entries++;
     const ok = await known(String(b.key || ''));
+    // code juste, ou synchro muette : rien d'un essai raté, sinon une application qui réessaie fermait la porte à toute la maison
+    if (ok === null || typeof ok === 'string') t.n--;
+    if (ok === 'machine') return reply(res, 409, { error: 'machine' });
     if (ok === 'attente') return reply(res, 409, { error: 'preparation' }); // NOSONAR known() rend bien 'attente' : place accordée, espace pas encore prêt
     if (ok === null) return reply(res, 503, { error: 'synchro' });
     if (!ok) return reply(res, 403, { error: 'code' });
