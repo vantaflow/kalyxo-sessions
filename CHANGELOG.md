@@ -5,6 +5,7 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; ve
 ## [Non publié]
 ### Ajouté
 - Mon compte : ton Kalyxo en ligne apparaît dans « Mes machines », au-dessus de tes ordinateurs, avec « Ouvrir ».
+- Droits par projet pour ton Kalyxo en ligne, au même endroit : aucun, lire, proposer ou écrire, pour chaque dépôt GitHub. Augmenter un droit demande une confirmation par mail, une fois par navigateur. Pas encore en service.
 
 ## [3.163.0] — 2027-01-01
 ### Ajouté
