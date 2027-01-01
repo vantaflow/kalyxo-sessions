@@ -164,6 +164,9 @@ export async function setAuto(env, { on, hold, sha }) {
 export async function autoRun(env, since, now = Date.now()) {
   const c = await autoConf(env); if (!c.on) return null;
   const due = async key => { const at = await since(key); return at > 0 && now - Math.max(at, c.since) >= AUTO_MS; };
+  // code officiel rouge : tout s'arrête de soi-même jusqu'à sa correction, acceptée d'un clic
+  const repo = env.APPROVE_REPO, token = await access(env), main = (await gh(token, 'GET', `/repos/${repo}/git/ref/heads/main`)).object?.sha;
+  if (!SHA.test(main || '') || await tests(token, repo, main) === 'rouge') return null;
   const { pulls, release: next } = await list(env), ready = pulls.filter(p => p.state === 'vert' && !p.inside && p.files && !c.held.includes(p.sha)).sort((a, b) => a.n - b.n);
   for (const p of ready) {
     if (!await due(`verte ${p.n} ${p.sha}`)) continue;

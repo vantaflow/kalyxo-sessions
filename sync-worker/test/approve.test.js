@@ -129,6 +129,10 @@ test('approuver tout seul : règles de GitHub refusées, dit une fois, sans arr�
   const main = hex(), v = github(t, { main, version: '4.0.0', log: '# x\n\n## [4.0.0]\n- neuf\n', runs: { [main]: [run('tests', 'success'), run('publication', 'success')] } }), e2 = { ...v.env, DB: memoryDb() }; await setAuto(e2, { on: true });
   assert.match((await autoRun(e2, async k => (k === `version v4.0.0 ${main}` ? 1 : 0), later)).text, /4\.0\.0 publiée toute seule/); assert.equal(v.released[0].tag_name, 'v4.0.0');
 });
+test('approuver tout seul : code officiel rouge, plus rien ne part, ni proposition ni version', async t => {
+  const a = pull(1), main = hex(), g = github(t, { pulls: [a], main, version: '4.0.0', log: '# x\n\n## [4.0.0]\n- neuf\n', runs: { [a.head.sha]: GREEN, [main]: [run('tests', 'failure')] } }), env = { ...g.env, DB: memoryDb() };
+  await setAuto(env, { on: true }); assert.equal(await autoRun(env, async () => 1, Date.now() + 16 * 60e3), null); assert.deepEqual([g.merged, g.released], [[], []]);
+});
 test('minuterie : chaque annonce part une seule fois', async t => {
   const a = pull(1), g = github(t, { pulls: [a], runs: { [a.head.sha]: GREEN } }), gh = globalThis.fetch, sent = [];
   globalThis.fetch = async (u, o) => (String(u).startsWith('https://ntfy.') ? (sent.push(o), new Response('{}')) : gh(u, o));
