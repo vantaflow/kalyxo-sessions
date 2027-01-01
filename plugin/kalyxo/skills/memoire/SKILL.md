@@ -1,6 +1,6 @@
 ---
 name: memoire
-description: "Cherche dans la mémoire de Kalyxo (toutes sessions et machines) ce qui a été fait, décidé ou laissé à faire, et répond en citant la session et la date."
+description: "Cherche dans la mémoire de Kalyxo (toutes sessions et machines) ce qui a été fait, décidé ou laissé à faire, et cite la session et la date. À utiliser de toi-même quand l'utilisateur parle d'un travail passé, d'une décision ou de « comme la dernière fois »."
 argument-hint: "<sujet>"
 ---
 

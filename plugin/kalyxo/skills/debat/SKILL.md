@@ -1,6 +1,6 @@
 ---
 name: debat
-description: "Demande l'avis de Mistral (Vibe, en lecture seule) sur une question ou une décision, puis rend les deux avis côte à côte (« Claude · » / « Mistral · ») et une synthèse."
+description: "Demande l'avis de Mistral (Vibe, en lecture seule) sur une décision, puis rend les deux avis côte à côte (« Claude · » / « Mistral · ») et une synthèse. À utiliser quand l'utilisateur demande un autre avis ou un débat ; jamais sans sa demande : la question part chez Mistral."
 argument-hint: "<question ou décision à débattre>"
 ---
 

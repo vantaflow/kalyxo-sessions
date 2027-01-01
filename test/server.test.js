@@ -5951,7 +5951,10 @@ test('Skills et agents de Kalyxo : en-têtes et règles des 8 skills et 4 agents
     assert.match(text, /coffre/i, `${n} : secrets par le coffre`);
     assert.match(text, /Azure DevOps.{0,40}lecture seule/is, `${n} : Azure DevOps en lecture seule`);
   }
-  for (const n of ['publier', 'pr']) assert.equal(String(frontmatter(fs.readFileSync(path.join(dir, 'skills', n, 'SKILL.md'), 'utf8'))['disable-model-invocation']), 'true', `${n} : seulement tapé par l’utilisateur`);
+  // à la demande, dite avec ses mots : plus besoin de taper la commande ; jamais de lui-même pour ce qui part au dehors
+  const dit = n => String(frontmatter(fs.readFileSync(path.join(dir, 'skills', n, 'SKILL.md'), 'utf8')).description);
+  for (const n of ['publier', 'pr', 'debat', 'commit']) assert.match(dit(n), /jamais (?:sans sa demande|de toi-même)/, n); for (const n of ['relire', 'tests', 'reprise', 'memoire']) assert.match(dit(n), /de toi-même/, n);
+  for (const n of ['publier', 'pr']) assert.match(fs.readFileSync(path.join(dir, 'skills', n, 'SKILL.md'), 'utf8'), /Seulement à la demande[^\n]*dans ce message[^\n]*s'arrêter et lui demander/, n);
   const pr = fs.readFileSync(path.join(dir, 'skills', 'pr', 'SKILL.md'), 'utf8');
   assert.match(pr, /--force/); assert.match(pr, /gh auth login/);
   assert.match(fs.readFileSync(path.join(dir, 'skills', 'commit', 'SKILL.md'), 'utf8'), /ne pousse jamais/i);
@@ -5981,7 +5984,7 @@ test('Skills et agents de Kalyxo : plugin csm chargé avec Chantier, coupé seul
   try {
     assert.deepEqual(dirsOf(await argsOf(A.id)), [chantier, csm]);
     assert.ok(!/plugin-dir/.test((await session(A.id)).args || ''), 'jamais mémorisé');
-    assert.match((await api('POST', '/api/hook', { csm: A.id, event: 'start', data: { source: 'startup' } })).context || '', /Skills et agents de Kalyxo.*\/kalyxo:relire/);
+    assert.match((await api('POST', '/api/hook', { csm: A.id, event: 'start', data: { source: 'startup' } })).context || '', /Skills et agents de Kalyxo.*de toi-même.*kalyxo:relire/);
   } finally { await api('DELETE', `/api/sessions/${A.id}`); }
   await api('PUT', '/api/settings', { csmTools: false });
   const B = await api('POST', '/api/sessions', { cwd: WORK, name: 'outils-off' });

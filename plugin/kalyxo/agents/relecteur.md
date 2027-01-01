@@ -1,6 +1,6 @@
 ---
 name: relecteur
-description: "Relit un diff donné dans la demande (ou des fichiers nommés) et rend des remarques vérifiées, classées bloquant / important / mineur, avec fichier:ligne. Lecture seule."
+description: "Relit un diff donné dans la demande (ou des fichiers nommés) et rend des remarques vérifiées, classées bloquant / important / mineur, avec fichier:ligne. Lecture seule. À lancer de toi-même sur un changement de plusieurs fichiers, avant de le dire fini."
 tools: Read, Grep, Glob
 ---
 

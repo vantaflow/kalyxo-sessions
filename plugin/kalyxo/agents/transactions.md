@@ -1,6 +1,6 @@
 ---
 name: transactions
-description: "À tout moment (un chantier a le sien, lancé tout seul). Garde-fou des changements qui touchent de l'argent (paiement, solde, virement, facture, écriture comptable, SQL) : atomicité, idempotence, montants, concurrence, reprise. Bloque tant qu'un point critique reste. Lecture seule."
+description: "À tout moment (un chantier a le sien, lancé tout seul). Garde-fou des changements qui touchent de l'argent (paiement, solde, virement, facture, écriture comptable, SQL) ; bloque tant qu'un point critique reste. Lecture seule. À lancer de toi-même sur ces changements, avant de les dire finis."
 tools: Read, Grep, Glob
 ---
 
