@@ -37,30 +37,45 @@ function run([cmd, ...args], { uid, gid, env, cwd, ms }) {
     p.on('close', code => { clearTimeout(stop); try { process.kill(-p.pid, 'SIGKILL'); } catch { /* plus rien derrière lui */ } if (code) reject(new Error(`code ${code} ${err.trim().slice(-160)}`)); else resolve(out); });
   });
 }
+// avis d'une IA sur un changement ; lève une erreur si elle n'a pas rendu un avis lisible
+async function review(ai, diff) {
+  if (diff.length > MAX) throw new Error(`changement trop gros (${diff.length})`);
+  if (!diff.trim()) return { v: 'bon', notes: [] }; // rien à relire (mélange avec le code officiel, images…) : aucun risque nouveau
+  const code = crypto.randomBytes(6).toString('hex');
+  const a = readAnswer(await ai(`${RULES}\n===== CHANGEMENT =====\n${diff}\n===== FIN DU CHANGEMENT =====\nCode de fin : ${code}\n`), code);
+  if (!a) throw new Error('réponse sans avis lisible');
+  return a;
+}
 // o : { ask(corps) → réponse du serveur, diff(sha) → texte, ai: { mistral(demande), gemini(demande) } → texte, log }
 async function pass(o) {
-  const { due = [] } = await o.ask({ list: true }), seen = new Map(); let done = 0;
-  for (const { sha, who } of due.slice(0, 12)) {
-    if (!SHA.test(sha) || !Object.hasOwn(o.ai, who)) continue;
+  const { due = [] } = await o.ask({ list: true }), seen = new Map(), say = (who, sha, ...more) => o.log(who, sha.slice(0, 8), ...more); let done = 0;
+  const one = async ({ sha, who }) => {
     let a = null;
     try {
       if (!seen.has(sha)) seen.set(sha, trimDiff(await o.diff(sha)));
-      const diff = seen.get(sha); if (diff.length > MAX) throw new Error(`changement trop gros (${diff.length})`);
-      // rien à relire (mélange avec le code officiel, images…) : aucun risque nouveau
-      const code = crypto.randomBytes(6).toString('hex');
-      a = diff.trim() ? readAnswer(await o.ai[who](`${RULES}\n===== CHANGEMENT =====\n${diff}\n===== FIN DU CHANGEMENT =====\nCode de fin : ${code}\n`), code) : { v: 'bon', notes: [] };
-      if (!a) throw new Error('réponse sans avis lisible');
-    } catch (e) { o.log(who, sha.slice(0, 8), 'raté :', String(e.message).replace(/\s+/g, ' ').slice(0, 200)); }
-    try { await o.ask({ sha, who, ...a }); if (a) { done++; o.log(who, sha.slice(0, 8), a.v, a.notes.length); } } catch (e) { o.log(who, sha.slice(0, 8), 'avis non rendu :', e.message); }
-  }
+      a = await review(o.ai[who], seen.get(sha));
+    } catch (e) { say(who, sha, 'raté :', String(e.message).replace(/\s+/g, ' ').slice(0, 200)); } // rendu comme un essai raté
+    try { await o.ask({ sha, who, ...a }); } catch (e) { say(who, sha, 'avis non rendu :', e.message); return; }
+    if (a) { done++; say(who, sha, a.v, a.notes.length); }
+  };
+  for (const d of due.filter(x => SHA.test(x.sha) && Object.hasOwn(o.ai, x.who)).slice(0, 12)) await one(d); // un à la fois : mémoire du serveur et quotas gratuits
   return done;
 }
 module.exports = { trimDiff, readAnswer, pass, run };
 
 if (require.main === module) {
   const e = process.env, token = fs.readFileSync(path.join(e.CREDENTIALS_DIRECTORY, 'jeton'), 'utf8').trim(), key = fs.readFileSync(path.join(e.CREDENTIALS_DIRECTORY, 'mistral'), 'utf8').trim(), ms = 7 * 60e3, log = (...a) => console.log('[relecture]', ...a);
-  const ask = async b => { const r = await fetch(`${e.SYNC}/porte/relecture`, { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: JSON.stringify(b), signal: AbortSignal.timeout(60e3), redirect: 'error' }), j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(`${r.status} ${j.error || ''}`); return j; };
-  const diff = async sha => { const r = await fetch(`https://github.com/${e.REPO}/compare/main...${sha}.diff`, { signal: AbortSignal.timeout(60e3) }); if (!r.ok) throw new Error(`GitHub ${r.status}`); return r.text(); };
+  const ask = async b => {
+    const r = await fetch(`${e.SYNC}/porte/relecture`, { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: JSON.stringify(b), signal: AbortSignal.timeout(60e3), redirect: 'error' });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(`${r.status} ${j.error || ''}`);
+    return j;
+  };
+  const diff = async sha => {
+    const r = await fetch(`https://github.com/${e.REPO}/compare/main...${sha}.diff`, { signal: AbortSignal.timeout(60e3) });
+    if (!r.ok) throw new Error(`GitHub ${r.status}`);
+    return r.text();
+  };
   // chaque demande dans un dossier neuf, effacé ensuite ; HOME : celui du compte, avec sa connexion
   const inside = async (home, uid, gid, text, go) => {
     const dir = fs.mkdtempSync(path.join(home, 'relecture-')), file = path.join(dir, 'demande.txt');
