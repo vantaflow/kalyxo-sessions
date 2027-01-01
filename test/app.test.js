@@ -1863,7 +1863,7 @@ test('menu d’une session : serveur muet au démarrage, « Continuer sur le ser
   const has = () => win.evaluate(() => { sessions.set('essaimenu', { id: 'essaimenu', name: 'x', cwd: '/x', status: 'idle' }); try { return window.csmFeatures.serverItems('essaimenu').some(x => Array.isArray(x) && /^(Continuer sur le serveur|Continue on the server)/.test(x[0])); } finally { sessions.delete('essaimenu'); } });
   try {
     await win.evaluate(() => window.dispatchEvent(new Event('csm:online'))); for (let i = 0; i < 40 && !asked; i++) await new Promise(r => setTimeout(r, 50)); await new Promise(r => setTimeout(r, 300)); assert.ok(asked > 0); assert.equal(await has(), false); up = true;
-    for (let i = 0; i < 40 && !await has(); i++) await new Promise(r => setTimeout(r, 200)); assert.equal(await has(), true); const n = asked; await new Promise(r => setTimeout(r, 2500)); assert.ok(asked <= n + 1, 'trouvé : plus redemandé');
+    for (let i = 0; i < 40 && !await has(); i++) await new Promise(r => setTimeout(r, 200)); assert.equal(await has(), true); const n = asked; await new Promise(r => setTimeout(r, 2500)); assert.ok(asked <= n + 3, `trouvé : plus redemandé (${asked - n})`); // le menu « Piloter » la pose aussi chaque minute
   } finally { await win.unroute('**/api/serverlink'); await win.evaluate(() => window.dispatchEvent(new Event('csm:online'))); }
 });
 test('piloter une autre machine : le serveur du compte est dans la liste, et rien n’apparaît sans lui', async () => {

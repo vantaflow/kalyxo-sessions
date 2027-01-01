@@ -746,8 +746,9 @@
     // déjà traitée entre-temps (autre fenêtre, terminal) : rien n'est tapé, un « 1 » irait dans le message suivant
     const shown = shownAbove(c.id);
     const say = d => {
-      const now = sessions.get(c.id);
-      if (now?.status === 'attention' && shownAbove(c.id) !== shown) { c.state = ''; state(c, now); toast(t('La demande vient de changer : relis-la, puis réponds'), true); return; }
+      // texte de la demande fini de s'afficher après la carte (terminal lent) : la même. Un autre texte : une autre demande
+      const now = sessions.get(c.id), text = shownAbove(c.id);
+      if (now?.status === 'attention' && shown && text && !text.includes(shown)) { c.state = ''; state(c, now); toast(t('La demande vient de changer : relis-la, puis réponds'), true); return; }
       const late = q.kind === 'perm' && over(c);
       if (!late && !sendKey(c.id, d)) return; // liaison coupée : dit, et la carte reste utilisable
       box.classList.add('done'); row.querySelectorAll('button').forEach(b => { b.disabled = true; });
