@@ -12,9 +12,12 @@
   const ASK = {
     make: (text, kind, size, file) => `Dessine ${KINDS[kind][1]}, ${SIZES[size][1]}, dans « ${file} ».\n\nCe que je veux :\n${text}\n\n${RULES} Quand c’est prêt, dis-le en une phrase : je le vois dans l’aperçu.`,
     edit: (text, file) => `Modifie la maquette « ${file} ».\n\nCe qu’il faut changer :\n${text}\n\n${RULES}`,
-    code: (text, file) => `La maquette « ${file} » me convient : fais-en du vrai code dans ce projet, avec ses outils et son style. Dis-moi d’abord en quelques lignes où tu comptes le mettre.${text ? `\n\nÀ savoir :\n${text}` : ''}`,
+    code: (text, file) => `La maquette « ${file} » me convient : fais-en du vrai code dans ce projet, avec ses outils et son style. Dis-moi d’abord en quelques lignes où tu comptes le mettre.` + (text && `\n\nÀ savoir :\n${text}`),
   };
-  const pick = (label, list) => { const s = el('select'); for (const [k, [name]] of Object.entries(list)) s.append(el('option', { value: k, textContent: t(name) })); return { s, row: el('label', {}, el('span', { textContent: t(label) }), ' ', s) }; };
+  function pick(label, list) {
+    const s = el('select', {}, ...Object.entries(list).map(([k, [name]]) => el('option', { value: k, textContent: t(name) })));
+    return { s, row: el('label', {}, el('span', { textContent: t(label) }), ' ', s) };
+  }
   // file : maquette à reprendre ; rien : une nouvelle
   function ask(id, what, file = '') {
     const TITLE = { make: 'Dessiner un écran', edit: 'Modifier la maquette', code: 'En faire du code' }, HINT = { make: 'Décris ce que tu veux : à quoi ça sert, ce qu’on y voit, l’ambiance.', edit: 'Dis ce qu’il faut changer.', code: 'Quelque chose à préciser ? (facultatif)' };
