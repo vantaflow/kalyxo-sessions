@@ -51,10 +51,11 @@ function plainGet(url, headers = {}, ms = 8000) {
     q.on('error', no);
   });
 }
-async function alive(url, ok, pause = 2000) {
+const viaFetch = url => fetch(url, { signal: AbortSignal.timeout(4000) }); // synchro : adresse publique en https, redirections suivies
+async function alive(url, ok, pause = 2000, get = viaFetch) {
   for (let i = 0; i < 20; i++) { // une réponse à la fois, 40 s au plus
     await sleep(pause);
-    try { const r = await plainGet(url, {}, 4000); if (r.ok && await ok(r)) return true; } catch { /* démarre encore */ }
+    try { const r = await get(url); if (r.ok && await ok(r)) return true; } catch { /* démarre encore */ }
   }
   return false;
 }
@@ -142,7 +143,7 @@ function deployer(o) {
     } finally { dropHalves(); }
     if (await busy() || othersBusy()) return LATER;
     point(`versions/${name}`);
-    if (await alive(o.app + '/', async r => (await r.text()).includes('<html') && !!await sessionsNow(), o.pause)) { restartOthers(); return ''; }
+    if (await alive(o.app + '/', async r => (await r.text()).includes('<html') && !!await sessionsNow(), o.pause, u => plainGet(u, {}, 4000))) { restartOthers(); return ''; }
     point(old);
     return 'la nouvelle version ne répondait pas : l’ancienne est revenue';
   }
