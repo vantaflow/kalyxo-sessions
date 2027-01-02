@@ -582,7 +582,7 @@
       } catch (e) { c.up.lost++; toast(t(e.message), true); }
       c.up.going--; drawFiles(here());
     }
-    if (c.id === active) here().ta.focus(); // pas si tu écris dans une autre session entre-temps
+    if (c.id === active && !covered()) here().ta.focus(); // pas si tu écris dans une autre session entre-temps
   }
   function join(c, files) {
     c.up.joining = Promise.resolve(c.up.joining).then(() => upload(c, files)).catch(() => { });

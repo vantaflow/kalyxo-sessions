@@ -5,12 +5,14 @@
 (() => {
   const F = window.csmFeatures, B = document.body, side = $('#side'), list = $('#list'), menu = $('#ctx');
   const phone = () => B.classList.contains('phone'), home = () => B.classList.contains('sideOpen');
+  const wide = () => B.classList.contains('desk'); // ordinateur et tablette : mêmes rubriques, debout à gauche (public/desk.js)
   const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
   const ICONS = {
     sessions: 'M5 5h14a1.5 1.5 0 0 1 1.5 1.5v9A1.5 1.5 0 0 1 19 17h-8l-4.5 3.500V17H5a1.5 1.5 0 0 1-1.500-1.500v-9A1.500 1.500 0 0 1 5 5z',
     todo: 'M4 13.500h4.500l1.500 2.500h4l1.500-2.500H20M4 13.500 6.500 5h11L20 13.500V18a1.500 1.500 0 0 1-1.500 1.500h-13A1.500 1.500 0 0 1 4 18z',
     history: 'M20.500 12a8.500 8.500 0 1 1-17 0 8.500 8.500 0 0 1 17 0zM12 7v5l3.500 2',
     files: 'M3.500 7.500A1.500 1.500 0 0 1 5 6h4l2 2.500h8a1.500 1.500 0 0 1 1.500 1.500v7.500A1.500 1.500 0 0 1 19 19H5a1.500 1.500 0 0 1-1.500-1.500z',
+    tools: 'M4 5h6v6H4zM14 5h6v6h-6zM4 15h6v5H4zM14 15h6v5h-6z',
     settings: 'M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM12 3.500v2.300M12 18.200v2.300M3.500 12h2.300M18.200 12h2.300M6 6l1.600 1.600M16.400 16.400 18 18M18 6l-1.600 1.600M7.600 16.400 6 18',
     back: 'm14.500 5-7 7 7 7', dots: 'M5.500 12h.01M12 12h.01M18.500 12h.01',
   };
@@ -24,6 +26,7 @@
     { k: 'history', n: 'Historique', dlg: $('#dlgHistory'), open: () => openHistory() },
     { k: 'files', n: 'Fichiers', dlg: $('#dlgFiles'), open: () => F.openFiles() },
     { k: 'settings', n: 'Réglages', dlg: $('#dlgSettings'), open: () => F.openSettings() },
+    { k: 'tools', n: 'Outils', run: () => F.openTools() }, // ordinateur et tablette ; sur téléphone, le bouton « … » de la liste
   ];
   const pages = TABS.filter(x => x.dlg).map(x => x.dlg), isPage = d => d.open && d.classList.contains('page');
   const closePages = but => { for (const d of pages) if (d !== but && isPage(d)) d.close(); };
@@ -31,12 +34,12 @@
   const count = el('b', { className: 'tabN', hidden: true });
   for (const x of TABS) {
     x.b = el('button', { type: 'button', onclick: () => go(x) }, icon(x.k), el('span', { textContent: t(x.n) }));
-    if (x.k === 'todo') x.b.append(count);
+    x.b.dataset.k = x.k; if (x.k === 'todo') x.b.append(count);
     bar.append(x.b);
   }
   B.append(bar);
   function mark() {
-    const on = TABS.find(x => x.dlg && isPage(x.dlg)) || TABS[0];
+    const on = TABS.find(x => x.dlg && isPage(x.dlg)) || (wide() && B.classList.contains('toolsOn') ? TABS.at(-1) : TABS[0]);
     for (const x of TABS) { x.b.classList.toggle('on', x === on); if (x === on) x.b.setAttribute('aria-current', 'page'); else x.b.removeAttribute('aria-current'); }
     TABS[3].b.hidden = files.hidden; // Mes fichiers : seulement sur le Kalyxo en ligne
   }
@@ -52,19 +55,23 @@
   // onglet déjà ouvert : retour en haut
   function go(x) {
     shut();
+    if (x.run) { closePages(); x.run(); mark(); return; }
+    if (wide() && !x.dlg) { closePages(); F.leaveTools(); mark(); return; }
     const open = x.dlg ? isPage(x.dlg) : !pages.some(isPage);
     if (open) {
       for (const e of x.dlg ? [x.dlg, ...x.dlg.querySelectorAll('ul, .setPages, .setNav, .atList, #filesList')] : [list]) e.scrollTo({ top: 0, behavior: 'smooth' });
       return;
     }
     closePages(x.dlg); if (x.dlg) void x.open();
-    calm(); mark();
+    if (phone()) calm();
+    mark();
   }
   for (const d of pages) {
     d.showModal = () => {
-      if (!phone() || !home()) { d.classList.remove('page'); HTMLDialogElement.prototype.showModal.call(d); return; }
+      if (!wide() && !(phone() && home())) { d.classList.remove('page'); HTMLDialogElement.prototype.showModal.call(d); return; }
       if (d.open) return;
-      closePages(d); d.classList.add('page'); d.show(); calm(); mark();
+      closePages(d); d.classList.add('page'); d.show(); if (phone()) calm();
+      mark();
       sync();
     };
     // l'annonce d'une fermeture peut arriver après une réouverture : elle ne range plus rien, l'écran rouvert reste
@@ -77,13 +84,13 @@
   // à l'écran, et un seul retour part à la fois : deux de suite, avant que le premier n'arrive, quitteraient Kalyxo
   let going = 0;
   const shown = () => { // ce que l'écran montre
-    if (!home()) return 'phone';
+    if (phone() && !home()) return 'phone';
     const d = pages.find(isPage); if (!d) return '';
-    return d.matches('.inPage, .inFolder') ? 'set' : 'tab';
+    return phone() && d.matches('.inPage, .inFolder') ? 'set' : 'tab';
   };
   const noted = () => ['phone', 'set', 'tab'].find(k => history.state?.[k]) || ''; // ce que dit l'historique du navigateur
   function sync() {
-    if (!phone() || going) return;
+    if (!(phone() || wide()) || going) return;
     const want = shown(), now = noted(); if (want === now) return;
     if (want === 'phone' && now) { history.replaceState({ phone: 1 }, ''); return; } // session ouverte depuis un onglet : elle prend sa place
     if (!now || (now === 'tab' && want === 'set')) {
@@ -95,6 +102,10 @@
     history.back();
   }
   F.phoneSync = sync;
+  F.pagesHide = () => { // une session choisie : elle prend la feuille, et sa liste revient (select, public/app.js)
+    if (!wide()) return;
+    closePages(); B.classList.remove('toolsOn'); mark();
+  };
   const todo = $('#btnAttention'), waiting = () => { const n = todo.hidden ? '' : $('#atCount').textContent.trim(); count.textContent = n; count.hidden = !n || n === '0'; back.querySelector('b').textContent = count.hidden ? '' : n; };
 
   // ---- accueil et session : retour par le bouton, le geste ou la touche « retour » du téléphone (une entrée d'historique par session ouverte)
@@ -114,8 +125,10 @@
     }
     closePages(); sync();
   }
-  let was = null, menuOf = ''; // menuOf : session dont le panneau « … » est ouvert
+  let was = null, large = wide(), menuOf = ''; // menuOf : session dont le panneau « … » est ouvert
   function watch() {
+    if (large && !wide() && !phone()) closePages(); // fenêtre d'ordinateur devenue étroite : ces pages n'y existent pas
+    large = wide();
     if (!phone()) { if (was !== null) { was = null; closePages(); for (const b of banners) before.before(b); } return; }
     if (was === null && !home() && !(active && inside())) { // on arrive sur la liste ; un repère de session resté d'avant mènerait « retour » dans une session
       was = true; B.classList.add('sideOpen'); place(true); mark();
@@ -128,9 +141,9 @@
   new MutationObserver(watch).observe(B, { attributes: true, attributeFilter: ['class'] });
   window.addEventListener('popstate', e => {
     const mine = going; clearTimeout(going); going = 0; // demandé par sync : l'écran est déjà le bon
-    if (!phone()) return;
+    if (!phone() && !wide()) return;
     if (!mine) {
-      B.classList.toggle('sideOpen', !(e.state?.phone && active));
+      if (phone()) B.classList.toggle('sideOpen', !(e.state?.phone && active));
       if (!e.state) closePages();
       else if (e.state.tab) for (const d of pages) d.dispatchEvent(new Event('up')); // page ou dossier refermé (public/phoneset.js, phonefiles.js)
     }
@@ -143,7 +156,7 @@
   };
 
   // ---- barre de la session : son état en toutes lettres sous son nom
-  const say = el('span', { id: 'curSay' }); $('#bar .subRow').append(say);
+  const say = el('span', { id: 'curSay' }); say.setAttribute('role', 'status'); $('#bar .subRow').append(say);
   window.addEventListener('csm:active', e => {
     const s = e.detail;
     if (!s) return;
@@ -174,7 +187,8 @@
     else if (drag.d < -4) drag = null;
   }, { passive: true });
   menu.addEventListener('touchend', () => { const far = drag?.d > 90; drag = null; menu.style.translate = ''; if (far) hideMenu(); });
-  const sheet = (title, items) => { showMenu(items, 0, 0); if (phone()) menu.prepend(el('h3', { textContent: title })); };
+  let at = [0, 0]; addEventListener('pointerdown', e => { at = [e.clientX, e.clientY]; }, true); // ordinateur : le menu s'ouvre sous le pointeur
+  const sheet = (title, items) => { showMenu(items, ...(phone() ? [0, 0] : at)); if (phone()) menu.prepend(el('h3', { textContent: title })); };
   F.phoneSheet = sheet;
   // choix : panneau du bas, à la place de la liste du navigateur ; rows : les libellés qui contiennent une liste
   F.phoneChoices = (root, rows) => root.addEventListener('click', e => {
@@ -260,7 +274,7 @@
     const month = new Date(at).toLocaleDateString(LANG, { month: 'long', year: 'numeric' }); return month[0].toUpperCase() + month.slice(1);
   };
   F.historyLook = items => {
-    if (!phone()) return;
+    if (!phone() && !wide()) return;
     let day = '', prev = null;
     for (const [i, li] of histRows().entries()) {
       const h = items[i]; if (!h) break;

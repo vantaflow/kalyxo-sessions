@@ -685,6 +685,7 @@ function publicView(s) {
     home: ctx.homeView?.(s), // ouverte sur un ordinateur, endormie ici (lib/serverkeep.js)
     chantier: ctx.chantierView?.(s), // chantier où elle travaille : onglet « Affichage » (lib/chantiers.js)
     typeInfo: s.type ? ctx.typeInfo?.(s) || null : undefined, // type de session d'une extension (lib/extensions.js)
+    said: ctx.saidView?.(s), // dernière phrase de Claude (lib/chat.js) ; rien pour une session verrouillée
     live: s.pty && !s.lock && s.live || undefined, // modèle, contexte et mode dits par Claude Code (barre du mode chat) ; rien pour une session verrouillée
     // verrouillée : ni message (peut citer une commande), ni texte des prompts en attente
     ...(s.lock ? { locked: true, lockHint: s.lock.hint || '', lockGroup: s.lock.group || undefined, message: '', queue: s.queue ? s.queue.map(q => ({ id: q.id, text: '' })) : undefined } : {}),

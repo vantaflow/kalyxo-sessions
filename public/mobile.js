@@ -4,7 +4,7 @@
 // panneau prennent tout l'écran, et une zone de saisie avec les touches utiles remplace la frappe dans le terminal
 // (le clavier d'un téléphone y marche mal : pas d'Échap, de Tab ni de flèches).
 (() => {
-  const mq = matchMedia('(max-width: 760px)');
+  const mq = matchMedia('(max-width: 760px)'), slim = matchMedia('(max-width: 1000px)');
   const KEYS = [['Échap', '\x1b'], ['Tab', '\t'], ['⇧Tab', '\x1b[Z'], ['↑', '\x1b[A'], ['↓', '\x1b[B'], ['←', '\x1b[D'], ['→', '\x1b[C'], ['Ctrl+C', '\x03'], ['⏎', '\r']];
   const tr = s => (typeof t === 'function' ? t(s) : s);
 
@@ -112,11 +112,12 @@
   function apply() {
     const on = mq.matches;
     document.body.classList.toggle('mobile', on); document.body.classList.toggle('phone', on && matchMedia('(pointer: coarse)').matches);
+    document.body.classList.toggle('desk', !on); document.body.classList.toggle('slim', !on && slim.matches); // ordinateur et tablette ; slim : tablette debout (public/desk.css)
     if (!on) document.body.classList.remove('sideOpen');
     if (on && typeof setLayout === 'function' && typeof layout !== 'undefined' && layout !== '1') setLayout('1');
     requestAnimationFrame(() => typeof fitAll === 'function' && fitAll(true));
   }
-  mq.addEventListener('change', apply);
+  for (const m of [mq, slim]) m.addEventListener('change', apply);
   window.addEventListener('csm:ready', apply);
   // autre session choisie : tiroir fermé (csm:active part aussi à chaque rafraîchissement de la barre)
   // même chose pour un autre écran (tableau, Chantiers, Savoir, débat) et pour la ligne déjà affichée : sinon il couvre ce qu'on vient d'ouvrir
