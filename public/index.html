@@ -8,9 +8,11 @@
 <!-- écran d'accueil du téléphone : ouverte comme une application, sans barre d'adresse ; use-credentials : derrière la porte du serveur, le manifeste demande le cookie -->
 <link rel="manifest" href="app.webmanifest" crossorigin="use-credentials">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#f4f2ee">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Kalyxo">
 <link rel="icon" href="icon.svg">
+<script src="premier.js"></script>
 <link rel="stylesheet" href="xterm.css">
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="palette.css">
@@ -43,7 +45,7 @@
     <button id="btnChantiers" class="icon" title="Chantiers : démarrer ou suivre un développement (Ctrl+Alt+C)" aria-label="Chantiers"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 18h18v2H3zM5 18v-3a7 7 0 0 1 14 0v3"/><path d="M10 8.5V5h4v3.5M10 5v7M14 5v7"/></svg></button>
     <button id="btnParty" class="icon" title="Party mode : faire débattre des agents Claude et Mistral" aria-label="Party mode"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 9a2 2 0 0 1-2 2H6l-4 4V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2z"/><path d="M18 9h2a2 2 0 0 1 2 2v11l-4-4h-6a2 2 0 0 1-2-2v-1"/></svg></button>
   </div>
-  <div id="stFilter" class="stFilter" role="group" aria-label="Filtrer par état"><button data-f="running">En cours</button><button data-f="sleeping" title="Sessions arrêtées, en pause ou endormies">En veille</button><button data-f="working">Travaillent</button><button data-f="attention">Attendent</button></div>
+  <div id="stFilter" class="stFilter" role="group" aria-label="Filtrer par état"><button data-f="running">En cours</button><button data-f="sleeping" title="Sessions arrêtées, en pause ou endormies">En veille</button><button data-f="working" title="Sessions qui travaillent">Actives</button><button data-f="attention" title="Sessions qui attendent ta réponse">À toi</button></div>
   <section id="frequent" aria-label="À rouvrir" hidden></section>
   <section id="onlineList" aria-label="Kalyxo en ligne" hidden></section>
   <ul id="list"></ul>

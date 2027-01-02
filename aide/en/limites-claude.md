@@ -8,7 +8,7 @@ Your Claude subscription has two limits: one over 5 hours, one over 7 days. Kaly
 
 ## See what you have left
 
-Look at the bottom left: **5-hour quota** and **7-day quota**. The time shown is when they reset.
+Look at the bottom of the session list: **5-hour quota** and **7-day quota**. The time shown is when they reset.
 
 For the details:
 

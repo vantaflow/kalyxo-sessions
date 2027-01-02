@@ -18,7 +18,7 @@ Claude suit huit étapes : cadrer, concevoir, découper, réaliser, auditer, cor
 
 Une action qui efface quelque chose ou sort du projet demande quand même ton accord.
 
-Pour suivre l'avancement, clique sur l'icône de casque en haut de la liste, ou appuie sur Ctrl+Alt+C (⌃⌥C sur Mac). L'écran montre les projets de tes sessions.
+Pour suivre l'avancement, clique sur **Outils**, à gauche, puis sur **Chantiers**, ou appuie sur Ctrl+Alt+C (⌃⌥C sur Mac). L'écran montre les projets de tes sessions.
 
 - **Reprendre un chantier arrêté** : clique sur **Reprendre**, ou tape `/chantier` dans sa session.
 - **Changer une décision** : ouvre **Choix pris pour toi**, puis clique sur **Changer**.

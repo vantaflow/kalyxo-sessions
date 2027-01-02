@@ -8,7 +8,7 @@ Kalyxo tells you when a session has finished or is waiting for your answer. You 
 
 ## Answer all requests in one place
 
-The **To handle** button appears at the top when a session needs you.
+**To handle**, on the left, shows a red number when a session needs you.
 
 1. Click **To handle**. Shortcut: Ctrl+Alt+I on Windows, Ctrl+Option+I on Mac.
 2. Read the request. The ones that carry a risk are shown first.

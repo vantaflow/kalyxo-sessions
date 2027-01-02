@@ -182,7 +182,7 @@ test('clic droit sur une session : « Réduire dans la zone de notification » p
   }
 });
 
-test('filtre par état : En cours, En veille, Travaillent, Attendent ; re-clic = toutes (nombres, groupes masqués, gardé)', async () => {
+test('filtre par état : En cours, En veille, Actives, À toi ; re-clic = toutes (nombres, groupes masqués, gardé)', async () => {
   const shown = () => win.evaluate(() => [...document.querySelectorAll('#list li[data-id]')].map(li => sessions.get(li.dataset.id)?.name));
   assert.ok((await shown()).includes('e2e'));
   // la session vient de répondre au test précédent : attendre qu'elle soit vraiment au repos (machine lente : elle
@@ -3481,6 +3481,16 @@ test('ordinateur : Historique lu sur place, sans relancer la conversation ; verr
     await win.click('#histList li:nth-child(3)'); await same(shown, ['titre trois', []], 'verrouillée : rien n’est lu'); await win.evaluate(() => { historyCache[2].closed = false; renderHistory(); }); await same(shown, ['titre trois', ['demande trois', 'réponse <i>sûre</i>']], 'mot de passe donné : elle se lit');
     await win.evaluate(() => { window.dispatchEvent(new CustomEvent('csm:locked', { detail: 'x' })); }); assert.equal(await win.evaluate(() => document.querySelector('#histSheet').textContent.includes('demande trois')), false, 'verrouillage pendant la lecture : plus rien à l’écran'); assert.deepEqual([await win.evaluate(() => sessions.size), await win.evaluate(() => document.querySelector('#dlgHistory').open)], [before, true], 'aucune session relancée');
   } finally { await win.evaluate(() => { window.fetch = window.realApi; historyCache = window.realHistory || historyCache; delete window.realApi; delete window.realHistory; document.querySelector('#dlgHistory').close(); }); await same(() => win.evaluate(() => document.querySelector('#histSheet').childNodes.length), 0, 'fermée : rien ne reste dans la page'); }
+});
+
+test('premier affichage : la bonne mise en page et le bon thème avant tout le reste ; jamais l’ancien habillage, ni un écran à moitié construit', async () => {
+  const files = /\/(xterm|app|mobile|phone\w*|desk\w*)\.js/, look = () => win.evaluate(() => ({ early: document.body.classList.contains('early'), desk: document.body.classList.contains('desk'), theme: document.documentElement.dataset.theme, edge: document.querySelector('meta[name=theme-color]').content, seen: ['#side', 'main'].map(x => getComputedStyle(document.querySelector(x)).visibility) })), { theme, edge } = await look(); assert.equal(edge, theme === 'light' ? '#e8e4dc' : '#0d0e10');
+  let go = () => { }; const held = new Promise(r => { go = r; }); await win.route(files, async r => { await held; await r.continue(); });
+  try {
+    const load = win.reload(); await win.waitForFunction(() => document.body?.classList.contains('early') && document.querySelector('main'), null, { timeout: 20000 });
+    assert.deepEqual(await look(), { early: true, desk: true, theme, edge, seen: ['hidden', 'hidden'] }, 'fichiers en retard : le fond seul, à la bonne mise en page et au bon thème');
+    go(); await load; await win.waitForFunction(() => document.documentElement.dataset.ready === '1', null, { timeout: 30000 }); await same(look, { early: false, desk: true, theme, edge, seen: ['visible', 'visible'] }, 'écran construit : montré d’un coup');
+  } finally { go(); await win.unroute(files); }
 });
 
 test('fermer la fenêtre ne coupe pas les sessions', async () => {

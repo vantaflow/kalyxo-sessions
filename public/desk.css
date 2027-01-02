@@ -2,7 +2,7 @@
 #viewSeg { display: none; }
 body { --ground: #0d0e10; --sheet: #1a1b1f; --soft: #232429; --pick: #26272c; --lift: #3b3d45; --press: #1b1c20; --rule: #2d2f35; --mine: #47291d; --cast: 0 0 0 1px #26272c; --rail: 88px; --col: 316px; }
 :root[data-theme="light"] body { --ground: #e8e4dc; --sheet: #fff; --soft: #f5f3ee; --pick: #fff; --lift: #fff; --press: #dedad0; --rule: #e4e0d8; --mine: #f3e0d6; --cast: 0 1px 2px rgba(60, 48, 30, .08), 0 8px 30px rgba(60, 48, 30, .07); }
-body.desk { background: var(--ground); font-size: 15px; } @media (max-width: 1250px) { body { --col: 292px; } }
+body.desk { background: var(--ground); font-size: 15px; }
 
 /* rubriques : les onglets du téléphone, debout */
 body.desk #tabBar { order: -1; flex: none; display: flex; flex-direction: column; gap: 4px; width: var(--rail); padding: 76px 8px 14px; background: var(--ground) url(icon.svg) center 16px / 38px no-repeat; }
@@ -98,6 +98,9 @@ body.desk.winTitle dialog.page :is(.setPages, .atList, #filesSheet, #histSheet >
 body.desk.focusmode #tabBar { display: none; } body.desk.focusmode main { margin-left: 10px; }
 
 /* les quatre filtres tiennent sur une ligne */
-body.desk .stFilter { gap: 2px; } body.desk .stFilter button { flex: 0 1 auto; padding: 0 9px; font-size: 13px; } body.desk .stFilter b { margin-left: 4px; font-size: 12.5px; }
+body.desk .stFilter { gap: 2px; padding-inline: 10px; } body.desk .stFilter button { flex: 0 0 auto; padding: 0 9px; font-size: 13px; } body.desk .stFilter b { margin-left: 4px; font-size: 13px; }
 /* téléphone qui vibre (Claude appelle une autre machine) : aligné sur la carte du champ */
 body.desk .chatView > .cCall { width: calc(100% - 48px); max-width: var(--text); margin-inline: auto; } body.desk .cRing { right: 9px; } body.desk #bar #curSonar:not([hidden]) { height: 42px; padding: 0 12px; border: 0; border-radius: 21px; background: var(--soft); }
+
+/* premier affichage (public/premier.js) : le fond et le logo, puis l'écran entier d'un coup ; jamais d'écran à moitié construit. Un fichier qui n'arrive pas : montré quand même */
+body.early { background: var(--ground) url(icon.svg) center / 64px no-repeat; } body.early > :not(.srvDown, dialog, script) { animation: early 0s 4s both; } @keyframes early { from { visibility: hidden; } to { visibility: visible; } } body.phone.early { background-color: var(--pg); }

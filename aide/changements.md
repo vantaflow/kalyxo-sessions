@@ -9,7 +9,7 @@ Kalyxo te montre chaque fichier modifié par Claude. Tu peux vérifier, enregist
 ## Voir ce qui a changé
 
 1. Ouvre la session.
-2. Clique sur l'icône **Fichiers modifiés par la session**, en haut. Raccourci : Ctrl+Alt+G, ou Ctrl+Option+G sur Mac.
+2. Clique sur **Modifications**, en haut à droite. Raccourci : Ctrl+Alt+G, ou Ctrl+Option+G sur Mac.
 3. Clique sur un fichier. Les lignes ajoutées et retirées apparaissent en couleur.
 
 L'onglet **Chronologie** liste ce que Claude a lu, modifié et lancé, dans l'ordre.

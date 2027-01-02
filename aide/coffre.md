@@ -8,7 +8,7 @@ Le coffre garde les secrets dont Claude a besoin pour travailler. Le plus souven
 
 ## Ajouter un secret
 
-1. Clique sur l'icône **Coffre** (une clé), en bas à gauche.
+1. Clique sur **Outils**, à gauche, puis sur **Coffre**.
 2. Dans **Type**, tape le nom du service, par exemple « GitHub », et choisis-le dans la liste.
 3. Le **Nom** se remplit tout seul. Pour un autre service, choisis **Autre secret** et donne un nom sans espace.
 4. Colle le jeton dans **Valeur**.

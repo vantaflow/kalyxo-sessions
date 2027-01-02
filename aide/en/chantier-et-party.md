@@ -18,7 +18,7 @@ Claude follows eight steps: scope, design, split, build, audit, fix, check, deli
 
 An action that erases something or leaves the project still needs your agreement.
 
-To follow the progress, click the hard hat icon at the top of the list, or press Ctrl+Alt+C (⌃⌥C on Mac). The screen shows the projects of your sessions.
+To follow the progress, click **Tools**, on the left, then **Chantiers**, or press Ctrl+Alt+C (⌃⌥C on Mac). The screen shows the projects of your sessions.
 
 - **Resume a stopped chantier**: click **Resume**, or type `/chantier` in its session.
 - **Change a decision**: open **Choices made for you**, then click **Change**.

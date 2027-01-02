@@ -2,21 +2,22 @@
 
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; versions [SemVer](https://semver.org/lang/fr/).
 
-## [Non publié]
+## [3.165.0] — 2027-01-02
 ### Modifié
-- Téléphone : Kalyxo ressemble à une application. On arrive sur la liste des sessions, une session glisse par-dessus, des onglets en bas ouvrent À traiter, Historique, Fichiers et Réglages, et les menus montent du bas. Glisse une session vers la gauche pour la mettre en pause ou la fermer. Rien ne change sur ordinateur.
-- Téléphone : les Réglages deviennent une liste de rubriques, avec la valeur actuelle à droite. Chaque page glisse par-dessus, un choix s'ouvre en panneau du bas, et les longues explications se déplient au toucher.
-- Téléphone : « Nouvelle session » monte du bas de l'écran : le message, le dossier, le modèle, et le reste dans Options. « À traiter » montre la question en grand et les réponses sous le pouce. L'Historique est rangé par jour. « Mes fichiers » s'ouvre dans l'application, avec ses dossiers, le téléchargement et le lien direct.
-- Administration sur téléphone : mêmes onglets en bas, mêmes cartes et mêmes panneaux que l'application ; les rubriques moins courantes sont dans « Plus ».
-- Administration sur ordinateur et tablette : même écran que l'application, rubriques à gauche et grande feuille à droite.
 - Ordinateur et tablette : nouvel écran. À gauche, les rubriques (Sessions, À traiter, Historique, Fichiers, Outils, Réglages) ; à côté, la liste ; à droite, une grande feuille pour la discussion, à une largeur qui se lit. Les pages s'ouvrent à la même place, sans fenêtre par-dessus.
+- Téléphone : Kalyxo ressemble à une application. On arrive sur la liste des sessions, une session glisse par-dessus, des onglets en bas ouvrent À traiter, Historique, Fichiers et Réglages, et les menus montent du bas. Glisse une session vers la gauche pour la mettre en pause ou la fermer. Rien ne change sur ordinateur.
 - Liste des sessions : la dernière phrase de Claude sous chaque nom, et l'heure à droite.
 - Historique : une conversation se lit sur place, sans la relancer ; « Reprendre », un double clic ou Entrée la continue.
+- Téléphone : les Réglages deviennent une liste de rubriques, avec la valeur actuelle à droite. Chaque page glisse par-dessus, un choix s'ouvre en panneau du bas, et les longues explications se déplient au toucher.
+- Téléphone : « Nouvelle session » monte du bas de l'écran : le message, le dossier, le modèle, et le reste dans Options. « À traiter » montre la question en grand et les réponses sous le pouce. L'Historique est rangé par jour. « Mes fichiers » s'ouvre dans l'application, avec ses dossiers, le téléchargement et le lien direct.
+- Auto-hébergement : administration sur téléphone, mêmes onglets en bas, mêmes cartes et mêmes panneaux que l'application ; les rubriques moins courantes sont dans « Plus ».
+- Auto-hébergement : administration sur ordinateur et tablette, même écran que l'application, rubriques à gauche et grande feuille à droite.
 - Barre d'une session : Discussion ou Terminal, Modifications, et « … » pour le reste (côte à côte, renommer, ouvrir dans…, mettre en pause, fermer).
 - Tablette debout : la discussion prend la place, la liste glisse par-dessus.
 
 ### Corrigé
 - iPhone, application de l'écran d'accueil : le champ d'écriture et les onglets ne collent plus au bas de l'écran.
+- Page rechargée : l'ancien écran ne s'affiche plus un instant avant le nouveau, sur téléphone comme sur ordinateur.
 - Téléphone, bouton « + » d'une discussion : les limites se lisent « 5 h : reste 80 % », avec l'heure de reprise dessous.
 
 ## [3.164.0] — 2027-01-02

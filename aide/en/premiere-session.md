@@ -8,7 +8,7 @@ A session is a conversation with Claude in a folder of your computer. You can st
 
 ## Start a session
 
-1. Click **+ New**, at the top left.
+1. Click **+**, above the list.
 2. Next to **Working folder**, click **Browse…** and choose the folder of your project.
 3. Give a **Name**, if you want. Otherwise, it is the name of the folder.
 4. In **First message**, write what Claude must do. You can also leave it empty.
@@ -38,13 +38,13 @@ To attach an image or a file, drag it onto the session. The limit is 30 MB per f
 
 | Action | Where | What happens |
 |---|---|---|
-| **Pause** | button at the top right | The session stops and stays in the list |
+| **Pause** | **…** button, at the top right | The session stops and stays in the list |
 | **Stop** | right-click the session | The same, without waiting for memory or sync |
-| **Close** | ✕ button at the top right | The session leaves the list, here and on your other computers |
+| **Close** | **…** button, at the top right | The session leaves the list, here and on your other computers |
 
 To continue after a pause or a stop, click **Resume**. The conversation starts again where it left off.
 
-A closed session is not lost. Click **History**, at the bottom left, then the conversation.
+A closed session is not lost. Click **History**, on the left, then the conversation: you can read it. **Resume** continues it.
 
 Closing the Kalyxo window stops nothing: your sessions continue in the background.
 

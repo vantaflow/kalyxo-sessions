@@ -25,7 +25,7 @@ Une seule fenêtre pour piloter plusieurs sessions [Claude Code](https://docs.cl
 
 **Site et guide : https://kalyxo.cc/sessions/** · [Guide détaillé en ligne](https://kalyxo.cc/sessions/guide.html) · [Journal des versions](CHANGELOG.md)
 
-![Kalyxo Sessions : sessions par groupe avec leur état, terminal de la session active, quotas en bas de la barre latérale](docs/img/app-dark.png)
+![Kalyxo Sessions : sessions par groupe avec leur état, terminal de la session active, quotas sous la liste](docs/img/app-dark.png)
 
 ### Nouveautés
 
@@ -87,31 +87,32 @@ Ensuite, les nouvelles versions s'installent toutes seules sous Windows (§ 17).
 1. Lance **Kalyxo Sessions** (avant la 3.129.4, l'application s'appelait Claude Sessions ; mise à jour depuis l'ancienne, elle garde sur Mac son ancien nom de fichier dans Applications). Au premier lancement, un assistant vérifie que Claude Code est **installé** et **connecté à ton compte**, et que `git` est là. Claude Code absent : il donne la commande d'installation à copier, puis **Vérifier de nouveau** le trouve sans redémarrer l'app. Pas connecté : **Se connecter à Claude** ouvre la connexion depuis l'app. Il propose ensuite de créer ta première session.
 2. **+ Nouvelle** (<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>N</kbd>) : choisis un **dossier de travail** (*Parcourir…*), éventuellement un nom et un groupe, le modèle (opus par défaut), puis **Lancer**.
 3. La session démarre : c'est un vrai Claude Code, avec tes réglages, tes hooks, tes serveurs MCP et tes commandes `/…`. Tu tapes comme dans un terminal.
-4. Crée d'autres sessions de la même façon : elles apparaissent dans la barre latérale et tournent **toutes en même temps**.
+4. Crée d'autres sessions de la même façon : elles apparaissent dans la liste et tournent **toutes en même temps**.
 
 Tu peux fermer la fenêtre à tout moment : les sessions continuent en arrière-plan et reviennent même après un redémarrage de l'ordinateur.
 
 ## 3. L'écran principal
 
 ```
-┌─ barre latérale ──────┬─ barre de la session active ────────────────────────────────────────┐
-│ + Nouvelle            │ ● nom  ⎇ branche  ~/dossier     [✓ ◎]  [▢▾]  [± ↗ 📎 ↻ ⋯]  ⏸  ✕   │
-│ Rechercher…   Ctrl+K  │                                  état   dispo.   outils          │
-│ ─ ÉPINGLÉES ─     1   ├──────────────────────────────────────────────────┬──────────────────┤
-│ ● session A           │                                                  │ panneau latéral  │
-│ ─ PROJET X ─      2   │   terminal de la session (ou 2 / 4 panneaux)     │  Modifications   │
-│ ● session B           │                                                  │  Chronologie     │
-│ ● session C           │                                                  │  Consommation    │
-│ ─ SANS GROUPE ─   1   │                                                  │                  │
-│ ● session D (verrou)  │                                                  │                  │
-│ Dans un terminal (2)  │                                                  │                  │
-│ Historique   ⚙   ⇤    │                                                  │                  │
-└───────────────────────┴──────────────────────────────────────────────────┴──────────────────┘
+┌ rubriques ┬─ liste ───────────────┬─ session ouverte ───────────────────────────────────────┐
+│ Sessions  │ Sessions        … (+) │ nom            [Discussion|Terminal] [Modifications] …  │
+│ À traiter │ Rechercher, agir…     │ ● état                                                  │
+│ Historique│ En cours · En veille  ├─────────────────────────────────────────────────────────┤
+│ Fichiers  │ Travail               │                                                         │
+│ Outils    │ ● session A     09:41 │   la discussion, ou le terminal                         │
+│           │   dernière phrase     │   (ou 2 / 4 sessions ; panneau Modifications à droite)  │
+│           │ ● session B     09:38 │                                                         │
+│           │ Maison                │                                                         │
+│           │ ● session C      Hier │  ┌────────────────────────────────────────────────┐     │
+│           │                       │  │ Écrire à Claude…                            (↑)│     │
+│ Réglages  │ quotas, synchro       │  └────────────────────────────────────────────────┘     │
+└───────────┴───────────────────────┴─────────────────────────────────────────────────────────┘
 ```
 
-- **Barre latérale** : tes sessions, rangées par groupe, avec leur état en direct. Au-dessus de la liste, les filtres **En cours · En veille · Travaillent · Attendent** (avec leur nombre, sur deux lignes) ne montrent que les sessions lancées, celles qui ne tournent pas (arrêtées, en pause ou endormies), au travail ou qui attendent ta réponse ; un clic sur le filtre actif le retire et réaffiche toutes les sessions ; il est gardé d'une ouverture à l'autre. En bas : l'historique des conversations, les réglages (⚙) et le mode compact (⇤).
-- **Barre de la session active** : nom, branche si c'est un worktree, et le dossier à droite du nom, sur une ligne centrée (renommer : ✎ dans la liste, double-clic sur le nom ou <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>R</kbd>). À droite, en icônes (libellés au survol) : l'état de la session et la pastille Sonar, la disposition (une icône qui ouvre les choix 1, 2 ou 4 panneaux), les outils (Modifications, « Ouvrir dans… », joindre un fichier, reprendre, le menu **⋯** avec toutes les actions de la session), puis Pause et Fermer.
-- **Chat ou terminal** (3.151, icône **Chat** à droite, avant l'état, <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>T</kbd>) : la même conversation en bulles, avec tableaux, code à copier et actions de Claude repliées. Tu y écris, joins un fichier et réponds aux demandes d'autorisation. Le terminal continue derrière, le choix est gardé pour chaque session.
+- **Rubriques** (3.165), à gauche : **Sessions**, **À traiter** (avec le nombre de demandes), **Historique**, **Fichiers** (Kalyxo en ligne), **Outils** (tableau, chantiers, Savoir, party mode, skills, prompts, usage, coffre) et **Réglages**. Chaque page s'ouvre à la même place, sans fenêtre par-dessus ; <kbd>Échap</kbd> ou **Sessions** revient à la session. Tablette debout : la liste s'ouvre par-dessus la session.
+- **Liste** : tes sessions, rangées par groupe, avec la dernière phrase de Claude et l'heure. Au-dessus, les filtres **En cours · En veille · Actives · À toi** (avec leur nombre, sur deux lignes) ne montrent que les sessions lancées, celles qui ne tournent pas (arrêtées, en pause ou endormies), au travail ou qui attendent ta réponse ; un clic sur le filtre actif le retire et réaffiche toutes les sessions ; il est gardé d'une ouverture à l'autre. En bas : l'historique des conversations, les réglages (⚙) et le mode compact (⇤).
+- **Barre de la session** : nom et état (renommer : ✎ dans la liste, double-clic sur le nom ou <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>R</kbd>), branche si c'est un worktree, pastille Sonar. À droite : **Discussion** ou **Terminal**, **Modifications** avec le nombre de fichiers, et **…** pour le reste. Session arrêtée : **Reprendre** s'affiche à côté.
+- **Discussion ou terminal** (3.151, en haut à droite, <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>T</kbd>) : la même conversation en bulles, avec tableaux, code à copier et actions de Claude repliées. Tu y écris, joins un fichier et réponds aux demandes d'autorisation. Le terminal continue derrière, le choix est gardé pour chaque session.
 - **Clic droit** partout : menu adapté (session, terminal, champ de saisie, historique, icône de la zone de notification).
 - **Liens** : un clic sur une adresse web du terminal l'ouvre dans ton navigateur, qu'elle soit écrite en clair ou affichée comme lien par Claude Code (OSC 8, 3.82.1).
 - **Copier depuis le terminal** (3.67) : Claude Code coupe lui-même ses lignes à la largeur de la fenêtre. Le texte copié est remis en forme : lignes d'un même paragraphe recollées, retrait et espaces de fin retirés (le code et les listes gardent leurs lignes). Clic droit › *Copier tel quel* pour la sélection brute. Windows : <kbd>Ctrl</kbd>+<kbd>C</kbd> (avec une sélection), <kbd>Ctrl</kbd>+<kbd>Maj</kbd>+<kbd>C</kbd> ou <kbd>Ctrl</kbd>+<kbd>Inser</kbd> pour copier ; <kbd>Ctrl</kbd>+<kbd>V</kbd>, <kbd>Ctrl</kbd>+<kbd>Maj</kbd>+<kbd>V</kbd> ou <kbd>Maj</kbd>+<kbd>Inser</kbd> pour coller.
@@ -136,21 +137,21 @@ L'état vient directement de Claude Code (des hooks sont ajoutés à chaque sess
 
 | Action | Où | Effet |
 |---|---|---|
-| **Nouvelle** | + Nouvelle, <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>N</kbd>, palette | dossier, nom, groupe, modèle, mode, worktree, premier prompt, arguments |
+| **Nouvelle** | **+** au-dessus de la liste, <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>N</kbd>, palette | dossier, nom, groupe, modèle, mode, worktree, premier prompt, arguments |
 | **Renommer** | ✎ dans la liste, double-clic sur le nom, <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>R</kbd> | le nom est aussi écrit dans la conversation Claude (historique, `claude --resume`) et c'est **le nom de la session pour Claude Code** (`/rename`) : celui que voient les autres sessions quand elles se parlent (« Message from @… », liste des sessions). Donné au lancement, appliqué aussitôt à une session ouverte ; un `/rename` tapé dans la session renomme aussi la session dans l'app, et le nom suit sur les autres machines (synchro). |
 | **Relancer / Reprendre** | bouton ou ⋯ | relance Claude dans la **même conversation** (`--resume`). Synchronisée : sa dernière version est d'abord récupérée de l'autre machine (« récupération de la conversation… », 20 s au plus). Pendant une mise à jour de Claude Code, la session attend la fin de celle-ci (« mise à jour de Claude Code… ») au lieu de partir avec un ancien Claude Code ou un fichier verrouillé, sous Windows comme sous macOS |
-| **Pause** | ⏸ Pause (barre du haut), ⋯ › Mettre en pause | arrête la session **en gardant tout** : elle reste dans la liste, ici et sur tes autres machines (« en pause »). Avant de rendre la main, sa **mémoire** est enregistrée et **tout est synchronisé** (conversation comprise) : « Reprendre », ici ou sur une autre machine, continue la conversation |
+| **Pause** | **…** › Mettre en pause | arrête la session **en gardant tout** : elle reste dans la liste, ici et sur tes autres machines (« en pause »). Avant de rendre la main, sa **mémoire** est enregistrée et **tout est synchronisé** (conversation comprise) : « Reprendre », ici ou sur une autre machine, continue la conversation |
 | **Arrêter** | ⋯ › Arrêter | arrête le processus ; la session reste dans la liste |
-| **Fermer** | Fermer, <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>W</kbd> | arrête et **retire la session de la liste, ici et sur toutes tes machines** ; la conversation reste dans l'Historique. Synchronisée, elle est d'abord **mise en pause, sa mémoire enregistrée et tout synchronisé**. Une machine où elle tourne encore la garde. Session dans un worktree : garder, fusionner ou supprimer le worktree (3.75 : remplace « Supprimer… ») |
+| **Fermer** | **…** › Fermer, <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>W</kbd> | arrête et **retire la session de la liste, ici et sur toutes tes machines** ; la conversation reste dans l'Historique. Synchronisée, elle est d'abord **mise en pause, sa mémoire enregistrée et tout synchronisé**. Une machine où elle tourne encore la garde. Session dans un worktree : garder, fusionner ou supprimer le worktree (3.75 : remplace « Supprimer… ») |
 | **Changer de session** | clic, <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>1</kbd>…<kbd>9</kbd>, <kbd>↑</kbd>/<kbd>↓</kbd> | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>A</kbd> : prochaine session qui t'attend |
 | **Réordonner** | glisser-déposer dans la liste | ordre mémorisé |
-| **Ouvrir dans…** | ↗ Ouvrir, <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>E</kbd> | le dossier dans ton éditeur (VS Code, Cursor, Windsurf, Zed, IntelliJ, Sublime ou commande personnalisée), l'Explorateur / le Finder, un terminal |
+| **Ouvrir dans…** | **…** › Ouvrir dans…, <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>E</kbd> | le dossier dans ton éditeur (VS Code, Cursor, Windsurf, Zed, IntelliJ, Sublime ou commande personnalisée), l'Explorateur / le Finder, un terminal |
 
 **Persistance** : chaque session ouverte (dossier, nom, modèle, groupe, ordre, conversation) est mémorisée. Après un redémarrage de l'ordinateur ou de l'app, toutes celles qui tournaient sont relancées dans leur conversation. Seules celles que tu as arrêtées ou fermées restent arrêtées.
 
 ### 4 bis. Le menu ⋯ d'une session
 
-Le bouton **⋯** en haut à droite de la session ouverte (ou clic droit sur une session de la liste) regroupe les actions sur cette session. Sur Mac, <kbd>Ctrl</kbd>+<kbd>Alt</kbd> devient <kbd>⌃</kbd>+<kbd>⌥</kbd> (Ctrl+Option).
+Le bouton **…** en haut à droite de la session ouverte donne l'essentiel : sessions côte à côte, joindre, renommer, ouvrir dans…, mettre en pause, fermer. **Toutes les actions…** (ou un clic droit sur une session de la liste) montre le menu complet, ci-dessous. Sur Mac, <kbd>Ctrl</kbd>+<kbd>Alt</kbd> devient <kbd>⌃</kbd>+<kbd>⌥</kbd> (Ctrl+Option).
 
 | Entrée | Raccourci | Ce que ça fait | Détails |
 |---|---|---|---|
@@ -174,9 +175,9 @@ Le bouton **⋯** en haut à droite de la session ouverte (ou clic droit sur une
 
 ## 5. Ranger : groupes, épinglage, couleurs
 
-Un **groupe** est une étiquette libre qui sert à **ranger tes sessions par projet dans la barre latérale** — par exemple « Travail », « Perso », « Client X ». Il n'a aucun effet sur le fonctionnement des sessions : c'est de l'organisation visuelle.
+Un **groupe** est une étiquette libre qui sert à **ranger tes sessions par projet dans la liste** — par exemple « Travail », « Perso », « Client X ». Il n'a aucun effet sur le fonctionnement des sessions : c'est de l'organisation visuelle.
 
-- **Créer un groupe** : bouton **🗂** en bas de la barre latérale (ou palette › Nouveau groupe). Un groupe créé ainsi reste affiché **même vide**, avec une zone « Glisse une session ici ».
+- **Créer un groupe** : **…** au-dessus de la liste › Nouveau groupe (ou la palette). Un groupe créé ainsi reste affiché **même vide**, avec une zone « Glisse une session ici ».
 - **Déplacer une session** : **glisse-la sur le titre d'un groupe** (ou sur une session de ce groupe), ou clic droit / ⋯ › **Déplacer vers le groupe…** (liste des groupes, *Nouveau groupe…*, *Sans groupe*). À la création : liste *Groupe* dans « Nouvelle session » (tous les groupes, même vides ; *(aucun)* par défaut = « Sans groupe » ; *Nouveau groupe…*).
 - **Sous-groupes** : un groupe peut en contenir d'autres, sur plusieurs niveaux (« Clients › Acme »). Au survol du titre d'un groupe, **+** crée un sous-groupe (aussi : clic droit › *Nouveau sous-groupe…*, palette, ou « Parent/Enfant » tapé comme nom). Pour ranger un groupe existant dans un autre : **glisse son titre sur celui du groupe parent** (sur « Sans groupe » = premier niveau), ou clic droit › *Déplacer le groupe vers…*. Le sous-groupe s'affiche en retrait sous son parent ; le parent compte aussi les sessions de ses sous-groupes, et **le replier masque tous ses sous-groupes**. Renommer ou déplacer un groupe emmène ses sous-groupes et leurs sessions ; supprimer un groupe supprime ses sous-groupes, et leurs sessions **remontent dans le groupe parent** (ou « Sans groupe »). Synchronisés comme les groupes.
 - **Gérer un groupe** : au survol de son titre, **✎ renommer** (ou double-clic sur le nom ; ses sessions suivent) et **✕ supprimer** (ses sessions passent dans « Sans groupe », rien n'est fermé). Aussi par clic droit sur le titre (*Nouvelle session dans ce groupe*, *Nouveau sous-groupe…*, *Renommer le groupe…*, *Déplacer le groupe vers…*, *Supprimer le groupe*) et par la palette (*Renommer le groupe « … »*, *Supprimer le groupe « … »*). Renommer vers un groupe existant fusionne les deux.
@@ -191,11 +192,11 @@ La **barre du haut** ne coupe jamais un bouton : ses boutons sont des icônes (s
 
 Pour **suivre plusieurs sessions en même temps** : bouton de disposition dans la barre (son icône montre la vue en cours ; il ouvre ▢ une, ◫ deux côte à côte, ⊟ deux l'une sous l'autre, ⊞ grille 2×2) ou palette.
 
-- **Placer une session** : glisse-la depuis la barre latérale sur un panneau, ou clique-la (elle va dans le panneau actif, surligné en orange).
+- **Placer une session** : glisse-la depuis la liste sur un panneau, ou clique-la (elle va dans le panneau actif, surligné en orange).
 - **Changer de panneau** : clic dans le panneau ou <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>←</kbd>/<kbd>→</kbd> ; ✕ en haut d'un panneau le vide.
 - Chaque terminal garde sa propre taille ; la disposition est mémorisée. L'en-tête d'un panneau montre le numéro de la session ; quand elle demande une autorisation, **Oui / Toujours / Non** y répondent sans quitter la grille.
 - **Envoyer à tous les panneaux** : la barre sous la grille envoie un même message à toutes les sessions affichées (« Envoyer à N panneaux ») ; une session qui travaille le reçoit en file d'attente (case *en file si occupée*).
-- **Mode focus** (<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>F</kbd>) : masque la barre latérale.
+- **Mode focus** (<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>F</kbd>) : masque les rubriques et la liste.
 
 ## 7. Worktrees git : plusieurs Claude sur le même dépôt
 
@@ -210,7 +211,7 @@ La fusion est refusée s'il reste des modifications non commitées, si le dépô
 
 ## 8. Panneau Modifications, Chronologie, Consommation
 
-**Usage de Claude** (<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>U</kbd>, palette, ou clic sur les quotas en bas de la barre latérale) : sessions actives, demandes à traiter, **temps de travail de Claude** aujourd'hui (dont le temps « sans toi », pendant que la file d'attente envoyait les demandes), coût estimé du jour et des 7 jours ; **quota 5 h** avec son historique et une **prévision** (« au rythme actuel, limite atteinte vers 15:40 ») ; prochaines **tâches planifiées** (avec la session ou le modèle visé ; *Ajouter*, *Gérer*) ; détail **par session**. **Période** au choix : jour, 7 jours ou 30 jours. Graphique du quota 5 h avec les heures, la prévision en hachuré jusqu'à la réinitialisation et le seuil de pause de la file ; **quota 7 jours** avec sa propre prévision (rythme des dernières 24 h). Avec la synchro, **Cette machine / Toutes les machines** additionne l'usage de tes machines (colonne Machine) : chaque machine ne partage que des totaux chiffrés par jour et par session, jamais de conversation (option *Usage de Claude* de la synchro).
+**Usage de Claude** (<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>U</kbd>, palette, ou clic sur les quotas sous la liste) : sessions actives, demandes à traiter, **temps de travail de Claude** aujourd'hui (dont le temps « sans toi », pendant que la file d'attente envoyait les demandes), coût estimé du jour et des 7 jours ; **quota 5 h** avec son historique et une **prévision** (« au rythme actuel, limite atteinte vers 15:40 ») ; prochaines **tâches planifiées** (avec la session ou le modèle visé ; *Ajouter*, *Gérer*) ; détail **par session**. **Période** au choix : jour, 7 jours ou 30 jours. Graphique du quota 5 h avec les heures, la prévision en hachuré jusqu'à la réinitialisation et le seuil de pause de la file ; **quota 7 jours** avec sa propre prévision (rythme des dernières 24 h). Avec la synchro, **Cette machine / Toutes les machines** additionne l'usage de tes machines (colonne Machine) : chaque machine ne partage que des totaux chiffrés par jour et par session, jamais de conversation (option *Usage de Claude* de la synchro).
 
 Bouton **± Modifications** (<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>G</kbd>) ou ⋯ : panneau latéral pour la session active.
 
@@ -310,7 +311,7 @@ Un débat entre plusieurs agents IA sur une question (choix technique, plan, ris
 
 ### Skills disponibles
 
-Bouton **Skills** (pièce de puzzle, à droite de « Rechercher, agir… » en haut de la barre latérale), <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>K</kbd>, ⋯ › Skills disponibles, ou la palette : la fenêtre **Skills disponibles** liste **tous les skills que tu peux lancer dans Kalyxo**, avec ce que fait chacun (la description de son `SKILL.md`) : *Personnels* (`~/.claude/skills`), un groupe par **plugin activé** (`/plugin:nom`), puis ceux du **dossier de la session active** (`.claude/skills`). Ce n'est pas un historique : rien n'indique qu'un skill a déjà servi.
+**Outils › Skills**, <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>K</kbd>, ⋯ › Skills disponibles, ou la palette : la fenêtre **Skills disponibles** liste **tous les skills que tu peux lancer dans Kalyxo**, avec ce que fait chacun (la description de son `SKILL.md`) : *Personnels* (`~/.claude/skills`), un groupe par **plugin activé** (`/plugin:nom`), puis ceux du **dossier de la session active** (`.claude/skills`). Ce n'est pas un historique : rien n'indique qu'un skill a déjà servi.
 
 - **Recherche** dans les noms et les descriptions ; clic sur une description pour la déplier.
 - **Lancer** écrit `/nom ` dans la saisie de la **session active** et ferme la fenêtre : tu ajoutes ta demande puis Entrée.
@@ -343,7 +344,7 @@ Agents : `kalyxo:relecteur`, `kalyxo:explorateur`, `kalyxo:securite`, `kalyxo:tr
 ## 9. Historique et sessions ouvertes dans un terminal
 
 - **Historique** (🕘, <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>H</kbd>) : toutes tes conversations Claude Code de cet ordinateur (titre, dossier, branche, dernier message), filtrables. Clic = reprendre la conversation dans une nouvelle session, dans son dossier. Clic droit : renommer, copier le chemin ou l'identifiant.
-- **Dans un terminal** (bas de la barre latérale) : les sessions Claude lancées dans des terminaux apparaissent toutes seules. Clic → **Déplacer** (la session s'arrête dans le terminal et reprend ici, même conversation, dans le dossier où elle travaillait ; si Claude était en plein travail, la tâche repart d'elle-même avec « continue ») ou **Copier** (le terminal continue, une copie s'ouvre ici). **Tout ramener** les déplace toutes.
+- **Dans un terminal** (bas de la liste) : les sessions Claude lancées dans des terminaux apparaissent toutes seules. Clic → **Déplacer** (la session s'arrête dans le terminal et reprend ici, même conversation, dans le dossier où elle travaillait ; si Claude était en plein travail, la tâche repart d'elle-même avec « continue ») ou **Copier** (le terminal continue, une copie s'ouvre ici). **Tout ramener** les déplace toutes.
 
 ## 10. Images et fichiers
 
@@ -431,7 +432,7 @@ Pour qu'une personne qui prend ton ordinateur n'ait pas accès à tes données d
 
 ## 14. Notifications, zone de notification, arrière-plan
 
-**Centre d'attention** : le bouton **À traiter N** (barre du haut), <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>I</kbd> ou la palette ouvre la liste des demandes de **toutes** tes sessions :
+**Centre d'attention** : la rubrique **À traiter**, à gauche, <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>I</kbd> ou la palette ouvre la liste des demandes de **toutes** tes sessions :
 - **autorisations** (avec les dernières lignes du terminal pour voir la commande) : **Autoriser**, **Toujours pour ce projet**, **Refuser** — envoyés comme au clavier (1, 2, Échap). Les commandes risquées (push, suppression, déploiement…) sont signalées et listées en premier ; **Autoriser les lectures seules** accepte d'un coup les simples lectures de fichiers ;
 - **questions** de Claude : réponse directe dans la carte ;
 - **tâches terminées** pas encore regardées : à relire, ou *Marquer comme vu*.
@@ -470,14 +471,14 @@ Claude Code sait rendre une session locale pilotable depuis l'**app Claude** (iO
 ## 15. Thème clair / sombre, langue
 
 - **Style « Atelier »** (3.30) : graphite et argile en sombre, ivoire en clair ; textes en IBM Plex Sans, terminal en JetBrains Mono (polices intégrées à l'app, aucune connexion). Les états se distinguent aussi par leur clarté : ambre = travaille, corail = attend ta réponse, vert d'eau = prêt, gris = arrêtée.
-- **Bas de la barre latérale** : quotas **5 h** et **7 jours** de ton abonnement (barres, pourcentage et heure de réinitialisation, transmis par la barre d'état de Claude Code) et état de la synchro.
+- **Bas de la liste** : quotas **5 h** et **7 jours** de ton abonnement (barres, pourcentage et heure de réinitialisation, transmis par la barre d'état de Claude Code) et état de la synchro.
 - **Thème** : **Système** (par défaut) suit automatiquement le mode clair ou sombre de Windows / macOS, y compris quand il change en cours de journée ; ou forcer **Clair** / **Sombre** (Réglages › Général, ou palette › « Thème »). Le terminal suit le thème. Claude Code a ses propres couleurs (sombres par défaut) : en thème clair, le terminal de l'app **fonce automatiquement tout texte trop clair** (code, diffs, couleurs RVB), pour qu'il reste lisible (contraste minimal 4,5:1). Pour des couleurs pensées pour un fond clair, tape aussi `/theme` dans une session et choisis un thème clair de Claude Code (ce réglage vaut aussi pour le terminal du système).
 - **Langue** : français ou anglais, automatiquement selon la langue du système, ou forcée dans Réglages › Général.
 - **Langue des réponses de Claude** : les sessions lancées par l'app répondent dans la langue de l'interface (en français si l'app est en français ; en « Automatique », celle du système, lue dans ses langues préférées), quelle que soit la langue de tes messages ou du code. Réglages › Général › *Langue des réponses de Claude* : une autre langue, ou *Réglage de Claude Code* pour garder le tien (`language` dans `~/.claude/settings.json`). Claude Code ne lit ce réglage qu'au démarrage : après un changement, l'app **propose de relancer les sessions ouvertes** (la conversation reprend là où elle en était ; une session en plein travail est relancée dès qu'elle a fini son tour). Même chose pour la mémoire, le compactage et la barre d'état. Le `claude` du terminal n'est pas concerné.
 
 ## 16. Réglages
 
-⚙ en bas de la barre latérale, ou <kbd>Ctrl</kbd>/<kbd>⌘</kbd>+<kbd>,</kbd>.
+**Réglages**, en bas à gauche, ou <kbd>Ctrl</kbd>/<kbd>⌘</kbd>+<kbd>,</kbd>.
 
 | Page | Contenu |
 |---|---|
@@ -839,7 +840,7 @@ Chaque code a son propre espace. Le serveur refuse tout code qu'il n'a pas cré�
 
 ### 16 ter bis. Coffre : PAT et secrets
 
-Bouton 🔑 en bas de la barre latérale (ou palette › *Coffre*). Le coffre garde les **PAT Azure DevOps** et autres **secrets**, et les donne aux sessions de l'app.
+**Outils › Coffre** (ou la palette). Le coffre garde les **PAT Azure DevOps** et autres **secrets**, et les donne aux sessions de l'app.
 
 - **Tokens de services** (3.79) : type « Token d'un service », avec 27 services prêts. Turso (`TURSO_AUTH_TOKEN`, `TURSO_DATABASE_URL`), GitHub (`GH_TOKEN`), GitLab, Cloudflare (`CLOUDFLARE_API_TOKEN`), OpenAI, Gemini, Mistral, OpenRouter, Groq, Hugging Face, Supabase, Neon, Vercel, Netlify, Fly.io, Railway, Firebase, Expo, Stripe, Sentry, Postman, bots Discord, Telegram et Slack, SonarQube / SonarCloud (`SONAR_TOKEN`). Le nom et la variable d'environnement que lisent leur CLI et leurs SDK sont préremplis ; « Autre service… » laisse choisir la variable. Chaque session de l'app reçoit le token par sa variable (sous Windows, les nouveaux terminaux aussi). **Partagé entre tes machines** comme tout le coffre : sur les autres machines, la variable d'un service de la liste est posée toute seule, sans « Utiliser ici aussi » (une variable inconnue attend toujours ton accord). Variables refusées pour la sécurité : `NPM_*`, `AWS_*`, `ANTHROPIC_*`, `PATH`…
 
@@ -859,7 +860,7 @@ Bouton 🔑 en bas de la barre latérale (ou palette › *Coffre*). Le coffre ga
 Pour reprendre la main sur une machine restée allumée ailleurs (le PC de la maison, par exemple) : depuis Kalyxo sur une autre machine de l'espace de synchro, ou depuis n'importe quel navigateur avec un mot de passe.
 
 - **Autoriser** : sur la machine à piloter, Réglages › Synchronisation › Avancé › *Pilotage à distance* › **Autoriser le contrôle à distance de cette machine** (coupé par défaut, seulement modifiable sur la machine elle-même). Il faut un code de synchro.
-- **Piloter depuis Kalyxo** : bouton 🖥 en haut de la barre latérale (ou palette › *Piloter une autre machine*), puis la machine. Toute la fenêtre affiche le Kalyxo de cette machine, en direct : sessions, terminaux (écrire, valider, Ctrl+C), nouvelles sessions, relances, réglages, coffre… Claude continue de tourner là-bas, avec ses fichiers. Bandeau « Vous pilotez … · Revenir sur cette machine ». Les deux fenêtres restent synchronisées ; chaque session indique qui a tapé en dernier (⌨). L'interface de l'autre machine est enfermée (3.128) : ni réseau, ni autre page de cette machine-ci, ni ouverture de lien dans ton navigateur ; l'aperçu d'une application locale n'y est pas affiché.
+- **Piloter depuis Kalyxo** : **…** au-dessus de la liste (ou palette) › *Piloter une autre machine*, puis la machine. Toute la fenêtre affiche le Kalyxo de cette machine, en direct : sessions, terminaux (écrire, valider, Ctrl+C), nouvelles sessions, relances, réglages, coffre… Claude continue de tourner là-bas, avec ses fichiers. Bandeau « Vous pilotez … · Revenir sur cette machine ». Les deux fenêtres restent synchronisées ; chaque session indique qui a tapé en dernier (⌨). L'interface de l'autre machine est enfermée (3.128) : ni réseau, ni autre page de cette machine-ci, ni ouverture de lien dans ton navigateur ; l'aperçu d'une application locale n'y est pas affiché.
 - **Piloter depuis un navigateur sans Kalyxo** : sur la machine à piloter, choisis un mot de passe d'accès web (12 caractères au moins) et garde le lien donné (`…/web#…`). Dans le navigateur, le mot de passe est vérifié sur place (PBKDF2, 600 000 tours) ; 10 essais par heure au plus. Changer le mot de passe déconnecte les navigateurs ouverts ; *Couper l'accès web* rend le lien inutilisable. L'interface de la machine s'affiche dans un cadre isolé (3.128) : même compromise, elle n'atteint ni Mon compte, ni l'administration, ni le reste du serveur. En contrepartie, les préférences d'affichage ne sont pas gardées dans ce navigateur, l'impression n'y est pas disponible, et le collage se fait au clavier (<kbd>Ctrl</kbd>+<kbd>V</kbd>).
 - **Sur un téléphone** (3.68) : la page s'adapte aux petits écrans. La liste des sessions passe dans un tiroir (bouton ☰), une seule session s'affiche, et la barre ne garde que les icônes. Les fenêtres et le panneau prennent tout l'écran. Tu écris dans une zone de saisie en bas (**Envoyer** ou Entrée ; Maj+Entrée pour aller à la ligne), avec les touches qui manquent au clavier du téléphone : Échap, Tab, Maj+Tab (changer de mode), flèches, Ctrl+C, Entrée. Même affichage dans Kalyxo quand la fenêtre fait moins de 760 px de large. Machine injoignable (Kalyxo fermé, veille, redémarrage) : la page le dit et réessaie seule ; elle se reconnecte dès que le navigateur du téléphone revient au premier plan (3.68.2).
 

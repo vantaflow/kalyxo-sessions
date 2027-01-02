@@ -8,7 +8,7 @@ The vault keeps the secrets Claude needs to work. Most of the time, these are **
 
 ## Add a secret
 
-1. Click the **Vault** icon (a key), at the bottom left.
+1. Click **Tools**, on the left, then **Vault**.
 2. In **Type**, type the name of the service, for example “GitHub”, and choose it in the list.
 3. The **Name** fills in by itself. For another service, choose **Other secret** and give a name without spaces.
 4. Paste the token into **Value**.

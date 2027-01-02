@@ -34,7 +34,7 @@ Elle est éteinte au départ et se met à jour chaque jour. Décoche la case pou
 ## Utiliser un skill
 
 1. Ouvre une session.
-2. Clique sur l'icône **Skills** (une pièce de puzzle), en haut à gauche.
+2. Clique sur **Outils**, à gauche, puis sur **Skills**.
 3. Cherche par mot, puis lis la description.
 4. Clique sur **Lancer**. Le nom du skill s'écrit dans ta session.
 5. Ajoute ta demande, puis appuie sur Entrée.
