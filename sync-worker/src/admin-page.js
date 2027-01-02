@@ -5,7 +5,7 @@
 // Thème clair ou sombre selon le système.
 import { WIPE_FAILS } from './wipe-labels.js';
 export const ADMIN_PAGE = (configured, withPassword = true, fromAccount = false, viaAccount = false) => String.raw`<!doctype html>
-<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex"><title>Administration · Kalyxo Sessions</title><link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <style>
 :root{--bg:#0d0f12;--panel:#15181d;--panel2:#1b1f26;--line:#262b33;--fg:#e8eaed;--mut:#8b93a1;--acc:#d9a441;--acc2:#f0c26b;--ok:#3fb27f;--warn:#e0a040;--bad:#e5534b;--focus:#6ea8fe;--r:12px;--sh:0 10px 30px rgba(0,0,0,.35)}
@@ -80,18 +80,31 @@ dialog::backdrop{background:rgba(0,0,0,.55)}
 @media (max-width:760px){.stats{grid-template-columns:repeat(2,1fr)!important}.r time{min-width:0}header.top{padding:10px 12px;gap:8px}header.top>b,header.top .pill{display:none}.acct .use{width:auto}.acct .hide{display:none}.bar .inp{max-width:none}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important}}
 :root{--glass:rgba(255,255,255,.04);--glassl:rgba(255,255,255,.09)}@media (prefers-color-scheme:light){:root{--glass:rgba(255,255,255,.7);--glassl:rgba(0,0,0,.08)}}.card,.box,.stat,dialog{background:var(--glass)!important;border-color:var(--glassl)!important;border-radius:18px!important;box-shadow:0 20px 60px rgba(0,0,0,.25)}dialog{background:var(--panel)!important}.card{max-width:460px;padding:34px}.brand h1{font-size:22px;letter-spacing:-.3px}.btn{border-radius:11px;transition:.15s}.btn:hover{transform:translateY(-1px)}.btn.pri{background:linear-gradient(135deg,#e0ac4a,#b97f22)!important;border:0!important;color:#1a1205!important}.inp{border-radius:11px;background:var(--glass);border-color:var(--glassl)}header.top{background:rgba(10,12,16,.55)!important;border-bottom-color:var(--glassl)!important}@media (prefers-color-scheme:light){header.top{background:rgba(246,244,239,.7)!important}}.box h2{border-bottom-color:var(--glassl)!important}.stat b{font-size:26px}#login{background:radial-gradient(700px 380px at 50% 0%,rgba(224,172,74,.22),transparent 70%)}#login .card{max-width:480px;padding:40px 38px;text-align:left}#login .brand{flex-direction:column;align-items:flex-start;gap:14px;margin-bottom:26px}#login .logo,#login .logo img{width:56px;height:56px}#login .brand h1{font-size:28px;letter-spacing:-.6px;background:linear-gradient(90deg,#e0ac4a,#f5cd7c);-webkit-background-clip:text;background-clip:text;color:transparent}#login .brand p{font-size:14px}#login .btn.pri{width:100%;justify-content:center;padding:12px 16px;font-size:15px}#login .inp{padding:12px 14px;font-size:15px}
-/* téléphone : tout le menu visible d'un coup, boutons au doigt, champs à 16 px (en dessous, Safari zoome sur la page) */
+#ttl,.up,.nv.plus{display:none}.up svg{width:25px;height:25px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+/* téléphone : comme l'application (onglets en bas, grand titre, cartes, menus qui montent du bas) ; champs à 16 px (en dessous, Safari zoome sur la page) */
 @media (max-width:700px){
-.inp,input:not([type=checkbox]):not([type=radio]),select,textarea{font-size:16px!important}
-.btn,.btn.sm,.chip{min-height:42px}.back{min-height:42px;display:inline-flex;align-items:center}
-.card{padding:26px 20px!important}.check{flex-wrap:wrap}.check .small{flex-basis:100%;padding-left:26px}
-header.top{gap:10px;padding:8px 12px}header.top .back,header.top .grow{display:none}header.top>b{display:block!important;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#refresh{width:42px;padding:0;justify-content:center;font-size:0}#refresh::before{content:"↻";font-size:20px;line-height:1}
-.side{display:grid!important;grid-template-columns:repeat(auto-fit,minmax(66px,1fr));gap:4px;margin:0;padding:0 0 4px;overflow:visible}
-.nv{position:relative;flex-direction:column;justify-content:flex-start;gap:4px;min-height:60px;padding:8px 2px!important;font-size:11px;line-height:1.2;text-align:center;white-space:normal}
-.nv i{position:absolute;top:4px;right:8px;margin:0}
-dialog{width:calc(100vw - 24px)}
+:root{--bg:#121214;--panel:#1e1e22;--panel2:#2b2b31;--line:#34343a;--fg:#ececee;--mut:#a09fa6;--acc:#dd7f57;--on:#1b1008;--bad:#f0816f;--tab:calc(58px + env(safe-area-inset-bottom))}
+html,body{font-size:16px;background:var(--bg)!important}body{-webkit-tap-highlight-color:transparent}
+.card,.box,.stat{background:var(--panel)!important;border:0!important;border-radius:16px!important;box-shadow:none!important;backdrop-filter:none!important}.card{padding:26px 20px!important}
+.inp,input:not([type=checkbox]):not([type=radio]),select,textarea{font-size:16px!important}.inp{min-height:48px;border:0;border-radius:12px;background:var(--panel2)}.bar .inp{background:color-mix(in srgb,var(--fg) 7%,transparent);min-height:42px;min-width:100%}
+.btn,.btn.sm{min-height:46px;padding:6px 16px;justify-content:center;border:0;border-radius:12px;background:color-mix(in srgb,var(--fg) 8%,transparent);font-size:16px;white-space:normal}.btn:hover{transform:none}.btn.pri{background:var(--acc)!important;color:var(--on)!important}.btn.badfill{background:var(--bad);color:#1b1008}.back{min-height:42px}
+.chips{flex-wrap:nowrap;gap:8px;max-width:calc(100% + 32px);margin:0 -16px;padding:0 16px;overflow-x:auto;scrollbar-width:none}.chip{flex:none;min-height:40px;padding:0 15px;border:0;border-radius:20px;background:var(--panel);color:var(--fg);font-size:15px;font-weight:500}.chip[aria-pressed=true]{background:var(--fg);color:var(--bg)}
+header.top{position:static;flex-wrap:wrap;gap:0 10px;padding:calc(14px + env(safe-area-inset-top)) 16px 10px 20px;background:none!important;border:0;backdrop-filter:none}header.top>:is(.back,img,b,.grow,#left,#logout){display:none!important}
+#ttl{display:block;flex:1;min-width:0;margin:0;font-size:32px;line-height:1.15;letter-spacing:-.02em;font-weight:600}.up:not([hidden]){display:inline-flex;align-items:center;gap:1px;flex:1 0 calc(100% + 14px);height:42px;margin:-8px 0 0 -14px;padding:0;border:0;background:none;color:var(--acc);font-size:16.5px}
+#refresh{width:42px;min-height:42px;padding:0;background:none;color:var(--acc);font-size:0}#refresh::before{content:"↻";font-size:23px;line-height:1}
+.shell{display:block;padding:4px 16px calc(28px + var(--tab))}.lead{padding:0 4px;font-size:15px}
+.side{position:fixed;z-index:20;inset:auto 0 0;display:flex;gap:0;height:var(--tab);margin:0;padding:0 4px env(safe-area-inset-bottom);overflow:visible;background:color-mix(in srgb,var(--panel) 94%,transparent);border-top:1px solid var(--line);backdrop-filter:blur(14px)}
+.side .nv{position:relative;display:flex;flex:1 1 0;min-width:0;flex-direction:column;align-items:center;justify-content:center;gap:3px;height:57px;padding:0!important;border:0;border-radius:0;background:none!important;color:var(--mut);font-size:11.5px;line-height:1.2;font-weight:500;text-align:center}.side .nv svg{width:25px;height:25px}.side .nv span{flex:none;white-space:nowrap}.side .nv[aria-current=page],.side .nv.on,.side .nv.on svg{color:var(--acc)}.side .nv.deep{display:none}.side .nv i{position:absolute;top:4px;left:calc(50% + 5px);background:var(--bad);color:var(--bg)}
+.box>h2{padding:15px 16px 4px;border:0;font-size:17px;line-height:1.3;font-weight:600}.dev,.acct{min-height:56px;font-size:16px}.small{font-size:13.5px}.tag{font-size:13px;font-weight:600}.stat{padding:14px 16px}.stat b{font-size:25px;font-weight:600}.stat span{font-size:14px;font-weight:400}.duo .btn{min-height:50px}
+.box>h2 .btn.ghost{margin-right:-16px;background:none;color:var(--acc);font-weight:500}.linkbtn{min-height:42px;padding:0 6px;border:0;background:none;color:var(--acc);font-weight:600}
+.acct{position:relative;padding-right:36px}.acct::after{content:"";position:absolute;right:16px;top:calc(50% - 5px);width:8px;height:8px;border:solid var(--mut);border-width:2px 2px 0 0;transform:rotate(45deg)}
+.rows{overflow:hidden}.rows .nv{position:relative;width:100%;min-height:54px;border:0;border-radius:0;background:none;color:var(--fg);font-size:16.5px;font-weight:400}.rows .nv+.nv{border-top:1px solid var(--line)}.rows .nv svg{width:30px;height:30px;padding:5px;border-radius:8px;background:#5b7a9a;color:#fff}.rows .nv:not(.out)::after{content:"";width:8px;height:8px;border:solid var(--mut);border-width:2px 2px 0 0;transform:rotate(45deg)}.rows .out{justify-content:center;color:var(--bad)}
+.check{flex-wrap:wrap;font-size:15.5px}.check .small{flex-basis:100%;padding-left:26px}.check input[type=checkbox]{width:20px;height:20px;accent-color:var(--acc)}
+.box:has(.more[open]){z-index:30}.menu{position:fixed;inset:auto 0 0;z-index:40;min-width:0;padding:10px 16px calc(16px + env(safe-area-inset-bottom));border:0;border-radius:18px 18px 0 0;background:var(--bg);box-shadow:0 0 0 100vmax rgba(0,0,0,.45);animation:up .3s cubic-bezier(.32,.72,0,1)}.menu button{min-height:52px;padding:10px 16px;border-radius:0;background:var(--panel);font-size:16.5px;font-weight:400}.menu button:first-child,.menu hr+button{border-radius:14px 14px 0 0}.menu hr{margin:6px 0;border:0}
+dialog{width:100%;max-width:none;max-height:calc(100dvh - 20px - env(safe-area-inset-top));margin:auto 0 0;border:0!important;border-radius:18px 18px 0 0!important;animation:up .3s cubic-bezier(.32,.72,0,1)}.dlg{padding:22px 20px calc(20px + env(safe-area-inset-bottom))}.dlg h2{font-size:20px}.dlg .row .btn{flex:1;min-height:50px}@keyframes up{from{transform:translateY(100%)}}
+#toasts{left:16px;bottom:calc(12px + var(--tab))}.toast{font-size:15px}
 }
+@media (max-width:700px) and (prefers-color-scheme:light){:root{--bg:#f3f2ee;--panel:#fff;--panel2:#f3f2ee;--line:#e4e1da;--fg:#1b1b1d;--mut:#66655f;--acc:#b5502a;--on:#fff;--bad:#b3361f}.btn.badfill{color:#fff}}
 </style></head><body>
 
 <section id="login" hidden>
@@ -114,13 +127,13 @@ dialog{width:calc(100vw - 24px)}
 <section id="app" hidden>
   <header class="top"><a class="back" href="/">← Accueil</a>
     <img src="/favicon.svg" alt="" style="width:30px;height:30px">
-    <b>Administration</b><span class="grow"></span>
+    <b>Administration</b><button type="button" class="up" id="up" data-v="plus" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14.5 5-7 7 7 7"/></svg>Plus</button><h1 id="ttl">Administration</h1><span class="grow"></span>
     <span class="pill" aria-label="Temps de session restant" id="left" title="Temps restant avant déconnexion"></span>
     <button class="btn ghost sm" id="refresh" title="Actualiser">Actualiser</button>
     <button class="btn sm" id="logout">Se déconnecter</button>
   </header>
   <div class="shell">
-  <nav class="side" aria-label="Rubriques"><button type="button" class="nv" data-v="accueil"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-5v-6h-4v6H5a1 1 0 0 1-1-1z"/></svg><span>Accueil</span><i id="nb-accueil" hidden></i></button><button type="button" class="nv" id="navPulls" data-v="approuver" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12l5 5L20 6"/></svg><span>À approuver</span><i id="nb-approuver" hidden></i></button><button type="button" class="nv" data-v="comptes"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.500"/><path d="M3 20c0-3.500 2.700-6 6-6s6 2.500 6 6M16 5a3.500 3.500 0 0 1 0 6.500M18 14.500c2 .8 3 2.800 3 5.500"/></svg><span>Comptes</span><i id="nb-comptes" hidden></i></button><button type="button" class="nv" data-v="personnes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18a4 4 0 0 1-.500-7.970A6 6 0 0 1 18 9.500 4.300 4.300 0 0 1 17.500 18z"/></svg><span>Personnes</span><i id="nb-personnes" hidden></i></button><button type="button" class="nv" data-v="machines"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="12" rx="2"/><path d="M8 21h8M12 17v4"/></svg><span>Machines</span><i id="nb-machines" hidden></i></button><button type="button" class="nv" data-v="invitations"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 8l9 6 9-6"/></svg><span>Invitations</span><i id="nb-invitations" hidden></i></button><button type="button" class="nv" data-v="salons"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg><span>Salons</span><i id="nb-salons" hidden></i></button><button type="button" class="nv" data-v="journal"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14v16H5zM9 9h6M9 13h6"/></svg><span>Journal</span><i id="nb-journal" hidden></i></button><button type="button" class="nv" data-v="entretien"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13"/></svg><span>Entretien</span><i id="nb-entretien" hidden></i></button><button type="button" class="nv" data-v="raccourcis"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg><span>Raccourcis</span></button></nav>
+  <nav class="side" aria-label="Rubriques"><button type="button" class="nv" data-v="accueil"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-5v-6h-4v6H5a1 1 0 0 1-1-1z"/></svg><span>Accueil</span><i id="nb-accueil" hidden></i></button><button type="button" class="nv" id="navPulls" data-v="approuver" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12l5 5L20 6"/></svg><span>À approuver</span><i id="nb-approuver" hidden></i></button><button type="button" class="nv" data-v="comptes"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.500"/><path d="M3 20c0-3.500 2.700-6 6-6s6 2.500 6 6M16 5a3.500 3.500 0 0 1 0 6.500M18 14.500c2 .8 3 2.800 3 5.500"/></svg><span>Comptes</span><i id="nb-comptes" hidden></i></button><button type="button" class="nv" data-v="personnes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18a4 4 0 0 1-.500-7.970A6 6 0 0 1 18 9.500 4.300 4.300 0 0 1 17.500 18z"/></svg><span>Personnes</span><i id="nb-personnes" hidden></i></button><button type="button" class="nv deep" data-v="machines"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="12" rx="2"/><path d="M8 21h8M12 17v4"/></svg><span>Machines</span><i id="nb-machines" hidden></i></button><button type="button" class="nv deep" data-v="invitations"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 8l9 6 9-6"/></svg><span>Invitations</span><i id="nb-invitations" hidden></i></button><button type="button" class="nv deep" data-v="salons"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg><span>Salons</span><i id="nb-salons" hidden></i></button><button type="button" class="nv deep" data-v="journal"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14v16H5zM9 9h6M9 13h6"/></svg><span>Journal</span><i id="nb-journal" hidden></i></button><button type="button" class="nv deep" data-v="entretien"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13"/></svg><span>Entretien</span><i id="nb-entretien" hidden></i></button><button type="button" class="nv deep" data-v="raccourcis"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg><span>Raccourcis</span></button><button type="button" class="nv plus" data-v="plus"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 12h.01M12 12h.01M18.5 12h.01" stroke-width="3"/></svg><span>Plus</span></button></nav>
   <main>
     <div class="view" data-view="accueil">
       <section class="box"><h2>À traiter</h2><div id="todo" aria-live="polite"><div class="empty">Chargement…</div></div></section>
@@ -191,6 +204,7 @@ dialog{width:calc(100vw - 24px)}
       <p class="lead">Tes autres pages Kalyxo, à portée de clic.</p>
       <section class="box"><div class="pad links" id="links"></div></section>
     </div>
+    <div class="view" data-view="plus" hidden><div class="box rows" id="plusList"></div><div class="box rows"><button type="button" class="nv out" id="logoutPlus">Se déconnecter</button></div></div>
     <div class="view" data-view="entretien" hidden>
       <p class="lead">Retrouve les comptes que plus personne n’utilise. Effacer un compte supprime ses données en ligne et son accès : ses machines reçoivent « code refusé ».</p>
       <section class="box"><h2><span class="grow">Comptes inactifs</span><button class="btn bad sm" id="purge" disabled>Effacer la sélection</button></h2>
@@ -235,7 +249,7 @@ if (/^admin\./.test(location.hostname)) document.querySelectorAll('a.back').forE
 var preset = (/^#code=(\d{6})$/.exec(location.hash) || [])[1] || '';
 if (VIA_ACCOUNT && /^admin\./.test(location.hostname)) { $('#viaAccount').hidden = false; $('#viaLink').href = 'https://compte.' + location.hostname.slice(6) + '/?vers=admin'; }
 var INPAGE = ['invitations', 'approuver'], ticket = (/^#entree=([0-9a-f]{64})(?:&vers=(?:cockpit|dns|invitations|approuver))?$/.exec(location.hash) || [])[1] || '', toPage = ticket && (/&vers=(cockpit|dns|invitations|approuver)$/.exec(location.hash) || [])[1]; // venu de Mon compte (src/owner-entry.js) : effacé de l'adresse aussitôt
-var first = /^#(accueil|personnes|comptes|machines|invitations|salons|journal|entretien|approuver|raccourcis)$/.test(location.hash) ? location.hash.slice(1) : INPAGE.indexOf(toPage) >= 0 ? toPage : 'accueil';
+var first = /^#(accueil|personnes|comptes|machines|invitations|salons|journal|entretien|approuver|raccourcis|plus)$/.test(location.hash) ? location.hash.slice(1) : INPAGE.indexOf(toPage) >= 0 ? toPage : 'accueil';
 if (first === 'approuver' || first === 'invitations') $('#viaLink').href = $('#viaLink').href.replace(/vers=admin$/, 'vers=' + first);
 var wasPreset = !!preset;
 if (preset || ticket) history.replaceState(null, '', location.pathname + location.search);
@@ -573,11 +587,13 @@ function extras() {
   if (meta.approve && Date.now() - pullsAt > 300e3) { pullsAt = Date.now(); pullsLoad(true); }
 }
 /* ---- rubriques ---- */
-var VIEWS = ['accueil', 'personnes', 'comptes', 'machines', 'invitations', 'salons', 'journal', 'entretien', 'approuver', 'raccourcis'];
+var VIEWS = ['accueil', 'personnes', 'comptes', 'machines', 'invitations', 'salons', 'journal', 'entretien', 'approuver', 'raccourcis', 'plus'];
 function show(v) {
   view = VIEWS.indexOf(v) < 0 ? 'accueil' : v;
   document.querySelectorAll('.view').forEach(function (x) { x.hidden = x.dataset.view !== view; });
   document.querySelectorAll('.nv').forEach(function (x) { if (x.dataset.v === view) x.setAttribute('aria-current', 'page'); else x.removeAttribute('aria-current'); });
+  // téléphone : nom de la rubrique en grand titre ; « Plus » reste allumé sur une rubrique qui s'ouvre depuis lui, avec de quoi y revenir
+  var nv = document.querySelector('.nv[data-v="' + view + '"]'), deep = nv.classList.contains('deep'); $('#ttl').textContent = view === 'accueil' ? 'Administration' : nv.querySelector('span').textContent; $('#up').hidden = !deep; $('.nv.plus').classList.toggle('on', deep);
   history.replaceState(null, '', location.pathname + '#' + view); window.scrollTo(0, 0);
   if (view === 'invitations') loadInvites();
   if (view === 'approuver') pullsLoad();
@@ -600,6 +616,8 @@ document.addEventListener('keydown', function (e) { if (e.key === 'Escape') docu
 $('#qm').oninput = render;
 $('#q').oninput = render;
 $('#refresh').onclick = function () { load(); };
+document.querySelectorAll('.nv.deep').forEach(function (x) { var c = x.cloneNode(true); c.classList.remove('deep'); c.querySelectorAll('i').forEach(function (i) { i.remove(); }); $('#plusList').append(c); });
+$('#logoutPlus').onclick = function () { $('#logout').click(); };
 $('#logout').onclick = async function () { try { await api('logout', {}); } catch (e) { } try { localStorage.removeItem('csm_admin_exp'); } catch (e) { } expires = 0; data = []; showLogin(''); toast('Déconnecté'); };
 
 /* ---- fenêtres de confirmation ---- */

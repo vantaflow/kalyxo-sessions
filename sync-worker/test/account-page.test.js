@@ -393,3 +393,12 @@ test('raccourcis de Mon compte : administration au propriétaire seulement, aucu
   assert.match(ACCOUNT_PAGE, /id="navLinks" data-v="raccourcis" hidden/); assert.match(ACCOUNT_PAGE, /data-view="raccourcis" hidden/); assert.match(ACCOUNT_PAGE, /var VIEWS = \[[^\]]*'raccourcis'/);
   for (const h of ['sync.exemple.test', 'localhost', 'compte."><img>']) assert.equal(ctx.f(h, true), '');
 });
+
+test('administration sur téléphone : chaque rubrique s’atteint par un onglet du bas ou par « Plus », et s’ouvre aussi par son adresse', async () => {
+  const { ADMIN_PAGE } = await import('../src/admin-page.js'), page = ADMIN_PAGE(true), js = page.match(/<script>([\s\S]*?)<\/script>/)[1];
+  const nav = page.match(/<nav class="side"[\s\S]*?<\/nav>/)[0], buttons = [...nav.matchAll(/class="nv( deep| plus)?"[^>]*data-v="(\w+)"/g)], tabs = buttons.filter(b => b[1] !== ' deep').map(b => b[2]);
+  const views = [...page.matchAll(/data-view="(\w+)"/g)].map(m => m[1]).sort(), list = js.match(/var VIEWS = \[([^\]]+)\]/)[1].match(/\w+/g).sort(), byHash = js.match(/first = \/\^#\(([^)]+)\)/)[1].split('|').sort();
+  assert.deepEqual(tabs, ['accueil', 'approuver', 'comptes', 'personnes', 'plus']); assert.deepEqual(buttons.map(b => b[2]).sort(), views); assert.deepEqual(list, views); assert.deepEqual(byHash, views);
+  const phone = page.slice(page.lastIndexOf('@media (max-width:700px){')); assert.match(page, /#ttl,\.up,\.nv\.plus\{display:none\}/, 'ordinateur : ni onglet « Plus » ni second titre'); assert.match(phone, /\.side \.nv\.deep\{display:none\}/);
+  assert.match(js, /\$\('#logoutPlus'\)\.onclick/, 'se déconnecter reste possible');
+});
