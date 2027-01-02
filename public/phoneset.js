@@ -42,15 +42,14 @@
   function enter() {
     if (!phone()) return;
     dlg.classList.add('inPage'); dlg.querySelector('.setPages').scrollTop = 0; fold();
-    if (dlg.classList.contains('page') && !history.state?.set) history.pushState({ set: 1 }, '');
+    F.phoneSync();
   }
   function leave() {
     document.activeElement?.blur?.(); // nombre en cours de frappe : enregistré, et le clavier se range
     dlg.classList.remove('inPage'); draw();
-    if (history.state?.set) history.back();
+    F.phoneSync();
   }
-  back.onclick = leave; dlg.addEventListener('close', leave);
-  window.addEventListener('popstate', e => { if (!e.state?.set) { dlg.classList.remove('inPage'); draw(); } });
+  back.onclick = leave; for (const ev of ['close', 'up']) dlg.addEventListener(ev, leave);
   nav.addEventListener('click', e => { if (e.target.closest('[data-st]')) enter(); });
   // ouverts sur une page précise (un lien, la palette) : la page ; par l'onglet ou sans rien demander : la liste
   const open = F.openSettings;

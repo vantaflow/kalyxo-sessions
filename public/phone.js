@@ -57,12 +57,32 @@
       if (!phone() || !home()) { d.classList.remove('page'); HTMLDialogElement.prototype.showModal.call(d); return; }
       if (d.open) return;
       closePages(d); d.classList.add('page'); d.show(); calm(); mark();
-      if (!history.state) history.pushState({ tab: 1 }, '');
+      sync();
     };
-    d.addEventListener('close', () => { d.classList.remove('page'); mark(); settle(); });
+    d.addEventListener('close', () => { d.classList.remove('page'); mark(); sync(); });
   }
-  // « retour » du téléphone : page des Réglages ou dossier ({ set }) → onglet ({ tab }) → liste ; session ({ phone }) → liste. Plus d'onglet à l'écran : son repère part aussi
-  function settle() { if (phone() && home() && history.state?.tab && !pages.some(isPage)) history.back(); }
+  // ---- « retour » du téléphone : page des Réglages ou dossier (« set ») → onglet (« tab ») → liste (rien) ; session (« phone ») → liste. Le repère suit ce qui est
+  // à l'écran, et un seul retour part à la fois : deux de suite, avant que le premier n'arrive, quitteraient Kalyxo
+  let going = 0;
+  const shown = () => { // ce que l'écran montre
+    if (!home()) return 'phone';
+    const d = pages.find(isPage); if (!d) return '';
+    return d.matches('.inPage, .inFolder') ? 'set' : 'tab';
+  };
+  const noted = () => ['phone', 'set', 'tab'].find(k => history.state?.[k]) || ''; // ce que dit l'historique du navigateur
+  function sync() {
+    if (!phone() || going) return;
+    const want = shown(), now = noted(); if (want === now) return;
+    if (want === 'phone' && now) { history.replaceState({ phone: 1 }, ''); return; } // session ouverte depuis un onglet : elle prend sa place
+    if (!now || (now === 'tab' && want === 'set')) {
+      if (want === 'set' && !now) history.pushState({ tab: 1 }, '');
+      history.pushState({ [want]: 1 }, '');
+      return;
+    }
+    going = setTimeout(() => { going = 0; }, 1500);
+    history.back();
+  }
+  F.phoneSync = sync;
   const todo = $('#btnAttention'), waiting = () => { const n = todo.hidden ? '' : $('#atCount').textContent.trim(); count.textContent = n; count.hidden = !n || n === '0'; back.querySelector('b').textContent = count.hidden ? '' : n; };
 
   // ---- accueil et session : retour par le bouton, le geste ou la touche « retour » du téléphone (une entrée d'historique par session ouverte)
@@ -77,12 +97,10 @@
     place(now);
     if (now) {
       calm(); for (const hide of ['boardHide', 'chantierHide', 'hubHide', 'partyHide']) F[hide]?.(); // tableau, Chantiers, Savoir, débat : fermés, sinon ils resteraient ouverts derrière la liste
-      if (history.state?.phone) history.back();
+      sync();
       return;
     }
-    if (history.state?.set || history.state?.tab) history.replaceState({ phone: 1 }, ''); // ouverte depuis un onglet : elle prend sa place
-    closePages();
-    if (!history.state?.phone) history.pushState({ phone: 1 }, '');
+    closePages(); sync();
   }
   let was = null, menuOf = ''; // menuOf : session dont le panneau « … » est ouvert
   function watch() {
@@ -97,10 +115,14 @@
   }
   new MutationObserver(watch).observe(B, { attributes: true, attributeFilter: ['class'] });
   window.addEventListener('popstate', e => {
+    const mine = going; clearTimeout(going); going = 0; // demandé par sync : l'écran est déjà le bon
     if (!phone()) return;
-    B.classList.toggle('sideOpen', !(e.state?.phone && active));
-    if (!e.state) closePages();
-    settle();
+    if (!mine) {
+      B.classList.toggle('sideOpen', !(e.state?.phone && active));
+      if (!e.state) closePages();
+      else if (e.state.tab) for (const d of pages) d.dispatchEvent(new Event('up')); // page ou dossier refermé (public/phoneset.js, phonefiles.js)
+    }
+    sync();
   });
   F.phoneHome = () => { // session affichée retirée (public/app.js)
     if (!phone()) return;

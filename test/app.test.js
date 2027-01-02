@@ -3339,14 +3339,6 @@ test('Réglages : rien de collé au bord d’un cadre, parties cachées comprise
   assert.deepEqual(bad, []);
 });
 
-test('fermer la fenêtre ne coupe pas les sessions', async () => {
-  const token = fs.readFileSync(path.join(DATA, 'token'), 'utf8').trim();
-  const alive = async () => (await (await fetch(`http://127.0.0.1:${PORT}/api/sessions`, { headers: { 'X-CSM-Token': token } })).json()).filter(s => s.alive).map(s => s.id).sort((a, b) => a.localeCompare(b));
-  const before = await alive(); assert.ok(before.length, 'au moins une session active');
-  await win.evaluate(() => window.close());
-  await new Promise(r => setTimeout(r, 800));
-  assert.deepEqual(await alive(), before, 'sessions toujours actives');
-});
 test('téléphone : comme une application : on arrive sur la liste, une session glisse par-dessus, les onglets ouvrent les écrans, les menus montent du bas ; rien de tout ça sur ordinateur', async () => {
   const id = await win.evaluate(() => { const s = [...sessions.values()].find(x => x.alive && x.status !== 'starting') || [...sessions.values()][0]; select(s.id); return s.id; }), wait = ms => new Promise(r => setTimeout(r, ms));
   const see = s => win.evaluate(x => { const e = document.querySelector(x), r = e?.getBoundingClientRect(); return !!r && e.checkVisibility({ visibilityProperty: true }) && r.width > 0 && r.left < innerWidth && r.right > 0 && r.top < innerHeight && r.bottom > 0; }, s), on = c => win.evaluate(x => document.body.classList.contains(x), c);
@@ -3446,6 +3438,8 @@ test('téléphone : « retour » va de la page à l’onglet, puis à la liste ;
     await goBack(); assert.deepEqual(await at(), ['liste', 'dlgSettings', 'tab'], 'page → onglet'); await goBack(); assert.deepEqual(await at(), ['liste', '', ''], 'onglet → liste'); await tab(5); await wait(200); await win.click('.setNav [data-st=alerts]'); await wait(400); await tab(1); await wait(500); assert.deepEqual(await at(), ['liste', '', ''], 'par l’onglet Sessions : plus aucun repère');
     // session ouverte depuis un onglet : « retour » mène à la liste, en une fois ; un écran ouvert à la place du terminal se ferme avec elle
     await tab(3); await wait(300); await win.evaluate(() => select([...sessions.values()][0].id)); await wait(500); assert.deepEqual(await at(), ['session', '', 'phone']); await win.evaluate(() => document.querySelector('#btnBoard').click()); await win.waitForFunction(() => document.body.classList.contains('boardOn')); await goBack(); assert.deepEqual([await at(), await win.evaluate(() => document.body.classList.contains('boardOn'))], [['liste', '', ''], false]);
+    // ouvertures et fermetures coup sur coup : jamais deux « retour » pour un, qui quitteraient la page
+    await win.evaluate(async () => { const F = window.csmFeatures, S = document.querySelector('#dlgSettings'), A = document.querySelector('#dlgAttention'), nap = ms => new Promise(r => setTimeout(r, ms)); for (let i = 0; i < 12; i++) { F.openAttention(); await nap(i % 4); A.close(); await nap(i % 3); S.showModal(); document.querySelector('.setNav [data-st=alerts]').click(); await nap(i % 5); S.close(); await nap(i % 2); select([...sessions.values()][0].id); await nap(i % 4); document.body.classList.add('sideOpen'); await nap(i % 3); } }); await wait(900); assert.deepEqual(await at(), ['liste', '', '']);
     // un appui à côté du panneau le ferme ; la session affichée disparaît : panneau fermé, retour à la liste
     const menu = () => win.evaluate(() => document.querySelector('#ctx').matches(':popover-open')); await win.evaluate(() => select([...sessions.values()][0].id)); await wait(500); await win.click('#btnMore'); await wait(300); assert.equal(await menu(), true); await win.evaluate(() => document.querySelector('#ctxShade').click()); assert.equal(await menu(), false); await win.click('#btnMore'); await wait(300); await win.evaluate(() => window.csmFeatures.phoneHome()); await wait(400); assert.deepEqual([await menu(), await at()], [false, ['liste', '', '']]);
     // serveur lent : les Réglages s'affichent tout de suite, et ne reviennent pas par-dessus l'onglet choisi entre-temps
@@ -3454,4 +3448,13 @@ test('téléphone : « retour » va de la page à l’onglet, puis à la liste ;
     await shut(); await win.evaluate(() => { if (window.realFetch) window.fetch = window.realFetch; delete window.realFetch; window.csmFeatures.boardHide(); document.body.classList.remove('phone', 'sideOpen'); sessionStorage.removeItem('csm.phoneIn'); }); await win.setViewportSize({ width: 1280, height: 800 });
   }
   await win.waitForFunction(() => !document.body.classList.contains('mobile')); assert.equal(await win.evaluate(() => { const s = document.querySelector('#stale'), was = s.dataset.was; delete s.dataset.was; return (s.parentElement.id || 'main') === was; }), true, 'ordinateur : les annonces à leur place');
+});
+
+test('fermer la fenêtre ne coupe pas les sessions', async () => {
+  const token = fs.readFileSync(path.join(DATA, 'token'), 'utf8').trim();
+  const alive = async () => (await (await fetch(`http://127.0.0.1:${PORT}/api/sessions`, { headers: { 'X-CSM-Token': token } })).json()).filter(s => s.alive).map(s => s.id).sort((a, b) => a.localeCompare(b));
+  const before = await alive(); assert.ok(before.length, 'au moins une session active');
+  await win.evaluate(() => window.close());
+  await new Promise(r => setTimeout(r, 800));
+  assert.deepEqual(await alive(), before, 'sessions toujours actives');
 });

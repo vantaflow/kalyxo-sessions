@@ -41,11 +41,10 @@
     try { all = (await call('/fichiers/liste')).sort((a, b) => b.at - a.at); failed = false; known = true; } catch { failed = !all.length; if (!failed) toast(t('Impossible de lire tes fichiers.'), true); }
     if (folder !== null && !all.some(f => f.folder === folder)) leave(); else draw(); // dernier fichier du dossier retiré
   }
-  // un dossier par-dessus la liste ; « retour » du téléphone : la liste (même repère que les pages des Réglages, public/phoneset.js)
-  function enter(d) { folder = d; find.value = ''; draw(); body.scrollTop = 0; if (!history.state?.set) history.pushState({ set: 1 }, ''); }
-  function leave() { const was = folder !== null; folder = null; find.value = ''; draw(); if (was && history.state?.set) history.back(); }
-  back.onclick = leave; dlg.addEventListener('close', leave);
-  window.addEventListener('popstate', e => { if (!e.state?.set && folder !== null) { folder = null; find.value = ''; draw(); } });
+  // un dossier par-dessus la liste ; « retour » du téléphone : la liste (sync, public/phone.js)
+  function open(d) { folder = d; find.value = ''; dlg.classList.toggle('inFolder', d !== null); draw(); F.phoneSync(); }
+  const enter = d => { open(d); body.scrollTop = 0; }, leave = () => open(null);
+  back.onclick = leave; for (const ev of ['close', 'up']) dlg.addEventListener(ev, leave);
   find.addEventListener('input', draw);
 
   // ---- un fichier : télécharger, lien direct, retirer
@@ -70,5 +69,5 @@
     toast(t('Lien copié : il marche 24 heures, sans code'));
   }
   async function remove(f) { try { await call('/fichiers/retirer', { path: f.path }); } catch { toast(t('Fichier introuvable ou déjà retiré'), true); } await load(); }
-  F.openFiles = () => { folder = null; find.value = ''; draw(); dlg.showModal(); return load(); };
+  F.openFiles = () => { open(null); dlg.showModal(); return load(); };
 })();
