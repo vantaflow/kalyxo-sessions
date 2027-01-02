@@ -15,7 +15,10 @@
     const [color, path] = LOOK[b.dataset.st] || LOOK.general, tile = el('span', { className: 'tile' }, svgIcon(path, 19)), v = el('span', { className: 'val' }); tile.style.background = color;
     values.set(b.dataset.st, v); b.prepend(tile); b.append(v);
   }
-  const chosen = k => dlg.querySelector(`select[data-set="${k}"]`)?.selectedOptions[0]?.textContent.replace(/\s*\(.*\)$/, '') || '';
+  const chosen = k => { // « Opus (conseillé) » : sans la précision
+    const v = dlg.querySelector(`select[data-set="${k}"]`)?.selectedOptions[0]?.textContent || '', i = v.indexOf('(');
+    return i >= 0 && v.endsWith(')') ? v.slice(0, i).trimEnd() : v;
+  };
   // valeur actuelle à droite de chaque rubrique ; coins arrondis de la première et de la dernière visibles de chaque groupe (les avancées sont cachées)
   function draw() {
     if (!phone()) return;
@@ -27,7 +30,11 @@
       if (e.matches('h6')) { last?.classList.add('end'); last = null; } else if (getComputedStyle(e).display !== 'none') { if (!last || e.id === 'setAdvBtn') { last?.classList.add('end'); e.classList.add('first'); } last = e; }
     }
     last?.classList.add('end');
-    for (const h of nav.querySelectorAll('h6')) { let n = h.nextElementSibling; while (n && !n.matches('h6') && !n.classList.contains('first')) n = n.nextElementSibling; h.classList.toggle('alone', !n || n.matches('h6') || n.id === 'setAdvBtn'); } // groupe entièrement caché
+    for (const h of nav.querySelectorAll('h6')) { // groupe entièrement caché : son titre aussi
+      let n = h.nextElementSibling;
+      while (n && !n.matches('h6') && !n.classList.contains('first')) n = n.nextElementSibling;
+      h.classList.toggle('alone', !n || n.matches('h6') || n.id === 'setAdvBtn');
+    }
   }
 
   // ---- une page par-dessus la liste ; « retour » du téléphone : la liste, sans quitter les Réglages
@@ -46,7 +53,14 @@
   nav.addEventListener('click', e => { if (e.target.closest('[data-st]')) enter(); });
   // ouverts sur une page précise (un lien, la palette) : la page ; par l'onglet ou sans rien demander : la liste
   const open = F.openSettings;
-  F.openSettings = async (...a) => { const r = await open(...a); if (phone()) { if (a[0]) enter(); else dlg.classList.remove('inPage'); draw(); } return r; };
+  F.openSettings = async (...a) => {
+    const r = await open(...a);
+    if (!phone()) return r;
+    if (a[0]) enter();
+    else dlg.classList.remove('inPage');
+    draw();
+    return r;
+  };
   $('#btnSettings').onclick = () => F.openSettings();
   for (const e of ['csm:settings', 'csm:settings-page']) window.addEventListener(e, () => { if (dlg.open) { draw(); fold(); } });
 

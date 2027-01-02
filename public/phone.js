@@ -45,7 +45,10 @@
   function go(x) {
     shut();
     const open = x.dlg ? isPage(x.dlg) : !pages.some(isPage);
-    if (open) { for (const e of x.dlg ? [x.dlg, ...x.dlg.querySelectorAll('ul, .setPages, .setNav, .atList, #filesList')] : [list]) e.scrollTo({ top: 0, behavior: 'smooth' }); return; }
+    if (open) {
+      for (const e of x.dlg ? [x.dlg, ...x.dlg.querySelectorAll('ul, .setPages, .setNav, .atList, #filesList')] : [list]) e.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
     closePages(x.dlg); if (x.dlg) void x.open();
     calm(); mark();
   }
@@ -68,7 +71,11 @@
   function moved(now) {
     note(!now); // page rechargée au milieu d'une session : on y revient
     for (const b of banners) if (now) side.insertBefore(b, side.children[1]); else before.before(b); // mise à jour, connexion à renouveler : toujours sur l'écran affiché
-    if (now) { calm(); if (history.state?.phone) history.back(); return; }
+    if (now) {
+      calm();
+      if (history.state?.phone) history.back();
+      return;
+    }
     if (history.state?.set) history.replaceState({ phone: 1 }, ''); // ouverte depuis une page des Réglages (public/phoneset.js) : elle prend sa place
     closePages();
     if (!history.state?.phone) history.pushState({ phone: 1 }, '');
@@ -76,7 +83,11 @@
   let was = null;
   function watch() {
     if (!phone()) { if (was !== null) { was = null; closePages(); for (const b of banners) before.before(b); } return; }
-    if (was === null && !home() && !inside()) { was = true; B.classList.add('sideOpen'); mark(); return; } // on arrive sur la liste
+    if (was === null && !home() && !inside()) { // on arrive sur la liste ; un repère de session resté d'avant mènerait « retour » dans une session
+      was = true; B.classList.add('sideOpen'); mark();
+      if (history.state) history.replaceState(null, '');
+      return;
+    }
     if (home() === was) return;
     was = home(); moved(was); mark();
   }
@@ -85,15 +96,29 @@
 
   // ---- barre de la session : son état en toutes lettres sous son nom
   const say = el('span', { id: 'curSay' }); $('#bar .subRow').append(say);
-  window.addEventListener('csm:active', e => { const s = e.detail; if (!s) return; say.textContent = stateText(s, ' · '); say.className = statusOf(s); });
+  window.addEventListener('csm:active', e => {
+    const s = e.detail;
+    if (!s) return;
+    say.textContent = stateText(s, ' · ');
+    say.className = statusOf(s);
+  });
 
   // ---- menus qui montent du bas (showMenu, public/app.js) : voile derrière, titre, glisser vers le bas pour fermer
   const shade = el('div', { id: 'ctxShade', popover: 'manual' });
-  F.menuShade = host => { if (!phone()) return; if (shade.parentElement !== host) host.append(shade); if (!shade.matches(':popover-open')) shade.showPopover(); };
+  F.menuShade = host => {
+    if (!phone()) return;
+    if (shade.parentElement !== host) host.append(shade);
+    if (!shade.matches(':popover-open')) shade.showPopover();
+  };
   menu.addEventListener('beforetoggle', e => { if (e.newState === 'closed' && shade.matches(':popover-open')) shade.hidePopover(); });
   let drag = null;
   menu.addEventListener('touchstart', e => { drag = phone() && menu.scrollTop <= 0 ? { y: e.touches[0].clientY, d: 0 } : null; }, { passive: true });
-  menu.addEventListener('touchmove', e => { if (!drag) return; drag.d = e.touches[0].clientY - drag.y; if (drag.d > 0) menu.style.translate = `0 ${drag.d}px`; else if (drag.d < -4) drag = null; }, { passive: true });
+  menu.addEventListener('touchmove', e => {
+    if (!drag) return;
+    drag.d = e.touches[0].clientY - drag.y;
+    if (drag.d > 0) menu.style.translate = `0 ${drag.d}px`;
+    else if (drag.d < -4) drag = null;
+  }, { passive: true });
   menu.addEventListener('touchend', () => { const far = drag?.d > 90; drag = null; menu.style.translate = ''; if (far) hideMenu(); });
   const sheet = (title, items) => { showMenu(items, 0, 0); if (phone()) menu.prepend(el('h3', { textContent: title })); };
   F.phoneSheet = sheet;
@@ -102,7 +127,12 @@
     const label = e.target.closest(rows), s = label?.querySelector(':scope > select'); if (!phone() || !s || s.disabled || e.target.closest('button')) return;
     e.preventDefault();
     const title = [...label.childNodes].filter(n => n !== s).map(n => n.textContent).join('').trim();
-    sheet(title, [...s.options].filter(o => !o.hidden).map(o => [o.textContent, () => { if (s.value === o.value) return; s.value = o.value; for (const ev of ['input', 'change']) s.dispatchEvent(new Event(ev, { bubbles: true })); }, { kbd: o.selected ? '✓' : '', disabled: o.disabled }]));
+    const choose = o => {
+      if (s.value === o.value) return;
+      s.value = o.value;
+      for (const ev of ['input', 'change']) s.dispatchEvent(new Event(ev, { bubbles: true }));
+    };
+    sheet(title, [...s.options].filter(o => !o.hidden).map(o => [o.textContent, () => choose(o), { kbd: o.selected ? '✓' : '', disabled: o.disabled }]));
   });
   const click = id => () => $(id).click();
   // outils de la liste, sortis de l'écran : tableau, chantiers, skills, débat, coffre… ; on : pas retirés sur le Kalyxo en ligne
@@ -118,10 +148,10 @@
   const more = $('#btnMore'), usual = more.onclick;
   more.onclick = e => {
     const s = sessions.get(active); if (!phone() || !s) { usual(e); return; }
-    const chat = $('#btnChat'), changes = $('#btnChanges');
+    const chat = $('#btnChat'), changes = $('#btnChanges'), n = changes.dataset.n ? ` (${changes.dataset.n})` : '';
     sheet(s.name, [
       ...(chat.hidden ? [] : [[F.chatOn?.(active) ? 'Voir le terminal' : 'Voir la discussion', () => chat.click()]]), ...(shownElse('#btnView') ? [[$('#btnView .lbl').textContent, click('#btnView')]] : []),
-      [`${t('Fichiers modifiés')}${changes.dataset.n ? ` (${changes.dataset.n})` : ''}`, () => changes.click()], ...(shownElse('#btnMockups') ? [['Maquettes', click('#btnMockups')]] : []), ['Joindre un fichier…', () => pickFiles(active)], ...(s.alive ? [['Mettre en pause', () => pauseSession(active)]] : []),
+      [t('Fichiers modifiés') + n, () => changes.click()], ...(shownElse('#btnMockups') ? [['Maquettes', click('#btnMockups')]] : []), ['Joindre un fichier…', () => pickFiles(active)], ...(s.alive ? [['Mettre en pause', () => pauseSession(active)]] : []),
       '-', ...sessionItems(active),
     ]);
   };
@@ -175,7 +205,7 @@
       const h = items[i]; if (!h) break;
       const d = dayOf(h.mtime), at = new Date(h.mtime), today = at.toDateString() === new Date().toDateString();
       if (d !== day) { li.dataset.day = d; prev?.classList.add('end'); day = d; }
-      li.querySelector('.c').textContent = [(h.cwd || '').split(/[\\/]/).filter(Boolean).pop(), today ? at.toLocaleTimeString(LANG, { hour: '2-digit', minute: '2-digit' }) : at.toLocaleDateString(LANG, { day: 'numeric', month: 'short' }), h.elsewhere && `${t('plus récente sur')} ${h.elsewhere.name}`].filter(Boolean).join(' · ');
+      li.querySelector('.c').textContent = [(h.cwd || '').split(/[\\/]/).findLast(Boolean), today ? at.toLocaleTimeString(LANG, { hour: '2-digit', minute: '2-digit' }) : at.toLocaleDateString(LANG, { day: 'numeric', month: 'short' }), h.elsewhere && `${t('plus récente sur')} ${h.elsewhere.name}`].filter(Boolean).join(' · ');
       prev = li;
     }
     prev?.classList.add('end');

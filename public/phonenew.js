@@ -24,7 +24,11 @@
   for (const ev of ['input', 'change', 'click']) f.addEventListener(ev, () => setTimeout(F.newShown, 0));
   // aucun dossier : le champ du chemin est caché, le navigateur ne pourrait pas le montrer du doigt
   f.cwd.addEventListener('invalid', e => { if (phone() && !f.classList.contains('typed')) { e.preventDefault(); folders(); } });
-  new MutationObserver(() => { if (!dlg.open) return; f.classList.remove('typed'); dlg.classList.remove('tall'); F.newShown(); if (phone()) { document.activeElement?.blur?.(); dlg.scrollTop = 0; } }).observe(dlg, { attributes: true, attributeFilter: ['open'] });
+  new MutationObserver(() => {
+    if (!dlg.open) return;
+    f.classList.remove('typed'); dlg.classList.remove('tall'); F.newShown();
+    if (phone()) { document.activeElement?.blur?.(); dlg.scrollTop = 0; }
+  }).observe(dlg, { attributes: true, attributeFilter: ['open'] });
   // un champ de texte ouvert : tout l'écran, et jusqu'à la fermeture. Revenir en arrière déplacerait le bouton pendant qu'on l'appuie, et l'appui serait perdu
   dlg.addEventListener('focusin', e => { if (e.target.matches('textarea, input:not([type=checkbox])')) dlg.classList.add('tall'); });
   F.phoneChoices(dlg, '#formNew label');

@@ -58,7 +58,10 @@
   }
   // Safari ne copie que pendant l'appui : l'adresse, demandée au serveur, lui est promise ; refusé, un second appui copie
   async function share(f) {
-    const url = call('/fichiers/lien', { path: f.path }).then(j => { if (!j.url) throw new Error('lien'); return location.origin + j.url; });
+    const url = call('/fichiers/lien', { path: f.path }).then(j => {
+      if (!j.url) throw new Error('lien');
+      return location.origin + j.url;
+    });
     try { await navigator.clipboard.write([new ClipboardItem({ 'text/plain': url.then(u => new Blob([u], { type: 'text/plain' })) })]); } catch {
       let u; try { u = await url; } catch { toast(t('Lien impossible : recharge la page'), true); return; }
       F.phoneSheet(t('Lien prêt'), [['Copier', () => clip.copy(u)]]); return;
