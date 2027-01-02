@@ -3881,6 +3881,16 @@ test('configuration de Claude : copies de plus de 30 jours effacées', () => {
   assert.equal(claudesync.mergeIndex('- [A](a.md)\n', '- [A](a.md)\n- [B](b.md) — b\n- [D](d.md)\n', k => k !== 'd.md'), '- [A](a.md)\n- [B](b.md) — b\n');
 });
 
+test('dernière phrase de Claude sous le nom de la session, conversation lue depuis l’Historique ; verrouillée : ni l’une ni l’autre', async () => {
+  const S = await api('POST', '/api/sessions', { cwd: WORK, name: 'phrase' }); await idle(S.id);
+  const c = await wsClient(); c.input(S.id, 'bonjour la phrase\r');
+  const s = await waitFor(async () => { const x = await session(S.id); return x.said?.text ? x : null; }, 15000, 'dernière phrase'); assert.match(s.said.text, /bonjour la phrase/); assert.ok(s.said.at > 0);
+  const talk = await api('GET', `/api/history/${s.claudeSessionId}/chat`); assert.ok(talk.items.some(x => x.k === 'me' && x.text === 'bonjour la phrase') && talk.items.some(x => x.k === 'claude'), JSON.stringify(talk.items));
+  assert.equal((await req('GET', '/api/history/inconnue/chat')).status, 404);
+  await api('POST', `/api/sessions/${S.id}/lock`, { password: 'correct-horse' });
+  assert.equal((await session(S.id)).said, undefined, 'rien de la conversation dans la liste'); assert.equal((await req('GET', `/api/history/${s.claudeSessionId}/chat`)).status, 423, 'lecture refusée');
+  c.ws.close(); await api('POST', `/api/sessions/${S.id}/unlock-remove`, { password: 'correct-horse' }); await req('DELETE', `/api/sessions/${S.id}`);
+});
 test('sécurité : jeton des hooks limité, conversation verrouillée non reprenable, essais limités', async () => {
   // le jeton donné aux sessions (hérité par tout ce que Claude exécute) n'ouvre que /api/hook
   const S = await api('POST', '/api/sessions', { cwd: WORK, name: 'jeton' });
