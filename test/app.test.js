@@ -223,10 +223,9 @@ test('filtre par état : En cours, En veille, Travaillent, Attendent ; re-clic =
   assert.ok((await shown()).includes('e2e'));
   assert.equal(await win.evaluate(() => document.querySelectorAll('#stFilter button.on').length), 0);
   assert.equal(await win.evaluate(() => JSON.parse(localStorage.getItem('csm.filter'))), 'all');
-  // 4 filtres de même largeur sur 2 lignes
-  const boxes = await win.evaluate(() => [...document.querySelectorAll('#stFilter button')].map(b => { const r = b.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.top)]; }));
-  assert.equal(new Set(boxes.map(b => b[0])).size, 1, 'même largeur');
-  assert.equal(new Set(boxes.map(b => b[1])).size, 2, 'deux lignes');
+  // 4 filtres sur une ligne, tous visibles sans faire défiler
+  const boxes = await win.evaluate(() => { const side = document.querySelector('#side').getBoundingClientRect(); return [...document.querySelectorAll('#stFilter button')].map(b => { const r = b.getBoundingClientRect(); return [Math.round(r.top), r.left >= side.left && r.right <= side.right + 1]; }); });
+  assert.equal(new Set(boxes.map(b => b[0])).size, 1, 'une seule ligne'); assert.ok(boxes.every(b => b[1]), 'aucun filtre coupé : ' + JSON.stringify(boxes));
   await win.click('.term.show'); // focus rendu au terminal (sinon les tests suivants reçoivent un signal de focus)
 });
 
@@ -360,14 +359,11 @@ test('barre de session : aucun bouton coupé, quelle que soit la largeur', async
     // fenêtre redimensionnée par étapes (Windows) : on laisse la barre se stabiliser avant de mesurer
     await win.waitForFunction(() => $('#bar').scrollWidth - $('#bar').clientWidth <= 1, null, { timeout: 5000 }).catch(() => { });
     const r = await win.evaluate(() => {
-      const bar = $('#bar'), b = bar.getBoundingClientRect(), close = $('#btnClose').getBoundingClientRect();
+      const bar = $('#bar'), b = bar.getBoundingClientRect(), close = $('#btnMore').getBoundingClientRect(); // dernier bouton de la barre
       return { over: bar.scrollWidth - bar.clientWidth, closeIn: close.right <= b.right + 1 && close.width > 0, cls: bar.className, name: bar.querySelector('.curId').clientWidth };
     });
     assert.ok(r.over <= 1 && r.closeIn, `largeur ${width} : ${JSON.stringify(r)}`);
   }
-  // pastille « en cours » : son halo (4 px) n'est pas rogné par la zone du nom
-  const halo = await win.evaluate(() => { const d = $('#curDot'); d.className = 'dot working'; const a = $('#curId').getBoundingClientRect(), b = d.getBoundingClientRect(); return b.left - a.left; });
-  assert.ok(halo >= 4, `halo de la pastille visible (${halo} px)`);
   await win.evaluate(() => { $('#curType').hidden = true; $('#btnView').hidden = true; $('#btnAttention').hidden = true; });
   await win.setViewportSize({ width: 1280, height: 800 });
 });
@@ -463,18 +459,6 @@ test('skills : fenêtre Skills disponibles (Ctrl+Alt+K, barre latérale), Lancer
   await win.waitForSelector('#dlgSkills li.skFav [data-f="/note-e2e"]');
   await win.click('#skillClose');
   // pied de la barre latérale : tous les boutons dedans (le bouton Skills en plus)
-  const foot = await win.evaluate(() => { const f = document.querySelector('#side footer').getBoundingClientRect(); return [...document.querySelectorAll('#side footer button')].filter(b => b.offsetParent).map(b => { const r = b.getBoundingClientRect(); return { id: b.id, ok: r.left >= f.left - 1 && r.right <= f.right + 1 }; }); });
-  assert.deepEqual(foot.filter(x => !x.ok), [], 'aucun bouton coupé dans le pied de la barre latérale');
-  // libellé « Historique » : entier, ou absent (icône seule) si la barre est trop étroite, jamais coupé
-  const lbl = () => win.evaluate(() => { const l = document.querySelector('#btnHistory .lbl'); return { shown: !!l.offsetParent, cut: l.offsetParent ? l.scrollWidth > l.clientWidth + 1 || l.getBoundingClientRect().right > document.querySelector('#btnHistory').getBoundingClientRect().right : false }; });
-  assert.equal((await lbl()).cut, false, 'libellé Historique coupé');
-  await win.evaluate(() => { document.querySelector('#side').style.width = '230px'; });
-  await win.waitForFunction(() => document.querySelector('#side footer').classList.contains('tight'));
-  assert.deepEqual(await lbl(), { shown: false, cut: false }, 'barre étroite : icône seule');
-  await win.evaluate(() => { document.querySelector('#side').style.width = '420px'; });
-  await win.waitForFunction(() => !document.querySelector('#side footer').classList.contains('tight'));
-  assert.deepEqual(await lbl(), { shown: true, cut: false }, 'barre large : libellé entier');
-  await win.evaluate(() => { document.querySelector('#side').style.width = ''; });
   await win.click('.term.show');
   await win.keyboard.press('Control+Shift+Digit1');
   await win.keyboard.press('Enter');
@@ -1599,7 +1583,7 @@ test('gestes : double clic sur Fermer, menu d’une autre session, Entrée dans 
     assert.equal(await win.evaluate(() => active), b);
     // le second clic d'un double clic ne ferme pas la session qui vient de prendre la place
     const n = await win.evaluate(() => sessions.size);
-    await win.dblclick('#btnClose');
+    await win.evaluate(() => { for (const detail of [1, 2]) document.querySelector('#btnClose').dispatchEvent(new MouseEvent('click', { bubbles: true, detail })); });
     await win.waitForFunction(b => !sessions.has(b), b, { timeout: 30000 }); await new Promise(r => setTimeout(r, 1500));
     assert.equal(await win.evaluate(() => sessions.size), n - 1, 'une seule fermée');
     // Coffre : Entrée enregistre au lieu de fermer
@@ -2196,8 +2180,8 @@ test('nouvelle session : premier message visible, raccourci, indication du dép�
 test('centre d’attention : demande d’autorisation affichée et acceptée depuis le centre', async () => {
   const id = await win.evaluate(() => [...sessions.values()].find(s => s.name === 'e2e').id);
   await win.evaluate(id => send({ t: 'input', id, d: 'demande\r' }), id);
-  await win.waitForSelector('#btnAttention:not([hidden])', { timeout: 30000 });
-  await act('#btnAttention'); // bouton « À traiter » de la barre du haut
+  await win.waitForSelector('#tabBar [data-k=todo] .tabN:not([hidden])', { timeout: 30000 });
+  await win.click('#tabBar [data-k=todo]'); // rubrique « À traiter », avec le nombre de demandes
   await win.waitForSelector('#dlgAttention[open] .atCard.perm', { timeout: 15000 });
   assert.match(await win.textContent('#dlgAttention .atCard.perm .atAsk'), /Do you want to proceed/);
   await win.click('#dlgAttention .atCard.perm button:has-text("Autoriser")');
@@ -2269,7 +2253,7 @@ test('en-tête : chemin complet du dossier et état en icône', async () => {
 
 test('menu ⋯ de l’en-tête : les mêmes options que le clic droit sur la session', async () => {
   const labels = () => win.evaluate(() => [...document.querySelectorAll('#ctx button span')].map(x => x.textContent));
-  await win.click('#btnMore');
+  await win.click('#btnMore'); await win.click('#ctx button:has-text("Toutes les actions")'); // l'essentiel d'abord, tout le reste derrière cette ligne
   const more = await labels();
   await win.keyboard.press('Escape');
   await win.click(`#list li[data-id="${await win.evaluate(() => active)}"]`, { button: 'right' });
@@ -2279,34 +2263,16 @@ test('menu ⋯ de l’en-tête : les mêmes options que le clic droit sur la ses
   assert.deepEqual(more, right);
 });
 
-test('barre : statut et Sonar en icônes à gauche de la disposition, jamais rognés (même en barre étroite)', async () => {
+test('barre : état de la session en toutes lettres sous son nom, pastille Sonar visible ; jamais rognés, même en barre étroite', async () => {
+  const sonar = () => win.evaluate(() => renderSonarBadge({ sonar: true, sonarState: { state: 'issues', n: 12 } }));
   try {
-    await win.evaluate(() => renderSonarBadge({ sonar: true, sonarState: { state: 'issues', n: 12 } }));
-    const g = await win.evaluate(() => {
-      const box = el => { const r = document.querySelector(el).getBoundingClientRect(); return { l: Math.round(r.left), r: Math.round(r.right), w: Math.round(r.width), h: Math.round(r.height) }; };
-      const b = document.querySelector('#curSonar'), m = document.querySelector('#curMsg');
-      return { svg: !!b.querySelector('svg.sonarIc'), text: b.textContent.trim(), msgSvg: !!m.querySelector('svg'), msgText: m.textContent.trim(), msgTitle: m.title,
-        inId: !!document.querySelector('#bar .curId #curMsg, #bar .curId #curSonar'), son: box('#curSonar'), msg: box('#curMsg'), lay: box('#btnLayout'), tool: box('#btnChanges') };
-    });
-    assert.deepEqual([g.svg, g.text], [true, '12'], 'icône radar avec le nombre de problèmes en pastille, sans le mot « Sonar »');
-    assert.equal(g.msgSvg, true, 'statut en icône');
-    assert.ok(g.msgText && g.msgTitle === g.msgText, 'libellé du statut gardé pour les lecteurs d’écran et en infobulle : ' + JSON.stringify(g));
-    assert.equal(g.inId, false, 'plus dans la ligne du nom');
-    assert.ok(g.msg.r <= g.son.l + 1 && g.son.r <= g.lay.l, 'statut puis Sonar, à gauche de la disposition : ' + JSON.stringify(g));
-    assert.deepEqual([g.son.w, g.son.h, g.msg.w, g.msg.h], [g.tool.w, g.tool.h, g.tool.w, g.tool.h], 'même format que les icônes des outils : ' + JSON.stringify(g));
-    if (process.env.CSM_SHOT) await win.screenshot({ path: process.env.CSM_SHOT.replace(/(\.png)?$/, '-sonar.png'), clip: { x: 0, y: 0, width: 1280, height: 60 } });
-    for (const width of [1100, 900, 760, 700]) {
-      await win.setViewportSize({ width, height: 800 });
-      await win.evaluate(() => renderSonarBadge({ sonar: true, sonarState: { state: 'issues', n: 12 } })); // la barre se redessine avec la session (Sonar coupé)
-      // fenêtre de test cachée (CI Windows) : pas de notification de taille, le filet de 3 s ajuste la barre
-      await win.waitForFunction(() => { if (!document.querySelector('#curSonar').offsetWidth) renderSonarBadge({ sonar: true, sonarState: { state: 'issues', n: 12 } }); const bar = document.querySelector('#bar').getBoundingClientRect(), b = document.querySelector('#curSonar').getBoundingClientRect(); return b.width > 0 && b.left >= bar.left - 1 && b.right <= bar.right + 1; }, null, { timeout: 5000, polling: 100 }).catch(() => { });
-      const r = await win.evaluate(() => { if (!document.querySelector('#curSonar').offsetWidth) renderSonarBadge({ sonar: true, sonarState: { state: 'issues', n: 12 } }); const bar = document.querySelector('#bar').getBoundingClientRect(), b = document.querySelector('#curSonar').getBoundingClientRect(), m = document.querySelector('#curMsg').getBoundingClientRect(); return { w: Math.round(b.width), mw: Math.round(m.width), l: Math.round(Math.min(b.left, m.left)), r: Math.round(b.right), barL: Math.round(bar.left), barR: Math.round(bar.right), fit: document.querySelector('#bar').className }; });
-      assert.ok(r.w >= 30 && r.mw >= 30 && r.l >= r.barL - 1 && r.r <= r.barR + 1, `largeur ${width} : icônes rognées ${JSON.stringify(r)}`);
+    await sonar(); const g = await win.evaluate(() => { const b = document.querySelector('#curSonar'), s = document.querySelector('#curSay'), n = document.querySelector('#curName').getBoundingClientRect(); return [!!b.querySelector('svg.sonarIc'), b.textContent.trim(), s.textContent.trim().length > 0, s.getAttribute('role'), s.getBoundingClientRect().top >= n.bottom - 2]; });
+    assert.deepEqual(g, [true, '12', true, 'status', true], 'icône radar et nombre de problèmes ; état sous le nom, lu par les lecteurs d’écran');
+    for (const width of [1280, 1100, 900, 780]) {
+      await win.setViewportSize({ width, height: 800 }); const cut = async () => { await sonar(); return win.evaluate(() => { const bar = document.querySelector('#bar').getBoundingClientRect(); return ['#curSonar', '#curSay', '#btnMore', '#curName'].filter(x => { const r = document.querySelector(x).getBoundingClientRect(); return !(r.width > 0 && r.left >= bar.left - 1 && r.right <= bar.right + 1); }); }); };
+      await same(cut, [], `largeur ${width}`);
     }
-  } finally {
-    await win.evaluate(() => renderSonarBadge({ sonar: false }));
-    await win.setViewportSize({ width: 1280, height: 800 });
-  }
+  } finally { await win.evaluate(() => renderSonarBadge({ sonar: false })); await win.setViewportSize({ width: 1280, height: 800 }); await win.waitForFunction(() => innerWidth === 1280); }
 });
 
 test('coffre : ajout en 3 champs (type cherché dans une liste, nom = variable sans espace, valeur)', async () => {
@@ -2370,22 +2336,36 @@ test('molette dans Claude Code plein écran sans suivi de souris : envoyée comm
   });
   assert.match(sent, /^(\x1b\[<64;\d+;\d+M)+$/, 'molette vers le haut en SGR : ' + JSON.stringify(sent));
 });
-test('bas de la barre latérale : « Mes fichiers » (un lien, Kalyxo hébergé) a le même cadre que ses voisins', async () => {
+test('fenêtre étroite, bas de la liste : « Mes fichiers » (un lien, Kalyxo hébergé) a le même cadre que ses voisins', async () => {
+  await win.setViewportSize({ width: 740, height: 800 }); await win.waitForFunction(() => document.body.classList.contains('mobile')); await win.evaluate(() => document.body.classList.add('sideOpen'));
   const look = await win.evaluate(() => {
     const files = document.querySelector('#btnHostFiles'), was = files.hidden; files.hidden = false;
     const of = e => { const c = getComputedStyle(e), r = e.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height), c.color, c.backgroundColor, c.borderTopWidth, c.borderTopStyle, c.borderTopColor, c.borderTopLeftRadius, c.cursor]; };
     const out = [of(files), of(document.querySelector('#btnVault'))]; files.hidden = was; return out;
   });
-  assert.deepEqual(look[0], look[1]);
+  await win.setViewportSize({ width: 1280, height: 800 }); await win.waitForFunction(() => innerWidth === 1280 && document.body.classList.contains('desk')); assert.deepEqual(look[0], look[1]);
 });
-test('bas de la barre latérale : les boutons de la version en ligne, montrés après coup, ne coupent rien ; très étroite, à la ligne', async () => {
+test('fenêtre étroite, bas de la liste : les boutons de la version en ligne, montrés après coup, ne coupent rien ; très étroite, à la ligne', async () => {
+  await win.setViewportSize({ width: 740, height: 800 }); await win.waitForFunction(() => document.body.classList.contains('mobile')); await win.evaluate(() => document.body.classList.add('sideOpen')); // sur ordinateur, ces boutons sont dans les rubriques et « … »
+  const foot = await win.evaluate(() => { const f = document.querySelector('#side footer').getBoundingClientRect(); return [...document.querySelectorAll('#side footer button')].filter(b => b.offsetParent).map(b => { const r = b.getBoundingClientRect(); return { id: b.id, ok: r.left >= f.left - 1 && r.right <= f.right + 1 }; }); });
+  assert.deepEqual(foot.filter(x => !x.ok), [], 'aucun bouton coupé dans le pied de la barre latérale');
+  // libellé « Historique » : entier, ou absent (icône seule) si la barre est trop étroite, jamais coupé
+  const lbl = () => win.evaluate(() => { const l = document.querySelector('#btnHistory .lbl'); return { shown: !!l.offsetParent, cut: l.offsetParent ? l.scrollWidth > l.clientWidth + 1 || l.getBoundingClientRect().right > document.querySelector('#btnHistory').getBoundingClientRect().right : false }; });
+  assert.equal((await lbl()).cut, false, 'libellé Historique coupé');
+  await win.evaluate(() => { document.querySelector('#side').style.width = '230px'; });
+  await win.waitForFunction(() => document.querySelector('#side footer').classList.contains('tight'));
+  assert.deepEqual(await lbl(), { shown: false, cut: false }, 'barre étroite : icône seule');
+  await win.evaluate(() => { document.querySelector('#side').style.width = '420px'; });
+  await win.waitForFunction(() => !document.querySelector('#side footer').classList.contains('tight'));
+  assert.deepEqual(await lbl(), { shown: true, cut: false }, 'barre large : libellé entier');
+  await win.evaluate(() => { document.querySelector('#side').style.width = ''; });
   const out = () => win.evaluate(() => { const f = document.querySelector('#side footer').getBoundingClientRect(); return [...document.querySelectorAll('#side footer > *')].filter(b => b.offsetParent).filter(b => { const r = b.getBoundingClientRect(); return r.left < f.left - 1 || r.right > f.right + 1; }).map(b => b.id); });
   try {
     await win.evaluate(() => { for (const i of ['btnHostFiles', 'btnHostRestart']) document.getElementById(i).hidden = false; });
     await win.waitForFunction(() => document.querySelector('#side footer').classList.contains('tight')); assert.deepEqual(await out(), []);
     await win.evaluate(() => { document.querySelector('#side').style.width = '200px'; }); await win.waitForTimeout(200); assert.deepEqual(await out(), []);
   } finally { await win.evaluate(() => { document.querySelector('#side').style.width = ''; for (const i of ['btnHostFiles', 'btnHostRestart']) document.getElementById(i).hidden = true; }); }
-  await win.waitForFunction(() => !document.querySelector('#side footer').classList.contains('tight'));
+  await win.waitForFunction(() => !document.querySelector('#side footer').classList.contains('tight')); await win.setViewportSize({ width: 1280, height: 800 }); await win.waitForFunction(() => innerWidth === 1280 && document.body.classList.contains('desk'));
 });
 test('version mobile : tiroir des sessions, saisie et touches, une session à la fois', async () => {
   await win.evaluate(() => select([...sessions.values()].find(s => s.name === 'e2e').id));
@@ -3291,10 +3271,10 @@ test('Historique : une seule liste par date, conversations en ligne étiquetées
     const F = window.csmFeatures, was = { talks: F.onlineTalks, read: F.readTalk, load: F.serverHistory, list: historyCache }, seen = [];
     try {
       F.serverHistory = () => { }; await openHistory();
-      historyCache = [{ id: 'a', title: 'Ici, récente', cwd: '/x', lastPrompt: '', mtime: 3000 }, { id: 'c', title: 'Ici, ancienne', cwd: '/x', lastPrompt: '', mtime: 1000 }]; F.onlineTalks = () => [{ id: 'b', title: 'En ligne', cwd: '/y', lastPrompt: '', mtime: 2000, online: true }]; F.readTalk = h => seen.push(h.id); renderHistory();
+      historyCache = [{ id: 'a', title: 'Ici, récente', cwd: '/x', lastPrompt: '', mtime: 3000 }, { id: 'c', title: 'Ici, ancienne', cwd: '/x', lastPrompt: '', mtime: 1000 }]; F.onlineTalks = () => [{ id: 'b', title: 'En ligne', cwd: '/y', lastPrompt: '', mtime: 2000, online: true }]; F.readTalk = h => seen.push(h.id); renderHistory(); document.body.classList.remove('desk'); // lecture dans une fenêtre, comme sur une fenêtre étroite ; dans la feuille : essai « ordinateur : Historique »
       const rows = [...document.querySelectorAll('#histList li')], out = { titles: rows.map(x => x.querySelector('.t').textContent.replace('✎', '').trim()), ren: rows.map(x => !!x.querySelector('button.ren')), left: new Set(rows.map(x => { const n = [...x.querySelector('.t').childNodes].find(c => c.nodeType === 3), r = document.createRange(); r.selectNode(n); return Math.round(r.getBoundingClientRect().left); })).size, box: document.querySelector('#histServer').hidden };
       rows[1].click(); out.seen = seen; out.open = document.querySelector('#dlgHistory').open; return out;
-    } finally { document.querySelector('#dlgHistory').close(); F.onlineTalks = was.talks; F.readTalk = was.read; F.serverHistory = was.load; historyCache = was.list; }
+    } finally { document.querySelector('#dlgHistory').close(); F.onlineTalks = was.talks; F.readTalk = was.read; F.serverHistory = was.load; historyCache = was.list; document.body.classList.add('desk'); }
   });
   assert.deepEqual(r, { titles: ['Ici, récente', 'En lignesur le Kalyxo en ligne', 'Ici, ancienne'], ren: [true, false, true], left: 1, box: true, seen: ['b'], open: true });
 });

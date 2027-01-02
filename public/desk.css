@@ -96,3 +96,8 @@ body.desk .term > .xterm { padding: 12px 6px 0 18px; }
 body.desk.winTitle :is(#tabBar, dialog.page :is(.histHead, .atTop), #histSheet > header) { -webkit-app-region: drag; } body.desk.winTitle :is(#tabBar button, dialog.page :is(.histHead, .atTop) :is(button, input), #histSheet > header button) { -webkit-app-region: no-drag; }
 body.desk.winTitle dialog.page :is(.setPages, .atList, #filesSheet, #histSheet > .cList) { -webkit-app-region: no-drag; } /* la barre de la session, dessous, sert de poignée : pas à travers une page */
 body.desk.focusmode #tabBar { display: none; } body.desk.focusmode main { margin-left: 10px; }
+
+/* les quatre filtres tiennent sur une ligne */
+body.desk .stFilter { gap: 2px; } body.desk .stFilter button { flex: 0 1 auto; padding: 0 9px; font-size: 13px; } body.desk .stFilter b { margin-left: 4px; font-size: 12.5px; }
+/* téléphone qui vibre (Claude appelle une autre machine) : aligné sur la carte du champ */
+body.desk .chatView > .cCall { width: calc(100% - 48px); max-width: var(--text); margin-inline: auto; } body.desk .cRing { right: 9px; } body.desk #bar #curSonar:not([hidden]) { height: 42px; padding: 0 12px; border: 0; border-radius: 21px; background: var(--soft); }
