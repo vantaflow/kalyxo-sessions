@@ -24,6 +24,7 @@ Look for your problem in the tables. Text in quotation marks is a message shown 
 |---|---|
 | A session is no longer in the list | Click the filter that is on, above the list, to show everything |
 | I closed a session by mistake | Click **History**, then the conversation |
+| “Conversation not found on this machine” | It may still be on its way from another computer: turn that one on, and wait for sync. Your messages are kept. **Resume** lets you try again, or start a new conversation |
 | “Dossier de travail introuvable” (working folder not found) | Put the folder back in its place, then click **Restart** |
 | “asleep” | Click the session: it wakes up |
 | “open on…” | It is running on another computer. Pause it there first |

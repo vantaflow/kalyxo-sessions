@@ -2,9 +2,9 @@
 
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; versions [SemVer](https://semver.org/lang/fr/).
 
-## [Non publié]
+## [3.164.0] — 2027-01-02
 ### Corrigé
-- Administration, « À approuver » : une proposition verte dit maintenant qu'elle attend la fin des essais du code officiel, ou que tout est à l'arrêt, au lieu de promettre 15 minutes.
+- Auto-hébergement : dans « À approuver », une proposition verte dit maintenant qu'elle attend la fin des essais du code officiel, ou que tout est à l'arrêt, au lieu de promettre 15 minutes.
 - Une session dont la conversation a disparu de la machine ne redémarre plus à vide sans le dire : elle s'arrête, l'explique, et garde tes messages en attente. « Reprendre » laisse choisir : réessayer, ou nouvelle conversation.
 - Une session venue d'un autre ordinateur ne démarre plus à vide quand sa conversation n'est pas encore arrivée : elle l'attend, garde tes messages, et repart toute seule dès qu'elle est là. Même chose si l'autre ordinateur n'a jamais pu l'envoyer : Kalyxo le dit et te laisse choisir.
 - Synchro : une conversation vidée par un disque plein ou un arrêt brutal n'écrase plus la bonne copie du serveur. « Reprendre » la ramène, comme celle dont le fichier a disparu de la machine.
@@ -16,9 +16,9 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; ve
 
 ### Ajouté
 - Tes ordinateurs gardent une copie des conversations de ton Kalyxo en ligne, vérifiée octet par octet. Elles restent dans l'Historique, lisibles et reprises même si le serveur ne répond plus. Rien n'est effacé, ni en ligne ni ici. Réglages, « Espace disque », pour l'éteindre.
-- Approbation automatique : chaque proposition est relue par Mistral et Gemini, sur le serveur, même si tes ordinateurs sont éteints. Un problème grave l'arrête, avec l'explication à l'écran.
+- Auto-hébergement : avant l'approbation automatique, chaque proposition est relue par Mistral et Gemini, sur le serveur, même si tes ordinateurs sont éteints. Un problème grave l'arrête, avec l'explication à l'écran.
 - Mon compte : ton Kalyxo en ligne apparaît dans « Mes machines », au-dessus de tes ordinateurs, avec « Ouvrir ».
-- Droits par projet pour ton Kalyxo en ligne, au même endroit : aucun, lire, proposer ou écrire, pour chaque dépôt GitHub. Augmenter un droit demande une confirmation par mail, une fois par navigateur. Pas encore en service.
+- Droits par projet pour ton Kalyxo en ligne, au même endroit : aucun, lire, proposer ou écrire, pour chaque dépôt GitHub. Augmenter un droit demande une confirmation par mail, une fois par navigateur.
 
 ## [3.163.0] — 2027-01-01
 ### Ajouté
