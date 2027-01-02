@@ -740,7 +740,7 @@
         <p class="setLead">Verrouillage des sessions et que faire si un ordinateur est perdu.</p>
         <div class="setCard">
           <h3>Verrouillage</h3>
-          <p class="hint"><span>Verrouiller une session : menu ⋯ ou clic droit › « Verrouiller par mot de passe… »</span> (<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>L</kbd>).</p>
+          <p class="hint"><span>Verrouiller une session : menu ⋯ ou clic droit › « Verrouiller par mot de passe… »</span><span class="keys"> (<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>L</kbd>)</span>.</p>
           <label class="check"><input type="checkbox" data-set="lockOnHide"> <span>Reverrouiller les sessions quand la fenêtre est réduite ou masquée</span></label>
           <label>Reverrouiller après une inactivité de (minutes, 0 = jamais) <input type="number" min="0" max="600" data-set="autoLockMinutes"></label>
         </div>
@@ -882,7 +882,7 @@
         <div id="memEdit" hidden></div>
       </section>
       <section data-st="prompts" data-grp="library" hidden>
-        <p class="hint">Snippets réutilisables, insérés dans la session active depuis la palette (<kbd>Ctrl</kbd>+<kbd>K</kbd>) ou le menu ⋯.</p>
+        <p class="hint">Snippets réutilisables, insérés dans la session active depuis la palette<span class="keys"> (<kbd>Ctrl</kbd>+<kbd>K</kbd>)</span> ou le menu ⋯.</p>
         <button type="button" id="openPrompts">Ouvrir la bibliothèque de prompts</button>
       </section>
       <section data-st="extensions" data-grp="library" hidden>
@@ -1234,5 +1234,6 @@
 <script src="rangement.js"></script>
 <script src="mobile.js"></script>
 <script src="phone.js"></script>
+<script src="phoneset.js"></script>
 </body>
 </html>

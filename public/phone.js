@@ -23,7 +23,7 @@
     { k: 'todo', n: 'À traiter', dlg: $('#dlgAttention'), open: () => F.openAttention() },
     { k: 'history', n: 'Historique', dlg: $('#dlgHistory'), open: () => openHistory() },
     { k: 'files', n: 'Fichiers', run: () => files.click() },
-    { k: 'settings', n: 'Réglages', dlg: $('#dlgSettings'), open: () => F.openSettings('general') },
+    { k: 'settings', n: 'Réglages', dlg: $('#dlgSettings'), open: () => F.openSettings() },
   ];
   const pages = TABS.filter(x => x.dlg).map(x => x.dlg), isPage = d => d.open && d.classList.contains('page');
   const closePages = but => { for (const d of pages) if (d !== but && isPage(d)) d.close(); };
@@ -70,6 +70,7 @@
     note(!now); // page rechargée au milieu d'une session : on y revient
     for (const b of banners) if (now) side.insertBefore(b, side.children[1]); else before.before(b); // mise à jour, connexion à renouveler : toujours sur l'écran affiché
     if (now) { calm(); if (history.state?.phone) history.back(); return; }
+    if (history.state?.set) history.replaceState({ phone: 1 }, ''); // ouverte depuis une page des Réglages (public/phoneset.js) : elle prend sa place
     closePages();
     if (!history.state?.phone) history.pushState({ phone: 1 }, '');
   }
@@ -96,6 +97,7 @@
   menu.addEventListener('touchmove', e => { if (!drag) return; drag.d = e.touches[0].clientY - drag.y; if (drag.d > 0) menu.style.translate = `0 ${drag.d}px`; else if (drag.d < -4) drag = null; }, { passive: true });
   menu.addEventListener('touchend', () => { const far = drag?.d > 90; drag = null; menu.style.translate = ''; if (far) hideMenu(); });
   const sheet = (title, items) => { showMenu(items, 0, 0); if (phone()) menu.prepend(el('h3', { textContent: title })); };
+  F.phoneSheet = sheet;
   const click = id => () => $(id).click();
   // outils de la liste, sortis de l'écran : tableau, chantiers, skills, débat, coffre… ; on : pas retirés sur le Kalyxo en ligne
   const shownElse = id => { const b = $(id); return !!b && !b.hidden; };

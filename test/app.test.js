@@ -2504,10 +2504,11 @@ test('téléphone : rien ne dépasse de l’écran, dans chaque fenêtre et chaq
     const out = await win.evaluate(() => [...document.querySelectorAll('dialog[open]')].flatMap(d => {
       const slides = e => { for (let x = e.parentElement; x && x !== d; x = x.parentElement) if (['auto', 'scroll'].includes(getComputedStyle(x).overflowX)) return true; return false; };
       const thin = [...d.querySelectorAll('.histHead input')].filter(e => e.checkVisibility() && e.getBoundingClientRect().width < 200).map(e => `champ #${e.id} écrasé : ${Math.round(e.getBoundingClientRect().width)} px`);
-      const on = d.querySelector('.setNav [data-st].on')?.getBoundingClientRect(), lost = on && (on.left < -1 || on.right > innerWidth + 1) ? ['onglet ouvert hors de l’écran'] : [];
+      const under = d.matches('.inPage') ? d.querySelector('.setNav') : null, on = !under && d.querySelector('.setNav [data-st].on')?.getBoundingClientRect(), // sous la page ouverte, la liste est décalée exprès
+        lost = on && (on.left < -1 || on.right > innerWidth + 1) ? ['onglet ouvert hors de l’écran'] : [];
       return [...thin, ...lost, ...[d, ...d.querySelectorAll('button, input, select, textarea, label, h2, h3, p, table, code, section')].filter(e => {
         const r = e.getBoundingClientRect();
-        return e.checkVisibility() && r.width > 2 && (r.right > innerWidth + 1 || r.left < -1) && (e === d || !slides(e));
+        return e.checkVisibility() && !under?.contains(e) && r.width > 2 && (r.right > innerWidth + 1 || r.left < -1) && (e === d || !slides(e));
       }).slice(0, 3).map(e => { const r = e.getBoundingClientRect(); return `${e.tagName.toLowerCase()}${e.id ? '#' + e.id : ''}.${e.className} ${Math.round(r.left)}-${Math.round(r.right)} ${(e.textContent || '').trim().slice(0, 30)}`; })];
     }));
     bad.push(...out.map(x => `${name} : ${x}`));
@@ -3378,4 +3379,28 @@ test('téléphone : comme une application : on arrive sur la liste, une session 
     await win.evaluate(() => { for (const d of document.querySelectorAll('dialog[open]')) d.close('cancel'); hideMenu(); document.body.classList.remove('phone', 'sideOpen'); sessionStorage.removeItem('csm.phoneIn'); }); await win.setViewportSize({ width: 1280, height: 800 });
   }
   await win.waitForFunction(() => !document.body.classList.contains('mobile')); assert.deepEqual([await see('#tabBar'), await see('#side'), await see('main'), await win.evaluate(() => document.querySelector('#bar').getBoundingClientRect().top >= 0)], [false, true, true, true], 'ordinateur : tout est revenu');
+});
+test('téléphone : réglages en liste, une page glisse par-dessus, un choix s’ouvre en bas et s’enregistre ; recherche ; ouverts depuis une session ; ordinateur inchangé', async () => {
+  const wait = ms => new Promise(r => setTimeout(r, ms)), cls = () => win.evaluate(() => document.querySelector('#dlgSettings').className.split(' ').filter(c => ['page', 'inPage', 'searching'].includes(c)).sort().join()), was = await win.evaluate(() => SETTINGS.fontSize && SETTINGS.sound);
+  const left = s => win.evaluate(x => Math.round(document.querySelector(x).getBoundingClientRect().left), s), seen = s => win.evaluate(x => [...document.querySelectorAll(x)].some(e => e.checkVisibility({ visibilityProperty: true })), s), shut = () => win.evaluate(() => { for (const d of document.querySelectorAll('dialog[open]')) d.close('cancel'); });
+  await win.evaluate(() => window.csmFeatures.openSettings()); await win.waitForSelector('#dlgSettings[open]'); assert.deepEqual([await seen('.setNav .tile, .setNav .val, #setBack, p.hint.long:not(.all)') && await win.evaluate(() => getComputedStyle(document.querySelector('.setNav .tile')).display !== 'none'), await seen('.setPages > section[data-st=general]')], [false, true], 'ordinateur : ni pastille ni liste à part'); await shut();
+  await win.evaluate(() => sessionStorage.removeItem('csm.phoneIn')); await win.setViewportSize({ width: 390, height: 800 });
+  try {
+    await win.waitForFunction(() => document.body.classList.contains('mobile')); await win.evaluate(() => document.body.classList.add('phone')); await win.waitForFunction(() => document.body.classList.contains('sideOpen'), null, { timeout: 5000 });
+    await win.click('#tabBar button:nth-child(5)'); await win.waitForSelector('#dlgSettings.page[open]'); await wait(400); assert.deepEqual([await cls(), await left('.setNav'), await seen('.setPages')], ['page', 0, false], 'l’onglet ouvre la liste'); assert.ok((await win.textContent('.setNav [data-st=general] .val')).trim(), 'valeur actuelle');
+    await win.click('.setNav [data-st=alerts]'); await wait(450); assert.deepEqual([await cls(), await left('.setPages'), await seen('#setBack'), await seen('#setSearch')], ['inPage,page', 0, true, false]);
+    // choix : panneau du bas, le choix actuel coché ; enregistré comme sur ordinateur
+    const label = '#dlgSettings section[data-st=alerts] label:has(> [data-set=sound])'; await win.click(label, { position: { x: 30, y: 20 } }); await wait(400); const s = await win.evaluate(() => ({ items: [...document.querySelectorAll('#ctx button')].map(b => b.textContent), want: [...document.querySelector('select[data-set=sound]').options].map(o => o.textContent + (o.selected ? '✓' : '')), title: document.querySelector('#ctx h3').textContent, low: Math.round(innerHeight - document.querySelector('#ctx').getBoundingClientRect().bottom) })); assert.deepEqual([s.items, s.low], [s.want, 0]); assert.match(s.title, /Son/);
+    const next = await win.evaluate(() => { const o = [...document.querySelector('select[data-set=sound]').options].find(x => !x.selected); return [o.textContent, o.value]; }); await win.click(`#ctx button:has-text("${next[0]}")`); await win.waitForFunction(v => SETTINGS.sound === v, next[1], { timeout: 5000 });
+    // retour : par le bouton, puis par celui du téléphone ; on reste dans les Réglages
+    await win.click('#setBack'); await wait(450); assert.deepEqual([await cls(), await win.evaluate(() => history.state?.set || 0)], ['page', 0]); await win.click('.setNav [data-st=security]'); await wait(300); await win.evaluate(() => history.back()); await wait(450); assert.deepEqual([await cls(), await win.evaluate(() => document.body.classList.contains('sideOpen'))], ['page', true]);
+    await win.fill('#setSearch', 'veille'); await wait(200); assert.deepEqual([await cls(), await seen('.setPages > section[data-st=sessions]'), await seen('#setBack')], ['page,searching', true, false]); await win.fill('#setSearch', ''); await wait(450); assert.equal(await seen('.setPages'), false, 'recherche vidée : la liste');
+    // une session choisie pendant qu'une page est ouverte : on arrive bien dans la session, et « retour » mène à la liste
+    await win.click('.setNav [data-st=general]'); await wait(300); await win.evaluate(() => select([...sessions.values()][0].id)); await wait(600); assert.deepEqual([await win.evaluate(() => document.body.classList.contains('sideOpen')), await win.evaluate(() => document.querySelector('#dlgSettings').open), await win.evaluate(() => history.state?.phone)], [false, false, 1]);
+    // depuis une session, sur une page précise : la fenêtre entière, avec sa croix
+    await win.evaluate(() => { void window.csmFeatures.openSettings('memory'); }); await win.waitForSelector('#dlgSettings[open]'); await wait(450); assert.deepEqual([await cls(), await seen('#setClose'), await seen('.setPages > section[data-st=memory]')], ['inPage', true, true]); await shut(); await wait(100); assert.equal(await win.evaluate(() => document.body.classList.contains('sideOpen')), false, 'refermée : toujours dans la session');
+  } finally {
+    await shut(); await win.evaluate(v => { hideMenu(); document.body.classList.remove('phone', 'sideOpen'); sessionStorage.removeItem('csm.phoneIn'); return saveSettings({ sound: v }); }, was); await win.setViewportSize({ width: 1280, height: 800 });
+  }
+  await win.waitForFunction(() => !document.body.classList.contains('mobile'));
 });

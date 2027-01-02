@@ -364,7 +364,7 @@ const EN = {
   'Rappel si une session attend depuis (minutes, 0 = jamais)': 'Remind me when a session has been waiting for (minutes, 0 = never)',
   'Alerte si une session travaille depuis plus de (minutes, 0 = jamais)': 'Alert when a session has been working for more than (minutes, 0 = never)',
   'Un modèle mémorise dossier, nom, modèle, mode, worktree, groupe et premier prompt. Créer : « Enregistrer comme modèle » dans la fenêtre Nouvelle session.': 'A template stores folder, name, model, mode, worktree, group and first prompt. Create one with “Save as template” in the New session window.',
-  'Snippets réutilisables, insérés dans la session active depuis la palette (': 'Reusable snippets, inserted into the active session from the palette (', ') ou le menu ⋯.': ') or the ⋯ menu.',
+  'Snippets réutilisables, insérés dans la session active depuis la palette': 'Reusable snippets, inserted into the active session from the palette', 'ou le menu ⋯.': ') or the ⋯ menu.',
   'Ouvrir la bibliothèque de prompts': 'Open the prompt library', 'Copier le rapport': 'Copy report', 'Filtrer les journaux…': 'Filter logs…',
   'Logiciel indépendant, sans lien avec Anthropic.': 'Independent software, not affiliated with Anthropic.', 'Rechercher des mises à jour': 'Check for updates',
   'Aucun modèle pour l’instant.': 'No templates yet.', 'Supprimer': 'Delete', 'Renommer le modèle': 'Rename template', 'Supprimer le modèle': 'Delete template',
