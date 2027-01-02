@@ -49,13 +49,13 @@
     dlg.classList.remove('inPage'); draw();
     F.phoneSync();
   }
-  back.onclick = leave; for (const ev of ['close', 'up']) dlg.addEventListener(ev, leave);
+  back.onclick = leave; dlg.addEventListener('up', leave); // « up » : fermée, ou « retour » du téléphone (public/phone.js)
   nav.addEventListener('click', e => { if (e.target.closest('[data-st]')) enter(); });
   // ouverts sur une page précise (un lien, la palette) : la page ; par l'onglet ou sans rien demander : la liste
   const open = F.openSettings;
   F.openSettings = async (...a) => {
     const listed = dlg.open && !dlg.classList.contains('inPage'); // « Masquer les réglages avancés », au bas de la liste : on y reste
-    if (phone() && !dlg.open) { dlg.showModal(); draw(); } // à l'écran tout de suite, même si le serveur tarde à répondre
+    if (phone() && !dlg.open) { dlg.classList.remove('inPage'); dlg.showModal(); draw(); } // à l'écran tout de suite, même si le serveur tarde à répondre
     const r = await open(...a);
     if (!phone() || !dlg.open) return r;
     if (a[0] && !listed) enter();

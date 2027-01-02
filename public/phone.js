@@ -59,7 +59,11 @@
       closePages(d); d.classList.add('page'); d.show(); calm(); mark();
       sync();
     };
-    d.addEventListener('close', () => { d.classList.remove('page'); mark(); sync(); });
+    // l'annonce d'une fermeture peut arriver après une réouverture : elle ne range plus rien, l'écran rouvert reste
+    d.addEventListener('close', () => {
+      if (d.open) return;
+      d.classList.remove('page'); mark(); d.dispatchEvent(new Event('up')); sync();
+    });
   }
   // ---- « retour » du téléphone : page des Réglages ou dossier (« set ») → onglet (« tab ») → liste (rien) ; session (« phone ») → liste. Le repère suit ce qui est
   // à l'écran, et un seul retour part à la fois : deux de suite, avant que le premier n'arrive, quitteraient Kalyxo

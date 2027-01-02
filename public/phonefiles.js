@@ -44,7 +44,7 @@
   // un dossier par-dessus la liste ; « retour » du téléphone : la liste (sync, public/phone.js)
   function open(d) { folder = d; find.value = ''; dlg.classList.toggle('inFolder', d !== null); draw(); F.phoneSync(); }
   const enter = d => { open(d); body.scrollTop = 0; }, leave = () => open(null);
-  back.onclick = leave; for (const ev of ['close', 'up']) dlg.addEventListener(ev, leave);
+  back.onclick = leave; dlg.addEventListener('up', leave); // fermée, ou « retour » du téléphone (public/phone.js)
   find.addEventListener('input', draw);
 
   // ---- un fichier : télécharger, lien direct, retirer
