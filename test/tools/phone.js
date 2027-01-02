@@ -5,7 +5,7 @@ const { isDeepStrictEqual } = require('node:util');
 const assert = require('node:assert/strict');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-module.exports = win => {
+module.exports = function phoneTools(win) {
   // animations en cours menées à leur fin (une roue d'attente, sans fin, continue)
   const rest = async (ms = 0) => {
     await sleep(ms);
@@ -16,7 +16,7 @@ module.exports = win => {
     await win().evaluate(() => {
       sessionStorage.removeItem('csm.phoneIn');
       window.realMedia ??= window.matchMedia;
-      window.matchMedia = q => (q === '(pointer: coarse)' ? { matches: true } : window.realMedia.call(window, q));
+      window.matchMedia = q => (q === '(pointer: coarse)' ? { matches: true } : window.realMedia(q));
     });
     await win().setViewportSize({ width: 390, height: 800 });
     await win().waitForFunction(() => innerWidth === 390 && ['mobile', 'phone', 'sideOpen'].every(c => document.body.classList.contains(c)), null, { timeout: 20000 });
