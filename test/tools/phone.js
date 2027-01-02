@@ -1,6 +1,7 @@
 'use strict';
 // Essais de la version téléphone (test/app.test.js). La fenêtre d'essai est cachée : elle ne dessine qu'une image par seconde, ses animations n'avancent
 // presque pas et le changement de taille lui arrive en retard. On attend donc un état, jamais une durée, et l'application passe elle-même en mode téléphone.
+/* global document, window, sessionStorage, innerWidth, hideMenu -- lus dans la page, pas ici */
 const { isDeepStrictEqual } = require('node:util');
 const assert = require('node:assert/strict');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
