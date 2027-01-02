@@ -22,7 +22,7 @@ La [synchro](synchro.md) doit être active. Fais ceci sur l'ordinateur à pilote
 
 ## Depuis un autre Kalyxo
 
-1. Clique sur l'icône **Piloter une autre machine**, en haut à gauche.
+1. Au-dessus de la liste, clique sur **…**, puis sur **Piloter une autre machine**.
 2. Choisis l'ordinateur. Sa fenêtre Kalyxo s'affiche.
 3. Pour finir, clique sur **Revenir sur cette machine**.
 

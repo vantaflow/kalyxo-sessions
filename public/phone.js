@@ -130,7 +130,7 @@
     if (large && !wide() && !phone()) closePages(); // fenêtre d'ordinateur devenue étroite : ces pages n'y existent pas
     large = wide();
     if (!phone()) { if (was !== null) { was = null; closePages(); for (const b of banners) before.before(b); } return; }
-    if (was === null && !home() && !(active && inside())) { // on arrive sur la liste ; un repère de session resté d'avant mènerait « retour » dans une session
+    if (was === null && !(active && inside())) { // on arrive sur la liste ; un repère de session resté d'avant mènerait « retour » dans une session
       was = true; B.classList.add('sideOpen'); place(true); mark();
       if (history.state) history.replaceState(null, '');
       return;

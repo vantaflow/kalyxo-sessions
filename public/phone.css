@@ -122,7 +122,7 @@ body.phone.mobile #formNew > menu { order: 12; position: sticky; bottom: 0; z-in
 body.phone #formNew > menu button[value=cancel] { position: fixed; z-index: 3; display: none; } #nsCancel { display: none; } body.phone #nsCancel { order: 0; display: block; position: absolute; top: 9px; right: 8px; height: 44px; padding: 0 10px; border: 0; background: none; color: var(--accent); font-size: 16.5px; }
 
 /* barre d'une session : retour, nom et état, menu */
-body.phone #bar { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, auto) minmax(0, 1fr); gap: 4px; min-height: 52px; padding: calc(3px + env(safe-area-inset-top)) 6px 3px; background: var(--pg); }
+body.phone #bar { display: grid; grid-template-columns: minmax(max-content, 1fr) minmax(0, auto) minmax(max-content, 1fr); gap: 4px; min-height: 52px; padding: calc(3px + env(safe-area-inset-top)) 6px 3px; background: var(--pg); }
 body.phone #bar > :not(#btnSide, #curId, .toolGrp:last-of-type) { display: none !important; } body.phone #bar .viewGrp { display: none; }
 body.phone #bar #btnSide { justify-self: start; width: auto; height: 44px; padding: 0 8px 0 0; border: 0; background: none; color: var(--accent); font-size: 16.5px; } body.phone #btnSide .bgr { display: none; } body.phone #btnSide .bk { display: inline-flex; align-items: center; gap: 1px; } body.phone #btnSide .bk b:not(:empty) { margin-left: 6px; }
 body.phone #bar #curId { display: block; text-align: center; } body.phone #bar #curId .idRow { display: flex; justify-content: center; align-items: center; gap: 6px; min-width: 0; } body.phone #curDot, body.phone #bar #curId .typeBadge { display: none; } body.phone #bar .name { font-size: 16.5px; line-height: 1.25; }

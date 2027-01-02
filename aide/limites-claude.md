@@ -8,7 +8,7 @@ Ton abonnement Claude a deux limites : une sur 5 heures, une sur 7 jours. Kalyxo
 
 ## Voir ce qu'il te reste
 
-Regarde en bas à gauche : **Quota 5 h** et **Quota 7 j**. L'heure affichée est celle de la remise à zéro.
+Regarde en bas de la liste des sessions : **Quota 5 h** et **Quota 7 j**. L'heure affichée est celle de la remise à zéro.
 
 Pour le détail :
 

@@ -8,7 +8,7 @@ Kalyxo te prévient quand une session a fini ou attend ta réponse. Tu peux fair
 
 ## Répondre à toutes les demandes au même endroit
 
-Le bouton **À traiter** apparaît en haut quand une session a besoin de toi.
+**À traiter**, à gauche, montre un nombre rouge quand une session a besoin de toi.
 
 1. Clique sur **À traiter**. Raccourci : Ctrl+Alt+I sur Windows, Ctrl+Option+I sur Mac.
 2. Lis la demande. Celles qui présentent un risque sont affichées en premier.

@@ -8,7 +8,7 @@ With ten sessions open, you need some order. A group gathers the sessions of one
 
 ## Create a group
 
-1. Click the **New group** icon, at the bottom left.
+1. Above the list, click **…**, then **New group**.
 2. Type its name, then click **OK**.
 3. Drag your sessions onto the title of the group.
 
@@ -24,7 +24,7 @@ The colors of the dots show the state of each session. See [Find your way around
 
 ## See several sessions at once
 
-1. Click the **Panel layout** icon, at the top right.
+1. Click **…**, at the top right of the session, then choose two or four sessions.
 2. Choose **Two side by side**, **Two stacked** or **Four (2×2)**.
 3. Drag a session from the list onto each panel.
 

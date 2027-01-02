@@ -1,22 +1,27 @@
 ---
 titre: Se repérer à l'écran
-resume: À quoi servent la liste de gauche, la barre du haut et les couleurs.
+resume: À quoi servent les rubriques, la liste, la barre du haut et les couleurs.
 groupe: Démarrer
 ordre: 3
 ---
-L'écran a deux parties. À gauche, la liste de tes sessions. À droite, la session ouverte. Passe la souris sur une icône pour lire son nom.
+L'écran a trois parties. À gauche, les rubriques. À côté, la liste de la rubrique ouverte. À droite, ce que tu lis et ce que tu écris.
 
-## À gauche : la liste
+## À gauche : les rubriques
 
-De haut en bas :
+- **Sessions** : la liste de tes sessions.
+- **À traiter** : les demandes de toutes tes sessions. Un nombre rouge dit combien t'attendent.
+- **Historique** : tes anciennes conversations. Clique sur une ligne pour la lire, puis sur **Reprendre** pour la continuer.
+- **Fichiers** : ceux de ton Kalyxo en ligne.
+- **Outils** : le tableau des sessions, les chantiers, le Savoir, le party mode, les skills, tes prompts, l'usage et le coffre.
+- **Réglages**, tout en bas.
 
-- **+ Nouvelle** lance une session.
+## La liste des sessions
+
+- **+** lance une session. **…**, à côté, crée un groupe ou réduit la liste.
 - **Rechercher, agir…** ouvre la palette, qui trouve une session ou une action.
-- Quatre icônes ouvrent les skills (des savoir-faire prêts à l'emploi), le tableau des sessions, les chantiers (le casque) et le party mode.
-- Quatre filtres : **En cours**, **En veille**, **Travaillent**, **Attendent**.
-- Tes sessions, rangées par groupe.
-- Tes limites Claude et l'état de la synchro.
-- **Historique**, puis les icônes Nouveau groupe, Coffre, Réglages et Barre latérale compacte.
+- Quatre filtres : **En cours**, **En veille**, **Actives** (Claude travaille) et **À toi** (Claude attend ta réponse).
+- Tes sessions, rangées par groupe. Sous chaque nom, la dernière phrase de Claude ; à droite, l'heure.
+- En bas, tes limites Claude et l'état de la synchro.
 
 À l'ouverture, seules les sessions **En cours** sont affichées. Clique sur ce filtre, déjà allumé, pour tout voir.
 
@@ -33,11 +38,9 @@ Une session **en veille** se repose pour libérer de la mémoire. Clique dessus 
 
 ## En haut à droite : les boutons de la session
 
-- **À traiter** apparaît quand une session a besoin de toi.
-- **Disposition des panneaux** affiche une, deux ou quatre sessions.
-- Les icônes suivantes montrent les fichiers modifiés, ouvrent le dossier, joignent un fichier et relancent la session.
-- **⋯** ouvre toutes les actions. C'est le même menu que le clic droit sur la session.
-- **Pause** et **Fermer** sont tout à droite.
+- **Discussion** ou **Terminal** : deux façons de voir la même conversation.
+- **Modifications** montre les fichiers changés.
+- **…** regroupe le reste : deux ou quatre sessions à l'écran, joindre un fichier, renommer, ouvrir le dossier, mettre en pause et fermer. **Toutes les actions…** ouvre le même menu que le clic droit sur la session.
 
 ## Réglages simples ou avancés
 
@@ -47,8 +50,8 @@ Une nouvelle installation montre seulement les réglages utiles à tous. Pour vo
 
 1. Ouvre une session : elle s'affiche en discussion.
 2. Lis tes messages et les réponses de Claude. Ses actions tiennent sur une ligne : clique dessus pour voir le détail.
-3. Écris en bas, puis clique sur **Envoyer**. Le trombone, en haut, joint un fichier.
-4. Pour voir le terminal de Claude Code, clique sur l'icône **Chat**, en haut à droite. C'est la même conversation, et Kalyxo retient ton choix pour cette session.
+3. Écris en bas, puis clique sur la flèche. Le **+**, à gauche du texte, joint un fichier.
+4. Pour voir le terminal de Claude Code, clique sur **Terminal**, en haut à droite. C'est la même conversation, et Kalyxo retient ton choix pour cette session.
 
 Tu préfères le terminal ? Ouvre **Réglages**, puis **Général**. À **Une session s'ouvre en**, choisis **Terminal**.
 
@@ -58,20 +61,28 @@ Les petites cartes sont les souvenirs gardés par la mémoire IA. Certaines comm
 
 ## Voir toutes tes sessions en tableau
 
-1. Clique sur l'icône **Tableau des sessions**, à gauche.
+1. Clique sur **Outils**, à gauche, puis sur **Tableau des sessions**.
 2. Lis les colonnes : **Attend ta réponse**, **Travaille**, **À relire**, **Terminée**, **Au repos**.
 3. Clique sur une carte pour ouvrir la session.
-4. Appuie sur Échap pour revenir.
+4. Clique sur **Sessions** pour revenir.
 
 Au-dessus des colonnes, **Où en est-on** liste les sujets de tes projets GitHub. Chaque sujet a son étape : **En cours**, **En test**, **À corriger**, **À approuver**, **Fusionné** ou **En ligne**. Si un test échoue, la raison est écrite dessous.
 
 ## Sur téléphone
 
-La liste s'ouvre avec ☰, en haut à gauche. Chaque fenêtre prend tout l'écran, et la recherche est sous le titre. Dans les réglages, fais glisser la ligne d'onglets pour voir les autres.
+Kalyxo s'ouvre sur la liste de tes sessions. Les onglets du bas ouvrent À traiter, Historique, Fichiers et Réglages.
+
+- Touche une session : elle glisse par-dessus la liste. **Sessions**, en haut à gauche, te ramène à la liste.
+- Fais glisser une session vers la gauche pour la mettre en pause ou la fermer.
+- Un menu monte du bas de l'écran. Touche à côté pour le fermer.
+
+## Sur tablette
+
+L'écran est le même que sur ordinateur. Quand la tablette est debout, la session prend toute la place : touche **Sessions**, à gauche, pour ouvrir la liste par-dessus.
 
 ## Changer l'apparence
 
-1. Clique sur l'icône **Réglages**, en bas à gauche.
+1. Clique sur **Réglages**, en bas à gauche.
 2. Dans **Général**, choisis la **Langue** et le **Thème**.
 3. Pour la taille du texte, va dans **Terminal › Taille du texte**.
 

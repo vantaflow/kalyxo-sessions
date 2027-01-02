@@ -22,7 +22,7 @@ Your office computer is working, and you are somewhere else? You can follow its 
 
 ## From another Kalyxo
 
-1. Click the **Control another machine** icon, at the top left.
+1. Above the list, click **…**, then **Control another machine**.
 2. Choose the computer. Its Kalyxo window appears.
 3. To finish, click **Back to this machine**.
 

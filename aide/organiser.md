@@ -8,7 +8,7 @@ Avec dix sessions ouvertes, il faut du rangement. Un groupe rassemble les sessio
 
 ## Créer un groupe
 
-1. Clique sur l'icône **Nouveau groupe**, en bas à gauche.
+1. Au-dessus de la liste, clique sur **…**, puis sur **Nouveau groupe**.
 2. Tape son nom, puis clique sur **Valider**.
 3. Glisse tes sessions sur le titre du groupe.
 
@@ -24,7 +24,7 @@ Les couleurs des pastilles, elles, montrent l'état de chaque session. Voir [Se 
 
 ## Voir plusieurs sessions à la fois
 
-1. Clique sur l'icône **Disposition des panneaux**, en haut à droite.
+1. Clique sur **…**, en haut à droite de la session, puis choisis deux ou quatre sessions.
 2. Choisis **Deux côte à côte**, **Deux l'une sous l'autre** ou **Quatre (2×2)**.
 3. Glisse une session de la liste sur chaque panneau.
 

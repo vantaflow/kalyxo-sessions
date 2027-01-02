@@ -9,7 +9,7 @@ Kalyxo shows you each file changed by Claude. You can check, save or go back. Yo
 ## See what changed
 
 1. Open the session.
-2. Click the **Files changed by the session** icon, at the top. Shortcut: Ctrl+Alt+G, or Ctrl+Option+G on Mac.
+2. Click **Changes**, at the top right. Shortcut: Ctrl+Alt+G, or Ctrl+Option+G on Mac.
 3. Click a file. Added and removed lines appear in color.
 
 The **Timeline** tab lists what Claude read, changed and ran, in order.

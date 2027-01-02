@@ -34,7 +34,7 @@ It is off at first and updates every day. Untick the box to remove it. These gui
 ## Use a skill
 
 1. Open a session.
-2. Click the **Skills** icon (a puzzle piece), at the top left.
+2. Click **Tools**, on the left, then **Skills**.
 3. Search by word, then read the description.
 4. Click **Run**. The name of the skill is written in your session.
 5. Add your request, then press Enter.

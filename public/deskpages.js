@@ -53,4 +53,7 @@
   // fermée, ou une session vient d'être verrouillée : rien d'une conversation ne reste à l'écran ni dans la page
   dlg.addEventListener('close', () => { if (!dlg.open) wipe(); });
   window.addEventListener('csm:locked', () => { wipe(); if (dlg.open) loadHistory().then(renderHistory).catch(() => { }); });
+
+  // dernier fichier : l'écran est construit, on le montre (public/premier.js)
+  document.body.classList.remove('early');
 })();

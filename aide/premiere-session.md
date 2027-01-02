@@ -8,7 +8,7 @@ Une session, c'est une conversation avec Claude dans un dossier de ton ordinateu
 
 ## Lancer une session
 
-1. Clique sur **+ Nouvelle**, en haut à gauche.
+1. Clique sur **+**, au-dessus de la liste.
 2. À côté de **Dossier de travail**, clique sur **Parcourir…** et choisis le dossier de ton projet.
 3. Donne un **Nom**, si tu veux. Sinon, c'est celui du dossier.
 4. Dans **Premier message**, écris ce que Claude doit faire. Tu peux aussi laisser vide.
@@ -38,13 +38,13 @@ Pour joindre une image ou un fichier, glisse-le sur la session. La limite est de
 
 | Action | Où | Ce qui se passe |
 |---|---|---|
-| **Pause** | bouton en haut à droite | La session s'arrête et reste dans la liste |
+| **Mettre en pause** | bouton **…**, en haut à droite | La session s'arrête et reste dans la liste |
 | **Arrêter** | clic droit sur la session | Pareil, sans attendre la mémoire ni la synchro |
-| **Fermer** | bouton ✕ en haut à droite | La session quitte la liste, ici et sur tes autres ordinateurs |
+| **Fermer** | bouton **…**, en haut à droite | La session quitte la liste, ici et sur tes autres ordinateurs |
 
 Pour continuer après une pause ou un arrêt, clique sur **Reprendre**. La conversation repart où elle en était.
 
-Une session fermée n'est pas perdue. Clique sur **Historique**, en bas à gauche, puis sur la conversation.
+Une session fermée n'est pas perdue. Clique sur **Historique**, à gauche, puis sur la conversation : tu la lis. **Reprendre** la continue.
 
 Fermer la fenêtre de Kalyxo ne coupe rien : tes sessions continuent en arrière-plan.
 

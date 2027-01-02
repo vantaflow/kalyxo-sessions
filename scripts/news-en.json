@@ -1,4 +1,10 @@
 {
+  "3.165.0": [
+    "Computer and tablet: a new screen.",
+    "Phone: Kalyxo looks like an app.",
+    "Session list: Claude's last sentence under each name, and the time on the right.",
+    "History: read a conversation in place, without restarting it; “Resume”, a double click or Enter continues it."
+  ],
   "3.164.0": [
     "Your computers keep a copy of the conversations from your online Kalyxo, checked byte by byte.",
     "My account: your online Kalyxo appears in “My machines”, above your computers, with “Open”.",

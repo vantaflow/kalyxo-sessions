@@ -52,7 +52,7 @@ const termContrast = () => (themeName() === 'light' ? 4.5 : 1);
 const keepScrollback = () => SETTINGS.keepScrollback !== false;
 const termData = d => (keepScrollback() && d.includes('\x1b[3J') ? d.replaceAll('\x1b[3J', '') : d);
 function applySettings() {
-  document.documentElement.dataset.theme = themeName();
+  document.documentElement.dataset.theme = themeName(); LS.set('csm.themeNow', themeName()); window.csmTint?.(themeName()); // repris dès le premier affichage, et couleur derrière l'heure du téléphone (public/premier.js)
   document.body.classList.toggle('compact', !!SETTINGS.compactSidebar);
   { // le bouton dit ce qu'il fera : réduire, ou déplier (flèche retournée en CSS)
     const b = $('#btnCompact'), l = SETTINGS.compactSidebar ? t('Déplier la barre latérale') : t('Réduire la barre latérale');
@@ -1050,7 +1050,7 @@ function ago(ts) {
   if (s < 86400) return `${Math.floor(s / 3600)}h`; return `${Math.floor(s / 86400)}j`;
 }
 
-// Filtre par état (En cours / En veille / Travaillent / Attendent), gardé d'une ouverture à l'autre. Aucun filtre
+// Filtre par état (En cours / En veille / Actives / À toi), gardé d'une ouverture à l'autre. Aucun filtre
 // actif = toutes les sessions ; un clic sur le filtre actif le retire.
 // « En cours » : sessions lancées (Claude tourne), quel que soit leur état ; ni arrêtées, ni en pause, ni en veille
 // « En veille » : toute session qui ne tourne pas (arrêtée, en pause ou endormie) ; En cours + En veille = total
@@ -1066,8 +1066,8 @@ function awayState(s) {
 }
 const openSomewhere = s => !!s.alive || !!awayState(s), statusOf = s => awayState(s) || s.status;
 const ST_FILTERS = { all: () => true, running: openSomewhere, sleeping: s => !openSomewhere(s), working: s => statusOf(s) === 'working' || (s.alive && s.bgShells > 0), attention: s => statusOf(s) === 'attention' };
-// débats du party mode (spec 8.1) : En cours = en cours ou en pause, En veille = terminés, Travaillent = appel en cours,
-// Attendent = en pause
+// débats du party mode (spec 8.1) : En cours = en cours ou en pause, En veille = terminés, Actives = appel en cours,
+// À toi = en pause
 // un débat terminé reste « En cours » le même temps qu'une session au repos avant sa veille (Réglages › veille ; 0 = toujours)
 const partyRecent = d => d.phase !== 'done' || !SETTINGS.sleepMinutes || Date.now() - (d.endedAt || 0) < SETTINGS.sleepMinutes * 60000;
 const PARTY_FILTERS = { all: () => true, running: d => partyRecent(d), sleeping: d => !partyRecent(d), working: d => d.phase === 'running', attention: d => d.phase === 'paused' };
@@ -1077,7 +1077,7 @@ function renderStFilter() {
   const all = [...sessions.values()];
   for (const b of document.querySelectorAll('#stFilter button')) {
     const f = b.dataset.f;
-    b.textContent = t({ running: 'En cours', sleeping: 'En veille', working: 'Travaillent', attention: 'Attendent' }[f]);
+    b.textContent = t({ running: 'En cours', sleeping: 'En veille', working: 'Actives', attention: 'À toi' }[f]);
     const c = document.createElement('b'); c.textContent = all.filter(x => ST_FILTERS[f](x)).length + partyDebates().filter(PARTY_FILTERS[f]).length; b.appendChild(c);
     b.title = f === stFilter ? t('Cliquer pour afficher toutes les sessions') : '';
     b.classList.toggle('on', f === stFilter); b.setAttribute('aria-pressed', f === stFilter ? 'true' : 'false');
