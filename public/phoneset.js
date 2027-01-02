@@ -50,13 +50,7 @@
   $('#btnSettings').onclick = () => F.openSettings();
   for (const e of ['csm:settings', 'csm:settings-page']) window.addEventListener(e, () => { if (dlg.open) { draw(); fold(); } });
 
-  // ---- choix : panneau du bas, à la place de la liste du navigateur
-  dlg.addEventListener('click', e => {
-    const label = e.target.closest('.setCard > label'), s = label?.querySelector(':scope > select'); if (!phone() || !s || s.disabled || e.target.closest('button')) return;
-    e.preventDefault();
-    const title = [...label.childNodes].filter(n => n !== s).map(n => n.textContent).join('').trim();
-    F.phoneSheet(title, [...s.options].filter(o => !o.hidden).map(o => [o.textContent, () => { if (s.value === o.value) return; s.value = o.value; s.dispatchEvent(new Event('input', { bubbles: true })); s.dispatchEvent(new Event('change', { bubbles: true })); }, { kbd: o.selected ? '✓' : '', disabled: o.disabled }]));
-  });
+  F.phoneChoices(dlg, '.setCard > label');
   // longues explications : deux lignes, tout au toucher
   function fold() { if (phone()) for (const p of dlg.querySelectorAll('.setPages > section:not([hidden]) p.hint:not(.long)')) if (p.textContent.length > 120 && !p.querySelector('button, a, input')) p.classList.add('long'); }
   dlg.addEventListener('click', e => { const p = phone() && e.target.closest('p.hint.long'); if (p) p.classList.toggle('all'); });

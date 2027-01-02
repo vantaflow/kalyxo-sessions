@@ -22,7 +22,7 @@
     { k: 'sessions', n: 'Sessions' },
     { k: 'todo', n: 'À traiter', dlg: $('#dlgAttention'), open: () => F.openAttention() },
     { k: 'history', n: 'Historique', dlg: $('#dlgHistory'), open: () => openHistory() },
-    { k: 'files', n: 'Fichiers', run: () => files.click() },
+    { k: 'files', n: 'Fichiers', dlg: $('#dlgFiles'), open: () => F.openFiles() },
     { k: 'settings', n: 'Réglages', dlg: $('#dlgSettings'), open: () => F.openSettings() },
   ];
   const pages = TABS.filter(x => x.dlg).map(x => x.dlg), isPage = d => d.open && d.classList.contains('page');
@@ -44,9 +44,8 @@
   // onglet déjà ouvert : retour en haut
   function go(x) {
     shut();
-    if (x.run) { x.run(); return; }
     const open = x.dlg ? isPage(x.dlg) : !pages.some(isPage);
-    if (open) { for (const e of x.dlg ? [x.dlg, ...x.dlg.querySelectorAll('ul, .setPages, .atList')] : [list]) e.scrollTo({ top: 0, behavior: 'smooth' }); return; }
+    if (open) { for (const e of x.dlg ? [x.dlg, ...x.dlg.querySelectorAll('ul, .setPages, .setNav, .atList, #filesList')] : [list]) e.scrollTo({ top: 0, behavior: 'smooth' }); return; }
     closePages(x.dlg); if (x.dlg) void x.open();
     calm(); mark();
   }
@@ -98,6 +97,13 @@
   menu.addEventListener('touchend', () => { const far = drag?.d > 90; drag = null; menu.style.translate = ''; if (far) hideMenu(); });
   const sheet = (title, items) => { showMenu(items, 0, 0); if (phone()) menu.prepend(el('h3', { textContent: title })); };
   F.phoneSheet = sheet;
+  // choix : panneau du bas, à la place de la liste du navigateur ; rows : les libellés qui contiennent une liste
+  F.phoneChoices = (root, rows) => root.addEventListener('click', e => {
+    const label = e.target.closest(rows), s = label?.querySelector(':scope > select'); if (!phone() || !s || s.disabled || e.target.closest('button')) return;
+    e.preventDefault();
+    const title = [...label.childNodes].filter(n => n !== s).map(n => n.textContent).join('').trim();
+    sheet(title, [...s.options].filter(o => !o.hidden).map(o => [o.textContent, () => { if (s.value === o.value) return; s.value = o.value; for (const ev of ['input', 'change']) s.dispatchEvent(new Event(ev, { bubbles: true })); }, { kbd: o.selected ? '✓' : '', disabled: o.disabled }]));
+  });
   const click = id => () => $(id).click();
   // outils de la liste, sortis de l'écran : tableau, chantiers, skills, débat, coffre… ; on : pas retirés sur le Kalyxo en ligne
   const shownElse = id => { const b = $(id); return !!b && !b.hidden; };
@@ -154,6 +160,35 @@
   // double appui : « Renommer » s'ouvrait, comme au double clic ; il reste dans le menu
   for (const x of [list, $('#bar')]) x.addEventListener('dblclick', e => { if (phone()) { e.stopPropagation(); e.preventDefault(); } }, true);
   new MutationObserver(() => { if (opened && !rowOf(opened)?.querySelector('.swActs')) pull(opened, true); }).observe(list, { childList: true });
+
+  // ---- historique : par jour, une conversation par ligne (renderHistory, public/app.js) ; appui long : son menu, qu'un iPhone n'ouvre pas tout seul
+  const DAY = 864e5, rowsOf = $('#histList');
+  const dayOf = (at, now = new Date()) => {
+    const days = Math.round((new Date(now).setHours(0, 0, 0, 0) - new Date(at).setHours(0, 0, 0, 0)) / DAY); if (days < 2) return t(days < 1 ? 'Aujourd’hui' : 'Hier');
+    if (days < 7) return t('Ces derniers jours');
+    const month = new Date(at).toLocaleDateString(LANG, { month: 'long', year: 'numeric' }); return month[0].toUpperCase() + month.slice(1);
+  };
+  F.historyLook = items => {
+    if (!phone()) return;
+    let day = '', prev = null;
+    for (const [i, li] of histRows().entries()) {
+      const h = items[i]; if (!h) break;
+      const d = dayOf(h.mtime), at = new Date(h.mtime), today = at.toDateString() === new Date().toDateString();
+      if (d !== day) { li.dataset.day = d; prev?.classList.add('end'); day = d; }
+      li.querySelector('.c').textContent = [(h.cwd || '').split(/[\\/]/).filter(Boolean).pop(), today ? at.toLocaleTimeString(LANG, { hour: '2-digit', minute: '2-digit' }) : at.toLocaleDateString(LANG, { day: 'numeric', month: 'short' }), h.elsewhere && `${t('plus récente sur')} ${h.elsewhere.name}`].filter(Boolean).join(' · ');
+      prev = li;
+    }
+    prev?.classList.add('end');
+  };
+  let hold = 0, held = false;
+  const letGo = () => { clearTimeout(hold); hold = 0; };
+  rowsOf.addEventListener('touchstart', e => {
+    const li = e.target.closest('li:not(.histErr)'), p = e.touches[0]; held = false; letGo(); if (!phone() || !li?.oncontextmenu || e.touches.length > 1) return;
+    hold = setTimeout(() => { held = true; li.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: p.clientX, clientY: p.clientY })); }, 550);
+  }, { passive: true });
+  for (const ev of ['touchmove', 'touchend', 'touchcancel']) rowsOf.addEventListener(ev, letGo, { passive: true });
+  rowsOf.addEventListener('contextmenu', () => { if (hold) { held = true; letGo(); } }, true); // Android l'ouvre lui-même
+  rowsOf.addEventListener('click', e => { if (held) { held = false; e.stopPropagation(); e.preventDefault(); } }, true);
 
   new MutationObserver(waiting).observe(todo, { attributes: true, childList: true, characterData: true, subtree: true });
   waiting(); mark(); watch();

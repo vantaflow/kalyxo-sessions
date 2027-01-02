@@ -6,6 +6,7 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; ve
 ### Modifié
 - Téléphone : Kalyxo ressemble à une application. On arrive sur la liste des sessions, une session glisse par-dessus, des onglets en bas ouvrent À traiter, Historique, Fichiers et Réglages, et les menus montent du bas. Glisse une session vers la gauche pour la mettre en pause ou la fermer. Rien ne change sur ordinateur.
 - Téléphone : les Réglages deviennent une liste de rubriques, avec la valeur actuelle à droite. Chaque page glisse par-dessus, un choix s'ouvre en panneau du bas, et les longues explications se déplient au toucher.
+- Téléphone : « Nouvelle session » monte du bas de l'écran : le message, le dossier, le modèle, et le reste dans Options. « À traiter » montre la question en grand et les réponses sous le pouce. L'Historique est rangé par jour. « Mes fichiers » s'ouvre dans l'application, avec ses dossiers, le téléchargement et le lien direct.
 
 ## [3.164.0] — 2027-01-02
 ### Corrigé

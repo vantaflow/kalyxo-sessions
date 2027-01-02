@@ -1399,7 +1399,7 @@ function showMenu(items, x, y) {
   lastMenuPos = [x, y];
   const menu = $('#ctx');
   // Une boîte modale rend inerte tout ce qui est hors d'elle : le menu doit vivre dedans pour être cliquable.
-  const host = document.querySelector('dialog[open]') || document.body;
+  const host = document.querySelector('dialog:modal') || document.querySelector('dialog[open]') || document.body;
   if (menu.parentElement !== host) { hideMenu(); host.appendChild(menu); }
   menu.innerHTML = '';
   for (const it of items.filter((it, i, a) => it !== '-' || (i > 0 && a[i - 1] !== '-' && i < a.length - 1))) {
@@ -1990,6 +1990,7 @@ function showGit(r) {
   if (r) $('#cwdGitTxt').textContent = r.repo ? `${t('Dépôt git détecté')} · ${t('branche')} ${r.base}` : t('Pas un dépôt git');
 }
 function checkRepo() {
+  window.csmFeatures.newShown?.(); // téléphone : dossier et modèle choisis (public/phonenew.js)
   clearTimeout(repoTimer);
   repoTimer = setTimeout(async () => {
     const f = $('#formNew');
@@ -2103,6 +2104,7 @@ function renderHistory() {
     };
     ul.appendChild(li);
   });
+  window.csmFeatures.historyLook?.(items); // téléphone : par jour (public/phone.js)
   histRows()[histSel]?.scrollIntoView({ block: 'nearest' });
   return items;
 }
