@@ -40,6 +40,14 @@
     for (const x of TABS) { x.b.classList.toggle('on', x === on); if (x === on) x.b.setAttribute('aria-current', 'page'); else x.b.removeAttribute('aria-current'); }
     TABS[3].b.hidden = files.hidden; // Mes fichiers : seulement sur le Kalyxo en ligne
   }
+  // application ouverte depuis l'écran d'accueil : selon le jour où l'icône a été ajoutée, iOS annonce une marge basse nulle, et le champ colle au bord de l'écran
+  // (bugs.webkit.org 313800). Écran allongé, donc sans bouton d'accueil, et marge nulle : on la met
+  const margin = () => {
+    const probe = el('div'); probe.style.cssText = 'position:fixed;visibility:hidden;padding-bottom:env(safe-area-inset-bottom,0px)'; B.append(probe);
+    const told = Number.parseFloat(getComputedStyle(probe).paddingBottom) || 0, [a, b] = [screen.width, screen.height].sort((x, y) => x - y); probe.remove();
+    document.documentElement.style.setProperty('--foot', navigator.standalone && !told && b / a > 1.9 ? '26px' : 'env(safe-area-inset-bottom, 0px)');
+  };
+  margin(); window.addEventListener('resize', margin);
   const calm = () => document.activeElement?.blur?.(); // un champ prend la main à l'ouverture : le clavier couvrirait la moitié de l'écran
   // onglet déjà ouvert : retour en haut
   function go(x) {
@@ -202,10 +210,16 @@
     ]);
     menuOf = s.id;
   };
+  // une limite (limitBox, public/chat.js) : « 5 h : reste 80 % », et dessous quand elle repart ; le reste, son texte
+  const lineOf = x => {
+    if (!x.matches('.cLeft')) { const text = x.textContent.replace(/ ▾$/, ''); return text[0].toUpperCase() + text.slice(1); }
+    const back = x.querySelector('small').textContent, left = [...x.childNodes].filter(n => n.nodeType === Node.TEXT_NODE).map(n => n.data).join('').trim();
+    return `${x.querySelector('b').textContent}${LANG === 'en' ? ': ' : ' : '}${left}${back ? '\n' + back : ''}`;
+  };
   // « + » de la discussion (public/chat.js) : joindre, puis modèle, autorisations et quotas, que l'ordinateur montre sous le champ
   F.chatPlus = (id, infos) => sheet(t('Ajouter'), [
     ['Photo ou fichier…', () => pickFiles(id)], ['Mes prompts…', () => F.openPrompts(id)], '-',
-    ...[...infos.children].map(x => [x.textContent.replace(/ ▾$/, ''), () => x.click(), { disabled: !x.matches('button') }]),
+    ...[...infos.children].map(x => [lineOf(x), () => x.click(), { disabled: !x.matches('button') }]),
   ]);
 
   // ---- glisser une ligne vers la gauche : mettre en pause (ou reprendre), fermer

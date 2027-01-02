@@ -1,6 +1,8 @@
 /* Version mobile (public/mobile.js) : appliquée sous 760 px de large, classe body.mobile */
 #btnSide, #sideShade, #mobileInput, #bar #btnSide { display: none; } /* #bar #btnSide : « #bar button » l'afficherait sur ordinateur */
 
+/* marge du bas (barre de l'iPhone) ; un iPhone qui l'annonce nulle dans l'application de l'écran d'accueil : public/phone.js */
+:root { --foot: env(safe-area-inset-bottom, 0px); }
 body.mobile { height: 100dvh; }
 /* liste des sessions : tiroir par-dessus la page */
 body.mobile #side { position: fixed; z-index: 40; top: 0; bottom: 0; left: 0; width: min(300px, 86vw); min-width: 0; transform: translateX(-102%); transition: transform .18s ease; }
@@ -33,7 +35,7 @@ body.mobile .setPages { padding: 14px 16px; }
 body.mobile dialog .row { flex-wrap: wrap; }
 
 /* saisie et touches */
-body.mobile #mobileInput { display: flex; flex-direction: column; gap: 6px; padding: 6px 8px calc(6px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--panel); }
+body.mobile #mobileInput { display: flex; flex-direction: column; gap: 6px; padding: 6px 8px calc(6px + var(--foot)); border-top: 1px solid var(--line); background: var(--panel); }
 body.mobile.nosession #mobileInput { display: none; }
 body.mobile:is(.boardOn, .chantierOn, .hubOn, .partyOn) #mobileInput { display: none; } /* Savoir, tableau… : un écran à part, sans terminal */
 #mobileInput .mkeys { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
@@ -49,8 +51,8 @@ body.phone #bar #curId { min-width: 0; flex: 1 1 auto; overflow: hidden; margin-
 body.phone #bar .spacer, body.phone #bar #btnRestart, body.phone #bar #btnPause, body.phone #bar #btnClose, body.phone #bar #curSonar { display: none; }
 body.phone.stopped #bar #btnRestart { display: inline-flex; }
 body.mobile kbd, body.phone .keys, body.phone p.hint:has(> kbd) { display: none; }
-body.mobile #side { padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); }
-body.mobile.sideOpen .memAiBanner { display: none; } body.mobile .memAiBanner { position: fixed; z-index: 60; margin: 0; box-shadow: 0 6px 24px rgba(0, 0, 0, .25); left: 10px; right: 10px; width: auto; max-width: none; top: auto; bottom: calc(110px + env(safe-area-inset-bottom)); }
+body.mobile #side { padding-top: env(safe-area-inset-top); padding-bottom: var(--foot); }
+body.mobile.sideOpen .memAiBanner { display: none; } body.mobile .memAiBanner { position: fixed; z-index: 60; margin: 0; box-shadow: 0 6px 24px rgba(0, 0, 0, .25); left: 10px; right: 10px; width: auto; max-width: none; top: auto; bottom: calc(110px + var(--foot)); }
 body.mobile dialog { overflow-x: hidden; } body.mobile dialog input:not([type=checkbox], [type=radio]), body.mobile dialog select, body.mobile dialog textarea { font-size: 16px; }
 body.mobile #formNew .row { flex-direction: column; align-items: stretch; } body.mobile #formNew .row > * { width: 100%; }
 body.mobile dialog menu { flex-wrap: wrap; } body.mobile dialog menu button { height: auto; min-height: 44px; flex: 1 1 auto; }
@@ -59,7 +61,7 @@ body.mobile #terms .xterm { touch-action: none; } body.mobile #dlgNew { width: 1
 /* Fenêtres à la taille du téléphone. « :is(body, #x) » ne change pas ce qui est visé, il donne la force d'un identifiant : plusieurs fenêtres
    fixent leur largeur par le leur (style.css) */
 body.mobile:is(body, #x) dialog[open] { width: 100vw; max-width: 100vw; max-height: 100dvh; }
-body.mobile:is(body, #x) dialog:is(#dlgHistory, #dlgSkills, #dlgSettings)[open] { height: 100dvh; padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
+body.mobile:is(body, #x) dialog:is(#dlgHistory, #dlgSkills, #dlgSettings)[open] { height: 100dvh; padding: env(safe-area-inset-top) 0 var(--foot); }
 body.mobile dialog :is(form, fieldset, label, input, select, textarea, .row, .pick, .fieldCol) { min-width: 0; max-width: 100%; }
 body.mobile dialog :is(p, li, small, h2, h3, code, .hint) { overflow-wrap: anywhere; }
 /* plusieurs colonnes : une seule */
@@ -81,12 +83,12 @@ body.mobile .atTop { flex-wrap: wrap; row-gap: 8px; } body.mobile .atTop .spacer
 /* nouvelle session : « Lancer » toujours à portée */
 body.mobile #dlgNew .seg { flex-wrap: wrap; } body.mobile #dlgNew .seg button { flex: 1 1 40%; }
 body.mobile #dlgNew .tplCard { min-height: 44px; align-items: center; }
-body.mobile #formNew > menu { position: sticky; bottom: -16px; margin: 14px -16px -16px; padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); background: var(--panel); border-top: 1px solid var(--line); }
+body.mobile #formNew > menu { position: sticky; bottom: -16px; margin: 14px -16px -16px; padding: 10px 16px calc(10px + var(--foot)); background: var(--panel); border-top: 1px solid var(--line); }
 /* coffre et plafond de quota */
 body.mobile .vaultList li { flex-wrap: wrap; } body.mobile .vaultList li > div:not(.acts) { flex: 1 1 70%; } body.mobile .vaultList .acts { flex: 1 1 100%; justify-content: flex-start; }
 body.mobile #dlgQuotaStop .qsRow { flex-wrap: wrap; } body.mobile #dlgQuotaStop .qsRow .check { min-width: 0; }
 /* palette : la liste prend la place des raccourcis clavier */
-body.mobile dialog.palette[open] { display: flex; flex-direction: column; height: 100dvh; padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
+body.mobile dialog.palette[open] { display: flex; flex-direction: column; height: 100dvh; padding: env(safe-area-inset-top) 0 var(--foot); }
 body.mobile #palList { flex: 1; max-height: none; overflow-y: auto; } body.mobile .palFoot { display: none; }
 /* historique : la date sous le titre */
 body.mobile #histList li { grid-template-columns: minmax(0, 1fr); } body.mobile #histList .d { text-align: left; } body.mobile #histList .p { grid-column: 1; } body.mobile #histList .d:empty { display: none; }
