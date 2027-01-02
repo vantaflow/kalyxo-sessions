@@ -175,7 +175,7 @@
       if (r.down) say(t('Le serveur ne répond pas : seules les copies gardées sur cet ordinateur sont affichées.'));
     } catch (e) { if (turn === opened) { talks = []; say(`${t('Le serveur ne répond pas : ses conversations ne sont pas affichées.')} (${t(e.message)})`); } }
   };
-  F.serverBring = bring; F.readTalk = h => { void readTalk(h); };
+  F.serverBring = bring; F.readTalk = h => { void readTalk(h); }; F.talkView = talkView;
   // permise d'avance : « ramène-la ici », dit sur le Kalyxo en ligne, l'envoie sans question (lib/courrier.js). Se règle sur cet ordinateur seulement
   async function allowBring(id, ok, sure = false) {
     const warn = t('Quand tu le demanderas là-bas, tout son projet et toute sa conversation partiront seuls, y compris ce que Claude a lu. Un serveur piraté pourrait la demander aussi.');

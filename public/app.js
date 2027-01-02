@@ -1154,7 +1154,7 @@ function render() {
     li.draggable = true;
     li.dataset.id = s.id;
     li.title = `${s.name}\n${s.cwd}${s.worktree ? `\n⎇ ${s.worktree.branch}` : ''}\n${stateText(s, ' — ')}`;
-    li.innerHTML = `<span class="dot ${statusOf(s)}"></span><span class="n"></span><span class="acts"><button class="ren" title="Renommer" aria-label="Renommer"><svg class="ic" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></button><span class="k">${i < 9 ? i + 1 : ''}${unread.has(s.id) && s.id !== active ? ' •' : ''}</span></span><span class="sub"></span>`;
+    li.innerHTML = `<span class="dot ${statusOf(s)}"></span><span class="n"></span><span class="acts"><button class="ren" title="Renommer" aria-label="Renommer"><svg class="ic" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></button><span class="k">${i < 9 ? i + 1 : ''}${unread.has(s.id) && s.id !== active ? ' •' : ''}</span><time class="when">${whenText(s.said?.at || s.statusSince)}</time></span><span class="sub"></span>`;
     li.querySelector('.n').textContent = (s.locked ? (window.csmFeatures.isLockedHere?.(s.id) ? '🔒 ' : '🔓 ') : '') + s.name;
     const co = window.csmFeatures.collabOf?.(s.id) || []; // partagée avec des contacts (public/salons.js)
     if (co.length) { const c = document.createElement('span'); c.className = 'collabIc'; c.textContent = '🤝'; c.title = `${t('Partagée avec')} ${co.join(', ')}`; li.querySelector('.n').after(c); }
@@ -1162,7 +1162,7 @@ function render() {
     li.querySelector('.dot').textContent = '';
     li.querySelector('.dot').dataset.initial = (s.name || '?').trim().charAt(0).toUpperCase();
     const subEl = li.querySelector('.sub');
-    subEl.textContent = (s.origin && window.csmFeatures?.syncMachine && s.origin !== window.csmFeatures.syncMachine ? `⇄ ${s.origin} · ` : '') + (s.worktree ? `⎇ ${s.worktree.branch} · ` : '') + (s.quotaWait ? `⏸ ${t('quota')} ${hm(s.quotaWait)} · ` : '') + (s.queue?.length ? `⏳${s.queue.length} · ` : '') + (s.sharedOn ? `👥 ${t('partagée')}${s.sharedOn !== window.csmFeatures?.syncMachine ? ` (${s.sharedOn})` : ''} · ` : '') + `${stateText(s, ' · ')}${s.liveOn ? '' : ` · ${ago(s.statusSince)}`}`;
+    subEl.textContent = (s.origin && window.csmFeatures?.syncMachine && s.origin !== window.csmFeatures.syncMachine ? `⇄ ${s.origin} · ` : '') + (s.worktree ? `⎇ ${s.worktree.branch} · ` : '') + (s.quotaWait ? `⏸ ${t('quota')} ${hm(s.quotaWait)} · ` : '') + (s.queue?.length ? `⏳${s.queue.length} · ` : '') + (s.sharedOn ? `👥 ${t('partagée')}${s.sharedOn !== window.csmFeatures?.syncMachine ? ` (${s.sharedOn})` : ''} · ` : '') + (lastSaid(s) || `${stateText(s, ' · ')}${s.liveOn ? '' : ` · ${ago(s.statusSince)}`}`);
     if (isRemote(s)) { const ph = svgIcon('M7 3h10a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z|M11 18h2', 12); ph.classList.add('remoteIc'); ph.setAttribute('aria-label', t('Accessible depuis l’app Claude')); subEl.prepend(ph); }
     li.onclick = () => select(s.id);
     li.ondblclick = () => renameSession(s.id);
@@ -1207,6 +1207,15 @@ function farWait(s) {
   if (s.home?.want || s.home?.why) return ` · ${homeText(s.home)}`;
   const m = /^(?:ton message attend|pas revenue d|la dernière réponse faite ici)/.test(s.message || '') ? t(s.message) : '';
   return m && ` · ${m}`;
+}
+// au repos ou en veille : la dernière phrase de Claude dit mieux où elle en est que « prêt » (le point de couleur garde l'état)
+const lastSaid = s => (['working', 'attention', 'starting'].includes(statusOf(s)) || s.far || s.leaving || s.home || s.onServer || s.awayOn || s.liveOn || s.serverCopy?.held ? '' : s.said?.text || '');
+// aujourd'hui : l'heure ; avant : le jour
+function whenText(at) {
+  if (!at) return '';
+  const d = new Date(at), days = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(at).setHours(0, 0, 0, 0)) / 864e5);
+  if (days < 1) return d.toLocaleTimeString(LANG, { hour: '2-digit', minute: '2-digit' });
+  return days < 2 ? t('Hier') : d.toLocaleDateString(LANG, { day: 'numeric', month: 'short' });
 }
 function stateText(s, sep) {
   if (s.far) return farText(s.far) + farWait(s); // tourne sur un autre ordinateur, vue ici en direct (lib/watch.js)
@@ -1331,7 +1340,7 @@ function renderBar() {
 function focusOn(id) { if (!window.csmFeatures?.chatFocus?.(id)) terms.get(id)?.term.focus(); }
 function select(id, { keepParty = false } = {}) {
   // ouvrir une session depuis la liste : retour au terminal. Sélection automatique (reconnexion, session fermée ailleurs) : l'écran affiché reste
-  if (!keepParty) { window.csmFeatures?.boardHide?.(); window.csmFeatures.partyHide?.(); window.csmFeatures.chantierHide?.(); window.csmFeatures.hubHide?.(); }
+  if (!keepParty) { window.csmFeatures?.boardHide?.(); window.csmFeatures.partyHide?.(); window.csmFeatures.chantierHide?.(); window.csmFeatures.hubHide?.(); window.csmFeatures.pagesHide?.(); }
   if (!id || !sessions.has(id)) { active = null; LS.set('csm.active', null); render(); return; }
   active = id; LS.set('csm.active', id);
   if (!keepParty && document.body.classList.contains('phone')) document.body.classList.remove('sideOpen'); // téléphone : choisie par l'utilisateur, elle prend l'écran
@@ -2090,7 +2099,8 @@ function renderHistory() {
     c.textContent = h.cwd || '';
     d2.textContent = h.branch || '';
     p.textContent = h.lastPrompt;
-    li.onclick = () => tell(resumeHistory(h));
+    li.onclick = () => { if (!window.csmFeatures.historyPick?.(h, li)) void tell(resumeHistory(h)); }; // ordinateur, tablette : lue d'abord, à droite (public/deskpages.js)
+    li.ondblclick = () => tell(resumeHistory(h));
     li.oncontextmenu = e => {
       e.preventDefault(); e.stopPropagation();
       histSel = i; histRows().forEach((x, j) => x.classList.toggle('sel', j === i));
