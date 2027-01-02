@@ -63,12 +63,23 @@
   const list = el('section', { id: 'toolList' }, el('h2', { textContent: t('Outils') })); list.setAttribute('aria-label', t('Outils')); $('#side').append(list);
   const rows = TOOLS.map(([name, cls, color, path, open]) => {
     const tile = el('span', { className: 'tile' }, svgIcon(path, 20)); tile.style.background = color;
-    const b = el('button', { type: 'button', onclick: () => { if (!cls || !B.classList.contains(cls)) open(); B.classList.remove('sideOpen'); } }, tile, el('span', { textContent: t(name) })); list.append(b);
+    const run = () => {
+      if (!cls || !B.classList.contains(cls)) open();
+      B.classList.remove('sideOpen');
+    };
+    const b = el('button', { type: 'button', onclick: run }, tile, el('span', { textContent: t(name) })); list.append(b);
     return [b, cls];
   });
-  const mark = () => { for (const [b, cls] of rows) b.classList.toggle('on', !!cls && B.classList.contains(cls)); rows[3][0].hidden = !shown('#btnParty'); };
+  const mark = () => {
+    for (const [b, cls] of rows) b.classList.toggle('on', !!cls && B.classList.contains(cls));
+    rows[3][0].hidden = !shown('#btnParty');
+  };
   new MutationObserver(mark).observe(B, { attributes: true, attributeFilter: ['class'] }); mark();
-  F.openTools = () => { B.classList.add('toolsOn'); if (B.classList.contains('slim')) B.classList.add('sideOpen'); if (!rows.some(([, cls]) => cls && B.classList.contains(cls))) click('#btnBoard')(); };
+  F.openTools = () => {
+    B.classList.add('toolsOn');
+    if (B.classList.contains('slim')) B.classList.add('sideOpen');
+    if (!rows.some(([, cls]) => cls && B.classList.contains(cls))) click('#btnBoard')();
+  };
   // rubrique « Sessions » : la liste et la session ; tablette debout, déjà dessus : la liste s'ouvre ou se ferme
   F.leaveTools = () => {
     const away = B.classList.contains('toolsOn') || rows.some(([, cls]) => cls && B.classList.contains(cls));

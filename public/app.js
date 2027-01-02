@@ -1162,7 +1162,11 @@ function render() {
     li.querySelector('.dot').textContent = '';
     li.querySelector('.dot').dataset.initial = (s.name || '?').trim().charAt(0).toUpperCase();
     const subEl = li.querySelector('.sub');
-    subEl.textContent = (s.origin && window.csmFeatures?.syncMachine && s.origin !== window.csmFeatures.syncMachine ? `⇄ ${s.origin} · ` : '') + (s.worktree ? `⎇ ${s.worktree.branch} · ` : '') + (s.quotaWait ? `⏸ ${t('quota')} ${hm(s.quotaWait)} · ` : '') + (s.queue?.length ? `⏳${s.queue.length} · ` : '') + (s.sharedOn ? `👥 ${t('partagée')}${s.sharedOn !== window.csmFeatures?.syncMachine ? ` (${s.sharedOn})` : ''} · ` : '') + (lastSaid(s) || `${stateText(s, ' · ')}${s.liveOn ? '' : ` · ${ago(s.statusSince)}`}`);
+    const here = window.csmFeatures?.syncMachine, far = s.sharedOn && s.sharedOn !== here ? ` (${s.sharedOn})` : '', since = s.liveOn ? '' : ' · ' + ago(s.statusSince);
+    subEl.textContent = [
+      s.origin && here && s.origin !== here && `⇄ ${s.origin}`, s.worktree && `⎇ ${s.worktree.branch}`, s.quotaWait && `⏸ ${t('quota')} ${hm(s.quotaWait)}`, s.queue?.length && `⏳${s.queue.length}`, s.sharedOn && `👥 ${t('partagée')}${far}`,
+      lastSaid(s) || stateText(s, ' · ') + since,
+    ].filter(Boolean).join(' · ');
     if (isRemote(s)) { const ph = svgIcon('M7 3h10a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z|M11 18h2', 12); ph.classList.add('remoteIc'); ph.setAttribute('aria-label', t('Accessible depuis l’app Claude')); subEl.prepend(ph); }
     li.onclick = () => select(s.id);
     li.ondblclick = () => renameSession(s.id);

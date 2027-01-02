@@ -22,7 +22,7 @@
   }
   async function show(h) {
     const mine = ++turn, box = el('div', { className: 'cList' }, el('p', { className: 'hint', textContent: t('Chargement…') })), base = (h.cwd || '').split(/[\\/]/).findLast(Boolean) || '';
-    const when = new Date(h.mtime).toLocaleString(LANG, { dateStyle: 'medium', timeStyle: 'short' }), label = h.online || h.closed ? 'Lire…' : h.managed ? 'Afficher' : 'Reprendre';
+    const when = new Date(h.mtime).toLocaleString(LANG, { dateStyle: 'medium', timeStyle: 'short' }), again = h.managed ? 'Afficher' : 'Reprendre', label = h.online || h.closed ? 'Lire…' : again;
     shown = h.id;
     sheet.replaceChildren(el('header', {}, el('div', {}, el('h1', { textContent: h.title }), el('p', { textContent: [base, when].filter(Boolean).join(' · ') })),
       el('button', { type: 'button', className: 'primary', textContent: t(label), onclick: () => tell(resumeHistory(h)) })), box);
@@ -39,6 +39,13 @@
   };
   // ouverture ou recherche : la première de la liste, sauf si celle qu'on lit y est encore
   const look = F.historyLook;
-  F.historyLook = items => { look(items); if (!desk() || !dlg.open) return; const at = items.findIndex(h => h.id === shown); if (at >= 0) { histSel = at; histRows().forEach((x, i) => x.classList.toggle('sel', i === at)); } else if (items.length) void show(items[0]); else { shown = ''; sheet.replaceChildren(); } };
+  F.historyLook = items => {
+    look(items);
+    if (!desk() || !dlg.open) return;
+    const at = items.findIndex(h => h.id === shown);
+    if (at >= 0) { histSel = at; histRows().forEach((x, i) => x.classList.toggle('sel', i === at)); return; }
+    if (items.length) { void show(items[0]); return; }
+    shown = ''; sheet.replaceChildren();
+  };
   dlg.addEventListener('close', () => { shown = ''; turn++; });
 })();

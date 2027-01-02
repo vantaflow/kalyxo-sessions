@@ -28,14 +28,18 @@
   const note = (text, ...more) => el('p', { className: 'fNote', textContent: text }, ...more);
 
   const nothing = q => (q ? t('Aucun fichier de ce nom.') : t('Rien pour l’instant. Demande à une session : « dépose le résultat dans Mes fichiers ».'));
-  const counted = () => { const n = new Map(); for (const f of all) n.set(f.folder, (n.get(f.folder) || 0) + 1); return [...n].sort(([a], [b]) => !a - !b || a.localeCompare(b)); };
+  const counted = () => { // dossiers et leur nombre de fichiers ; « Sans dossier » à la fin
+    const n = new Map();
+    for (const f of all) n.set(f.folder, (n.get(f.folder) || 0) + 1);
+    return [...n].sort(([a], [b]) => !a - !b || a.localeCompare(b));
+  };
   function drawWide(q) {
     title.textContent = t('Fichiers'); back.hidden = true;
     const line = (path, color, name, small, d) => { const b = row(path, color, name, small, () => enter(d)); b.classList.toggle('on', folder === d && !q); return b; };
     body.replaceChildren(line(DOC, '#b8552f', t('Récents'), `${all.length} ${all.length > 1 ? t('fichiers') : t('fichier')}`, null), ...counted().map(([d, n]) => line(DIR, '#5b7a9a', folderName(d), `${n} ${n > 1 ? t('fichiers') : t('fichier')}`, d)));
     const hits = all.filter(f => (q ? f.path.toLowerCase().includes(q) : folder === null || f.folder === folder)).slice(0, folder === null && !q ? 24 : MAX);
     const tile = f => el('button', { type: 'button', className: 'fTile', title: f.path, onclick: () => menu(f) }, el('span', { className: 'paper', textContent: (/\.(\w{1,5})$/.exec(f.name)?.[1] || t('fichier')).toUpperCase() }), el('b', { textContent: f.name }), el('small', { textContent: [q || folder === null ? folderName(f.folder) : '', size(f.size), when(f.at)].filter(Boolean).join(' · ') }));
-    const head = el('h1', { textContent: q ? t('Résultats') : folder === null ? t('Récents') : folderName(folder) });
+    const place = folder === null ? t('Récents') : folderName(folder), head = el('h1', { textContent: q ? t('Résultats') : place });
     if (failed) sheet.replaceChildren(note(t('Impossible de lire tes fichiers.')), el('button', { type: 'button', className: 'fAgain', textContent: t('Réessayer'), onclick: load }));
     else if (!hits.length) sheet.replaceChildren(note(known ? nothing(q) : t('Chargement…')));
     else sheet.replaceChildren(head, el('div', { className: 'fGrid' }, ...hits.map(tile)));
