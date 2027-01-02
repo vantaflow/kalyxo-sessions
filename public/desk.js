@@ -26,7 +26,7 @@
     showMenu([
       ...(shown('#btnView') ? [[$('#btnView .lbl').textContent, () => view.click()]] : []),
       ...[['1', 'Une session'], ['2c', 'Deux côte à côte'], ['2r', 'Deux l’une sous l’autre'], ['4', 'Quatre (2×2)']].map(([k, n]) => [n, () => $(`#layoutPop [data-layout="${k}"]`).click(), { kbd: k === lay ? '✓' : '' }]), '-',
-      ['Joindre un fichier…', () => pickFiles(s.id)], ['Renommer', () => renameSession(s.id)], ['Ouvrir dans…', () => showMenu(openItems(s.id), ...at)], ['Toutes les actions…', () => showMenu(sessionItems(s.id), ...at)], '-',
+      ['Joindre un fichier…', () => pickFiles(s.id)], ['Renommer', () => renameSession(s.id)], ...(HOSTED ? [] : [['Ouvrir dans…', () => showMenu(openItems(s.id), ...at)]]), ['Toutes les actions…', () => showMenu(sessionItems(s.id), ...at)], '-',
       s.alive ? ['Mettre en pause', () => pauseSession(s.id)] : ['Reprendre', () => resume(s.id)], ['Fermer', () => closeSession(s.id), { danger: true }],
     ], ...at);
   };

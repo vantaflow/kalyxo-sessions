@@ -102,7 +102,10 @@
     history.back();
   }
   F.phoneSync = sync;
-  F.pagesHide = () => { if (wide()) closePages(); }; // une session choisie : elle prend la feuille (select, public/app.js)
+  F.pagesHide = () => { // une session choisie : elle prend la feuille, et sa liste revient (select, public/app.js)
+    if (!wide()) return;
+    closePages(); B.classList.remove('toolsOn'); mark();
+  };
   const todo = $('#btnAttention'), waiting = () => { const n = todo.hidden ? '' : $('#atCount').textContent.trim(); count.textContent = n; count.hidden = !n || n === '0'; back.querySelector('b').textContent = count.hidden ? '' : n; };
 
   // ---- accueil et session : retour par le bouton, le geste ou la touche « retour » du téléphone (une entrée d'historique par session ouverte)
@@ -122,8 +125,10 @@
     }
     closePages(); sync();
   }
-  let was = null, menuOf = ''; // menuOf : session dont le panneau « … » est ouvert
+  let was = null, large = wide(), menuOf = ''; // menuOf : session dont le panneau « … » est ouvert
   function watch() {
+    if (large && !wide() && !phone()) closePages(); // fenêtre d'ordinateur devenue étroite : ces pages n'y existent pas
+    large = wide();
     if (!phone()) { if (was !== null) { was = null; closePages(); for (const b of banners) before.before(b); } return; }
     if (was === null && !home() && !(active && inside())) { // on arrive sur la liste ; un repère de session resté d'avant mènerait « retour » dans une session
       was = true; B.classList.add('sideOpen'); place(true); mark();
@@ -151,7 +156,7 @@
   };
 
   // ---- barre de la session : son état en toutes lettres sous son nom
-  const say = el('span', { id: 'curSay' }); $('#bar .subRow').append(say);
+  const say = el('span', { id: 'curSay' }); say.setAttribute('role', 'status'); $('#bar .subRow').append(say);
   window.addEventListener('csm:active', e => {
     const s = e.detail;
     if (!s) return;

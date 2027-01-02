@@ -5,7 +5,9 @@
   const F = window.csmFeatures, desk = () => document.body.classList.contains('desk'), dlg = $('#dlgHistory');
   const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
   const sheet = el('section', { id: 'histSheet' }); dlg.append(sheet);
-  let shown = '', turn = 0; // shown : conversation affichée ; turn : une réponse en retard ne remplace pas celle choisie depuis
+  let shown = '', sel = 0, turn = 0; // shown : conversation affichée, et ce qui change sa page ; sel : ligne choisie au dernier dessin ; turn : une réponse en retard ne remplace pas celle choisie depuis
+  const keyOf = h => [h.id, !!h.closed, !!h.managed, h.title].join('\n');
+  const wipe = () => { shown = ''; turn++; sheet.replaceChildren(); };
   const bubble = x => {
     const body = el('div', { className: 'cBody' });
     if (x.k === 'claude') body.append(window.renderMarkdown(x.text, { tables: true })); else body.textContent = x.text;
@@ -23,7 +25,7 @@
   async function show(h) {
     const mine = ++turn, box = el('div', { className: 'cList' }, el('p', { className: 'hint', textContent: t('Chargement…') })), base = (h.cwd || '').split(/[\\/]/).findLast(Boolean) || '';
     const when = new Date(h.mtime).toLocaleString(LANG, { dateStyle: 'medium', timeStyle: 'short' }), again = h.managed ? 'Afficher' : 'Reprendre', label = h.online || h.closed ? 'Lire…' : again;
-    shown = h.id;
+    shown = keyOf(h);
     sheet.replaceChildren(el('header', {}, el('div', {}, el('h1', { textContent: h.title }), el('p', { textContent: [base, when].filter(Boolean).join(' · ') })),
       el('button', { type: 'button', className: 'primary', textContent: t(label), onclick: () => tell(resumeHistory(h)) })), box);
     if (h.closed) { box.replaceChildren(el('p', { className: 'hint', textContent: t('Conversation verrouillée : son mot de passe l’ouvre.') })); return; }
@@ -32,20 +34,23 @@
     if (mine !== turn) return;
     box.replaceChildren(...(parts.length ? parts : [el('p', { className: 'hint', textContent: t('Conversation vide.') })])); box.scrollTop = box.scrollHeight;
   }
+  const point = i => { histSel = sel = i; histRows().forEach((x, k) => x.classList.toggle('sel', k === i)); };
   F.historyPick = (h, li) => {
     if (!desk() || !dlg.classList.contains('page')) return false;
-    histSel = histRows().indexOf(li); histRows().forEach(x => x.classList.toggle('sel', x === li)); if (shown !== h.id) void show(h);
+    point(histRows().indexOf(li)); if (shown !== keyOf(h)) void show(h);
     return true;
   };
-  // ouverture ou recherche : la première de la liste, sauf si celle qu'on lit y est encore
   const look = F.historyLook;
+  // liste redessinée : une autre ligne visée (flèches, première d'une recherche) s'affiche ; sinon celle qu'on lit reste, si elle y est encore
   F.historyLook = items => {
     look(items);
     if (!desk() || !dlg.open) return;
-    const at = items.findIndex(h => h.id === shown);
-    if (at >= 0) { histSel = at; histRows().forEach((x, i) => x.classList.toggle('sel', i === at)); return; }
-    if (items.length) { void show(items[0]); return; }
-    shown = ''; sheet.replaceChildren();
+    if (!items.length) { wipe(); return; }
+    const id = shown.split('\n')[0], kept = histSel === sel ? items.findIndex(h => h.id === id) : -1, at = kept >= 0 ? kept : Math.min(histSel, items.length - 1);
+    point(at);
+    if (shown !== keyOf(items[at])) void show(items[at]);
   };
-  dlg.addEventListener('close', () => { shown = ''; turn++; });
+  // fermée, ou une session vient d'être verrouillée : rien d'une conversation ne reste à l'écran ni dans la page
+  dlg.addEventListener('close', () => { if (!dlg.open) wipe(); });
+  window.addEventListener('csm:locked', () => { wipe(); if (dlg.open) loadHistory().then(renderHistory).catch(() => { }); });
 })();

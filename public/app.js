@@ -1213,7 +1213,8 @@ function farWait(s) {
   return m && ` · ${m}`;
 }
 // au repos ou en veille : la dernière phrase de Claude dit mieux où elle en est que « prêt » (le point de couleur garde l'état)
-const lastSaid = s => (['working', 'attention', 'starting'].includes(statusOf(s)) || s.far || s.leaving || s.home || s.onServer || s.awayOn || s.liveOn || s.serverCopy?.held ? '' : s.said?.text || '');
+const CALM = /^(terminé|en veille|en pause.*)?$/; // tout autre message (erreur, nouvel essai, dossier introuvable) reste affiché
+const lastSaid = s => (!CALM.test(s.message || '') || s.bgShells > 0 || ['working', 'attention', 'starting'].includes(statusOf(s)) || s.far || s.leaving || s.home || s.onServer || s.awayOn || s.liveOn || s.serverCopy?.held ? '' : s.said?.text || '');
 // aujourd'hui : l'heure ; avant : le jour
 function whenText(at) {
   if (!at) return '';
@@ -1341,7 +1342,9 @@ function renderBar() {
 // keepParty : sélection automatique (connexion, première session, session retirée) — un débat affiché dans la zone
 // principale reste affiché ; une sélection par l'utilisateur ramène le terminal
 // saisie : dans le chat s'il est affiché (public/chat.js), sinon dans le terminal
-function focusOn(id) { if (!window.csmFeatures?.chatFocus?.(id)) terms.get(id)?.term.focus(); }
+// une page ou une fenêtre ouverte garde le clavier : sinon ce qu'on y tape partirait à Claude, derrière
+const covered = () => !!document.querySelector('dialog[open]');
+function focusOn(id) { if (!covered() && !window.csmFeatures?.chatFocus?.(id)) terms.get(id)?.term.focus(); }
 function select(id, { keepParty = false } = {}) {
   // ouvrir une session depuis la liste : retour au terminal. Sélection automatique (reconnexion, session fermée ailleurs) : l'écran affiché reste
   if (!keepParty) { window.csmFeatures?.boardHide?.(); window.csmFeatures.partyHide?.(); window.csmFeatures.chantierHide?.(); window.csmFeatures.hubHide?.(); window.csmFeatures.pagesHide?.(); }
@@ -1542,7 +1545,7 @@ async function attachFiles(id, files) {
     addAttachments(id, files);
     toast(files.length > 1 ? `${files.length} ${t('fichiers ajoutés')}` : t('Ajouté — il sera envoyé avec ton message'));
   } catch (e) { toast(`${t('Échec')} : ${e.message}`, true); }
-  if (id === active) tt.term.focus(); // pas si tu écris dans une autre session entre-temps
+  if (id === active && !covered()) tt.term.focus(); // pas si tu écris dans une autre session entre-temps
 }
 
 // même geste répété (double appui au doigt, réponse lente) : un seul envoi. Rend undefined pour celui qui est de trop

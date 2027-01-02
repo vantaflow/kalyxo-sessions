@@ -94,3 +94,5 @@ body.desk.compact:not(.slim, .toolsOn) #list { padding: 2px 8px 16px; } body.des
 body.desk .term > .xterm { padding: 12px 6px 0 18px; }
 /* fenêtre Windows : tout le haut sert de poignée, comme avant ; les boutons restent des boutons */
 body.desk.winTitle :is(#tabBar, dialog.page :is(.histHead, .atTop), #histSheet > header) { -webkit-app-region: drag; } body.desk.winTitle :is(#tabBar button, dialog.page :is(.histHead, .atTop) :is(button, input), #histSheet > header button) { -webkit-app-region: no-drag; }
+body.desk.winTitle dialog.page :is(.setPages, .atList, #filesSheet, #histSheet > .cList) { -webkit-app-region: no-drag; } /* la barre de la session, dessous, sert de poignée : pas à travers une page */
+body.desk.focusmode #tabBar { display: none; } body.desk.focusmode main { margin-left: 10px; }
