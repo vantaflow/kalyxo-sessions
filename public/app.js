@@ -1333,6 +1333,7 @@ function select(id, { keepParty = false } = {}) {
   if (!keepParty) { window.csmFeatures?.boardHide?.(); window.csmFeatures.partyHide?.(); window.csmFeatures.chantierHide?.(); window.csmFeatures.hubHide?.(); }
   if (!id || !sessions.has(id)) { active = null; LS.set('csm.active', null); render(); return; }
   active = id; LS.set('csm.active', id);
+  if (!keepParty && document.body.classList.contains('phone')) document.body.classList.remove('sideOpen'); // téléphone : choisie par l'utilisateur, elle prend l'écran
   // en veille : réveillée à l'ouverture, même si elle était déjà affichée (le message « shown » ne part que si la liste change)
   if (sessions.get(id).sleeping) api('POST', `/api/sessions/${id}/wake`).catch(() => { });
   recentTerms = [id, ...recentTerms.filter(x => x !== id)].slice(0, KEEP_TERMS);
@@ -1416,6 +1417,7 @@ function showMenu(items, x, y) {
   // barre de titre intégrée (Windows) : les boutons de la fenêtre restent par-dessus la page ; le menu commence en dessous
   const top = document.body.classList.contains('winTitle') ? winTopH() + 4 : 4;
   menu.style.maxHeight = `${innerHeight - top - 6}px`;
+  window.csmFeatures.menuShade?.(host); // téléphone : voile sous le menu (public/phone.js)
   if (!menu.matches(':popover-open')) menu.showPopover();
   const r = menu.getBoundingClientRect();
   menu.style.left = `${Math.max(4, Math.min(x, innerWidth - r.width - 6))}px`;

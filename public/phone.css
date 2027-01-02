@@ -1,0 +1,84 @@
+/* Kalyxo sur téléphone, comme une application (public/phone.js). Tout est sous body.phone : l'ordinateur ne change pas */
+#tabBar, #btnTools, #curSay, .cPlus, #btnSide .bk, #ctxShade:not(:popover-open) { display: none; }
+:root[data-theme="light"] body.phone { --pg: color-mix(in srgb, var(--bg) 55%, var(--panel2)); --card: var(--panel); }
+body.phone { --pg: var(--bg); --card: var(--panel2); --tab: calc(56px + env(safe-area-inset-bottom)); --slide: .34s cubic-bezier(.32, .72, 0, 1); background: var(--pg); font-size: 16px; -webkit-tap-highlight-color: transparent; }
+body.phone :is(button, a, li) { touch-action: manipulation; }
+
+/* accueil : la liste des sessions ; une session glisse par-dessus */
+body.phone #side { inset: 0; width: auto; transform: translateX(-26%); transition: transform var(--slide); z-index: 40; background: var(--pg); border: 0; padding: env(safe-area-inset-top) 0 var(--tab); overflow-y: auto; }
+body.phone.sideOpen #side { transform: none; box-shadow: none; }
+body.phone.sideOpen #sideShade { display: none; }
+body.phone main { position: fixed; top: 0; left: 0; width: 100%; height: 100dvh; z-index: 45; background: var(--pg); transition: transform var(--slide), visibility 0s; }
+body.phone.sideOpen main { transform: translateX(100%); visibility: hidden; transition: transform var(--slide), visibility 0s .34s; }
+body.phone #side > * { flex: none; }
+body.phone #side > footer, body.phone .palRow > button:not(#btnPalette), body.phone #palKbd { display: none !important; }
+
+/* titre, outils, nouvelle session */
+body.phone #side header { padding: 16px 12px 8px 20px; gap: 2px; }
+body.phone .brand { flex: 1; } body.phone .brand img { display: none; } body.phone .brand .lbl { font-size: 33px; line-height: 1.15; font-weight: 600; letter-spacing: -.02em; }
+body.phone #side header button { display: inline-grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--accent); }
+body.phone #side header button[hidden], body.phone #side header #btnMachines { display: none; }
+body.phone #btnNew { font-size: 32px; font-weight: 300; line-height: 1; } body.phone #btnNew .lbl { display: none; }
+body.phone .palRow { margin: 0 16px 14px; } body.phone #btnPalette { height: 42px; padding: 0 13px; border: 0; border-radius: 12px; background: color-mix(in srgb, var(--fg) 7%, transparent); font-size: 16.5px; }
+body.phone .stFilter { display: flex; gap: 8px; margin: 0 0 14px; padding: 0 16px; overflow-x: auto; scrollbar-width: none; } body.phone .stFilter::-webkit-scrollbar { display: none; }
+body.phone .stFilter button { flex: none; height: 38px; padding: 0 14px; border: 0; background: var(--card); color: var(--fg); font-size: 15px; } body.phone .stFilter button.on { background: var(--fg); color: var(--bg); } body.phone .stFilter button.on b { color: inherit; opacity: .7; }
+
+/* sessions : des lignes dans une carte par groupe */
+body.phone #list { flex: none; padding: 0 16px 8px; overflow: visible; }
+body.phone #list li[data-id], body.phone #list li.ptItem { position: relative; overflow: hidden; grid-template-columns: 14px minmax(0, 1fr); gap: 1px 14px; min-height: 66px; margin-right: 0; padding: 10px 16px 10px 12px; border-width: 0 0 0 4px; border-radius: 0; background: var(--card); box-shadow: none; touch-action: pan-y; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+body.phone #list li[data-id]:active { background: var(--sel); }
+body.phone #list li[data-id]:is(:first-child, .ghead + li) { border-top-left-radius: 14px; border-top-right-radius: 14px; } body.phone #list li[data-id]:is(:last-child, :has(+ .ghead)) { border-bottom-left-radius: 14px; border-bottom-right-radius: 14px; }
+body.phone #list li[data-id] + li[data-id]::before { content: ""; position: absolute; top: 0; left: 40px; right: 0; border-top: 1px solid var(--line); }
+body.phone #list li .acts { display: none; } body.phone #list .n { font-size: 17px; font-weight: 600; -webkit-line-clamp: 1; line-clamp: 1; } body.phone #list .sub { grid-column: 2; font-size: 14px; }
+body.phone #list .dot { width: 12px; height: 12px; grid-row: 1 / 3; }
+body.phone #list li.ghead { min-height: 36px; padding: 16px 4px 7px 12px; border: 0 !important; font-size: 14px; font-weight: 500; letter-spacing: 0; text-transform: none; } body.phone #list li.ghead:first-child { padding-top: 4px; } body.phone #list li.ghead .gname { flex: none; } body.phone #list li.ghead .gcount { opacity: .7; } body.phone #list li.ghead .gacts { display: none; } body.phone #list li.ghead .gcar { order: 9; margin-left: auto; font-size: 13px; }
+body.phone #list li.gempty { border: 0 !important; margin: 0; padding: 26px 16px; text-align: center; font-size: 15px; font-style: normal; } body.phone #list .showAsleep { min-height: 44px; margin-top: 12px; }
+body.phone :is(#frequent, #onlineList) { margin: 0 16px 14px; padding: 4px 6px; border: 0; border-radius: 14px; background: var(--card); } body.phone :is(#frequent, #onlineList) .freqHead { min-height: 44px; align-items: center; font-size: 15px; } body.phone :is(#frequent, #onlineList) .freqRow { min-height: 52px; font-size: 16px; } body.phone :is(#frequent, #onlineList) .freqRow small { font-size: 13.5px; }
+body.phone #ext { border: 0; max-height: none; margin: 0 10px; } body.phone .sideStatus { border: 0; padding: 14px 20px 20px; font-size: 13.5px; }
+body.phone #side > :is(.stale, .authBanner) { margin: 12px 16px 0; border-radius: 14px; flex-wrap: wrap; }
+/* glisser vers la gauche */
+body.phone .swActs { position: absolute; inset: 0 0 0 auto; display: flex; animation: swIn .24s cubic-bezier(.32, .72, 0, 1); } body.phone .swActs.still { animation: none; } @keyframes swIn { from { transform: translateX(100%); } }
+body.phone .swActs button { min-width: 92px; height: 100%; padding: 0 12px; border: 0; border-radius: 0; background: #63666e; color: #fff; font-size: 15px; font-weight: 500; } body.phone .swActs .swClose { background: #b43f24; }
+
+/* onglets */
+body.phone #tabBar { position: fixed; z-index: 42; inset: auto 0 0; display: flex; height: var(--tab); padding: 4px 4px env(safe-area-inset-bottom); background: color-mix(in srgb, var(--pg) 88%, transparent); backdrop-filter: blur(18px) saturate(1.5); -webkit-backdrop-filter: blur(18px) saturate(1.5); border-top: 1px solid var(--line); }
+body.phone.nosession #tabBar { display: flex; }
+#tabBar button { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 0; border: 0; border-radius: 10px; background: none; color: var(--dim); font-size: 11px; font-weight: 500; } #tabBar button[hidden] { display: none; }
+#tabBar button.on { color: var(--accent); } #tabBar .tabN { position: absolute; top: 0; left: calc(50% + 5px); } #tabBar .tabN[hidden] { display: none; }
+#tabBar .tabN, #btnSide .bk b:not(:empty) { min-width: 19px; height: 19px; padding: 0 5px; border-radius: 10px; background: var(--warn); color: var(--on-accent); font-size: 12px; line-height: 19px; font-weight: 600; text-align: center; }
+body.phone dialog.page[open] { position: fixed; z-index: 41; inset: 0 0 var(--tab); width: 100%; max-width: none; height: auto; max-height: none; margin: 0; padding-bottom: 0; border: 0; background: var(--pg); box-shadow: none; animation: none; }
+
+/* écrans des onglets : grand titre, pas de bouton « Fermer » (les onglets suffisent), recherche arrondie */
+body.phone dialog.page :is(#setClose, #histClose, .atTop > button[value=close], #dlgAttention .hint) { display: none; } body.phone #dlgAttention.page form > .hint { display: none; }
+body.phone dialog.page h2:not(.setTitle) { margin: 0; font-size: 33px; line-height: 1.15; font-weight: 600; letter-spacing: -.02em; } body.phone dialog.page :is(.histHead, .atTop) { padding: calc(16px + env(safe-area-inset-top)) 20px 12px; border: 0; } body.phone #dlgAttention.page { padding: 0; overflow-y: auto; } body.phone #dlgAttention.page .atList { padding: 0 16px 20px; } body.phone dialog.page .setSearch { padding: 0; } body.phone #dlgAttention.page .atList > * { border: 0; border-radius: 16px; background: var(--card); }
+body.phone dialog.page .histHead input { height: 42px; margin: 0 -4px; width: calc(100% + 8px); border: 0; border-radius: 12px; background: color-mix(in srgb, var(--fg) 7%, transparent); }
+body.phone:is(body, #x) dialog.page:is(#dlgHistory, #dlgSettings)[open] { height: auto; padding: 0; }
+
+/* barre d'une session : retour, nom et état, menu */
+body.phone #bar { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, auto) minmax(0, 1fr); gap: 4px; min-height: 52px; padding: calc(3px + env(safe-area-inset-top)) 6px 3px; background: var(--pg); }
+body.phone #bar > :not(#btnSide, #curId, .toolGrp:last-of-type) { display: none !important; } body.phone #bar .viewGrp { display: none; }
+body.phone #bar #btnSide { justify-self: start; width: auto; height: 44px; padding: 0 8px 0 0; border: 0; background: none; color: var(--accent); font-size: 16.5px; } body.phone #btnSide .bgr { display: none; } body.phone #btnSide .bk { display: inline-flex; align-items: center; gap: 1px; } body.phone #btnSide .bk b:not(:empty) { margin-left: 6px; }
+body.phone #bar #curId { display: block; text-align: center; } body.phone #bar #curId .idRow { display: flex; justify-content: center; align-items: center; gap: 6px; min-width: 0; } body.phone #curDot, body.phone #bar #curId .typeBadge { display: none; } body.phone #bar .name { font-size: 16.5px; line-height: 1.25; }
+body.phone #bar #curId .subRow { display: block; } body.phone #curSay { display: block; max-width: 46vw; margin: 0 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; line-height: 1.25; color: var(--dim); } body.phone #curSay.attention { color: var(--warn); } body.phone #curSay.working { color: var(--work); }
+body.phone #bar .toolGrp:last-of-type { justify-self: end; display: flex; border: 0; background: none; } body.phone #bar .toolGrp :is(#btnChanges, #btnOpen, #btnAttach, #btnMockups) { display: none !important; } body.phone #bar .toolGrp button { min-width: 44px; height: 44px; border: 0; background: none; color: var(--accent); } body.phone #btnMore svg { width: 24px; height: 24px; }
+
+/* menus : un panneau qui monte du bas */
+body.phone .ctx { inset: auto 0 0 !important; width: 100%; max-width: none; max-height: 82dvh !important; gap: 0; padding: 22px 16px calc(18px + env(safe-area-inset-bottom)); border: 0; border-radius: 20px 20px 0 0; background: var(--pg); box-shadow: none; overflow-y: auto; overscroll-behavior: contain; transition: translate .3s cubic-bezier(.32, .72, 0, 1); }
+@starting-style { body.phone .ctx:popover-open { translate: 0 100%; } }
+body.phone .ctx::before { content: ""; position: absolute; top: 9px; left: calc(50% - 19px); width: 38px; height: 5px; border-radius: 3px; background: color-mix(in srgb, var(--fg) 20%, transparent); }
+body.phone .ctx h3 { flex: none; margin: 4px 4px 12px; font-size: 19px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+body.phone .ctx button { min-height: 52px; padding: 8px 16px; border-radius: 0; background: var(--card); font-size: 16.5px; } body.phone .ctx button + button { border-top: 1px solid var(--line); } body.phone .ctx button:active { background: var(--sel); } body.phone .ctx button.danger { color: var(--warn); }
+body.phone .ctx button:is(:first-of-type, hr + button) { border-radius: 14px 14px 0 0; } body.phone .ctx button:is(:last-child, :has(+ hr)) { border-radius: 0 0 14px 14px; } body.phone .ctx button:is(:first-of-type, hr + button):is(:last-child, :has(+ hr)) { border-radius: 14px; }
+body.phone .ctx hr { height: 16px; margin: 0; border: 0; }
+#ctxShade { position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: rgba(20, 20, 22, .4); }
+
+/* discussion : champ arrondi, « + » et flèche ; modèle, autorisations et quotas sont dans « + » */
+body.phone .cForm { gap: 8px; padding: 8px 10px calc(9px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--pg); } body.phone .cForm textarea { min-height: 42px; padding: 9px 15px; border-radius: 21px; background: var(--card); } body.phone .cMsg.claude .cBody { background: var(--card); }
+body.phone :is(.cForm button, #mobileInput .mrow button) { flex: none; display: flex; align-items: center; justify-content: center; width: 42px; height: 42px; min-height: 42px; padding: 0; border-radius: 50%; } body.phone .cForm button[hidden] { display: none; } body.phone .cForm .cPlus { border: 0; background: color-mix(in srgb, var(--fg) 8%, transparent); padding-bottom: 4px; font-size: 27px; font-weight: 300; line-height: 1; }
+body.phone :is(.cForm, .mrow) button.primary { font-size: 0; } body.phone :is(.cForm, .mrow) button.primary::before { content: ""; width: 23px; height: 23px; background: currentColor; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 19V5M6 11l6-6 6 6'/%3E%3C/svg%3E") center / contain no-repeat; }
+body.phone .cQuota { display: none; } body.phone .cBody { font-size: 16.5px; line-height: 1.45; } body.phone :is(.cMsg.me, .cMsg.claude) .cBody { border-color: transparent; border-radius: 19px; } body.phone .cMsg.me .cBody { border-bottom-right-radius: 5px; } body.phone .cMsg.claude .cBody { border-bottom-left-radius: 5px; }
+body.phone #mobileInput { background: var(--pg); } body.phone #mobileInput textarea { min-height: 42px; padding: 9px 15px; border-radius: 21px; background: var(--card); }
+/* actions de Claude : une ligne discrète, son détail au toucher */
+body.phone .cTerm:not([open], .live) { width: auto; align-self: flex-start; max-width: 100%; border-color: var(--line); border-radius: 18px; background: none; } body.phone .cTerm:not([open], .live) summary { display: flex; align-items: center; min-height: 36px; padding: 0 14px; color: var(--dim); font-size: 14px; } body.phone .cTerm:not([open], .live) .tDots { margin-right: 32px; transform: scale(.85); }
+
+@media (prefers-reduced-motion: reduce) { body.phone :is(#side, main, .ctx, .swActs) { transition-duration: .01s !important; animation: none !important; } }

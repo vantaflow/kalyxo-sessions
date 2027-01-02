@@ -1,0 +1,158 @@
+'use strict';
+// Kalyxo sur téléphone, comme une application (maquette acceptée le 02/01/2027). body.phone (public/mobile.js) : écran étroit et tactile ; une fenêtre
+// étroite sur ordinateur ne change pas. L'accueil est la liste des sessions (body.sideOpen), une session glisse par-dessus, les onglets du bas ouvrent
+// les autres écrans, les menus montent du bas. Rien n'est refait : mêmes écrans, mêmes boutons, rangés autrement (public/phone.css).
+(() => {
+  const F = window.csmFeatures, B = document.body, side = $('#side'), list = $('#list'), menu = $('#ctx');
+  const phone = () => B.classList.contains('phone'), home = () => B.classList.contains('sideOpen');
+  const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+  const ICONS = {
+    sessions: 'M5 5h14a1.5 1.5 0 0 1 1.5 1.5v9A1.5 1.5 0 0 1 19 17h-8l-4.5 3.500V17H5a1.5 1.5 0 0 1-1.500-1.500v-9A1.500 1.500 0 0 1 5 5z',
+    todo: 'M4 13.500h4.500l1.500 2.500h4l1.500-2.500H20M4 13.500 6.500 5h11L20 13.500V18a1.500 1.500 0 0 1-1.500 1.500h-13A1.500 1.500 0 0 1 4 18z',
+    history: 'M20.500 12a8.500 8.500 0 1 1-17 0 8.500 8.500 0 0 1 17 0zM12 7v5l3.500 2',
+    files: 'M3.500 7.500A1.500 1.500 0 0 1 5 6h4l2 2.500h8a1.500 1.500 0 0 1 1.500 1.500v7.500A1.500 1.500 0 0 1 19 19H5a1.500 1.500 0 0 1-1.500-1.500z',
+    settings: 'M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM12 3.500v2.300M12 18.200v2.300M3.500 12h2.300M18.200 12h2.300M6 6l1.600 1.600M16.400 16.400 18 18M18 6l-1.600 1.600M7.600 16.400 6 18',
+    back: 'm14.500 5-7 7 7 7', dots: 'M5.500 12h.01M12 12h.01M18.500 12h.01',
+  };
+  const icon = (name, width = 1.9) => { const s = svgIcon(ICONS[name], 25); s.setAttribute('stroke-width', width); return s; };
+
+  // ---- écrans des onglets : les fenêtres qui existent, posées au-dessus de la liste sans couvrir les onglets. Ouvertes depuis une session : en entier, comme avant
+  const files = $('#btnHostFiles');
+  const TABS = [
+    { k: 'sessions', n: 'Sessions' },
+    { k: 'todo', n: 'À traiter', dlg: $('#dlgAttention'), open: () => F.openAttention() },
+    { k: 'history', n: 'Historique', dlg: $('#dlgHistory'), open: () => openHistory() },
+    { k: 'files', n: 'Fichiers', run: () => files.click() },
+    { k: 'settings', n: 'Réglages', dlg: $('#dlgSettings'), open: () => F.openSettings('general') },
+  ];
+  const pages = TABS.filter(x => x.dlg).map(x => x.dlg), isPage = d => d.open && d.classList.contains('page');
+  const closePages = but => { for (const d of pages) if (d !== but && isPage(d)) d.close(); };
+  const bar = el('nav', { id: 'tabBar' }); bar.setAttribute('aria-label', t('Écrans'));
+  const count = el('b', { className: 'tabN', hidden: true });
+  for (const x of TABS) {
+    x.b = el('button', { type: 'button', onclick: () => go(x) }, icon(x.k), el('span', { textContent: t(x.n) }));
+    if (x.k === 'todo') x.b.append(count);
+    bar.append(x.b);
+  }
+  B.append(bar);
+  function mark() {
+    const on = TABS.find(x => x.dlg && isPage(x.dlg)) || TABS[0];
+    for (const x of TABS) { x.b.classList.toggle('on', x === on); if (x === on) x.b.setAttribute('aria-current', 'page'); else x.b.removeAttribute('aria-current'); }
+    TABS[3].b.hidden = files.hidden; // Mes fichiers : seulement sur le Kalyxo en ligne
+  }
+  const calm = () => document.activeElement?.blur?.(); // un champ prend la main à l'ouverture : le clavier couvrirait la moitié de l'écran
+  // onglet déjà ouvert : retour en haut
+  function go(x) {
+    shut();
+    if (x.run) { x.run(); return; }
+    const open = x.dlg ? isPage(x.dlg) : !pages.some(isPage);
+    if (open) { for (const e of x.dlg ? [x.dlg, ...x.dlg.querySelectorAll('ul, .setPages, .atList')] : [list]) e.scrollTo({ top: 0, behavior: 'smooth' }); return; }
+    closePages(x.dlg); if (x.dlg) void x.open();
+    calm(); mark();
+  }
+  for (const d of pages) {
+    d.showModal = () => {
+      if (!phone() || !home()) { d.classList.remove('page'); HTMLDialogElement.prototype.showModal.call(d); return; }
+      if (d.open) return;
+      closePages(d); d.classList.add('page'); d.show(); calm(); mark();
+    };
+    d.addEventListener('close', () => { d.classList.remove('page'); mark(); });
+  }
+  const todo = $('#btnAttention'), waiting = () => { const n = todo.hidden ? '' : $('#atCount').textContent.trim(); count.textContent = n; count.hidden = !n || n === '0'; back.querySelector('b').textContent = count.hidden ? '' : n; };
+
+  // ---- accueil et session : retour par le bouton, le geste ou la touche « retour » du téléphone (une entrée d'historique par session ouverte)
+  const back = $('#btnSide'), burger = el('span', { className: 'bgr', textContent: '☰' });
+  back.replaceChildren(burger, el('span', { className: 'bk' }, icon('back', 2.4), el('span', { textContent: t('Sessions') }), el('b')));
+  const IN = 'csm.phoneIn', note = v => { try { if (v) sessionStorage.setItem(IN, '1'); else sessionStorage.removeItem(IN); } catch { /* stockage refusé : on rouvre sur la liste */ } };
+  const inside = () => { try { return !!sessionStorage.getItem(IN); } catch { return false; } };
+  const banners = ['#authBanner', '#stale', '#updateBar'].map(x => $(x)), before = $('#paneHint');
+  function moved(now) {
+    note(!now); // page rechargée au milieu d'une session : on y revient
+    for (const b of banners) if (now) side.insertBefore(b, side.children[1]); else before.before(b); // mise à jour, connexion à renouveler : toujours sur l'écran affiché
+    if (now) { calm(); if (history.state?.phone) history.back(); return; }
+    closePages();
+    if (!history.state?.phone) history.pushState({ phone: 1 }, '');
+  }
+  let was = null;
+  function watch() {
+    if (!phone()) { if (was !== null) { was = null; closePages(); for (const b of banners) before.before(b); } return; }
+    if (was === null && !home() && !inside()) { was = true; B.classList.add('sideOpen'); mark(); return; } // on arrive sur la liste
+    if (home() === was) return;
+    was = home(); moved(was); mark();
+  }
+  new MutationObserver(watch).observe(B, { attributes: true, attributeFilter: ['class'] });
+  window.addEventListener('popstate', e => { if (phone()) B.classList.toggle('sideOpen', !(e.state?.phone && active)); });
+
+  // ---- barre de la session : son état en toutes lettres sous son nom
+  const say = el('span', { id: 'curSay' }); $('#bar .subRow').append(say);
+  window.addEventListener('csm:active', e => { const s = e.detail; if (!s) return; say.textContent = stateText(s, ' · '); say.className = statusOf(s); });
+
+  // ---- menus qui montent du bas (showMenu, public/app.js) : voile derrière, titre, glisser vers le bas pour fermer
+  const shade = el('div', { id: 'ctxShade', popover: 'manual' });
+  F.menuShade = host => { if (!phone()) return; if (shade.parentElement !== host) host.append(shade); if (!shade.matches(':popover-open')) shade.showPopover(); };
+  menu.addEventListener('beforetoggle', e => { if (e.newState === 'closed' && shade.matches(':popover-open')) shade.hidePopover(); });
+  let drag = null;
+  menu.addEventListener('touchstart', e => { drag = phone() && menu.scrollTop <= 0 ? { y: e.touches[0].clientY, d: 0 } : null; }, { passive: true });
+  menu.addEventListener('touchmove', e => { if (!drag) return; drag.d = e.touches[0].clientY - drag.y; if (drag.d > 0) menu.style.translate = `0 ${drag.d}px`; else if (drag.d < -4) drag = null; }, { passive: true });
+  menu.addEventListener('touchend', () => { const far = drag?.d > 90; drag = null; menu.style.translate = ''; if (far) hideMenu(); });
+  const sheet = (title, items) => { showMenu(items, 0, 0); if (phone()) menu.prepend(el('h3', { textContent: title })); };
+  const click = id => () => $(id).click();
+  // outils de la liste, sortis de l'écran : tableau, chantiers, skills, débat, coffre… ; on : pas retirés sur le Kalyxo en ligne
+  const shownElse = id => { const b = $(id); return !!b && !b.hidden; };
+  const tools = el('button', { id: 'btnTools', type: 'button', className: 'icon' }, icon('dots', 3)); tools.setAttribute('aria-label', t('Outils')); tools.title = t('Outils');
+  tools.onclick = () => sheet(t('Outils'), [
+    ['Tableau des sessions', click('#btnBoard')], ['Chantiers', click('#btnChantiers')], ['Skills', click('#btnSkills')], ...(shownElse('#btnParty') ? [['Party mode', click('#btnParty')]] : []),
+    '-', ['Nouveau groupe', () => newGroup()], ['Coffre', click('#btnVault')],
+    ...(shownElse('#btnMachines') ? [['Piloter une autre machine', click('#btnMachines')]] : []), ...(shownElse('#btnHostRestart') ? ['-', ['Redémarrer Kalyxo', click('#btnHostRestart')]] : []),
+  ]);
+  $('#btnNew').before(tools);
+  // « … » d'une session : ce que la barre montre sur ordinateur, puis son menu habituel
+  const more = $('#btnMore'), usual = more.onclick;
+  more.onclick = e => {
+    const s = sessions.get(active); if (!phone() || !s) { usual(e); return; }
+    const chat = $('#btnChat'), changes = $('#btnChanges');
+    sheet(s.name, [
+      ...(chat.hidden ? [] : [[F.chatOn?.(active) ? 'Voir le terminal' : 'Voir la discussion', () => chat.click()]]), ...(shownElse('#btnView') ? [[$('#btnView .lbl').textContent, click('#btnView')]] : []),
+      [`${t('Fichiers modifiés')}${changes.dataset.n ? ` (${changes.dataset.n})` : ''}`, () => changes.click()], ...(shownElse('#btnMockups') ? [['Maquettes', click('#btnMockups')]] : []), ['Joindre un fichier…', () => pickFiles(active)], ...(s.alive ? [['Mettre en pause', () => pauseSession(active)]] : []),
+      '-', ...sessionItems(active),
+    ]);
+  };
+  // « + » de la discussion (public/chat.js) : joindre, puis modèle, autorisations et quotas, que l'ordinateur montre sous le champ
+  F.chatPlus = (id, infos) => sheet(t('Ajouter'), [
+    ['Photo ou fichier…', () => pickFiles(id)], ['Mes prompts…', () => F.openPrompts(id)], '-',
+    ...[...infos.children].map(x => [x.textContent.replace(/ ▾$/, ''), () => x.click(), { disabled: !x.matches('button') }]),
+  ]);
+
+  // ---- glisser une ligne vers la gauche : mettre en pause (ou reprendre), fermer
+  let sw = null, opened = '', skip = false; // opened : ligne dont les boutons sont sortis ; la liste est redessinée souvent, ils sont remis
+  const rowOf = id => [...list.children].find(x => x.dataset.id === id);
+  const acts = s => {
+    const b = (cls, text, run) => el('button', { type: 'button', className: cls, textContent: t(text), onclick: e => { e.stopPropagation(); shut(); void tell(run()); } });
+    return el('div', { className: 'swActs' }, s.alive ? b('swPause', 'Pause', () => pauseSession(s.id)) : b('swPause', 'Reprendre', () => resume(s.id)), b('swClose', 'Fermer', () => closeSession(s.id)));
+  };
+  function shut() { opened = ''; for (const x of list.querySelectorAll('.swActs')) x.remove(); }
+  function pull(id, still) {
+    const li = rowOf(id), s = sessions.get(id); shut(); if (!li || !s) return;
+    opened = id; const a = acts(s); if (still) a.classList.add('still');
+    li.append(a);
+  }
+  list.addEventListener('touchstart', e => {
+    const li = e.target.closest('li[data-id]'), p = e.touches[0]; skip = false;
+    if (e.target.closest('.swActs')) return;
+    if (opened) { shut(); skip = true; } // un appui ailleurs range les boutons, sans ouvrir la session
+    sw = phone() && li && e.touches.length === 1 ? { id: li.dataset.id, x: p.clientX, y: p.clientY } : null;
+  }, { passive: true });
+  list.addEventListener('touchmove', e => {
+    if (!sw) return;
+    const dx = e.touches[0].clientX - sw.x, dy = e.touches[0].clientY - sw.y;
+    if (Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx)) { sw = null; return; }
+    if (dx < -36) { skip = true; pull(sw.id); sw = null; }
+  }, { passive: true });
+  list.addEventListener('click', e => { if (skip && !e.target.closest('.swActs')) { e.stopPropagation(); e.preventDefault(); } skip = false; }, true);
+  // double appui : « Renommer » s'ouvrait, comme au double clic ; il reste dans le menu
+  for (const x of [list, $('#bar')]) x.addEventListener('dblclick', e => { if (phone()) { e.stopPropagation(); e.preventDefault(); } }, true);
+  new MutationObserver(() => { if (opened && !rowOf(opened)?.querySelector('.swActs')) pull(opened, true); }).observe(list, { childList: true });
+
+  new MutationObserver(waiting).observe(todo, { attributes: true, childList: true, characterData: true, subtree: true });
+  waiting(); mark(); watch();
+})();

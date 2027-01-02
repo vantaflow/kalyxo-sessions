@@ -2,6 +2,10 @@
 
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; versions [SemVer](https://semver.org/lang/fr/).
 
+## [Non publié]
+### Modifié
+- Téléphone : Kalyxo ressemble à une application. On arrive sur la liste des sessions, une session glisse par-dessus, des onglets en bas ouvrent À traiter, Historique, Fichiers et Réglages, et les menus montent du bas. Glisse une session vers la gauche pour la mettre en pause ou la fermer. Rien ne change sur ordinateur.
+
 ## [3.164.0] — 2027-01-02
 ### Corrigé
 - Auto-hébergement : dans « À approuver », une proposition verte dit maintenant qu'elle attend la fin des essais du code officiel, ou que tout est à l'arrêt, au lieu de promettre 15 minutes.

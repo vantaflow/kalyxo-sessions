@@ -598,7 +598,8 @@
     box.setAttribute('aria-label', t('Chat')); list.tabIndex = 0; list.setAttribute('role', 'log'); list.setAttribute('aria-label', t('Messages'));
     ta.rows = 1; ta.placeholder = t('Écrire à Claude…'); ta.setAttribute('aria-label', t('Écrire à Claude…')); ta.value = drafts.get(id) || ''; go.type = 'submit';
     const stop = button('■', 'cStop', () => sendKey(id, '\x1b')); stop.hidden = true; stop.title = t('Arrêter Claude'); stop.setAttribute('aria-label', stop.title);
-    form.append(stop, ta, go); topic.hidden = true; call.hidden = true; call.setAttribute('role', 'status'); box.append(topic, list, foot, call, tray, form, left); host.append(box);
+    const plus = button('+', 'cPlus', () => F.chatPlus?.(id, left)); plus.setAttribute('aria-label', t('Ajouter')); // téléphone (public/phone.js) ; caché sur ordinateur
+    form.append(plus, stop, ta, go); topic.hidden = true; call.hidden = true; call.setAttribute('role', 'status'); box.append(topic, list, foot, call, tray, form, left); host.append(box);
     const up = ups.get(id) || { going: 0, lost: 0, joining: null }; ups.set(id, up);
     const c = { id, up, box, topic, left, list, foot, call, rang: new Map(), unfolded: new Set(), tray, ta, go, stop, files: trays.get(id) || [], conv: '', from: 0, to: 0, more: false, items: [], sent: [], busy: false, state: '', seen: new Set(), opened: new Map(), pin: true, top: 0, touched: 0, tails: new Map() };
     followScroll(c);
