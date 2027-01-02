@@ -47,10 +47,10 @@
       sp.append(b, sm);
     });
   }
-  let current = 'general';
+  let current = 'general', turns = 0; // turns : pages et recherches demandées
   function page(asked) {
     const name = HOSTED && asked === 'transfer' ? 'diag' : asked;
-    current = name;
+    current = name; turns++;
     const sec = dlg.querySelector(`.setPages > section[data-st="${name}"]`), grp = sec?.dataset.grp;
     dlg.querySelectorAll('.setNav [data-st]').forEach(b => b.classList.toggle('on', b.dataset.st === name || (!!grp && b.dataset.grp === grp)));
     dlg.querySelector('.setNav [data-st].on')?.scrollIntoView({ block: 'nearest', inline: 'center' }); // téléphone : onglets sur une ligne qui défile
@@ -80,6 +80,7 @@
   function search(v) {
     const words = fold(v).split(/\s+/).filter(Boolean);
     const on = fold(v).trim().length >= 2;
+    turns++;
     dlg.classList.toggle('searching', on);
     dlg.querySelectorAll('.srOn, .srKeep').forEach(el => el.classList.remove('srOn', 'srKeep'));
     if (!on) { page(current); return; }
@@ -272,15 +273,18 @@
   F.openSettings = async (which = 'general') => {
     fill();
     dlg.querySelectorAll('.app-only').forEach(el => { el.hidden = !window.csmNative; });
+    const seen = dlg.open, at = turns; // déjà à l'écran (téléphone) : fermée ou page changée pendant l'attente, le choix de l'utilisateur compte
     try {
       const eds = await api('GET', '/api/editors');
       const sel = $('#setEditor');
       sel.innerHTML = `<option value="auto">${t('Automatique')}</option>` + eds.map(e => `<option value="${e.id}">${esc(e.label)}</option>`).join('') + `<option value="custom">${t('Commande personnalisée…')}</option>`;
       sel.value = SETTINGS.editor || 'auto';
     } catch { }
+    if (seen && !dlg.open) return;
     if (!dlg.open) dlg.showModal();
-    clearSearch();
     shortLabels();
+    if (seen && turns !== at) return;
+    clearSearch();
     page(which);
   };
   $('#btnSettings').onclick = () => F.openSettings();

@@ -45,6 +45,7 @@
     if (dlg.classList.contains('page') && !history.state?.set) history.pushState({ set: 1 }, '');
   }
   function leave() {
+    document.activeElement?.blur?.(); // nombre en cours de frappe : enregistré, et le clavier se range
     dlg.classList.remove('inPage'); draw();
     if (history.state?.set) history.back();
   }
@@ -54,10 +55,11 @@
   // ouverts sur une page précise (un lien, la palette) : la page ; par l'onglet ou sans rien demander : la liste
   const open = F.openSettings;
   F.openSettings = async (...a) => {
+    const listed = dlg.open && !dlg.classList.contains('inPage'); // « Masquer les réglages avancés », au bas de la liste : on y reste
+    if (phone() && !dlg.open) { dlg.showModal(); draw(); } // à l'écran tout de suite, même si le serveur tarde à répondre
     const r = await open(...a);
-    if (!phone()) return r;
-    if (a[0]) enter();
-    else dlg.classList.remove('inPage');
+    if (!phone() || !dlg.open) return r;
+    if (a[0] && !listed) enter();
     draw();
     return r;
   };

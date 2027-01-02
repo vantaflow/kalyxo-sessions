@@ -57,9 +57,12 @@
       if (!phone() || !home()) { d.classList.remove('page'); HTMLDialogElement.prototype.showModal.call(d); return; }
       if (d.open) return;
       closePages(d); d.classList.add('page'); d.show(); calm(); mark();
+      if (!history.state) history.pushState({ tab: 1 }, '');
     };
-    d.addEventListener('close', () => { d.classList.remove('page'); mark(); });
+    d.addEventListener('close', () => { d.classList.remove('page'); mark(); settle(); });
   }
+  // « retour » du téléphone : page des Réglages ou dossier ({ set }) → onglet ({ tab }) → liste ; session ({ phone }) → liste. Plus d'onglet à l'écran : son repère part aussi
+  function settle() { if (phone() && home() && history.state?.tab && !pages.some(isPage)) history.back(); }
   const todo = $('#btnAttention'), waiting = () => { const n = todo.hidden ? '' : $('#atCount').textContent.trim(); count.textContent = n; count.hidden = !n || n === '0'; back.querySelector('b').textContent = count.hidden ? '' : n; };
 
   // ---- accueil et session : retour par le bouton, le geste ou la touche « retour » du téléphone (une entrée d'historique par session ouverte)
@@ -68,23 +71,24 @@
   const IN = 'csm.phoneIn', note = v => { try { if (v) sessionStorage.setItem(IN, '1'); else sessionStorage.removeItem(IN); } catch { /* stockage refusé : on rouvre sur la liste */ } };
   const inside = () => { try { return !!sessionStorage.getItem(IN); } catch { return false; } };
   const banners = ['#authBanner', '#stale', '#updateBar'].map(x => $(x)), before = $('#paneHint');
+  const place = now => { for (const b of banners) if (now) side.insertBefore(b, side.children[1]); else before.before(b); }; // mise à jour, connexion à renouveler : toujours sur l'écran affiché
   function moved(now) {
     note(!now); // page rechargée au milieu d'une session : on y revient
-    for (const b of banners) if (now) side.insertBefore(b, side.children[1]); else before.before(b); // mise à jour, connexion à renouveler : toujours sur l'écran affiché
+    place(now);
     if (now) {
-      calm();
+      calm(); for (const hide of ['boardHide', 'chantierHide', 'hubHide', 'partyHide']) F[hide]?.(); // tableau, Chantiers, Savoir, débat : fermés, sinon ils resteraient ouverts derrière la liste
       if (history.state?.phone) history.back();
       return;
     }
-    if (history.state?.set) history.replaceState({ phone: 1 }, ''); // ouverte depuis une page des Réglages (public/phoneset.js) : elle prend sa place
+    if (history.state?.set || history.state?.tab) history.replaceState({ phone: 1 }, ''); // ouverte depuis un onglet : elle prend sa place
     closePages();
     if (!history.state?.phone) history.pushState({ phone: 1 }, '');
   }
-  let was = null;
+  let was = null, menuOf = ''; // menuOf : session dont le panneau « … » est ouvert
   function watch() {
     if (!phone()) { if (was !== null) { was = null; closePages(); for (const b of banners) before.before(b); } return; }
-    if (was === null && !home() && !inside()) { // on arrive sur la liste ; un repère de session resté d'avant mènerait « retour » dans une session
-      was = true; B.classList.add('sideOpen'); mark();
+    if (was === null && !home() && !(active && inside())) { // on arrive sur la liste ; un repère de session resté d'avant mènerait « retour » dans une session
+      was = true; B.classList.add('sideOpen'); place(true); mark();
       if (history.state) history.replaceState(null, '');
       return;
     }
@@ -92,7 +96,17 @@
     was = home(); moved(was); mark();
   }
   new MutationObserver(watch).observe(B, { attributes: true, attributeFilter: ['class'] });
-  window.addEventListener('popstate', e => { if (phone()) B.classList.toggle('sideOpen', !(e.state?.phone && active)); });
+  window.addEventListener('popstate', e => {
+    if (!phone()) return;
+    B.classList.toggle('sideOpen', !(e.state?.phone && active));
+    if (!e.state) closePages();
+    settle();
+  });
+  F.phoneHome = () => { // session affichée retirée (public/app.js)
+    if (!phone()) return;
+    if (menuOf) hideMenu();
+    B.classList.add('sideOpen');
+  };
 
   // ---- barre de la session : son état en toutes lettres sous son nom
   const say = el('span', { id: 'curSay' }); $('#bar .subRow').append(say);
@@ -102,15 +116,21 @@
     say.textContent = stateText(s, ' · ');
     say.className = statusOf(s);
   });
+  // panneau d'une session, et une autre prend sa place (fermée ailleurs) : il se ferme, ses choix viseraient la mauvaise
+  window.addEventListener('csm:active', e => { if (menuOf && e.detail?.id !== menuOf) hideMenu(); });
 
   // ---- menus qui montent du bas (showMenu, public/app.js) : voile derrière, titre, glisser vers le bas pour fermer
-  const shade = el('div', { id: 'ctxShade', popover: 'manual' });
+  const shade = el('div', { id: 'ctxShade', popover: 'manual', onclick: () => hideMenu() }); // un iPhone n'envoie d'appui qu'à un élément qui l'écoute
   F.menuShade = host => {
     if (!phone()) return;
     if (shade.parentElement !== host) host.append(shade);
     if (!shade.matches(':popover-open')) shade.showPopover();
   };
-  menu.addEventListener('beforetoggle', e => { if (e.newState === 'closed' && shade.matches(':popover-open')) shade.hidePopover(); });
+  menu.addEventListener('beforetoggle', e => {
+    if (e.newState !== 'closed') return;
+    menuOf = '';
+    if (shade.matches(':popover-open')) shade.hidePopover();
+  });
   let drag = null;
   menu.addEventListener('touchstart', e => { drag = phone() && menu.scrollTop <= 0 ? { y: e.touches[0].clientY, d: 0 } : null; }, { passive: true });
   menu.addEventListener('touchmove', e => {
@@ -154,6 +174,7 @@
       [t('Fichiers modifiés') + n, () => changes.click()], ...(shownElse('#btnMockups') ? [['Maquettes', click('#btnMockups')]] : []), ['Joindre un fichier…', () => pickFiles(active)], ...(s.alive ? [['Mettre en pause', () => pauseSession(active)]] : []),
       '-', ...sessionItems(active),
     ]);
+    menuOf = s.id;
   };
   // « + » de la discussion (public/chat.js) : joindre, puis modèle, autorisations et quotas, que l'ordinateur montre sous le champ
   F.chatPlus = (id, infos) => sheet(t('Ajouter'), [
@@ -210,13 +231,14 @@
     }
     prev?.classList.add('end');
   };
-  let hold = 0, held = false;
+  let hold = 0, held = false, from = null;
   const letGo = () => { clearTimeout(hold); hold = 0; };
   rowsOf.addEventListener('touchstart', e => {
-    const li = e.target.closest('li:not(.histErr)'), p = e.touches[0]; held = false; letGo(); if (!phone() || !li?.oncontextmenu || e.touches.length > 1) return;
+    const li = e.target.closest('li:not(.histErr)'), p = e.touches[0]; held = false; from = p; letGo(); if (!phone() || !li?.oncontextmenu || e.touches.length > 1) return;
     hold = setTimeout(() => { held = true; li.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: p.clientX, clientY: p.clientY })); }, 550);
   }, { passive: true });
-  for (const ev of ['touchmove', 'touchend', 'touchcancel']) rowsOf.addEventListener(ev, letGo, { passive: true });
+  rowsOf.addEventListener('touchmove', e => { const p = e.touches[0]; if (from && Math.hypot(p.clientX - from.clientX, p.clientY - from.clientY) > 10) letGo(); }, { passive: true }); // un doigt tremble toujours un peu
+  for (const ev of ['touchend', 'touchcancel']) rowsOf.addEventListener(ev, letGo, { passive: true });
   rowsOf.addEventListener('contextmenu', () => { if (hold) { held = true; letGo(); } }, true); // Android l'ouvre lui-même
   rowsOf.addEventListener('click', e => { if (held) { held = false; e.stopPropagation(); e.preventDefault(); } }, true);
 

@@ -10,7 +10,7 @@
   const dlg = el('dialog', { id: 'dlgFiles', className: 'wide' }, el('div', { className: 'histHead' }, back, title, find), body);
   dlg.setAttribute('aria-labelledby', 'filesTitle'); document.body.append(dlg);
 
-  let all = [], folder = null, failed = false; // folder : dossier ouvert ; null : récents et dossiers
+  let all = [], folder = null, failed = false, known = false; // folder : dossier ouvert ; null : récents et dossiers. known : liste déjà lue
   async function call(path, sent) {
     const r = await fetch(path, sent ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(sent) } : { cache: 'no-store' });
     if (!r.ok) throw new Error(String(r.status));
@@ -30,6 +30,7 @@
     const q = find.value.trim().toLowerCase(), hits = all.filter(f => (folder === null || f.folder === folder) && f.path.toLowerCase().includes(q));
     title.textContent = folder === null ? t('Fichiers') : folderName(folder); back.hidden = folder === null;
     if (failed) { body.replaceChildren(note(t('Impossible de lire tes fichiers.')), el('button', { type: 'button', className: 'fAgain', textContent: t('Réessayer'), onclick: load })); return; }
+    if (!known) { body.replaceChildren(note(t('Chargement…'))); return; }
     if (!hits.length) { body.replaceChildren(note(q ? t('Aucun fichier de ce nom.') : t('Rien pour l’instant. Demande à une session : « dépose le résultat dans Mes fichiers ».'))); return; }
     if (folder !== null || q) { body.replaceChildren(...card('', hits.slice(0, MAX).map(fileRow)), ...(hits.length > MAX ? [note(t('Les plus récents seulement : cherche par le nom pour trouver les autres.'))] : [])); return; }
     const counts = new Map(); for (const f of all) counts.set(f.folder, (counts.get(f.folder) || 0) + 1);
@@ -37,7 +38,7 @@
     body.replaceChildren(...card(t('Récents'), all.slice(0, 5).map(fileRow)), ...card(t('Dossiers'), dirs));
   }
   async function load() {
-    try { all = (await call('/fichiers/liste')).sort((a, b) => b.at - a.at); failed = false; } catch { failed = !all.length; if (!failed) toast(t('Impossible de lire tes fichiers.'), true); }
+    try { all = (await call('/fichiers/liste')).sort((a, b) => b.at - a.at); failed = false; known = true; } catch { failed = !all.length; if (!failed) toast(t('Impossible de lire tes fichiers.'), true); }
     if (folder !== null && !all.some(f => f.folder === folder)) leave(); else draw(); // dernier fichier du dossier retiré
   }
   // un dossier par-dessus la liste ; « retour » du téléphone : la liste (même repère que les pages des Réglages, public/phoneset.js)

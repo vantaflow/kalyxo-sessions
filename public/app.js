@@ -688,6 +688,7 @@ function connect() {
       if (fresh) { for (const tt of terms.values()) { tt.term.reset(); tt.pos = null; } snaps.clear(); lastSubIds = new Set(); }
       if (fresh && held.size) setTimeout(giveHeld, 500); // une fois la liste en place
       fresh = false;
+      if (active && !sessions.has(active)) window.csmFeatures.phoneHome?.();
       if (!sessions.has(active)) active = sorted()[0]?.id || null;
       render(); select(active, { keepParty: true }); setLayout(layout);
     } else if (m.t === 'act') {
@@ -774,7 +775,7 @@ function connect() {
       keepText.drop(m.id);
       removeLocal(m.id);
       panes = panes.map(x => (x === m.id ? null : x));
-      if (active === m.id) movedAt = Date.now();
+      if (active === m.id) { movedAt = Date.now(); window.csmFeatures.phoneHome?.(); } // téléphone : la liste, pas une session qu'on n'a pas choisie (public/phone.js)
       if (active === m.id) active = visibleIds()[0] || sorted()[0]?.id || null;
       render(); select(active, { keepParty: true });
     }
