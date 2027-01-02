@@ -9,6 +9,10 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; ve
 - Téléphone : « Nouvelle session » monte du bas de l'écran : le message, le dossier, le modèle, et le reste dans Options. « À traiter » montre la question en grand et les réponses sous le pouce. L'Historique est rangé par jour. « Mes fichiers » s'ouvre dans l'application, avec ses dossiers, le téléchargement et le lien direct.
 - Administration sur téléphone : mêmes onglets en bas, mêmes cartes et mêmes panneaux que l'application ; les rubriques moins courantes sont dans « Plus ».
 
+### Corrigé
+- iPhone, application de l'écran d'accueil : le champ d'écriture et les onglets ne collent plus au bas de l'écran.
+- Téléphone, bouton « + » d'une discussion : les limites se lisent « 5 h : reste 80 % », avec l'heure de reprise dessous.
+
 ## [3.164.0] — 2027-01-02
 ### Corrigé
 - Auto-hébergement : dans « À approuver », une proposition verte dit maintenant qu'elle attend la fin des essais du code officiel, ou que tout est à l'arrêt, au lieu de promettre 15 minutes.

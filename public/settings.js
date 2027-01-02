@@ -548,6 +548,7 @@
         `hooks : ${d.hooks.ok ? '✓' : '✗'} ${d.hooks.file}`,
         `${t('Données')} : ${d.data}`,
         `${t('Code')} : ${d.code}`,
+        `${t('Écran')} : ${screen.width} × ${screen.height}, page ${innerWidth} × ${innerHeight}, ${t('marge du bas')} ${getComputedStyle(document.documentElement).getPropertyValue('--foot').trim()}${navigator.standalone ? ' · ' + t('ouverte depuis l’écran d’accueil') : ''}`,
         `${t('Sessions')} : ${d.sessions.alive}/${d.sessions.total} ${t('actives')} · ${t('mémoire')} ${d.memory} ${t('Mo')} · ${t('en service depuis')} ${Math.round(d.uptime / 60)} min`,
         '', `— ${t('dernières lignes du journal')} —`, d.logTail,
       ].join('\n');

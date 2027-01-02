@@ -3445,6 +3445,17 @@ test('téléphone : « retour » va de la page à l’onglet, puis à la liste ;
   assert.equal(await win.evaluate(() => { const s = document.querySelector('#stale'), was = s.dataset.was; delete s.dataset.was; return (s.parentElement.id || 'main') === was; }), true, 'ordinateur : les annonces à leur place');
 });
 
+test('téléphone : limites lisibles sous « + » ; application de l’écran d’accueil dont l’iPhone annonce une marge basse nulle : rien ne colle au bord', async () => {
+  const foot = () => win.evaluate(() => { const v = document.querySelector('.term.show .cForm') || document.querySelector('.cForm'); return [Math.round(innerHeight - document.querySelector('main').getBoundingClientRect().bottom), Math.round(Number.parseFloat(getComputedStyle(v).paddingBottom)), Math.round(document.querySelector('#tabBar').getBoundingClientRect().height)]; });
+  try {
+    await phoneOn(); const lines = await win.evaluate(() => { const box = document.createElement('div'); box.innerHTML = '<button>Opus 5.6 ▾</button><span class="cCtx">contexte 47 %</span><span class="cLeft"><b>5 h</b><i></i>reste 100 %<small>repart 12:40 (4 h 34)</small></span><span class="cLeft"><b>7 j</b><i></i>reste 47 %<small></small></span>'; window.csmFeatures.chatPlus(active, box); return [...document.querySelectorAll('#ctx button')].slice(2).map(b => [b.firstChild.textContent, b.disabled]); });
+    assert.deepEqual(lines, [['Opus 5.6', false], ['Contexte 47 %', true], ['5 h : reste 100 %\nrepart 12:40 (4 h 34)', true], ['7 j : reste 47 %', true]]); await win.evaluate(() => hideMenu());
+    const id = await win.evaluate(() => { const s = [...sessions.values()][0]; select(s.id); if (!window.csmFeatures.chatOn(s.id)) window.csmFeatures.toggleChat(); return s.id; }); await win.waitForSelector('.term.show .cForm'); await rest(200); const before = await foot(); assert.deepEqual(before.slice(0, 2), [0, 9], 'la session finit au bas de l’écran, avec la marge du téléphone');
+    await win.evaluate(() => { Object.defineProperty(navigator, 'standalone', { value: true, configurable: true }); window.realScreen = Object.getOwnPropertyDescriptor(window, 'screen'); Object.defineProperty(window, 'screen', { value: { width: 430, height: 932 }, configurable: true }); window.dispatchEvent(new Event('resize')); }); await same(foot, [0, before[1] + 26, before[2] + 26], 'marge ajoutée'); assert.ok(id);
+  } finally {
+    await win.evaluate(() => { delete navigator.standalone; if (window.realScreen) Object.defineProperty(window, 'screen', window.realScreen); delete window.realScreen; window.dispatchEvent(new Event('resize')); if (window.csmFeatures.chatOn(active)) window.csmFeatures.toggleChat(); }); await phoneOff();
+  }
+});
 test('fermer la fenêtre ne coupe pas les sessions', async () => {
   const token = fs.readFileSync(path.join(DATA, 'token'), 'utf8').trim();
   const alive = async () => (await (await fetch(`http://127.0.0.1:${PORT}/api/sessions`, { headers: { 'X-CSM-Token': token } })).json()).filter(s => s.alive).map(s => s.id).sort((a, b) => a.localeCompare(b));
