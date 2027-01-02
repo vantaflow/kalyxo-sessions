@@ -129,6 +129,11 @@
   }).observe(document.body, { attributes: true, attributeFilter: ['class'] });
   document.querySelector('#list').addEventListener('click', e => { const li = e.target.closest('li'); if (li && !li.matches('.ghead, .gempty') && !e.target.closest('button, input')) closeSide(); });
   let shown = null;
-  window.addEventListener('csm:active', e => { const id = e.detail?.id; if (id !== shown) { if (shown !== null) document.body.classList.remove('sideOpen'); shown = id; } });
+  window.addEventListener('csm:active', e => {
+    const id = e.detail?.id;
+    if (id === shown) return;
+    if (shown !== null && !document.body.classList.contains('phone')) document.body.classList.remove('sideOpen'); // téléphone : seulement si l'utilisateur l'a choisie (select, public/app.js)
+    shown = id;
+  });
   apply();
 })();

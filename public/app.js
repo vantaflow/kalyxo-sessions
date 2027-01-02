@@ -688,6 +688,7 @@ function connect() {
       if (fresh) { for (const tt of terms.values()) { tt.term.reset(); tt.pos = null; } snaps.clear(); lastSubIds = new Set(); }
       if (fresh && held.size) setTimeout(giveHeld, 500); // une fois la liste en place
       fresh = false;
+      if (active && !sessions.has(active)) window.csmFeatures.phoneHome?.();
       if (!sessions.has(active)) active = sorted()[0]?.id || null;
       render(); select(active, { keepParty: true }); setLayout(layout);
     } else if (m.t === 'act') {
@@ -774,7 +775,7 @@ function connect() {
       keepText.drop(m.id);
       removeLocal(m.id);
       panes = panes.map(x => (x === m.id ? null : x));
-      if (active === m.id) movedAt = Date.now();
+      if (active === m.id) { movedAt = Date.now(); window.csmFeatures.phoneHome?.(); } // téléphone : la liste, pas une session qu'on n'a pas choisie (public/phone.js)
       if (active === m.id) active = visibleIds()[0] || sorted()[0]?.id || null;
       render(); select(active, { keepParty: true });
     }
@@ -1333,6 +1334,7 @@ function select(id, { keepParty = false } = {}) {
   if (!keepParty) { window.csmFeatures?.boardHide?.(); window.csmFeatures.partyHide?.(); window.csmFeatures.chantierHide?.(); window.csmFeatures.hubHide?.(); }
   if (!id || !sessions.has(id)) { active = null; LS.set('csm.active', null); render(); return; }
   active = id; LS.set('csm.active', id);
+  if (!keepParty && document.body.classList.contains('phone')) document.body.classList.remove('sideOpen'); // téléphone : choisie par l'utilisateur, elle prend l'écran
   // en veille : réveillée à l'ouverture, même si elle était déjà affichée (le message « shown » ne part que si la liste change)
   if (sessions.get(id).sleeping) api('POST', `/api/sessions/${id}/wake`).catch(() => { });
   recentTerms = [id, ...recentTerms.filter(x => x !== id)].slice(0, KEEP_TERMS);
@@ -1398,7 +1400,7 @@ function showMenu(items, x, y) {
   lastMenuPos = [x, y];
   const menu = $('#ctx');
   // Une boîte modale rend inerte tout ce qui est hors d'elle : le menu doit vivre dedans pour être cliquable.
-  const host = document.querySelector('dialog[open]') || document.body;
+  const host = document.querySelector('dialog:modal') || document.querySelector('dialog[open]') || document.body;
   if (menu.parentElement !== host) { hideMenu(); host.appendChild(menu); }
   menu.innerHTML = '';
   for (const it of items.filter((it, i, a) => it !== '-' || (i > 0 && a[i - 1] !== '-' && i < a.length - 1))) {
@@ -1416,6 +1418,7 @@ function showMenu(items, x, y) {
   // barre de titre intégrée (Windows) : les boutons de la fenêtre restent par-dessus la page ; le menu commence en dessous
   const top = document.body.classList.contains('winTitle') ? winTopH() + 4 : 4;
   menu.style.maxHeight = `${innerHeight - top - 6}px`;
+  window.csmFeatures.menuShade?.(host); // téléphone : voile sous le menu (public/phone.js)
   if (!menu.matches(':popover-open')) menu.showPopover();
   const r = menu.getBoundingClientRect();
   menu.style.left = `${Math.max(4, Math.min(x, innerWidth - r.width - 6))}px`;
@@ -1988,6 +1991,7 @@ function showGit(r) {
   if (r) $('#cwdGitTxt').textContent = r.repo ? `${t('Dépôt git détecté')} · ${t('branche')} ${r.base}` : t('Pas un dépôt git');
 }
 function checkRepo() {
+  window.csmFeatures.newShown?.(); // téléphone : dossier et modèle choisis (public/phonenew.js)
   clearTimeout(repoTimer);
   repoTimer = setTimeout(async () => {
     const f = $('#formNew');
@@ -2101,6 +2105,7 @@ function renderHistory() {
     };
     ul.appendChild(li);
   });
+  window.csmFeatures.historyLook?.(items); // téléphone : par jour (public/phone.js)
   histRows()[histSel]?.scrollIntoView({ block: 'nearest' });
   return items;
 }
